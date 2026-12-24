@@ -10,7 +10,8 @@ can all use the same contract.
 
 ## Origin and references
 
-`thin-rust-error` moves the error inspection module of `purrdf-hash` under
+`thin-rust-error` moves the error inspection module of `purrdf-hash` and
+the conversion macro of `purrdf-lex` under
 the [move procedure](../../PLAN.md#move-code-with-a-verified-origin). Record
 the donor revision, paths and origin review in the
 [contribution inventory](../../PROVENANCE.md#library-contributions).
@@ -20,35 +21,59 @@ in particular the lifetime and meaning of `source`. No text, tests or data
 from the Rust documentation ship in the crate. The examples below are
 original acceptance cases. The codes belong to the example producer.
 
+## Interface
+
+A producer implements `StructuredError`, by hand or with `error_visit!`,
+and reports to an `ErrorVisitor`: one code, then each field as a value, a
+list or a record. `ErrorValue` is the closed set of value kinds. A nested
+error or record is a borrowed value, `ErrorValue::Cause` or
+`ErrorValue::Record`, which the consumer enters by visiting it.
+`error_sources!` implements the standard `source` from the variants that
+hold a cause. `variant_from!` implements `From` for an error by wrapping a
+source in one variant.
+
+A consumer that reads everything implements `ErrorVisitor`. A consumer
+that skips, stops or fails implements `ControlledVisitor` and calls
+`inspect`. Each of its methods returns a `Flow` or the visitor's own
+failure. A producer serves both without change.
+
 ## Observable contract
 
 - An error identifies its variant with a stable, nonempty code chosen by
   the producing library. The code is independent of language, formatting,
   numeric enum layout and the host. Document its meaning and field schema.
-- A visitor can read the code, visit named fields in declaration order
-  and inspect the original cause separately. Each field occurs once per
-  record. Distinguish absence from an empty value. Preserve booleans,
-  signed and unsigned integers, borrowed text and opaque bytes as distinct
-  values. Preserve list order and record boundaries at every level.
-- The caller can skip a nested value or stop inspection. Stopping prevents
-  subsequent visits, including the cause. A failure from the visitor
-  returns to the caller unchanged. Inspection leaves the original error
-  usable. Borrowed values can never outlive the data they reference.
+- A visitor reads the code and then the named fields in declaration
+  order. Each field occurs once per record. A cause is a field of its
+  error and is also the standard source. Distinguish absence from an empty
+  value. Preserve booleans, signed and unsigned integers, borrowed text
+  and opaque bytes as distinct values. Preserve list order and record
+  boundaries at every level.
+- Under `inspect`, the visitor can skip a list or a record and can stop.
+  It skips a borrowed cause or record by not visiting it. Stopping
+  prevents every later event, including the cause, from any producer. A
+  producer may return early once `ErrorVisitor::is_stopped` is true. A
+  failure from the visitor returns to the caller unchanged. Inspection
+  leaves the original error usable. Borrowed values can never outlive the
+  data they reference.
 - Inspection neither renders a diagnostic nor allocates, clones, performs
   I/O or panics on valid inputs. Visiting a record takes work proportional
   to the fields visited. Leave traversal of a cause chain to the caller.
 - A conversion macro evaluates its input once. Conversion preserves the
   source and its type when the destination has a cause. No conversion
-  implicitly flattens the cause into text. The public interface and the
-  macro work in a crate with no parser, lexer or hash dependency.
+  implicitly flattens the cause into text.
+- A declared source is the original cause: the same address and type,
+  with no conversion to text. Capturing an I/O error in `IoFailure` keeps
+  the original error and its cause. The public interface and the macros
+  work in a crate with no parser, lexer or hash dependency.
 
 ## Acceptance cases
 
-Use a consumer-defined error with code `frame.short`. Give it three fields
-in order, `offset` as unsigned 9, `prefix` as bytes `00 ff` and `parts` as a
-list of two records. In the first record `label` is the empty string and
-`delta` is signed −1. In the second, `label` is absent and `delta` is signed
-zero. Attach one distinct cause whose display operation fails if called.
+Use a consumer-defined error with code `frame.short`. Give it four fields
+in order: `offset` as unsigned 9, `prefix` as bytes `00 ff`, `parts` as a
+list of two records and `cause` as one distinct cause whose display
+operation fails if called. In the first record `label` is the empty string
+and `delta` is signed −1. In the second, `label` is absent and `delta` is
+signed zero.
 
 | Observation | Required result |
 | --- | --- |
@@ -57,7 +82,9 @@ zero. Attach one distinct cause whose display operation fails if called.
 | Stop at `prefix` | Visit no later field or cause. A new visit still sees the complete error. |
 | Return a visitor failure on the first record | Return the same failure without entering the second record. |
 | Convert a cause produced by a counted expression | Evaluate it once and preserve access to the original cause through the standard error interface. |
+| Ask an error for its declared source | Return the original cause at its address with its type, without rendering it. |
 | Visit an error with no fields or cause | Return its code, an empty field sequence and no cause. |
+| Stop or skip under a producer that never asks whether the visit stopped | Deliver no event after the stop, and none inside the skipped value. |
 
 Run a complete visit and an early stop on native hosts and WebAssembly.
 Measure allocation calls separately with a nonallocating visitor. Exercise

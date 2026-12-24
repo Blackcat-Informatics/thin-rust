@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+# Donor repositories that have deleted the source of a crate moved here.
+# A table is named after the donor's checkout beside this workspace.
+# `revision` is the full commit at which the donor no longer holds the
+# source. `crates` lists the thin-rust packages retired from it.
+#
+# [donor]
+# revision = "0000000000000000000000000000000000000000"
+# crates = ["thin-rust-example"]

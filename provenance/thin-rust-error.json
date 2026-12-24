@@ -1,0 +1,22 @@
+{
+  "crate": "thin-rust-error",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e, paths crates/hash/src/error.rs, crates/hash/src/error/io.rs, crates/hash/tests/structured_errors.rs and the variant_from macro with its tests from crates/lex/src/constructors.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of the four files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs, src/io.rs, src/convert.rs, tests/structured_errors.rs and tests/conversion.rs keep the three code licenses. src/control.rs, tests/controlled_inspection.rs, examples/thin-rust-error-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision: the source files have no dependency outside the Rust standard library, and the donor test depends besides on the donor workspace's hash crate and its allocation probe, which is thin-rust-alloc-probe here; the donor license inventories and provenance records name no other origin for the paths; those of the lex crate cover its data tables and two code components, in src/yaml/write.rs and src/visual_fingerprint.rs, and none of their paths is src/constructors.rs; the revision history of the paths shows one author; the source cites no other implementation and holds no derived table. The records do not state whether any outside text was read; the only external reference is the public Rust standard library documentation of the Error trait, from which no text, test or data is taken. Changes after the move. In every moved file the copyright line keeps the holder and year, gains the registered mark where it was absent and drops the contact address. In src/lib.rs and src/io.rs: the module becomes the crate root with the unsafe-code prohibition, a crate documentation paragraph on the two visitor interfaces, the new module declarations and exports; macro and documentation paths name this crate; two Debug implementations are written out in place of a donor macro; two format names in documentation are marked as code; ErrorValue::Term is removed and ErrorValue::Iri is renamed Identifier with new documentation; ErrorVisitor gains is_stopped with a default of false; error_visit tests it before each field and visit_list before taking each entry, and both return once it is true. src/convert.rs holds the variant_from macro and its documentation unchanged except for the crate name in its examples, under a new module comment. tests/conversion.rs holds the donor's five variant_from tests and their types with the macro path renamed, and adds one test of a counted cause. In tests/structured_errors.rs: the unsafe-code prohibition; crate names; the case that used the donor's hexadecimal codec uses a local error type with the same fields and is renamed for it; the two formatting refusals return an error in place of a panic; one test is split in two. src/control.rs adds ControlledVisitor, Flow, Inspection and inspect.",
+  "files": {
+    "Cargo.toml.orig": "29053ab8e66a2adc64c1233fd9fde5d44bf067c4fe68cb0ca31f14ab1357ff4a",
+    "OPTIMIZATIONS.md": "14daf5032c5c8463b3f1f31272ac72d3b280a1087c69f77cf34c3720dcf459b5",
+    "README.md": "c8608f78c6228b560fd4d773aaf1febbedbb5587ed41eabdabf2cb22190db94d",
+    "examples/thin-rust-error-portable.rs": "c0015db079418252e7f49672db0c5bd0d4a353884f4b125134c8121decfc52d3",
+    "src/control.rs": "735f86999e85a3ac46da09ae5a19e18e0fd04ca08a59e743772d40706370229e",
+    "src/convert.rs": "0be38c396aedac7b991db320e8d7c7c9dc55c3dce199ccc563acc6bf07748039",
+    "src/io.rs": "a075484c88ddbc8687779c6fdf03eed1bd1fe8a31a1d61107a6596a67aa78a16",
+    "src/lib.rs": "bb38de22d01f7dccc9a881607de054abc8fb06c54d2319e6647746af3606d3bd",
+    "tests/controlled_inspection.rs": "42dcb83c7b97f838a9a4d9e99a15dd0bd7fc562e038278cc68b486172f2863c9",
+    "tests/conversion.rs": "63e2691b912dacbc9d2818ba8419f117c664fe512d9cb01399a04781b7cd510a",
+    "tests/structured_errors.rs": "1c66eb994d0015750713b1b84fe888810d7199a28aacf7e2d4a4907912f536ee"
+  },
+  "generated": {},
+  "dependencies": {}
+}
