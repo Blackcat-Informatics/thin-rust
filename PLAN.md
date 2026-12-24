@@ -8,20 +8,46 @@ libraries. Start with structured errors and command-line parsing, then
 digests and hexadecimal encoding. Begin Zstandard interoperability work
 alongside the first delivery.
 
-Moving a capability means specifying its behavior, implementing it in a
-clean room, qualifying it with real consumers and retiring the replaced
-production code. PurRDF, EntailKit, Isotrip and GMEOW provide the first
+Moving a capability means reviewing its origin, bringing its source here
+or writing it anew, qualifying it with real consumers and retiring the
+earlier copy. PurRDF, EntailKit, Isotrip and GMEOW provide the first
 workloads. Each release must also work in an unrelated application.
 
-## 1. Establish the clean room and license checks
+## 1. Establish origin and license checks
 
-Enforce the [clean-room rules](GOALS.md#clean-room-implementations) and
+Enforce the [origin rule](GOALS.md#verified-origin) and
 [license regime](GOALS.md#one-verified-license-regime) from the first
 contribution. Record the workspace license expression once and inherit it
 in every package. Include the three complete license texts in each release.
 Identify executable examples separately from the surrounding prose.
 
-### Separate specification from implementation
+### Move code with a verified origin
+
+1. **Review the origin.** Confirm that every file carries the Blackcat
+   Informatics copyright notice and the full license choice. Read the donor
+   repository's notices, license inventory and provenance records for the
+   paths concerned. Read the revision history for authorship. Search the
+   source for references to another implementation, translated algorithms
+   and tables derived from external data. One unresolved doubt sends the
+   part to the rewrite procedure below.
+2. **Move the source.** Bring the files and their tests into a crate under
+   `crates/`. Record the donor repository, revision and paths in the crate's
+   [inventory](docs/releases.md#prepare-the-package). Fit the workspace
+   lints, the minimum Rust version and WebAssembly. Keep separately licensed
+   data out of the crate.
+3. **Qualify with the consumers.** Each consumer switches on a branch that
+   names thin-rust by an exact Git revision, deletes its local copy and
+   runs its own behavior and resource checks.
+4. **Publish, then switch.** Publish the crate version. Each consumer
+   replaces the Git revision with the registry version and then lands.
+   A consumer release never carries a Git dependency.
+5. **Retire and enforce.** A consumer's ban on copies starts with the change
+   that removes its local copy. From then on [Census](docs/census.md) fails
+   a body equal to a thin-rust body, a competing crate and a local
+   alternative. The donor's retirement revision is recorded here and the
+   moved crate is compared with it.
+
+### Rewrite code with a doubtful origin
 
 1. **Specify observable behavior.** Record the relevant standards, public
    inputs and outputs, invariants, errors, resource bounds and compatibility
@@ -29,35 +55,36 @@ Identify executable examples separately from the surrounding prose.
    Describe requirements in original language. Exclude source, implementation
    notes, translated algorithms, upstream pseudocode and test bodies.
 2. **Review the inputs.** Record the approved references and their versions,
-   provenance and terms for each crate. Give the implementation team only
-   the approved contract, normative references and independently authored
-   cases. Exclude reference code embedded in standards. Anyone exposed to
-   an existing implementation of that component stays on the specification
-   or verification side of its clean room. Apply the same separation to
-   automated coding sessions and their context.
+   provenance and terms. Give the implementation team only the approved
+   contract, normative references and independently authored cases. Exclude
+   reference code embedded in standards. Anyone exposed to the existing
+   implementation of that component stays on the specification or
+   verification side. Apply the same separation to automated coding sessions
+   and their context.
 3. **Implement independently.** Write new Rust, tests, generators and
    documentation. Record authorship, rights to grant all three licenses,
    input references and the origin of generated material. Keep the
-   implementation workspace free of donor checkouts and source extracts.
+   implementation context free of the doubtful source and extracts from it.
 4. **Verify independently.** Run other implementations outside the workspace
    as black boxes. Return minimized inputs, expected and observed results
    and the governing requirement. Resolve disagreements against the standard
-   and the consumer's published contract. Keep other implementations' source,
-   test suites and licensed corpora outside the repository and its packages.
-5. **Check the release archive.** Match every packaged file to the reviewed
-   provenance record. Verify SPDX identifiers, complete license texts,
-   contribution rights, generated outputs and the resolved normal, build and
-   procedural macro dependency graphs. Inspect the unpacked archive as well
-   as the checkout. Exercise the checks with a missing origin, an unexpected
-   dependency, a single-license file and a generated table without verified
-   inputs. Each must block publication. Bind the public inventory and
-   verification result to the exact release archive by digest.
+   and the consumer's published contract.
 
 The [PurRDF Zstandard package notice](https://github.com/Blackcat-Informatics/purrdf/blob/main/crates/zstd/NOTICE)
 and [published package metadata](https://crates.io/api/v1/crates/purrdf-zstd/5.1.3)
-identify an Apache-2.0 implementation. Build a new Zstandard codec.
-Independently implement the hash table engine and YAML emitter as well.
-The same clean-room rule covers permissively licensed and AGPL code alike.
+identify an Apache-2.0 implementation. Build a new Zstandard codec by the
+rewrite procedure.
+
+### Check the release archive
+
+Match every packaged file to the reviewed provenance record. Verify SPDX
+identifiers, complete license texts, contribution rights, generated outputs
+and the resolved normal, build and procedural macro dependency graphs.
+Inspect the unpacked archive as well as the checkout. Exercise the checks
+with a missing origin, an unexpected dependency, a single-license file and
+a generated table without verified inputs. Each must block publication.
+Bind the public inventory and verification result to the exact release
+archive by digest.
 
 ### Keep external data outside the base
 
@@ -101,11 +128,11 @@ first working libraries. Keep delivery state in the forge.
 
 ### First delivery — structured errors and command-line parsing
 
-Move the responsibilities of `purrdf-args` into `thin-rust-args`. Its only
-library dependency is `thin-rust-error`, a dependency-free implementation
-of borrowed error inspection. Both ship together in dependency order.
-The [error contract](docs/contracts/error.md) and
-[argument contract](docs/contracts/args.md) define the independent inputs
+Move `purrdf-args` into `thin-rust-args`. Its only library dependency is
+`thin-rust-error`, the borrowed error inspection moved from `purrdf-hash`,
+which depends on nothing. Both ship in dependency order. The
+[error contract](docs/contracts/error.md) and
+[argument contract](docs/contracts/args.md) define the public behavior
 and acceptance cases.
 
 - **Errors.** Expose stable variant codes, typed fields, lists, nested
@@ -117,8 +144,8 @@ and acceptance cases.
   declarative command specification. Derive parsing, help, version output,
   valid choices and structured usage errors from that description. Keep
   environment access, process streams and exit handling in the host.
-- **PurRDF.** Switch the real command tree to the new parser. Keep the
-  existing public error inspection paths bound to one set of types. Update
+- **PurRDF.** Switch the real command tree to the new parser and every
+  error inspection call site to `thin-rust-error`. Update
   the [layering rules](https://github.com/Blackcat-Informatics/purrdf/blob/main/layers.toml),
   provider ledger and dependency checks in the same migration. The current
   hash root forbids runtime dependencies. Explicitly move the zero-dependency
@@ -178,7 +205,7 @@ writer and qualify the full contract before switching consumers.
 | Exact arithmetic | Wide and arbitrary-precision integers, decimals, rationals, checked conversions and rounding | Compare exact values and boundary refusals. Preserve lexical identity, datatype promotion and logical equality in the owning engines. |
 | Unicode and matching | Normalization, case mapping, folding, character set decoding, regular expressions and glob matching | Use explicit external data versions. Verify captures, replacements, malformed input and bounded search with the relevant conformance cases. |
 | Structured data | Independent JSON, JSON Pointer, CBOR, XML, YAML and TOML primitives, with readers and writers separately usable where practical | Preserve number lexemes, duplicate members, order, canonical bytes, nesting limits and location errors. Verify GMEOW's stored CBOR before retiring its existing codec. |
-| Compression | DEFLATE, gzip and the independent Zstandard implementation | Cross-read frames and dictionaries and verify bounds, stream behavior, corruption handling and required deterministic output. |
+| Compression | DEFLATE, gzip and the rewritten Zstandard implementation | Cross-read frames and dictionaries and verify bounds, stream behavior, corruption handling and required deterministic output. |
 | Columnar encoding | General bit packing, run-length coding, Arrow IPC and Parquet physical primitives | Reopen Isotrip and PurRDF outputs with independent readers. Preserve scale, nullability, lists and limits. Keep document-only builds free of columnar dependencies. |
 | Measurement | Allocation probes, work counters and a small benchmark harness | Compare the same workload and accounting window across consumers. Keep measurement code out of shipped runtime graphs. |
 
@@ -250,12 +277,13 @@ from packaged artifacts, check the license inventory and publish approved
 versions in dependency order. Update consumers through their normal release
 workflows, including binding and fuzz locks where applicable.
 
-Switch one production path at a time. Preserve public type identity through
-direct re-exports where required. Delete replaced bodies and remove unused
+Switch one production path at a time. Call sites name the thin-rust crate
+directly. Keep no forwarding layer or re-export in the consumer. Delete
+replaced bodies and remove unused
 dependencies as callers switch. Roll back a failed migration by restoring
 the previous consumer release and lock together. Keep one active provider
 for each operation.
 
-A migration is complete when the independently authored crate works on its
+A migration is complete when the crate works on its
 own, its release evidence is public, the real consumers pass their behavior
 and resource checks, and the old production implementation is gone.

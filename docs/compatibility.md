@@ -39,8 +39,8 @@ Compile the smallest affected caller against the last compatible release
 and the candidate with the same options. Exercise the documented cases
 on both, including refusals. Identify each intentional difference and
 check downstream packages whose public types cross the changed boundary.
-A first release uses the contract cases and an independent caller as the
-baseline. Keep comparisons with existing products outside the clean room.
+A first release uses the contract cases and a caller outside the donor
+project as the baseline.
 
 Change a dependent crate only when its requirements or behavior change.
 Publish dependencies first. Keep consumers on one compatible copy of a

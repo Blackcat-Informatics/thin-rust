@@ -14,14 +14,17 @@ observed result, the crate version or commit, target and toolchain. For a
 performance change, describe the workload and report time and memory under
 the same conditions.
 
-## Preserve independence
+## Establish the origin
 
-Keep existing source and upstream tests out of contributions and issue
-reports. Work from the approved requirements and public specifications.
-If you have seen another implementation, help specify the behavior or
-verify the result independently. Follow the
-[clean-room procedure](PLAN.md#separate-specification-from-implementation)
-and document [origin and rights](PROVENANCE.md#library-contributions).
+Apply the [origin rule](GOALS.md#verified-origin) to every contribution.
+Source that Blackcat Informatics wrote moves here by the
+[move procedure](PLAN.md#move-code-with-a-verified-origin) and leaves its
+donor repository. A part with a doubtful origin is written anew by the
+[rewrite procedure](PLAN.md#rewrite-code-with-a-doubtful-origin). If you
+have seen the doubtful implementation, help specify the behavior or verify
+the result. Document [origin and rights](PROVENANCE.md#library-contributions).
+Keep source and tests of outside projects out of contributions and issue
+reports.
 
 Create a branch from `main` for a focused change. Add a library alongside
 its first working operation. Inherit the [workspace settings](Cargo.toml),
@@ -31,11 +34,16 @@ paths and results on native hosts and WebAssembly.
 
 ## Add a library
 
-Start from the approved contract, including its original acceptance cases.
+Start from the contract, including its original acceptance cases.
 The initial contracts cover [errors](docs/contracts/error.md) and
-[arguments](docs/contracts/args.md). Use a separate implementation context
-with only the approved inputs. Include the [inventory](docs/releases.md#prepare-the-package)
+[arguments](docs/contracts/args.md). Include the [inventory](docs/releases.md#prepare-the-package)
 with the first contribution and update the digests for every changed file.
+
+Write `OPTIMIZATIONS.md` at the crate root with the five sections that the
+[optimization guide](docs/HOW_TO_OPTIMIZE.md#crate-guides) names, and link
+it once in that guide's table. Add one entry for the crate to the
+[guide to uses](docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#crates). The
+repository check fails a crate without them.
 
 Give each library a public caller in `examples/<crate>-portable.rs`.
 Exercise a successful operation and a refusal with explicit assertions

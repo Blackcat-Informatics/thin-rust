@@ -7,21 +7,19 @@
 `OsString` arguments. The host supplies the program name separately.
 The only library dependency is [thin-rust-error](error.md).
 
-## Clean-room inputs
+## Origin and references
 
-Use this contract and the [project plan](../../PLAN.md#first-delivery--structured-errors-and-command-line-parsing).
-Use the public descriptions of
+`thin-rust-args` moves `purrdf-args` under the
+[move procedure](../../PLAN.md#move-code-with-a-verified-origin). Record the
+donor revision, paths and origin review in the
+[contribution inventory](../../PROVENANCE.md#library-contributions).
+The public descriptions of
 [OsStr](https://doc.rust-lang.org/1.98.0/std/ffi/struct.OsStr.html) and
 [OsString](https://doc.rust-lang.org/1.98.0/std/ffi/struct.OsString.html)
-from Rust 1.98 for native string semantics. The Rust documentation is
-available under MIT or Apache-2.0. Exclude source links, example bodies
-and external parser conventions that the contract does not specify.
-No material from those references ships in a crate.
-
-Follow the [clean-room procedure](../../PLAN.md#separate-specification-from-implementation)
-and record the [inputs and review](../../PROVENANCE.md#library-contributions).
-The cases below define an original example command. Establish any additional
-consumer requirements from black-box observations before switching callers.
+from Rust 1.98 define native string semantics. No material from those
+references ships in the crate. The cases below define an original example
+command. Establish any additional consumer requirements by observing each
+real command before switching callers.
 
 ## Observable contract
 

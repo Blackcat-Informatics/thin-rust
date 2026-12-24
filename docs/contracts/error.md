@@ -8,21 +8,17 @@ message or owning a second copy of its fields. It is a dependency-free
 library. A command, a decoder and a host that never prints an error
 can all use the same contract.
 
-## Clean-room inputs
+## Origin and references
 
-Use this contract and the [project plan](../../PLAN.md#first-delivery--structured-errors-and-command-line-parsing).
+`thin-rust-error` moves the error inspection module of `purrdf-hash` under
+the [move procedure](../../PLAN.md#move-code-with-a-verified-origin). Record
+the donor revision, paths and origin review in the
+[contribution inventory](../../PROVENANCE.md#library-contributions).
 The external reference is the public
 [Rust 1.98 Error contract](https://doc.rust-lang.org/1.98.0/core/error/trait.Error.html),
-in particular the lifetime and meaning of `source`. Use the API description
-only. Exclude example bodies, source links and implementations. The Rust
-documentation is available under MIT or Apache-2.0. No text, tests or
-data from it ship in a crate.
-
-Apply the [separation procedure](../../PLAN.md#separate-specification-from-implementation).
-Record the exact references used, independent authorship and rights review
-in the [contribution inventory](../../PROVENANCE.md#library-contributions).
-Keep consumer comparisons on the verification side. The examples below
-are original acceptance cases. The codes belong to the example producer.
+in particular the lifetime and meaning of `source`. No text, tests or data
+from the Rust documentation ship in the crate. The examples below are
+original acceptance cases. The codes belong to the example producer.
 
 ## Observable contract
 

@@ -14,8 +14,8 @@ caller should be able to choose one operation, see exactly what it costs
 and use it without bringing in an unrelated runtime or license.
 
 The workspace has no published libraries yet. Structured errors and argument
-parsing come first. The [goals](GOALS.md) define the design and clean-room
-rules. The [plan](PLAN.md) describes how to qualify each library with
+parsing come first. The [goals](GOALS.md) define the design and origin
+rule. The [plan](PLAN.md) describes how to qualify each library with
 PurRDF, EntailKit, Isotrip, GMEOW and independent users.
 
 Start with the contracts for [borrowed error inspection](docs/contracts/error.md)
@@ -69,8 +69,9 @@ manual publication and verification.
 | Term | Meaning |
 | --- | --- |
 | Base crate | An independently usable library with only Rust toolchain and thin-rust production dependencies |
-| Clean room | Separation between studying existing behavior, writing an independent implementation and comparing results |
-| Census | The duplicate-code detector that checks the helper ledger and records production Clippy evidence |
+| Clean room | Separation between studying existing behavior, writing an independent implementation and comparing results. It applies to a part with a doubtful origin |
+| Donor | The repository that held a moved part before it came to thin-rust |
+| Census | The duplicate-code detector that checks the helper ledger, records production Clippy evidence and fails a second copy of a thin-rust body in a consumer |
 | MSRV | Minimum supported Rust version |
 | Provenance inventory | A reviewed record of the origins, rights and file digests for one crate version |
 

@@ -29,12 +29,15 @@ The SVGs and rendered PNGs retain the source terms, © 2026 Blackcat Informatics
 
 ## Library contributions
 
-Follow the [implementation plan](PLAN.md#separate-specification-from-implementation)
-before writing a library. Record the public contract, specification versions,
-independent authorship, rights to offer the three licenses and the inputs
-and terms of any generated output. Record independent review of that
-evidence. Keep reference implementations, tests and data from other projects
-outside the clean room.
+Follow the [origin rule](GOALS.md#verified-origin). For source moved from
+another Blackcat Informatics repository, record the donor repository, the
+exact revision, the paths and the result of each check in the
+[move procedure](PLAN.md#move-code-with-a-verified-origin). For a part
+written anew, follow the
+[rewrite procedure](PLAN.md#rewrite-code-with-a-doubtful-origin) and record
+the public contract, specification versions and authorship. In both cases
+record the rights to offer the three licenses, the inputs and terms of any
+generated output and the review of that evidence.
 
 Keep a reviewed inventory with each crate from its first contribution as
 described in the [release guide](docs/releases.md#prepare-the-package).

@@ -44,22 +44,25 @@ decides the result.
   under host control. A parser takes arguments. A decoder takes bytes.
   The application decides where they come from and where the result goes.
 
-### Clean-room implementations
+### Verified origin
 
-**No copies. No imports. No vendoring.** Write every implementation from
-scratch, including replacements for our own code. A permissive license or
-common ownership gives no exception.
+Every line has an origin that the project can prove. Move source that
+Blackcat Informatics wrote into thin-rust and remove it from the repository
+it came from. Write anew any part whose origin is in doubt.
 
-- Work from specifications, mathematical definitions, research and
-  independently described observable behavior. Keep existing source,
-  translated code, patches, reference implementations and upstream tests
-  out of the implementation process.
-- Separate implementation from source review and independent comparison.
-  Apply the same separation to people, automated sessions, generated code
-  and the material supplied to each.
-- Keep evidence of origin for every contribution. When the origin or
-  independence of material cannot be established, exclude it and implement
-  the behavior independently.
+- Review the origin before a move. Check the copyright and license notice
+  on every file, the notices and license inventory of the donor repository,
+  its revision history and the source itself for signs of translation from
+  another implementation. Record the donor repository, revision and paths.
+- A part that fails the review is written in a clean room from
+  specifications, mathematical definitions, research and independently
+  described observable behavior. Keep its existing source, translated code,
+  patches, reference implementations and upstream tests out of that work,
+  for people and automated sessions alike.
+- Keep one copy. A moved part has its home here, and each project that
+  used the earlier copy depends on the thin-rust crate. Census fails a
+  repository that keeps or reintroduces a second body.
+- When the origin of material cannot be established, exclude it.
 
 ### One verified license regime
 
@@ -93,7 +96,7 @@ engine, a text parser or a word list.
 ### Subsume, extend, enhance
 
 When a dependency limits what a caller can do, take responsibility for the
-whole useful operation. Establish its obligations, implement it independently
+whole useful operation. Establish its obligations, implement it here
 and improve on it. A streaming interface, a precise refusal or the ability
 to work in a caller's memory budget can matter as much as raw throughput.
 

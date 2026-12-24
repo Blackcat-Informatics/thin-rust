@@ -12,8 +12,9 @@ Give comparable measurements for an optimization. -->
 
 ## Origin and licensing
 
-<!-- Identify approved inputs and evidence of independent work, rights and
-generated output. Exclude source and test bodies from other implementations. -->
+<!-- For moved source, give the donor repository, revision, paths and the
+origin review. For rewritten parts, identify the approved inputs. Cover
+rights and generated output. -->
 
 ## Verification
 
