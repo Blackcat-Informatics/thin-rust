@@ -74,17 +74,19 @@ impl<'error> ErrorVisitor<'error> for Capture<'error> {
     fn end_record(&mut self) {}
 }
 
-/// An unknown option is reported with its spelling as text data and the usage
-/// text as a message; a declared option still parses.
+/// An unknown option is reported with its spelling as text data, its position and
+/// command, and the usage text as a message; a declared option still parses.
 #[test]
 fn an_unknown_option_is_reported_with_its_spelling() {
     let Err(Outcome::Usage(refusal)) = parse_spec(&["--nope"].map(OsString::from), &META, &spec())
     else {
         panic!("an undeclared option must be refused");
     };
-    let capture = Capture::read(&refusal);
+    let capture = Capture::read(&*refusal);
     assert_eq!(capture.code, "usage");
     assert!(matches!(capture.field("usage"), ErrorValue::Message(_)));
+    assert!(matches!(capture.field("index"), ErrorValue::Unsigned(0)));
+    assert!(matches!(capture.field("command"), ErrorValue::Text("tool")));
     let kind = capture.child("kind").expect("the kind is a record");
     assert_eq!(kind.code, "usage-unknown-argument");
     assert!(matches!(kind.field("argument"), ErrorValue::Text("--nope")));
@@ -99,10 +101,24 @@ fn a_missing_value_reports_the_option_and_its_legal_values() {
     else {
         panic!("a value option without a value must be refused");
     };
-    let kind = Capture::read(&refusal)
+    let kind = Capture::read(&*refusal)
         .child("kind")
         .expect("the kind is a record");
     assert_eq!(kind.code, "usage-missing-value");
     assert!(matches!(kind.field("option"), ErrorValue::Text(_)));
     assert_eq!(kind.lists, [("legal", 0)]);
+}
+
+/// A repetition reports where the option first appeared.
+#[test]
+fn a_repetition_reports_the_first_position() {
+    let line = ["--mode=a", "--mode=b"].map(OsString::from);
+    let Err(Outcome::Usage(refusal)) = parse_spec(&line, &META, &spec()) else {
+        panic!("a repeated single-valued option must be refused");
+    };
+    let capture = Capture::read(&*refusal);
+    assert!(matches!(capture.field("index"), ErrorValue::Unsigned(1)));
+    let kind = capture.child("kind").expect("the kind is a record");
+    assert_eq!(kind.code, "usage-repeated");
+    assert!(matches!(kind.field("first"), ErrorValue::Unsigned(0)));
 }

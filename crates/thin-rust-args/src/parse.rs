@@ -28,7 +28,7 @@ pub enum Outcome {
     /// written to standard error with status 2.
     HelpRequired(String),
     /// A usage error, written to standard error as its `Display` rendering.
-    Usage(UsageError),
+    Usage(Box<UsageError>),
 }
 
 impl Outcome {
@@ -71,6 +71,8 @@ struct Walk<'a> {
     occurrences: Vec<(usize, Occurrence)>,
     /// Tokens read since the current command was entered.
     since_entry: usize,
+    /// The position of the token being read, or `None` once the line has ended.
+    at: Option<usize>,
 }
 
 /// Parses `argv` (without the program name) into the typed command `T`.
@@ -82,11 +84,16 @@ struct Walk<'a> {
 /// refusal of the command line.
 pub fn parse<T: Node>(argv: &[OsString], meta: &Meta) -> Result<T, Outcome> {
     let tree = parse_spec(argv, meta, &T::spec())?;
-    T::build(&tree).map_err(|error| {
-        Outcome::Usage(UsageError {
-            kind: UsageKind::Declaration { message: error.0 },
-            usage: String::new(),
-        })
+    T::build(&tree).map_err(|error| Outcome::Usage(declaration(error.0)))
+}
+
+/// The refusal of a declaration, which names no command, token or usage line.
+fn declaration(message: String) -> Box<UsageError> {
+    Box::new(UsageError {
+        kind: UsageKind::Declaration { message },
+        usage: String::new(),
+        index: None,
+        command: String::new(),
     })
 }
 
@@ -94,8 +101,11 @@ pub fn parse<T: Node>(argv: &[OsString], meta: &Meta) -> Result<T, Outcome> {
 ///
 /// # Errors
 ///
-/// Returns the same outcomes as [`parse`].
+/// Returns the same outcomes as [`parse`]. A declaration that fails [`Spec::validate`]
+/// is refused as [`UsageKind::Declaration`] before any argument is read.
 pub fn parse_spec(argv: &[OsString], meta: &Meta, root: &Spec) -> Result<Parsed, Outcome> {
+    root.validate()
+        .map_err(|error| Outcome::Usage(declaration(error.0)))?;
     let mut walk = Walk {
         meta,
         frames: vec![Frame {
@@ -106,6 +116,7 @@ pub fn parse_spec(argv: &[OsString], meta: &Meta, root: &Spec) -> Result<Parsed,
         }],
         occurrences: Vec::new(),
         since_entry: 0,
+        at: None,
     };
     walk.run(argv)?;
     walk.finish()?;
@@ -128,7 +139,12 @@ impl<'a> Walk<'a> {
 
     fn usage(&self, kind: UsageKind) -> Outcome {
         let usage = help::usage_line(&self.path(), self.leaf().spec);
-        Outcome::Usage(UsageError { kind, usage })
+        Outcome::Usage(Box::new(UsageError {
+            kind,
+            usage,
+            index: self.at,
+            command: self.path(),
+        }))
     }
 
     fn help_text(&self, long: bool) -> String {
@@ -200,14 +216,15 @@ impl<'a> Walk<'a> {
         let mut index = 0;
         let mut terminated = false;
         while let Some(token) = tokens.get(index) {
+            self.at = Some(index);
             index += 1;
             self.since_entry += 1;
             if terminated {
-                self.positional(token)?;
+                self.positional(token, true)?;
                 continue;
             }
             let Some(text) = token.to_str() else {
-                self.positional(token)?;
+                self.positional(token, false)?;
                 continue;
             };
             match text {
@@ -221,13 +238,12 @@ impl<'a> Walk<'a> {
                 "-V" | "--version" => return Err(Outcome::Version(self.version_text())),
                 _ if text.starts_with("--") => self.long(text, tokens, &mut index)?,
                 _ if text.starts_with('-') && text.len() > 1 => {
-                    return Err(self.usage(UsageKind::UnknownArgument {
-                        argument: text.to_owned(),
-                    }));
+                    self.short(text, tokens, &mut index)?;
                 }
-                _ => self.positional(token)?,
+                _ => self.positional(token, false)?,
             }
         }
+        self.at = None;
         Ok(())
     }
 
@@ -247,11 +263,39 @@ impl<'a> Walk<'a> {
             None => (text, None),
         };
         let bare = name.strip_prefix("--").unwrap_or(name);
-        let Some((owner, arg)) = self.find_long(bare) else {
+        let Some((owner, arg)) = self.find(|arg| arg.long == Some(bare)) else {
             return Err(self.usage(UsageKind::UnknownArgument {
                 argument: name.to_owned(),
             }));
         };
+        self.take(arg, owner, inline, tokens, index)
+    }
+
+    /// Reads one short option, `-x`. A value comes from the next token.
+    fn short(&mut self, text: &str, tokens: &[OsString], index: &mut usize) -> Result<(), Outcome> {
+        let mut letters = text.chars().skip(1);
+        let found = match (letters.next(), letters.next()) {
+            (Some(letter), None) => self.find(|arg| arg.short == Some(letter)),
+            _ => None,
+        };
+        let Some((owner, arg)) = found else {
+            return Err(self.usage(UsageKind::UnknownArgument {
+                argument: text.to_owned(),
+            }));
+        };
+        self.take(arg, owner, None, tokens, index)
+    }
+
+    /// Stores one named option with its inline value or the value in the next token.
+    fn take(
+        &mut self,
+        arg: &Arg,
+        owner: usize,
+        inline: Option<&str>,
+        tokens: &[OsString],
+        index: &mut usize,
+    ) -> Result<(), Outcome> {
+        let named = self.at;
         match arg.kind {
             Kind::Switch => {
                 if let Some(value) = inline {
@@ -260,15 +304,16 @@ impl<'a> Walk<'a> {
                         value: value.to_owned(),
                     }));
                 }
-                self.store(arg, owner, None)
+                self.store(arg, owner, None, named)
             }
             Kind::Optional => {
                 let value = inline
                     .map(OsString::from)
                     .or_else(|| arg.missing.map(OsString::from));
-                self.store(arg, owner, value)
+                self.store(arg, owner, value, named)
             }
             Kind::Value | Kind::Multiple | Kind::Positional => {
+                let mut held = named;
                 let value = if let Some(value) = inline {
                     OsString::from(value)
                 } else {
@@ -281,36 +326,43 @@ impl<'a> Walk<'a> {
                             legal: legal_names(arg),
                         }));
                     };
+                    held = Some(*index);
                     *index += 1;
                     self.since_entry += 1;
                     next.clone()
                 };
-                self.store(arg, owner, Some(value))
+                self.store(arg, owner, Some(value), held)
             }
         }
     }
 
-    /// The command that owns `name` and its declaration: the current command first, then
-    /// the root's global arguments.
-    fn find_long(&self, name: &str) -> Option<(usize, &'a Arg)> {
+    /// The command that owns the option `named` selects and its declaration: the current
+    /// command first, then the root's global arguments.
+    fn find(&self, named: impl Fn(&Arg) -> bool) -> Option<(usize, &'a Arg)> {
         let depth = self.frames.len() - 1;
         let spec = self.leaf().spec;
-        if let Some(arg) = spec.args.iter().find(|arg| arg.long == Some(name)) {
+        if let Some(arg) = spec.args.iter().find(|arg| named(arg)) {
             return Some((depth, arg));
         }
         self.frames[0]
             .spec
             .args
             .iter()
-            .find(|arg| arg.global && arg.long == Some(name))
+            .find(|arg| arg.global && named(arg))
             .map(|arg| (0, arg))
     }
 
     /// Reads a token that is not an option: a subcommand name or the next positional value.
-    fn positional(&mut self, token: &OsString) -> Result<(), Outcome> {
+    /// A `literal` token follows `--` and never names a subcommand.
+    fn positional(&mut self, token: &OsString, literal: bool) -> Result<(), Outcome> {
         let depth = self.frames.len() - 1;
         let spec: &'a Spec = self.frames[depth].spec;
         if let Some(variants) = &spec.subcommands {
+            if literal {
+                return Err(self.usage(UsageKind::UnknownArgument {
+                    argument: lossy(token),
+                }));
+            }
             let name = token.to_str().unwrap_or("");
             let Some(variant) = variants.iter().find(|variant| variant.name == name) else {
                 return Err(self.usage(UsageKind::UnknownSubcommand { name: lossy(token) }));
@@ -339,12 +391,23 @@ impl<'a> Walk<'a> {
                 argument: lossy(token),
             }));
         };
-        self.frames[depth].filled += 1;
-        self.store(arg, depth, Some(token.clone()))
+        if !arg.many {
+            self.frames[depth].filled += 1;
+        }
+        self.store(arg, depth, Some(token.clone()), self.at)
     }
 
-    /// Records one occurrence after checking its value and the repetition rule.
-    fn store(&mut self, arg: &Arg, owner: usize, value: Option<OsString>) -> Result<(), Outcome> {
+    /// Records one occurrence after checking its value and the repetition rule. `held` is
+    /// the position of the token that holds the value.
+    fn store(
+        &mut self,
+        arg: &Arg,
+        owner: usize,
+        value: Option<OsString>,
+        held: Option<usize>,
+    ) -> Result<(), Outcome> {
+        let named = self.at;
+        self.at = held;
         if let Some(value) = &value {
             match value.to_str() {
                 None if arg.text => {
@@ -365,18 +428,29 @@ impl<'a> Walk<'a> {
                 }
             }
         }
+        self.at = named;
         let repeatable = arg.kind == Kind::Multiple || arg.kind == Kind::Positional;
-        let repeated = self
+        let earlier = self
             .occurrences
             .iter()
-            .any(|(owned, occurrence)| *owned == owner && occurrence.id == arg.id);
-        if repeated && !repeatable {
+            .find(|(owned, occurrence)| *owned == owner && occurrence.id == arg.id)
+            .map(|(_, occurrence)| occurrence.index.unwrap_or_default());
+        if let Some(first) = earlier
+            && !repeatable
+        {
             return Err(self.usage(UsageKind::Repeated {
                 option: arg.display(),
+                first,
             }));
         }
-        self.occurrences
-            .push((owner, Occurrence { id: arg.id, value }));
+        self.occurrences.push((
+            owner,
+            Occurrence {
+                id: arg.id,
+                value,
+                index: named,
+            },
+        ));
         Ok(())
     }
 
@@ -428,6 +502,7 @@ impl<'a> Walk<'a> {
                         Occurrence {
                             id: arg.id,
                             value: Some(OsString::from(default)),
+                            index: None,
                         },
                     ));
                 }
@@ -452,14 +527,7 @@ impl<'a> Walk<'a> {
                 sub: tree.take().map(Box::new),
             });
         }
-        tree.ok_or_else(|| {
-            Outcome::Usage(UsageError {
-                kind: UsageKind::Declaration {
-                    message: "no command was parsed".to_owned(),
-                },
-                usage: String::new(),
-            })
-        })
+        tree.ok_or_else(|| Outcome::Usage(declaration("no command was parsed".to_owned())))
     }
 }
 

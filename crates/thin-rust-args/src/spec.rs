@@ -44,6 +44,8 @@ pub struct Arg {
     pub id: &'static str,
     /// The long option name without its leading `--`, or `None` for a positional.
     pub long: Option<&'static str>,
+    /// A one-letter alias written `-x`, or `None`. `h` and `V` belong to help and version.
+    pub short: Option<char>,
     /// How the argument takes its value.
     pub kind: Kind,
     /// The placeholder shown in usage and help text.
@@ -64,6 +66,8 @@ pub struct Arg {
     pub hyphen: bool,
     /// Whether the value must be UTF-8 text. A path argument is not.
     pub text: bool,
+    /// Whether a positional takes every remaining value. Only the last positional may.
+    pub many: bool,
     /// Arguments that must also be present when this one is.
     pub requires: &'static [&'static str],
     /// Arguments that may not be present together with this one.
@@ -82,6 +86,7 @@ impl Arg {
         Self {
             id,
             long: None,
+            short: None,
             kind,
             value_name,
             help,
@@ -92,6 +97,7 @@ impl Arg {
             missing: None,
             hyphen: false,
             text: true,
+            many: false,
             requires: &[],
             conflicts: &[],
             possible: || Vec::new(),
@@ -103,6 +109,20 @@ impl Arg {
     #[must_use]
     pub fn long(mut self, name: &'static str) -> Self {
         self.long = Some(name);
+        self
+    }
+
+    /// Sets a one-letter alias, written `-x`. It takes its value from the next token.
+    #[must_use]
+    pub fn short(mut self, letter: char) -> Self {
+        self.short = Some(letter);
+        self
+    }
+
+    /// Lets the last positional take every remaining value, in the order written.
+    #[must_use]
+    pub fn many(mut self) -> Self {
+        self.many = true;
         self
     }
 
@@ -201,6 +221,31 @@ impl Arg {
             (None, _) => format!("<{}>", self.value_name),
         }
     }
+
+    /// The first rule this one declaration breaks, if any.
+    fn fault(&self) -> Option<String> {
+        let id = self.id;
+        if self.kind == Kind::Positional {
+            if self.long.is_some() || self.short.is_some() {
+                return Some(format!("positional '{id}' has an option name"));
+            }
+        } else if self.long.is_none() {
+            return Some(format!("option '{id}' has no long name"));
+        } else if self.many {
+            return Some(format!("option '{id}' is marked as a repeating positional"));
+        }
+        if let Some(long) = self.long
+            && (long == "help" || long == "version" || long.is_empty() || long.contains('='))
+        {
+            return Some(format!("option '{id}' has the unusable name '--{long}'"));
+        }
+        if let Some(short) = self.short
+            && (short == 'h' || short == 'V' || !short.is_ascii_alphanumeric())
+        {
+            return Some(format!("option '{id}' has the unusable name '-{short}'"));
+        }
+        None
+    }
 }
 
 /// A set of arguments of which exactly one may be present, and at least one when
@@ -222,6 +267,93 @@ pub struct Spec {
     pub groups: Vec<Group>,
     /// The subcommands this command requires, or `None` when it takes none.
     pub subcommands: Option<Vec<Variant>>,
+}
+
+impl Spec {
+    /// Checks the declaration before any argument is read.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first fault: an identifier, long name or short name declared twice in
+    /// one command or against a global argument, a name reserved for help and version, a
+    /// positional with an option name, an option without a long name, a repeating
+    /// positional that is not last, a subcommand named twice, or a relation that names
+    /// no declared argument.
+    pub fn validate(&self) -> Result<(), ArgError> {
+        let mut known = Vec::new();
+        self.collect_ids(&mut known);
+        self.validate_under(&[], &known).map_err(ArgError)
+    }
+
+    fn collect_ids(&self, known: &mut Vec<&'static str>) {
+        known.extend(self.args.iter().map(|arg| arg.id));
+        for variant in self.subcommands.iter().flatten() {
+            variant.spec.collect_ids(known);
+        }
+    }
+
+    fn validate_under(&self, globals: &[&Arg], known: &[&'static str]) -> Result<(), String> {
+        for (position, arg) in self.args.iter().enumerate() {
+            if let Some(fault) = arg.fault() {
+                return Err(fault);
+            }
+            let earlier = &self.args[..position];
+            if earlier.iter().any(|other| other.id == arg.id) {
+                return Err(format!("argument '{}' is declared twice", arg.id));
+            }
+            let others = || earlier.iter().chain(globals.iter().copied());
+            if let Some(long) = arg.long
+                && others().any(|other| other.long == Some(long))
+            {
+                return Err(format!("option '--{long}' is declared twice"));
+            }
+            if let Some(short) = arg.short
+                && others().any(|other| other.short == Some(short))
+            {
+                return Err(format!("option '-{short}' is declared twice"));
+            }
+            let later_positional = self.args[position + 1..]
+                .iter()
+                .any(|other| other.kind == Kind::Positional);
+            if arg.many && later_positional {
+                return Err(format!("repeating positional '{}' is not the last", arg.id));
+            }
+            let named = arg
+                .requires
+                .iter()
+                .chain(arg.conflicts)
+                .chain(&arg.required_unless);
+            if let Some(unknown) = named.into_iter().find(|id| !known.contains(id)) {
+                return Err(format!(
+                    "argument '{}' names the undeclared '{unknown}'",
+                    arg.id
+                ));
+            }
+        }
+        for group in &self.groups {
+            if let Some(unknown) = group.ids.iter().find(|id| !known.contains(id)) {
+                return Err(format!("a group names the undeclared '{unknown}'"));
+            }
+        }
+        let Some(variants) = &self.subcommands else {
+            return Ok(());
+        };
+        let inherited: Vec<&Arg> = if globals.is_empty() {
+            self.args.iter().filter(|arg| arg.global).collect()
+        } else {
+            globals.to_vec()
+        };
+        for (position, variant) in variants.iter().enumerate() {
+            if variants[..position]
+                .iter()
+                .any(|other| other.name == variant.name)
+            {
+                return Err(format!("subcommand '{}' is declared twice", variant.name));
+            }
+            variant.spec.validate_under(&inherited, known)?;
+        }
+        Ok(())
+    }
 }
 
 /// One subcommand: its name, its one-line summary, its full description and its spec.

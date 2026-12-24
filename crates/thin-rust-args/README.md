@@ -31,6 +31,10 @@ that takes subcommands, its `Variant`s. An `Arg` has an identifier, a
 | `Multiple` | `--name VALUE` or `--name=VALUE` | Yes, in the order written |
 | `Positional` | A bare token, filling the next slot | One value per slot |
 
+`short` gives an option a one-letter alias, written `-x`, that takes its
+value from the next token. `many` lets the last positional take every
+remaining value. `h` and `V` belong to help and version.
+
 `parse_spec` walks the arguments through a `Spec` and returns a `Parsed`
 tree of `Matches`. `parse` does the same for a type that implements `Node`
 and builds the typed command from the tree. `ValueChoice` names the legal
@@ -50,6 +54,14 @@ values of a closed set.
 - `--help`, `-h`, `--version` and `-V` end the walk as `Outcome::Help` and
   `Outcome::Version`. A command with subcommands also accepts `help`.
 
+After `--` no token names a subcommand.
+
+The declaration is checked before any argument is read. `Spec::validate`
+refuses a name declared twice, a name reserved for help and version, a
+positional with an option name, an option without a long name, a repeating
+positional that is not last and a relation that names no declared
+argument. `parse_spec` returns that refusal as `UsageKind::Declaration`.
+
 ## Outcomes
 
 `Outcome::Usage` carries a `UsageError`: the `UsageKind` with its fields
@@ -62,20 +74,26 @@ version and 2 for a refusal. The host writes the text and exits.
 
 | Code | Fields |
 | --- | --- |
-| `usage` | `kind`, a record; `usage`, a message |
+| `usage` | `kind`, a record; `usage`, a message; `index`, unsigned or absent; `command`, text |
 | `usage-unknown-argument` | `argument` |
 | `usage-unknown-subcommand` | `name` |
 | `usage-missing-value` | `option`; `legal`, a list |
 | `usage-unexpected-value` | `option`; `value` |
 | `usage-invalid-utf8` | `option` |
 | `usage-invalid-value` | `option`; `value`; `reason`, a message; `legal`, a list |
-| `usage-repeated` | `option` |
+| `usage-repeated` | `option`; `first`, unsigned |
 | `usage-requires` | `option`; `needs` |
 | `usage-conflicts` | `option`; `other` |
 | `usage-missing-required` | `options`, a list |
 | `usage-missing-subcommand` | `command`; `subcommands`, a list |
 | `usage-declaration` | `message` |
 | `argument-value` | `message` |
+
+`index` counts from zero in the supplied arguments. It names the option
+for a missing value or a repetition and the token that holds the value for
+a refused value. It is absent when the line as a whole is refused. `first`
+is the position of the earlier occurrence. `command` is the path of the
+command that refused, from the root.
 
 ## License
 

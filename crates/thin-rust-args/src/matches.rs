@@ -77,6 +77,9 @@ pub struct Occurrence {
     pub id: &'static str,
     /// The value written, if any.
     pub value: Option<OsString>,
+    /// The position, in the supplied arguments, of the token that named the argument.
+    /// `None` for a declared default.
+    pub index: Option<usize>,
 }
 
 /// What the command line said about one argument.
@@ -183,6 +186,11 @@ impl Matches {
             Slot::Value(value) => Some(PathBuf::from(value)),
             Slot::Bare | Slot::Absent => None,
         }
+    }
+
+    /// Every path value of `id`, in the order written, with its native encoding.
+    pub fn paths(&self, id: &str) -> Vec<PathBuf> {
+        self.values(id).map(PathBuf::from).collect()
     }
 
     /// An optional-value path: `None` when absent, `Some(None)` when given bare.

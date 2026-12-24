@@ -55,6 +55,8 @@ pub enum UsageKind {
     Repeated {
         /// The option as declared.
         option: String,
+        /// The position of the first occurrence in the supplied arguments.
+        first: usize,
     },
     /// An option given without one it requires.
     Requires {
@@ -96,6 +98,13 @@ pub struct UsageError {
     pub kind: UsageKind,
     /// The usage line of the command that refused the line, empty when none applies.
     pub usage: String,
+    /// The position, in the supplied arguments, of the token that was refused: the
+    /// option for a missing value or a repetition, and the token holding the value for
+    /// a refused value. `None` when the line as a whole was refused.
+    pub index: Option<usize>,
+    /// The names of the command that refused the line, from the root, joined by spaces.
+    /// Empty when the declaration was refused.
+    pub command: String,
 }
 
 /// Writes the legal values of a closed set on their own line.
@@ -153,7 +162,7 @@ impl fmt::Display for UsageKind {
                     write_legal(f, legal)
                 }
             }
-            Self::Repeated { option } => {
+            Self::Repeated { option, .. } => {
                 write!(f, "the argument '{option}' cannot be used multiple times")
             }
             Self::Requires { option, needs } => {
@@ -218,7 +227,10 @@ impl thin_rust_error::StructuredError for UsageKind {
             "reason" => Message(reason),
             "legal" => List(legal.iter().map(|value| thin_rust_error::ErrorValue::Text(value))),
         },
-        Repeated { option } => "usage-repeated" { "option" => Text(option) },
+        Repeated { option, first } => "usage-repeated" {
+            "option" => Text(option),
+            "first" => Unsigned(*first as u128),
+        },
         Requires { option, needs } => "usage-requires" {
             "option" => Text(option),
             "needs" => Text(needs),
@@ -240,9 +252,14 @@ impl thin_rust_error::StructuredError for UsageKind {
 
 impl thin_rust_error::StructuredError for UsageError {
     thin_rust_error::error_visit! {
-        @record self { kind, usage } => "usage" {
+        @record self { kind, usage, index, command } => "usage" {
             "kind" => Record(&self.kind),
             "usage" => Message(&self.usage),
+            "index" => Value(self.index.map_or(
+                thin_rust_error::ErrorValue::Absent,
+                |index| thin_rust_error::ErrorValue::Unsigned(index as u128),
+            )),
+            "command" => Text(&self.command),
         }
     }
 }

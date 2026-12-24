@@ -1,0 +1,260 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The acceptance command of the argument contract, row by row.
+
+#![forbid(unsafe_code)]
+
+mod parcel_spec;
+
+use std::ffi::OsString;
+
+use parcel_spec::{META, Mode, spec};
+use thin_rust_args::{Arg, Kind, Outcome, Parsed, Spec, UsageError, UsageKind, parse_spec};
+
+fn run(tokens: &[&str]) -> Result<Parsed, Outcome> {
+    let tokens: Vec<OsString> = tokens.iter().map(OsString::from).collect();
+    parse_spec(&tokens, &META, &spec())
+}
+
+type Packed = (bool, Vec<String>, Option<Mode>, Vec<String>);
+
+/// The observations of an accepted `pack`: quiet, tags, mode and paths.
+fn pack(tokens: &[&str]) -> Option<Packed> {
+    let parsed = run(tokens).ok()?;
+    let pack = parsed.subcommand().ok()?;
+    let found = &pack.matches;
+    let paths = found
+        .paths("path")
+        .iter()
+        .map(|path| path.to_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    Some((
+        found.flag("quiet"),
+        found.strings("tag").ok()?,
+        found.choice::<Mode>("mode").ok()?,
+        paths,
+    ))
+}
+
+fn refusal(tokens: &[&str]) -> Option<Box<UsageError>> {
+    match run(tokens) {
+        Err(Outcome::Usage(refusal)) => Some(refusal),
+        _ => None,
+    }
+}
+
+fn texts(values: &[&str]) -> Vec<String> {
+    values.iter().map(|value| (*value).to_owned()).collect()
+}
+
+#[test]
+fn accepted_lines_keep_values_and_their_order() {
+    assert_eq!(pack(&["pack"]), Some((false, vec![], None, vec![])));
+    assert_eq!(
+        pack(&[
+            "pack",
+            "-q",
+            "--tag=a",
+            "--tag",
+            "b",
+            "--mode=small",
+            "file"
+        ]),
+        Some((
+            true,
+            texts(&["a", "b"]),
+            Some(Mode::Small),
+            texts(&["file"])
+        )),
+    );
+    // An attached value splits at the first `=`, and an empty one is a value.
+    let (_, tags, ..) = pack(&["pack", "--tag=", "--tag=x=y"]).expect("accepted");
+    assert_eq!(tags, texts(&["", "x=y"]));
+    // After `--` every token is a path, another `--` included.
+    assert_eq!(
+        pack(&["pack", "--", "-q", "--mode=x", "--"]),
+        Some((false, vec![], None, texts(&["-q", "--mode=x", "--"]))),
+    );
+    // An attached value may look like an option, and a lone hyphen is a value.
+    let (quiet, tags, ..) = pack(&["pack", "--tag=--quiet", "--tag", "-"]).expect("accepted");
+    assert!(!quiet);
+    assert_eq!(tags, texts(&["--quiet", "-"]));
+}
+
+#[test]
+fn a_missing_value_points_at_its_option_before_the_next_token_is_read() {
+    for line in [
+        &["pack", "--mode"][..],
+        &["pack", "--tag", "--", "file"],
+        &["pack", "--mode", "--quiet"],
+    ] {
+        let refusal = refusal(line).expect("a refusal");
+        assert!(
+            matches!(refusal.kind, UsageKind::MissingValue { .. }),
+            "{line:?}"
+        );
+        assert_eq!(refusal.index, Some(1), "{line:?}");
+        assert_eq!(refusal.command, "parcel pack");
+    }
+    let UsageKind::MissingValue { legal, .. } =
+        refusal(&["pack", "--mode"]).expect("a refusal").kind
+    else {
+        unreachable!("checked above")
+    };
+    assert_eq!(legal, texts(&["fast", "small"]));
+}
+
+#[test]
+fn a_refused_value_points_at_the_token_that_holds_it() {
+    let separate = refusal(&["pack", "--mode", "invalid"]).expect("a refusal");
+    assert_eq!(separate.index, Some(2));
+    let attached = refusal(&["pack", "--mode=faster"]).expect("a refusal");
+    assert_eq!(attached.index, Some(1));
+    let UsageKind::InvalidValue { value, legal, .. } = attached.kind else {
+        panic!("expected a refused value");
+    };
+    assert_eq!(value, "faster");
+    assert_eq!(legal, texts(&["fast", "small"]));
+}
+
+#[test]
+fn a_repeated_singleton_names_both_positions() {
+    let refusal = refusal(&["pack", "-q", "--quiet"]).expect("a refusal");
+    assert_eq!(refusal.index, Some(2));
+    assert!(matches!(refusal.kind, UsageKind::Repeated { first: 1, .. }));
+}
+
+#[test]
+fn unknown_names_are_refused_without_abbreviation() {
+    let option = refusal(&["pack", "--qui"]).expect("a refusal");
+    assert_eq!(option.index, Some(1));
+    assert!(matches!(
+        option.kind,
+        UsageKind::UnknownArgument { ref argument } if argument == "--qui"
+    ));
+    let command = refusal(&["packs"]).expect("a refusal");
+    assert_eq!(command.index, Some(0));
+    assert_eq!(command.command, "parcel");
+    assert!(matches!(
+        command.kind,
+        UsageKind::UnknownSubcommand { ref name } if name == "packs"
+    ));
+    // After `--` no token names a subcommand.
+    let literal = refusal(&["--", "pack"]).expect("a refusal");
+    assert_eq!(literal.index, Some(1));
+    assert!(matches!(literal.kind, UsageKind::UnknownArgument { .. }));
+}
+
+const PACK_HELP: &str = "\
+Usage: parcel pack [OPTIONS] [PATH]...
+
+Arguments:
+  [PATH]...  
+
+Options:
+  -q, --quiet
+          
+      --tag <TEXT>
+          
+      --mode <MODE>
+          [possible values: fast, small]
+  -h, --help
+          Print help
+  -V, --version
+          Print version
+";
+
+#[test]
+fn help_and_version_are_actions_with_exact_text() {
+    assert!(matches!(
+        run(&["--version"]),
+        Err(Outcome::Version(text)) if text == "parcel 1.0.0\n"
+    ));
+    match run(&["pack", "--help"]) {
+        Err(Outcome::Help(text)) => assert_eq!(text, PACK_HELP),
+        other => panic!("expected help, found {other:?}"),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_unix_path_keeps_its_bytes_and_a_text_value_refuses_them() {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
+    let bytes = OsString::from_vec(vec![0x61, 0xff, 0x62]);
+    let line = ["pack".into(), "--".into(), bytes.clone()];
+    let parsed = parse_spec(&line, &META, &spec()).expect("a path takes any bytes");
+    let paths = parsed.subcommand().expect("pack").matches.paths("path");
+    assert_eq!(paths[0].as_os_str().as_bytes(), [0x61, 0xff, 0x62]);
+
+    let line = ["pack".into(), "--tag".into(), bytes];
+    let Err(Outcome::Usage(refusal)) = parse_spec(&line, &META, &spec()) else {
+        panic!("a text value refuses bytes that are not UTF-8");
+    };
+    assert!(matches!(refusal.kind, UsageKind::InvalidUtf8 { .. }));
+    assert_eq!(refusal.index, Some(2));
+}
+
+fn option(id: &'static str, long: &'static str) -> Arg {
+    Arg::new(id, Kind::Value, "VALUE", "").long(long)
+}
+
+fn flat(args: Vec<Arg>) -> Spec {
+    Spec {
+        args,
+        groups: Vec::new(),
+        subcommands: None,
+    }
+}
+
+#[test]
+fn a_faulty_declaration_is_refused_before_any_argument_is_read() {
+    let faulty = [
+        flat(vec![option("a", "same"), option("b", "same")]),
+        flat(vec![option("a", "one"), option("a", "two")]),
+        flat(vec![
+            option("a", "one").short('x'),
+            option("b", "two").short('x'),
+        ]),
+        flat(vec![option("a", "one").short('h')]),
+        flat(vec![option("a", "one").short('V')]),
+        flat(vec![option("a", "help")]),
+        flat(vec![Arg::new("a", Kind::Value, "VALUE", "")]),
+        flat(vec![Arg::new("a", Kind::Positional, "A", "").long("a")]),
+        flat(vec![
+            Arg::new("a", Kind::Positional, "A", "").many(),
+            Arg::new("b", Kind::Positional, "B", ""),
+        ]),
+        flat(vec![option("a", "one").requires(&["absent"])]),
+    ];
+    for (position, declaration) in faulty.iter().enumerate() {
+        // Even a help request does not reach a faulty declaration.
+        let Err(Outcome::Usage(refusal)) = parse_spec(&["--help".into()], &META, declaration)
+        else {
+            panic!("declaration {position} must be refused");
+        };
+        assert!(
+            matches!(refusal.kind, UsageKind::Declaration { .. }),
+            "declaration {position}"
+        );
+        assert_eq!(refusal.index, None);
+    }
+    assert!(spec().validate().is_ok());
+}
+
+#[test]
+fn a_short_name_takes_its_value_from_the_next_token() {
+    let declaration = flat(vec![option("out", "out").short('o')]);
+    let line = ["-o".into(), "file".into()];
+    let parsed = parse_spec(&line, &META, &declaration).expect("the short form is accepted");
+    assert_eq!(parsed.matches.string("out").as_deref(), Ok("file"));
+    assert_eq!(parsed.matches.occurrences()[0].index, Some(0));
+    // A short name takes no attached value and does not combine with another.
+    for token in ["-ofile", "-o=file", "-oo"] {
+        let Err(Outcome::Usage(refusal)) = parse_spec(&[token.into()], &META, &declaration) else {
+            panic!("{token} must be refused");
+        };
+        assert!(matches!(refusal.kind, UsageKind::UnknownArgument { .. }));
+    }
+}

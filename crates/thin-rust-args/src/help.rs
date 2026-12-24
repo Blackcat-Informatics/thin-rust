@@ -94,8 +94,7 @@ pub(crate) fn usage_line(path: &str, spec: &Spec) -> String {
         line.extend([" <", &members.join("|"), ">"]);
     }
     for arg in spec.args.iter().filter(|arg| arg.kind == Kind::Positional) {
-        let (open, close) = if arg.required { ('<', '>') } else { ('[', ']') };
-        line.extend([" ", &open.to_string(), arg.value_name, &close.to_string()]);
+        line.extend([" ", &positional_name(arg)]);
     }
     if spec.subcommands.is_some() {
         line.push_str(" <COMMAND>");
@@ -189,19 +188,23 @@ fn push_command(out: &mut String, name: &str, summary: &str, width: usize) {
 }
 
 fn positional_name(arg: &Arg) -> String {
+    let more = if arg.many { "..." } else { "" };
     if arg.required {
-        format!("<{}>", arg.value_name)
+        format!("<{}>{more}", arg.value_name)
     } else {
-        format!("[{}]", arg.value_name)
+        format!("[{}]{more}", arg.value_name)
     }
 }
 
 fn option_name(arg: &Arg) -> String {
     let long = arg.long.unwrap_or_default();
+    let lead = arg
+        .short
+        .map_or_else(|| "      ".to_owned(), |short| format!("  -{short}, "));
     match arg.kind {
-        Kind::Switch => format!("      --{long}"),
-        Kind::Optional => format!("      --{long}[=<{}>]", arg.value_name),
-        _ => format!("      --{long} <{}>", arg.value_name),
+        Kind::Switch => format!("{lead}--{long}"),
+        Kind::Optional => format!("{lead}--{long}[=<{}>]", arg.value_name),
+        _ => format!("{lead}--{long} <{}>", arg.value_name),
     }
 }
 

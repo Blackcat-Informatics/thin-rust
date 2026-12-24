@@ -12,7 +12,7 @@
 //! Parsing reads only its arguments. It never reads the environment, the filesystem or
 //! the terminal, so the same arguments produce the same outcome on every host. A refusal
 //! is an [`Outcome::Usage`] carrying the complete diagnostic; the binary writes it to
-//! standard error and exits 2.
+//! standard error and exits 2. A declaration is checked before any argument is read.
 
 #![forbid(unsafe_code)]
 
