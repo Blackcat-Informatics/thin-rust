@@ -35,8 +35,8 @@ changes. See the [documentation credits](PROVENANCE.md#repository-materials).
 
 ## Contributions
 
-Supply only original code that you can offer under all three licenses.
-The [clean-room rules](GOALS.md#clean-room-implementations) also apply to
-work whose copyright holder could authorize a copy. Keep externally licensed
+Supply only code that you can offer under all three licenses. The
+[origin rule](GOALS.md#verified-origin) decides whether existing source
+moves here or is written anew. Keep externally licensed
 data and derived tables outside the base crates. Record the evidence
 described in [Provenance](PROVENANCE.md) before release.

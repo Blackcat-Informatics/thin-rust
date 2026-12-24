@@ -24,7 +24,7 @@ hook and CI check the file against the checkout before release.
 | --- | --- |
 | `crate`, `version` | Package name and version as strings |
 | `license` | The exact [code license expression](../LICENSING.md#code) |
-| `origin` | Independent authorship, approved references and evidence of rights |
+| `origin` | For moved source, the donor repository, revision and paths. For rewritten source, the authorship and approved references. Evidence of rights in both cases |
 | `review` | The review record for those claims |
 | `files` | An object mapping each reviewed archive path to its lowercase SHA-256 digest |
 | `unshipped` | An optional object mapping each reviewed package file excluded from the archive to its lowercase SHA-256 digest, including excluded tests and benchmarks |
@@ -38,7 +38,7 @@ Cargo's normalized manifest, lockfile and Git metadata separately. It
 rejects additional files. Review the actual inputs before approving their
 digests. Use `sha256sum` on the reviewed bytes. Keep inventory paths
 unique across both file lists. Automated checks cannot establish
-independent authorship.
+an origin.
 
 ## Rehearse
 

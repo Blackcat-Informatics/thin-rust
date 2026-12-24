@@ -1,0 +1,67 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# One copy with Census
+
+Each operation has one home. Census, the duplicate-code detector from
+`cargo-raf-census`, enforces that in thin-rust and in every project that
+uses a thin-rust crate. This chapter gives the rules a consumer adds.
+
+## In thin-rust
+
+`make census` checks the workspace against its `helpers-ledger.ttl` and
+`census-debt.ttl` with production Clippy evidence. A body that matches
+another body in the workspace fails. `make policy` fails any dependency
+of a crate that is not another thin-rust crate, including build and
+development dependencies.
+
+## In a consumer
+
+A consumer adopts a crate in the change that deletes its local copy. The
+same change adds three rules. None of them starts earlier, so code that
+still waits for its move does not fail the consumer's checks.
+
+### Ban copies
+
+Add the family reference to `helpers-ledger.ttl` and seal the ledger again.
+
+```sh
+printf '%s\n' '<> <https://blackcatinformatics.ca/raf/report/1#reference> "thin-rust-*" .' >> helpers-ledger.ttl
+cargo raf-census reseal --in-place
+```
+
+A reference that no job names as a home bans every copy. A function or
+forwarding shim whose normalized body equals a body in a `thin-rust-*`
+dependency is a `REFERENCE-COPY` finding. No debt record can hold it. The
+reference refuses when the consumer depends on no `thin-rust-*` package.
+
+Seal the registry packages when running the check. State the complete
+feature set of each sealed package. thin-rust crates have none.
+
+```sh
+cargo raf-census check \
+  --seal-registry 'thin-rust-*' \
+  --registry-features thin-rust-error= \
+  --registry-features thin-rust-args=
+```
+
+The command reads each archive from Cargo's registry cache and compares
+it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
+
+### Ban competing crates
+
+Deny the packages that do the same job in `deny.toml`. The table lists
+the first ones for each thin-rust crate.
+
+| thin-rust crate | Denied packages |
+| --- | --- |
+| `thin-rust-error` | `anyhow`, `eyre`, `miette`, `snafu`, `thiserror` |
+| `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
+
+### Ban local alternatives
+
+Declare one enforced job for each adopted crate. Its home is the crate's
+public interface. Its forbidden patterns name the paths of the denied
+packages and the local constructs that would replace the crate, such as a
+second trait for field inspection or an option loop over the process
+arguments outside the host binary.

@@ -1,0 +1,35 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# How to optimize with thin-rust
+
+Decide what the caller needs before measuring: the operation, its inputs,
+the limits and the target. Hold them fixed across runs. The
+[measurement guide](measurements.md) defines the baseline format and the
+conditions to record.
+
+## Choosing an operation
+
+- Prefer the operation that borrows its input and writes to a buffer the
+  caller owns. An allocating convenience exists for the common case.
+- Take one crate for one job. A crate brings only the thin-rust crates its
+  own work requires, so the cost of a capability is visible in the graph.
+- Pass explicit limits. A refusal at a limit costs less than work that
+  runs out of memory.
+
+## Measuring a change
+
+Measure the complete calling operation as well as the hot loop. Record
+elapsed time, allocation calls, requested bytes, peak live bytes and
+retained bytes separately. Compare the same workload on a native host and
+in WebAssembly before attributing a gain to a specialized kernel.
+
+## Crate guides
+
+Each crate under `crates/` keeps an `OPTIMIZATIONS.md` with five sections:
+**Automatic**, **Opt-in**, **Maximum throughput**, **Minimum memory** and
+**Trade-offs**. Link each guide once in this table. `make policy` checks
+the guides and the table together.
+
+| Package | First choice |
+| --- | --- |

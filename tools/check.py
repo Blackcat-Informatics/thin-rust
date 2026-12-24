@@ -6,9 +6,11 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 from provenance import CODE, DOCS, LICENSES, require, spdx, verify_sources
@@ -61,7 +63,57 @@ def staged():
             subprocess.run(["prose-check", *prose], check=True)
 
 
+SECTIONS = ("Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
+OPTIMIZE = "docs/HOW_TO_OPTIMIZE.md"
+USES = "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md"
+
+
+def check_guides(root):
+    """Require one optimization guide, one table row and one uses entry per crate."""
+    crates = {}
+    for manifest in sorted((root / "crates").glob("*/Cargo.toml")):
+        name = tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["name"]
+        crates[name] = manifest.parent
+    problems = []
+    rows = Counter()
+    for line in (root / OPTIMIZE).read_text(encoding="utf-8").splitlines():
+        row = line.strip()
+        if not row.startswith("|") or row.startswith("| Package |") or not row.strip("| -:"):
+            continue
+        links = re.findall(r"\[[^]]+\]\(([^)]+)\)", row)
+        if len(links) != 1:
+            problems.append(f"{OPTIMIZE} needs one guide link per package row: {row}")
+            continue
+        rows[links[0]] += 1
+    entries = Counter(
+        re.findall(r"^### `([^`]+)`$", (root / USES).read_text(encoding="utf-8"), re.M)
+    )
+    for name, folder in crates.items():
+        guide = folder / "OPTIMIZATIONS.md"
+        target = f"../{guide.relative_to(root).as_posix()}"
+        if rows.pop(target, 0) != 1:
+            problems.append(f"{OPTIMIZE} needs exactly one row linking {target}")
+        if entries.pop(name, 0) != 1:
+            problems.append(f"{USES} needs exactly one '### `{name}`' entry")
+        if not guide.is_file():
+            problems.append(f"Missing {guide.relative_to(root)}")
+            continue
+        sections = Counter()
+        for section in re.split(r"^## ", guide.read_text(encoding="utf-8"), flags=re.M)[1:]:
+            heading, _, body = section.partition("\n")
+            sections[heading.strip()] += 1 if body.strip() else 2
+        for section in SECTIONS:
+            if sections[section] != 1:
+                problems.append(
+                    f"{guide.relative_to(root)} needs one nonempty '## {section}' section"
+                )
+    problems += [f"{OPTIMIZE} links an unknown package guide: {t}" for t in sorted(rows)]
+    problems += [f"{USES} describes an unknown crate: {name}" for name in sorted(entries)]
+    require(not problems, "\n".join(problems))
+
+
 def workspace():
+    check_guides(Path.cwd())
     manifest = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
     defaults = manifest["package"]
     require(
@@ -101,8 +153,6 @@ def workspace():
             f"{name}: expected a library",
         )
         for dep in pkg["dependencies"]:
-            if dep["kind"] == "dev":
-                continue
             require(
                 dep.get("path")
                 and Path(dep["path"]) in folders
@@ -117,11 +167,10 @@ def workspace():
         for node in graph["resolve"]["nodes"]:
             if node["id"] in members:
                 for edge in node["deps"]:
-                    if any(kind["kind"] != "dev" for kind in edge["dep_kinds"]):
-                        require(
-                            edge["pkg"] in members,
-                            f"external dependency: {edge['pkg']}",
-                        )
+                    require(
+                        edge["pkg"] in members,
+                        f"external dependency: {edge['pkg']}",
+                    )
     return packages
 
 

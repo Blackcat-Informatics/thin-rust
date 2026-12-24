@@ -8,11 +8,18 @@ Read the [goals](GOALS.md), [implementation plan](PLAN.md) and
 `.goals` links to the goals. The [README](README.md) defines the project
 terms, tool versions and check commands.
 
-## Independent libraries
+## Libraries
 
-- Follow the [clean-room procedure](PLAN.md#separate-specification-from-implementation)
-  for every implementation. Keep reference source, patches, test bodies
-  and separately licensed data out of the implementation context.
+- Apply the [origin rule](GOALS.md#verified-origin). Move source with a
+  verified origin by the [move procedure](PLAN.md#move-code-with-a-verified-origin)
+  and delete it from its donor. Write a part with a doubtful origin by the
+  [rewrite procedure](PLAN.md#rewrite-code-with-a-doubtful-origin), with
+  the doubtful source kept out of the implementation context.
+- Give each crate an `OPTIMIZATIONS.md` and an entry in the
+  [optimization guide](docs/HOW_TO_OPTIMIZE.md) and the
+  [guide to uses](docs/THIN-RUST-FOR-FUN-AND-PROFIT.md).
+- Keep one copy of each operation. Follow the [Census guide](docs/census.md)
+  when a consumer adopts a crate.
 - Add a crate under `crates/` with its first working operation and caller.
   Inherit package metadata and lints. Declare versions for internal
   dependencies once in `[workspace.dependencies]`.
