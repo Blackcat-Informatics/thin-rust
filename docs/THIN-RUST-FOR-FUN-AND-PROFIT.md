@@ -74,11 +74,12 @@ borrows of the original error, and can skip a nested value, stop or fail.
 **Why use it.** A caller branches on a code and a field, not on the words
 of a message. One error serves a terminal, a log, a wire format and a host
 that prints nothing, and inspection allocates nothing. `error_visit!`
-fails the build when a variant or field has no report.
+fails the build when its pattern omits a variant or field.
 
 **Where it came from.** The error inspection module of PurRDF's
-`purrdf-hash`, where every crate of that workspace reports its failures
-through it. Skipping, stopping and visitor failure were added here.
+`purrdf-hash`, through which the crates of that workspace report their
+failures, and the conversion macro of `purrdf-lex`. Skipping, stopping and
+visitor failure were added here.
 
 **Alternative uses.** The first was compiled and run as the crate's
 portable example. The others were not compiled or run for this guide.

@@ -19,8 +19,8 @@ thin-rust-error = "0.1"
 ## Producing an error
 
 Implement `StructuredError` with `error_visit!`. The macro matches every
-variant and binds every field, so a new variant or field fails to compile
-until the visitor reports it.
+variant and names every field in its pattern, so a new variant or field
+fails to compile until the pattern lists it.
 
 ```rust
 use thin_rust_error::StructuredError;
@@ -49,6 +49,11 @@ for a value built by an expression. For a struct, write
 `error_sources!` implements `std::error::Error::source` from the variants
 that hold a cause. The source is the original value: its address and type
 are unchanged, and nothing is rendered.
+
+`variant_from!` implements `From<Source>` for an error by wrapping the
+source in one variant, which is the conversion `?` applies. The source
+moves in once. The `as` form stores a rendering of the source and is the
+only form that turns a cause into text.
 
 ## Consuming an error
 

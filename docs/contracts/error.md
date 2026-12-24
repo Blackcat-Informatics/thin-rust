@@ -10,7 +10,8 @@ can all use the same contract.
 
 ## Origin and references
 
-`thin-rust-error` moves the error inspection module of `purrdf-hash` under
+`thin-rust-error` moves the error inspection module of `purrdf-hash` and
+the conversion macro of `purrdf-lex` under
 the [move procedure](../../PLAN.md#move-code-with-a-verified-origin). Record
 the donor revision, paths and origin review in the
 [contribution inventory](../../PROVENANCE.md#library-contributions).
@@ -28,7 +29,8 @@ list or a record. `ErrorValue` is the closed set of value kinds. A nested
 error or record is a borrowed value, `ErrorValue::Cause` or
 `ErrorValue::Record`, which the consumer enters by visiting it.
 `error_sources!` implements the standard `source` from the variants that
-hold a cause.
+hold a cause. `variant_from!` implements `From` for an error by wrapping a
+source in one variant.
 
 A consumer that reads everything implements `ErrorVisitor`. A consumer
 that skips, stops or fails implements `ControlledVisitor` and calls
@@ -56,6 +58,9 @@ failure. A producer serves both without change.
 - Inspection neither renders a diagnostic nor allocates, clones, performs
   I/O or panics on valid inputs. Visiting a record takes work proportional
   to the fields visited. Leave traversal of a cause chain to the caller.
+- A conversion macro evaluates its input once. Conversion preserves the
+  source and its type when the destination has a cause. No conversion
+  implicitly flattens the cause into text.
 - A declared source is the original cause: the same address and type,
   with no conversion to text. Capturing an I/O error in `IoFailure` keeps
   the original error and its cause. The public interface and the macros
@@ -76,6 +81,7 @@ signed zero.
 | Skip `parts` | Observe the two earlier fields and the cause without entering either list element. |
 | Stop at `prefix` | Visit no later field or cause. A new visit still sees the complete error. |
 | Return a visitor failure on the first record | Return the same failure without entering the second record. |
+| Convert a cause produced by a counted expression | Evaluate it once and preserve access to the original cause through the standard error interface. |
 | Ask an error for its declared source | Return the original cause at its address with its type, without rendering it. |
 | Visit an error with no fields or cause | Return its code, an empty field sequence and no cause. |
 | Stop or skip under a producer that never asks whether the visit stopped | Deliver no event after the stop, and none inside the skipped value. |

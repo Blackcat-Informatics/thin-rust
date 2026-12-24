@@ -18,6 +18,7 @@ pub enum Flow {
 }
 
 /// How a visit driven by [`inspect`] ended.
+#[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Inspection {
     /// The producer reported every event that the visitor did not skip.
@@ -29,7 +30,8 @@ pub enum Inspection {
 /// Receives the events of [`ErrorVisitor`] and decides after each one whether
 /// the visit continues.
 ///
-/// Returning `Err` stops the visit. [`inspect`] hands that failure back
+/// A producer keeps each list and record balanced: every begin has its own
+/// end, in order. Returning `Err` stops the visit. [`inspect`] hands that failure back
 /// unchanged. A borrowed [`ErrorValue::Cause`] or [`ErrorValue::Record`] is
 /// skipped by not visiting it.
 pub trait ControlledVisitor<'error> {

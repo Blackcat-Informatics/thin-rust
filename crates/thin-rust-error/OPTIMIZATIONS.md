@@ -40,10 +40,11 @@ payload.
 
 ## Trade-offs
 
-`ErrorVisitor` cannot stop, skip or fail, and it never drops a field by
-default. `ControlledVisitor` adds one branch per event and a `Result` per
-call. A producer that ignores `is_stopped` still runs to its end after a
-stop, with every later event dropped, so its work is bounded by its field
-count and not by the consumer. `IoFailure` captures the message of an
+An `ErrorVisitor` cannot skip or fail, and it receives every field unless
+it overrides `is_stopped`. One that does override it sees no end for a
+list or record open at the stop. `ControlledVisitor` adds one branch per
+event and a `Result` per call. A producer that ignores `is_stopped` still
+runs to its end after a stop, with every later event dropped, so its work
+is bounded by its field count and not by the consumer. `IoFailure` captures the message of an
 opaque I/O error once, when it is built, which allocates outside
 inspection.

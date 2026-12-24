@@ -183,6 +183,9 @@ impl<'error> ControlledVisitor<'error> for Trace<'error> {
     }
 
     fn begin_list(&mut self, name: Option<&'static str>, length: usize) -> Result<Flow, Refused> {
+        if name.is_some() && name == self.stop_at {
+            return Ok(Flow::Stop);
+        }
         if name.is_some() && name == self.skip_list {
             return Ok(Flow::Skip);
         }
@@ -382,8 +385,10 @@ impl<'error> ControlledVisitor<'error> for Count {
         _: Option<&'static str>,
         value: ErrorValue<'error>,
     ) -> Result<Flow, Infallible> {
-        if let ErrorValue::Record(nested) | ErrorValue::Cause(nested) = value {
-            inspect(nested, self)?;
+        if let ErrorValue::Record(nested) | ErrorValue::Cause(nested) = value
+            && inspect(nested, self)? == Inspection::Stopped
+        {
+            return Ok(Flow::Stop);
         }
         Ok(self.one())
     }
@@ -448,4 +453,52 @@ fn a_declared_source_is_the_original_cause_with_its_type() {
     assert!(core::ptr::addr_eq(source, core::ptr::from_ref(original)));
     assert!(source.is::<Silent>());
     assert!(Wrapped::Plain.source().is_none());
+}
+
+/// Counts how often the producer computes its later fields.
+struct Costly<'count> {
+    computed: &'count core::cell::Cell<usize>,
+    entries: [u8; 3],
+}
+
+impl Costly<'_> {
+    fn compute(&self, value: u8) -> u128 {
+        self.computed.set(self.computed.get() + 1);
+        u128::from(value)
+    }
+}
+
+impl StructuredError for Costly<'_> {
+    thin_rust_error::error_visit! {
+        @record self { computed, entries } => "costly" {
+            "first" => Unsigned(self.compute(1)),
+            "entries" => List(self.entries.iter().map(|entry| ErrorValue::Unsigned(self.compute(*entry)))),
+            "last" => Unsigned(self.compute(9)),
+        }
+    }
+}
+
+#[test]
+fn a_macro_producer_computes_nothing_after_a_stop() {
+    let computed = core::cell::Cell::new(0);
+    let error = Costly {
+        computed: &computed,
+        entries: [2, 3, 4],
+    };
+    let mut at_first = Trace {
+        stop_at: Some("first"),
+        ..Trace::default()
+    };
+    assert_eq!(inspect(&error, &mut at_first), Ok(Inspection::Stopped));
+    assert_eq!(computed.get(), 1);
+
+    // A stop at the list computes no entry and not the field after it.
+    computed.set(0);
+    let mut at_list = Trace {
+        stop_at: Some("entries"),
+        ..Trace::default()
+    };
+    assert_eq!(inspect(&error, &mut at_list), Ok(Inspection::Stopped));
+    assert_eq!(at_list.text, "costly;first=u1;");
+    assert_eq!(computed.get(), 1);
 }

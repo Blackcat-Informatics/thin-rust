@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 mod control;
+mod convert;
 mod io;
 pub use control::{ControlledVisitor, Flow, Inspection, inspect};
 pub use io::{IoFailure, io_error};
@@ -331,6 +332,9 @@ pub trait ErrorVisitor<'error> {
     /// Whether the consumer has stopped the visit. A producer may return as
     /// soon as this is true and may also ignore it: [`inspect`] delivers no
     /// event after a stop either way. A visitor without control never stops.
+    ///
+    /// A visitor that returns true must accept that the producer returns at
+    /// once, without the end of a list or record it has begun.
     fn is_stopped(&self) -> bool {
         false
     }
@@ -391,13 +395,15 @@ impl<T: StructuredError + ?Sized> StructuredError for &T {
 pub fn visit_list<'error>(
     visitor: &mut dyn ErrorVisitor<'error>,
     name: Option<&'static str>,
-    values: impl ExactSizeIterator<Item = ErrorValue<'error>>,
+    mut values: impl ExactSizeIterator<Item = ErrorValue<'error>>,
 ) {
     visitor.begin_list(name, values.len());
-    for value in values {
+    loop {
+        // Ask before taking an entry, so that a stop computes no further one.
         if visitor.is_stopped() {
             return;
         }
+        let Some(value) = values.next() else { break };
         visitor.value(None, value);
     }
     visitor.end_list();

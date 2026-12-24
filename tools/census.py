@@ -17,9 +17,12 @@ STRICT = "--require-module-paths-in-package"
 DONORS = Path("census-donors.toml")
 REVISION = re.compile(r"[0-9a-f]{40}")
 REPORT = "https://blackcatinformatics.ca/raf/report/1#"
-TRIPLE = re.compile(
-    rf'<([^>]*)> <{re.escape(REPORT)}(consumer|package)> (?:<([^>]*)>|"([^"]*)") \.'
-)
+FORM = "6"
+RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+INTEGER = "http://www.w3.org/2001/XMLSchema#integer"
+HEADER = re.compile(rf"<([^>]*)> <{RDF_TYPE}> <{re.escape(REPORT)}ReferenceMatches> \.")
+CONSUMER = re.compile(rf"<[^>]*> <{re.escape(REPORT)}consumer> <([^>]*)> \.")
+PACKAGE = re.compile(rf'<([^>]*)> <{re.escape(REPORT)}package> "([^"\\]*)" \.')
 
 
 def require_version(reported):
@@ -51,17 +54,37 @@ def read_donors(text):
 
 
 def retired_copies(report, crates):
-    """Return the workspace units of retired crates that the donor still holds."""
+    """Return the workspace units of retired crates that the donor still holds.
+
+    Refuse a report that is not a comparison in the known form, so that a
+    changed report cannot read as a donor without copies.
+    """
+    lines = report.splitlines()
+    roots = [match[1] for line in lines if (match := HEADER.fullmatch(line))]
+    if len(roots) != 1:
+        raise SystemExit("The comparison is not one ReferenceMatches report")
+    form = f'<{roots[0]}> <{REPORT}reportForm> "{FORM}"^^<{INTEGER}> .'
+    if form not in lines:
+        raise SystemExit(f"The comparison is not in report form {FORM}")
     consumers = set()
     packages = {}
-    for line in report.splitlines():
-        triple = TRIPLE.fullmatch(line)
-        if triple is None:
-            continue
-        if triple[2] == "consumer" and triple[3] is not None:
-            consumers.add(triple[3])
-        elif triple[2] == "package" and triple[4] is not None:
-            packages[triple[1]] = triple[4]
+    for line in lines:
+        if f"<{REPORT}consumer>" in line:
+            match = CONSUMER.fullmatch(line)
+            if match is None:
+                raise SystemExit(f"Unreadable consumer in the comparison: {line}")
+            consumers.add(match[1])
+        elif f"<{REPORT}package>" in line:
+            match = PACKAGE.fullmatch(line)
+            if match is None:
+                raise SystemExit(f"Unreadable package in the comparison: {line}")
+            packages[match[1]] = match[2]
+    witnesses = sum(f"<{REPORT}witness>" in line for line in lines)
+    stated = sum(f"<{REPORT}consumer>" in line for line in lines)
+    if witnesses != stated:
+        raise SystemExit(
+            f"The comparison has {witnesses} witnesses and {stated} consumers"
+        )
     unknown = sorted(consumers - packages.keys())
     if unknown:
         raise SystemExit(f"The comparison names no package for {unknown[0]}")
@@ -73,6 +96,9 @@ def retired_copies(report, crates):
 def check_donors():
     """Fail when a donor still holds a body of a crate it has retired."""
     for name, donor in read_donors(DONORS.read_text(encoding="utf-8")).items():
+        for crate in donor["crates"]:
+            if not (Path("crates") / crate / "Cargo.toml").is_file():
+                raise SystemExit(f"{DONORS}: {name} lists {crate}, not a crate here")
         report = subprocess.run(
             [
                 CENSUS,
