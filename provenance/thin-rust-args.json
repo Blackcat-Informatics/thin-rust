@@ -1,0 +1,21 @@
+{
+  "crate": "thin-rust-args",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e, path crates/args: src/error.rs, src/help.rs, src/lib.rs, src/matches.rs, src/parse.rs, src/spec.rs and tests/structured_errors.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of the seven files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0, and they keep those licenses here. Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision: the crate depends on the donor's error inspection module, which is thin-rust-error here, and its test on the donor's test support crate; the donor license inventory and provenance records name no other origin for the path; the revision history of the path shows one author; the source cites no other implementation and holds no derived table. The parser replaced an outside argument parser in the donor's command, and its help and refusal texts follow the layout that command had; the records do not state whether any outside text was read. Changes after the move, in the six source files: the copyright line keeps the holder and year, gains the registered mark where it was absent and drops the contact address; paths name thin-rust-error; the crate documentation names no donor command or site and the crate root prohibits unsafe code; lint allowances become expectations and one that no longer applies is removed; must_use on the accessors the workspace lints name; one match on an optional inline value is written as if and else. tests/structured_errors.rs reads the refusal with a visitor defined in the test in place of the donor's test support crate.",
+  "files": {
+    "Cargo.toml.orig": "77873c4a6f2cec9940f3781a60a5470839783dfb6851d052fa749ab4525e740e",
+    "OPTIMIZATIONS.md": "a88e46ab5aece1c11e7f53991022db4474ec2574bc9ac2bb98142f4d16089a7d",
+    "README.md": "721f396acf13aa573930ab725c846bd5ec703caaeb5e25d196a002ad2396440c",
+    "src/error.rs": "ccff4d2b28ac1608bff218d9a83268f54fdbe7a4399370cb4441870360b2da2e",
+    "src/help.rs": "f852c6ef6355afe005747f541987375c93b62e564ac4656619d3f5e15c6b8ca9",
+    "src/lib.rs": "971f802e5ab9f28f8096bc2ca278e2ef3a43a7746b0043460486de7aff0e878b",
+    "src/matches.rs": "5a9065096276681539428886d7f7852eaf11662e20c643acf1cfccdb9c684d8a",
+    "src/parse.rs": "f620bbda6a83e0f8025270d2260b9560e2baf72db33417f3a6bcd236ce09db6f",
+    "src/spec.rs": "cc52802f863b25b6c3f2783bc7eae798da9d69913709000b6a3071ddb6b545d1",
+    "tests/structured_errors.rs": "2298d79ef8b5022affe430fd4a27530564615a419a84220aace5035b567548b8"
+  },
+  "generated": {},
+  "dependencies": {}
+}

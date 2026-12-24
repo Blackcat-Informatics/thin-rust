@@ -7,6 +7,13 @@ name = "thin-rust-alloc-probe"
 version = "0.1.0"
 
 [[package]]
+name = "thin-rust-args"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-error",
+]
+
+[[package]]
 name = "thin-rust-error"
 version = "0.1.0"
 dependencies = [
