@@ -73,19 +73,47 @@ class UnsafePolicy(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
-    def crate(self, name, source):
-        folder = self.root / "crates" / name
-        (folder / "src").mkdir(parents=True)
-        (folder / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n')
-        (folder / "src/lib.rs").write_text(source)
+    def package(self, **sources):
+        targets = []
+        for name, source in sources.items():
+            path = self.root / f"{name}.rs"
+            path.write_text(source)
+            targets.append({"src_path": str(path)})
+        return {"targets": targets, "dependencies": []}
 
-    def test_shipped_library_must_forbid_unsafe_code(self):
-        self.crate("thin-rust-alloc-probe", "unsafe impl Send for A {}\n")
-        self.crate("thin-rust-a", "//! Docs.\n#![forbid(unsafe_code)]\n")
-        check.check_unsafe(self.root)
-        self.crate("thin-rust-b", "//! Docs.\n// #![forbid(unsafe_code)]\n")
-        with self.assertRaisesRegex(SystemExit, "thin-rust-b/src/lib.rs"):
-            check.check_unsafe(self.root)
+    def test_first_item_after_comments_must_forbid_unsafe_code(self):
+        forbid = check.FORBID
+        self.assertTrue(check.forbids_unsafe(f"// SPDX\n\n//! Docs.\n/* note */\n{forbid}\n"))
+        for source in (
+            "",
+            "//! Docs.\nfn main() {}\n",
+            f"/* {forbid} */\nfn main() {{}}\n",
+            f"// {forbid}\nfn main() {{}}\n",
+            f"#![expect(unsafe_code)]\n{forbid}\n",
+        ):
+            with self.subTest(source=source):
+                self.assertFalse(check.forbids_unsafe(source))
+
+    def test_every_target_of_a_shipped_crate_is_checked(self):
+        clean = f"{check.FORBID}\n"
+        tool = self.package(lib="unsafe impl Send for A {}\n")
+        check.check_unsafe({"thin-rust-alloc-probe": tool})
+        check.check_unsafe({"thin-rust-a": self.package(lib=clean, build=clean)})
+        for target in ("main", "build", "real"):
+            with self.subTest(target=target):
+                seeded = self.package(lib=clean, **{target: "fn main() { unsafe {} }\n"})
+                with self.assertRaisesRegex(SystemExit, f"{target}.rs"):
+                    check.check_unsafe({"thin-rust-a": seeded})
+
+    def test_development_tool_is_a_dev_dependency_only(self):
+        def uses(kind):
+            dep = {"name": "thin-rust-alloc-probe", "kind": kind}
+            return {"thin-rust-a": {"dependencies": [dep]}}
+
+        check.check_dev_tool_edges(uses("dev"))
+        for kind in (None, "build"):
+            with self.subTest(kind=kind), self.assertRaisesRegex(SystemExit, "development tool"):
+                check.check_dev_tool_edges(uses(kind))
 
 
 if __name__ == "__main__":

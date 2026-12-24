@@ -10,15 +10,15 @@ use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 #[global_allocator]
 static GLOBAL: CountingAllocator = CountingAllocator;
 
-const BYTES: usize = 4096;
+const BYTES: u32 = 4096;
 
 fn main() {
     let window = CurrentThreadWindow::open();
-    let buffer = black_box(vec![0_u8; BYTES]);
+    let buffer = black_box(vec![0_u8; BYTES as usize]);
     let measured = window.close();
     assert_eq!(measured.allocations, 1);
-    assert_eq!(measured.requested_bytes, BYTES as u64);
-    assert!(measured.retained_bytes >= 0);
+    assert_eq!(measured.requested_bytes, u64::from(BYTES));
+    assert_eq!(measured.retained_bytes, i64::from(BYTES));
 
     let window = CurrentThreadWindow::open();
     let total: u64 = buffer.iter().map(|byte| u64::from(*byte)).sum();

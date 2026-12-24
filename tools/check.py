@@ -66,16 +66,36 @@ def staged():
 DEV_TOOLS = {"thin-rust-alloc-probe"}
 
 
-def check_unsafe(root):
-    """Require every crate except a development tool to forbid unsafe code."""
-    for manifest in sorted((root / "crates").glob("*/Cargo.toml")):
-        name = tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["name"]
-        library = manifest.parent / "src/lib.rs"
-        lines = library.read_text(encoding="utf-8").splitlines() if library.is_file() else []
-        require(
-            name in DEV_TOOLS or "#![forbid(unsafe_code)]" in lines,
-            f"{library.relative_to(root)}: a shipped library starts with #![forbid(unsafe_code)]",
-        )
+FORBID = "#![forbid(unsafe_code)]"
+COMMENTS = re.compile(r"(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
+
+
+def forbids_unsafe(source):
+    """Accept a crate root whose first item after comments forbids unsafe code."""
+    return source[COMMENTS.match(source).end() :].startswith(FORBID)
+
+
+def check_unsafe(packages):
+    """Check every target root, including build scripts, tests and examples."""
+    for name, pkg in packages.items():
+        if name in DEV_TOOLS:
+            continue
+        for target in pkg["targets"]:
+            path = Path(target["src_path"])
+            require(
+                forbids_unsafe(path.read_text(encoding="utf-8")),
+                f"{path}: start each target of a shipped crate with {FORBID}",
+            )
+
+
+def check_dev_tool_edges(packages):
+    """Refuse a normal or build dependency on a development tool."""
+    for name, pkg in packages.items():
+        for dep in pkg["dependencies"]:
+            require(
+                dep["kind"] == "dev" or dep["name"] not in DEV_TOOLS,
+                f"{name}: {dep['name']} is a development tool; use a dev-dependency",
+            )
 
 
 SECTIONS = ("Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
@@ -129,7 +149,6 @@ def check_guides(root):
 
 def workspace():
     check_guides(Path.cwd())
-    check_unsafe(Path.cwd())
     manifest = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
     defaults = manifest["package"]
     require(
@@ -174,10 +193,6 @@ def workspace():
         )
         for dep in pkg["dependencies"]:
             require(
-                dep["kind"] == "dev" or dep["name"] not in DEV_TOOLS,
-                f"{name}: {dep['name']} is a development tool; use a dev-dependency",
-            )
-            require(
                 dep.get("path")
                 and Path(dep["path"]) in folders
                 and dep["name"] in packages
@@ -185,6 +200,8 @@ def workspace():
                 and dep["req"] != "*",
                 f"{name}: use a versioned workspace dependency for {dep['name']}",
             )
+    check_unsafe(packages)
+    check_dev_tool_edges(packages)
     if packages:
         graph = json.loads(subprocess.check_output(command))
         members = set(graph["workspace_members"])

@@ -1,16 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! One counting allocator for the whole workspace, and the two measurement
-//! windows that read it.
+//! One counting allocator and the two measurement windows that read it.
 //!
-//! Every allocation claim in this repository — "iteration allocates nothing",
-//! "the fused frontier's peak is bounded by the profile", "this validation phase
-//! costs N allocations" — is operational: a `#[global_allocator]` counts, a
-//! window brackets the measured region, and the numbers come out the other side.
-//! What each of those claims needed was the same instrument, so it lives here
-//! once instead of being re-derived per test file, where every copy was free to
-//! drift in what it counted and in which threads it counted on.
+//! An allocation claim such as "iteration allocates nothing" or "this phase
+//! costs N allocations" is operational: a `#[global_allocator]` counts, a
+//! window brackets the measured region, and the numbers come out the other
+//! side. Every such claim needs the same instrument, so it lives here once.
+//! A copy per test file is free to drift in what it counts and in which
+//! threads it counts on.
 //!
 //! # The allocator is installed by the binary, not by this crate
 //!
@@ -69,11 +67,6 @@
 //!   moves; they are not an RSS measurement.
 //!
 //! The crate's `OPTIMIZATIONS.md` describes how to use the figures.
-
-#![expect(
-    unsafe_code,
-    reason = "a global allocator is an unsafe trait; each method forwards the exact arguments of its caller to the system allocator"
-)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -384,19 +377,21 @@ fn process_record_deallocation(size: usize) {
 /// ```
 ///
 /// One type serves both windows on purpose. A binary has exactly one global
-/// allocator, and `crates/shapes/benches/validate.rs` needs both measurements
-/// in one process — per-thread figures for its single-threaded import and
-/// emission probes, whole-process figures for the pool-parallel validation
-/// phases. Two mutually exclusive allocator types could not serve it, and a
-/// third combined type would be the optional-component sprawl this workspace
-/// refuses. The choice a caller makes is which **window** to open, and the
-/// window names say what they measure.
+/// allocator, and one benchmark can need both measurements in one process:
+/// per-thread figures for its single-threaded probes and whole-process
+/// figures for its parallel phases. Two mutually exclusive allocator types
+/// could not serve it. The choice a caller makes is which **window** to
+/// open, and the window names say what they measure.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CountingAllocator;
 
 // SAFETY: every method delegates to `System` with the caller's exact pointer,
 // layout and size; the only added behaviour is counter arithmetic, which owns
 // no memory and can never make the returned pointer wrong.
+#[expect(
+    unsafe_code,
+    reason = "a global allocator is an unsafe trait; each method forwards the exact arguments of its caller to the system allocator"
+)]
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: delegated with the caller's exact layout.
@@ -557,10 +552,10 @@ impl Drop for CurrentThreadWindow {
 /// A measurement window over **the allocations made on every thread** while it
 /// is open.
 ///
-/// This is the window for parallel code. SHACL validation, for one, fans focus
-/// nodes out over the pool above a threshold, so the allocations worth measuring
-/// happen on worker threads; a [`CurrentThreadWindow`] would miss them entirely
-/// and report the parallel path as the cheapest one in the run.
+/// This is the window for parallel code. When work fans out over worker
+/// threads, the allocations worth measuring happen on those threads; a
+/// [`CurrentThreadWindow`] would miss them entirely and report the parallel
+/// path as the cheapest one in the run.
 ///
 /// While no window is open the process-wide ledger is not kept at all, so a
 /// timed benchmark that opens a window only around its probe pays one
@@ -706,10 +701,9 @@ impl WholeProcessWindow {
     /// Close the window, returning what it observed.
     ///
     /// Disarms the ledger and waits for every in-flight recorder to leave it
-    /// BEFORE sampling, so the returned measurement cannot still be updated
+    /// before sampling, so the returned measurement cannot still be updated
     /// by a recorder that passed the armed check a moment before `close` was
-    /// called; sampling first (the previous behaviour) left exactly that gap
-    /// open.
+    /// called.
     #[must_use]
     pub fn close(self) -> Measurement {
         process_disarm_and_drain();
@@ -756,7 +750,9 @@ pub fn whole_process_report<T>(work: impl FnOnce() -> T) -> (T, String) {
 
 /// The process resident set size in KiB, read from `/proc/self/statm` (field 2 is
 /// the resident page count). Linux-only; on any other platform this reports `0` and
-/// only the allocator figures carry the evidence.
+/// only the allocator figures carry the evidence. The figure assumes 4 KiB pages,
+/// so it under-reports on a kernel with larger pages, and it is `0` when the file
+/// cannot be read.
 #[must_use]
 pub fn resident_kib() -> u64 {
     #[cfg(target_os = "linux")]
@@ -767,7 +763,7 @@ pub fn resident_kib() -> u64 {
             .nth(1)
             .and_then(|field| field.parse().ok())
             .unwrap_or(0);
-        // 4 KiB pages on every Linux target this runs on; a report-only figure.
+        // A report-only figure that assumes 4 KiB pages.
         resident_pages * 4
     }
     #[cfg(not(target_os = "linux"))]
@@ -883,7 +879,7 @@ mod tests {
     #[test]
     fn a_current_thread_window_does_not_see_another_thread() {
         // The documented hazard, executed: this is why a window over a
-        // the pool-parallel region has to be the whole-process one.
+        // parallel region has to be the whole-process one.
         let _exclusive = exclusive();
         let window = CurrentThreadWindow::open();
         thread::spawn(|| drop(probe_buffer()))
@@ -998,18 +994,12 @@ mod tests {
         );
     }
 
-    /// The regression test for the defect trough-tracking fixes: memory
-    /// allocated BEFORE the window opened, then freed INSIDE it, must not
+    /// Memory allocated before the window opened and freed inside it must not
     /// depress the reported peak below a buffer allocated later in the same
-    /// window.
-    ///
-    /// Against the old code — a bare high-water mark of a live-byte delta
-    /// that opens at zero — freeing `baseline` here drives `PROCESS_LIVE_BYTES`
-    /// negative before the probe buffer is allocated, so the probe's own peak
-    /// landed under `PROBE_BYTES` and only a slack constant made the
-    /// assertion pass. Tracking the trough alongside the peak and reporting
-    /// their difference removes the need for slack: the span is exact, no
-    /// tolerance.
+    /// window. A bare high-water mark of a live-byte delta that opens at zero
+    /// would go negative when `baseline` is freed and report the probe's peak
+    /// under `PROBE_BYTES`. Tracking the trough alongside the peak and
+    /// reporting their difference makes the span exact, with no tolerance.
     #[test]
     fn peak_working_bytes_is_exact_when_a_pre_window_buffer_is_freed_inside_it() {
         let _exclusive = exclusive();
@@ -1045,20 +1035,12 @@ mod tests {
         );
     }
 
-    /// Pins the drain itself: `close` must not return — and therefore must
-    /// not sample — while a recorder that passed the armed check is still
-    /// inside the counted region.
-    ///
-    /// This is the exact defect the packed `PROCESS_STATE` word exists to
-    /// close. Under the old design (a bare `AtomicBool` for armed, and
-    /// nothing tracking in-flight recorders) `close` sampled immediately: a
-    /// recorder that had already passed the armed check but not yet touched
-    /// the counters was invisible to it, so this test's closer thread would
-    /// send on `done_tx` almost at once, well inside the 50ms timeout below,
-    /// and the first assertion would fail. Against the fix, entering via
-    /// [`process_enter`] and withholding [`process_leave`] must block
-    /// `close` in `process_disarm_and_drain` until the entered recorder
-    /// leaves, which this test observes directly through a channel rather
+    /// Pins the drain itself: `close` must not return, and therefore must not
+    /// sample, while a recorder that passed the armed check is still inside
+    /// the counted region. The packed `PROCESS_STATE` word exists for this.
+    /// Entering through [`process_enter`] and withholding [`process_leave`]
+    /// must block `close` in `process_disarm_and_drain` until the entered
+    /// recorder leaves, which this test observes through a channel rather
     /// than by timing.
     #[test]
     fn closing_a_whole_process_window_waits_for_an_in_flight_recorder_to_leave() {
@@ -1066,8 +1048,8 @@ mod tests {
         let window = WholeProcessWindow::open();
 
         // Simulate a recorder that has passed the armed check and is
-        // between that check and its matching `process_leave` — exactly the
-        // gap the old check-then-act code left unguarded.
+        // between that check and its matching `process_leave`, the gap a
+        // check-then-act design would leave unguarded.
         assert!(
             process_enter(),
             "process_enter must succeed while the window is armed"
@@ -1122,9 +1104,8 @@ mod tests {
     /// actually waits out real concurrent allocator traffic — not synthetic,
     /// single manually-held entries — before `close` returns, and that doing
     /// so under contention still leaves the ledger exactly zeroed for the
-    /// next window. The deterministic test above is what pins the exact
-    /// race described in the task; this one is additional coverage at
-    /// volume.
+    /// next window. The deterministic test above pins the exact race;
+    /// this one is additional coverage at volume.
     #[test]
     fn a_second_window_counts_exactly_its_own_allocations_after_heavy_contention() {
         const WORKER_ALLOCATION_BYTES: usize = 64;

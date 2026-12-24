@@ -59,7 +59,7 @@ costs nothing where it is not used.
 - Teach what a collection does: count the reallocations of a growing
   `Vec` with and without `with_capacity`.
 
-**Pairs with.** Every thin-rust crate uses it as a development dependency
-for its own allocation contract.
+**Pairs with.** Any crate with an allocation contract, as a development
+dependency of its tests.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md)
