@@ -67,5 +67,26 @@ class CrateGuides(unittest.TestCase):
                 self.refused(reason)
 
 
+class UnsafePolicy(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def crate(self, name, source):
+        folder = self.root / "crates" / name
+        (folder / "src").mkdir(parents=True)
+        (folder / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n')
+        (folder / "src/lib.rs").write_text(source)
+
+    def test_shipped_library_must_forbid_unsafe_code(self):
+        self.crate("thin-rust-alloc-probe", "unsafe impl Send for A {}\n")
+        self.crate("thin-rust-a", "//! Docs.\n#![forbid(unsafe_code)]\n")
+        check.check_unsafe(self.root)
+        self.crate("thin-rust-b", "//! Docs.\n// #![forbid(unsafe_code)]\n")
+        with self.assertRaisesRegex(SystemExit, "thin-rust-b/src/lib.rs"):
+            check.check_unsafe(self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -33,3 +33,4 @@ the guides and the table together.
 
 | Package | First choice |
 | --- | --- |
+| [`thin-rust-alloc-probe`](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) | Open a per-thread window in tests and a whole-process window around parallel work. |

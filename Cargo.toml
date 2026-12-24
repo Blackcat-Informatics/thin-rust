@@ -3,7 +3,7 @@
 
 [workspace]
 resolver = "3"
-members = []
+members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
@@ -15,7 +15,7 @@ publish = ["crates-io"]
 [workspace.dependencies]
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 unreachable_pub = "deny"
 unused = { level = "deny", priority = -1 }
 dead_code = "deny"

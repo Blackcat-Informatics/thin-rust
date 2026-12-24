@@ -1,0 +1,16 @@
+{
+  "crate": "thin-rust-alloc-probe",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e, path crates/alloc-probe: src/lib.rs, README.md and OPTIMIZATIONS.md. Written by Blackcat Informatics Inc. and offered there under the same three licenses. The manifest and the portable example are new.",
+  "review": "Origin review at the donor revision: every source file carries the Blackcat Informatics copyright notice and the three-license SPDX expression; the crate has no dependency; its packaged notice lists no third-party component; the donor license inventory and provenance records name no other origin for the path; the revision history shows one author; the source cites no other implementation and holds no derived table. Changes after the move: crate name in documentation, a crate-level expectation for the unsafe allocator boundary, must_use on the two close methods, and peak_report returning its line in place of printing it.",
+  "files": {
+    "Cargo.toml.orig": "c00876d1c7edddd8f093d085541b5d85d0e36aff2ca1738907fe00c5b71ef943",
+    "OPTIMIZATIONS.md": "6089a7e4a830d500b037b01c96af8299135d6293fcd5ce29d97edf89fb6f86b8",
+    "README.md": "31b8f87ce765ba1e9658a391cde7dbff0ab434c0fe99c245adfd7b00a0aa0b54",
+    "examples/thin-rust-alloc-probe-portable.rs": "d6bfdc4d1a53b5cbf7ea795fc0773fc8069a3527e9ef24f7d27c54ef4652d748",
+    "src/lib.rs": "04abdad7c2566bbf8e946632059d5d0be0adcf0feef92e00a61dfb2068d97e57"
+  },
+  "generated": {},
+  "dependencies": {}
+}

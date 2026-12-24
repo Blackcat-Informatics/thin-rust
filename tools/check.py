@@ -63,6 +63,21 @@ def staged():
             subprocess.run(["prose-check", *prose], check=True)
 
 
+DEV_TOOLS = {"thin-rust-alloc-probe"}
+
+
+def check_unsafe(root):
+    """Require every crate except a development tool to forbid unsafe code."""
+    for manifest in sorted((root / "crates").glob("*/Cargo.toml")):
+        name = tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["name"]
+        library = manifest.parent / "src/lib.rs"
+        lines = library.read_text(encoding="utf-8").splitlines() if library.is_file() else []
+        require(
+            name in DEV_TOOLS or "#![forbid(unsafe_code)]" in lines,
+            f"{library.relative_to(root)}: a shipped library starts with #![forbid(unsafe_code)]",
+        )
+
+
 SECTIONS = ("Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
 OPTIMIZE = "docs/HOW_TO_OPTIMIZE.md"
 USES = "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md"
@@ -114,6 +129,7 @@ def check_guides(root):
 
 def workspace():
     check_guides(Path.cwd())
+    check_unsafe(Path.cwd())
     manifest = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
     defaults = manifest["package"]
     require(
@@ -122,6 +138,10 @@ def workspace():
         and defaults["edition"] == "2024"
         and defaults["publish"] == ["crates-io"],
         "Cargo.toml: restore the workspace license, Rust version, edition and registry",
+    )
+    require(
+        manifest["lints"]["rust"].get("unsafe_code") == "deny",
+        "Cargo.toml: deny unsafe_code in the workspace lints",
     )
     command = ["cargo", "metadata", "--locked", "--format-version", "1"]
     metadata = json.loads(subprocess.check_output([*command, "--no-deps"]))
@@ -153,6 +173,10 @@ def workspace():
             f"{name}: expected a library",
         )
         for dep in pkg["dependencies"]:
+            require(
+                dep["kind"] == "dev" or dep["name"] not in DEV_TOOLS,
+                f"{name}: {dep['name']} is a development tool; use a dev-dependency",
+            )
             require(
                 dep.get("path")
                 and Path(dep["path"]) in folders

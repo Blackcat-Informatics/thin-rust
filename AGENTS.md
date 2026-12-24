@@ -25,8 +25,9 @@ terms, tool versions and check commands.
   dependencies once in `[workspace.dependencies]`.
 - Preserve Rust 1.98 compatibility and support `wasm32-unknown-unknown`.
   Keep host resources explicit, return typed errors and test resource
-  boundaries. Explain unsafe boundaries and the evidence for any change
-  to the workspace safety policy.
+  boundaries. A shipped library starts with `#![forbid(unsafe_code)]`.
+  Only a development tool named in [the policy check](tools/check.py)
+  may contain unsafe code, and only as a development dependency.
 - Follow the [license terms](LICENSING.md) and maintain
   [provenance](PROVENANCE.md). The [release guide](docs/releases.md)
   governs artifact checks and publication.
