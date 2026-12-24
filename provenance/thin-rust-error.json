@@ -1,0 +1,20 @@
+{
+  "crate": "thin-rust-error",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e, paths crates/hash/src/error.rs, crates/hash/src/error/io.rs and crates/hash/tests/structured_errors.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of the three files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs, src/io.rs and tests/structured_errors.rs keep the three code licenses. src/control.rs, tests/controlled_inspection.rs, examples/thin-rust-error-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision: the three files have no dependency outside the Rust standard library; the donor license inventory and provenance records name no other origin for the paths; the revision history of the paths shows one author; the source cites no other implementation and holds no derived table. The records do not state whether any outside text was read; the only external reference is the public Rust standard library documentation of the Error trait, from which no text, test or data is taken. Changes after the move, in src/lib.rs and src/io.rs: the module becomes the crate root, and macro and documentation paths name this crate; two Debug implementations are written out in place of a donor macro; two format names in documentation are marked as code; ErrorValue::Term is removed and ErrorValue::Iri is renamed Identifier; ErrorVisitor gains is_stopped with a default of false, and error_visit and visit_list return once it is true. In tests/structured_errors.rs: crate names; the case that used the donor's hexadecimal codec uses a local error type with the same fields; the two formatting refusals return an error in place of a panic; one test is split in two. src/control.rs adds ControlledVisitor, Flow, Inspection and inspect.",
+  "files": {
+    "Cargo.toml.orig": "29053ab8e66a2adc64c1233fd9fde5d44bf067c4fe68cb0ca31f14ab1357ff4a",
+    "OPTIMIZATIONS.md": "51922f0e1e345cf7960be3cc17d209832637b0836e251dc13289350780d6e2a2",
+    "README.md": "bdea317548692b5ac25e229bd51a124b0ccbadaba88b0bcd868d532a6aec49a7",
+    "examples/thin-rust-error-portable.rs": "c0015db079418252e7f49672db0c5bd0d4a353884f4b125134c8121decfc52d3",
+    "src/control.rs": "9b8c62e80eabdbc3eec6f011a731cb7de6a8f676770126d608b56efb89a439e1",
+    "src/io.rs": "a075484c88ddbc8687779c6fdf03eed1bd1fe8a31a1d61107a6596a67aa78a16",
+    "src/lib.rs": "cebe830ac3967536660c8da61c0de4377f81f5dc84524d2ceda5dc5543715e8d",
+    "tests/controlled_inspection.rs": "93b519228a63949c4cab3278e437b7f88dadb042b435f7f9123ec6bffa702011",
+    "tests/structured_errors.rs": "1c66eb994d0015750713b1b84fe888810d7199a28aacf7e2d4a4907912f536ee"
+  },
+  "generated": {},
+  "dependencies": {}
+}

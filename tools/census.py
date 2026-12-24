@@ -4,14 +4,22 @@
 """Enforce duplication checks in the Rust libraries."""
 
 import argparse
+import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 from pathlib import Path
 
 CENSUS = "cargo-raf-census"
 VERSION = "0.10.1"
 STRICT = "--require-module-paths-in-package"
+DONORS = Path("census-donors.toml")
+REVISION = re.compile(r"[0-9a-f]{40}")
+REPORT = "https://blackcatinformatics.ca/raf/report/1#"
+TRIPLE = re.compile(
+    rf'<([^>]*)> <{re.escape(REPORT)}(consumer|package)> (?:<([^>]*)>|"([^"]*)") \.'
+)
 
 
 def require_version(reported):
@@ -20,6 +28,73 @@ def require_version(reported):
         raise SystemExit(
             f"Install with cargo install {CENSUS} --locked --version '={VERSION}'"
         )
+
+
+def read_donors(text):
+    """Return each donor's retirement revision and retired crates."""
+    donors = tomllib.loads(text)
+    for name, donor in donors.items():
+        revision = donor.get("revision") if isinstance(donor, dict) else None
+        crates = donor.get("crates") if isinstance(donor, dict) else None
+        if not isinstance(revision, str) or not REVISION.fullmatch(revision):
+            raise SystemExit(f"{DONORS}: {name}.revision must be a full commit ID")
+        if (
+            not isinstance(crates, list)
+            or not crates
+            or not all(isinstance(crate, str) for crate in crates)
+            or set(donor) != {"revision", "crates"}
+        ):
+            raise SystemExit(
+                f"{DONORS}: {name} needs revision and a nonempty crates list only"
+            )
+    return donors
+
+
+def retired_copies(report, crates):
+    """Return the workspace units of retired crates that the donor still holds."""
+    consumers = set()
+    packages = {}
+    for line in report.splitlines():
+        triple = TRIPLE.fullmatch(line)
+        if triple is None:
+            continue
+        if triple[2] == "consumer" and triple[3] is not None:
+            consumers.add(triple[3])
+        elif triple[2] == "package" and triple[4] is not None:
+            packages[triple[1]] = triple[4]
+    unknown = sorted(consumers - packages.keys())
+    if unknown:
+        raise SystemExit(f"The comparison names no package for {unknown[0]}")
+    return sorted(
+        unit.rpartition("#unit/")[2] for unit in consumers if packages[unit] in crates
+    )
+
+
+def check_donors():
+    """Fail when a donor still holds a body of a crate it has retired."""
+    for name, donor in read_donors(DONORS.read_text(encoding="utf-8")).items():
+        report = subprocess.run(
+            [
+                CENSUS,
+                "reference-matches",
+                "--reference-repo",
+                f"../{name}",
+                "--reference-pin-file",
+                DONORS,
+                "--reference-pin-key",
+                f"{name}.revision",
+            ],
+            check=True,
+            stdout=subprocess.PIPE,
+            text=True,
+        ).stdout
+        copies = retired_copies(report, set(donor["crates"]))
+        if copies:
+            listed = "\n".join(f"  {copy}" for copy in copies)
+            raise SystemExit(
+                f"{name} at {donor['revision']} still holds {len(copies)} bodies "
+                f"of crates it has retired:\n{listed}"
+            )
 
 
 def main():
@@ -46,6 +121,7 @@ def main():
         subprocess.run(
             [CENSUS, "check", STRICT, "--lint-evidence", evidence], check=True
         )
+    check_donors()
 
 
 if __name__ == "__main__":

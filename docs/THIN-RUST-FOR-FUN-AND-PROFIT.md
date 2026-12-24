@@ -24,6 +24,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Your problem | Start with |
 | --- | --- |
 | Prove that an operation allocates nothing, or stays under a memory budget | [`thin-rust-alloc-probe`](#thin-rust-alloc-probe) |
+| Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 
 ## Crates
 
@@ -63,3 +64,38 @@ costs nothing where it is not used.
 dependency of its tests.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md)
+
+### `thin-rust-error`
+
+**What it is.** A visitor protocol for errors. A producer reports a stable
+code and typed fields, lists, records and causes. A consumer reads them as
+borrows of the original error, and can skip a nested value, stop or fail.
+
+**Why use it.** A caller branches on a code and a field, not on the words
+of a message. One error serves a terminal, a log, a wire format and a host
+that prints nothing, and inspection allocates nothing. `error_visit!`
+fails the build when a variant or field has no report.
+
+**Where it came from.** The error inspection module of PurRDF's
+`purrdf-hash`, where every crate of that workspace reports its failures
+through it. Skipping, stopping and visitor failure were added here.
+
+**Alternative uses.** The first was compiled and run as the crate's
+portable example. The others were not compiled or run for this guide.
+
+- Find one field without reading the rest: implement `ControlledVisitor`,
+  return `Flow::Stop` at the field and call `inspect`.
+- Serialize an error to JSON, CBOR or a log record without a derive: an
+  `ErrorVisitor` maps each `ErrorValue` kind to the format's own type. The
+  caller supplies the writer.
+- Translate messages outside the library: key a message catalog on the
+  code from `ErrorVisitor::variant` and fill it from the named fields.
+- Carry a typed cause through `Read` and `Write`: wrap it with `io_error`
+  and recover its fields from `IoFailure::native_cause`.
+- Assert on a failure in a test by code and field value, so that a change
+  of wording does not break the test.
+
+**Pairs with.** `thin-rust-alloc-probe`, to assert that a visitor
+allocates nothing.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-error/OPTIMIZATIONS.md)

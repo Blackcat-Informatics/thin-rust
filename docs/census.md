@@ -15,6 +15,14 @@ another body in the workspace fails. `make policy` fails any dependency
 of a crate that is not another thin-rust crate, including build and
 development dependencies.
 
+`make census` also compares the workspace with each donor listed in
+`census-donors.toml`. A donor table is named after the donor's checkout
+beside this workspace and gives the full revision at which the donor
+deleted the source and the crates retired from it. The check fails when
+that revision still holds a body equal to a body of a listed crate. List a
+donor in the change that follows its deletion, and add the checkout of
+that donor to the hosted workflow in the same change.
+
 ## In a consumer
 
 A consumer adopts a crate in the change that deletes its local copy. The

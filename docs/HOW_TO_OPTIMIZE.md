@@ -34,3 +34,4 @@ the guides and the table together.
 | Package | First choice |
 | --- | --- |
 | [`thin-rust-alloc-probe`](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) | Open a per-thread window in tests and a whole-process window around parallel work. |
+| [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. |
