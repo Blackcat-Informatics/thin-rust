@@ -48,7 +48,8 @@ repository check fails a crate without them.
 Give each library a public caller in `examples/<crate>-portable.rs`.
 Exercise a successful operation and a refusal with explicit assertions
 that remain enabled in release builds. Return success only after both
-pass. Avoid process arguments, output streams and host imports. The
+pass. A crate with no typed refusal, such as a development tool, asserts
+a second observable result in its place. Avoid process arguments, output streams and host imports. The
 same example runs on a native host and as a freestanding WebAssembly
 executable. The Node.js runner calls the exported `main` and fails on
 missing imports, traps and nonzero status.

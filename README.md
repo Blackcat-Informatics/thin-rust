@@ -46,6 +46,7 @@ git config core.hooksPath .githooks
 | --- | --- |
 | `make policy` | Test release safeguards, check licenses, contribution records and workspace dependencies, and assemble the guide |
 | `make precommit` | Check staged prose, repository policy and Census |
+| `make census-shrink` | Lower the Census debt record after removing a duplicate, then check |
 | `make portable test` | Run portable CI checks, including Clippy, native and WebAssembly examples, and release tests |
 | `make wasm` | Check libraries for WebAssembly and run the same examples on the host and in Node.js |
 | `make bench CRATE=<package>` | Run a single package's opt-in performance baseline |
@@ -70,6 +71,7 @@ manual publication and verification.
 | --- | --- |
 | Base crate | An independently usable library with only Rust toolchain and thin-rust production dependencies |
 | Clean room | Separation between studying existing behavior, writing an independent implementation and comparing results. It applies to a part with a doubtful origin |
+| Development tool | A thin-rust crate used only as a development dependency, such as the allocation probe. It may contain unsafe code at a documented boundary |
 | Donor | The repository that held a moved part before it came to thin-rust |
 | Census | The duplicate-code detector that checks the helper ledger, records production Clippy evidence and fails a second copy of a thin-rust body in a consumer |
 | MSRV | Minimum supported Rust version |

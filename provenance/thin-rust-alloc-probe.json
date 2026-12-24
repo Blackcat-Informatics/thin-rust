@@ -1,0 +1,16 @@
+{
+  "crate": "thin-rust-alloc-probe",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e, path crates/alloc-probe. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. Terms at the donor revision, file by file: src/lib.rs carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0; README.md carries the same notice and the same three code licenses; OPTIMIZATIONS.md carries SPDX-License-Identifier CC-BY-4.0 and no copyright line, and the donor repository's licensing statement assigns its documentation to the same holder. Terms here: src/lib.rs keeps the three code licenses; README.md and OPTIMIZATIONS.md are rewritten for this crate and offered by the same holder under CC-BY-4.0 with the copyright notice. Cargo.toml and examples/thin-rust-alloc-probe-portable.rs are new.",
+  "review": "Origin review at the donor revision: the crate has no dependency; its packaged notice lists no third-party component; the donor license inventory and provenance records name no other origin for the path; the revision history of the path shows one author; the source cites no other implementation and holds no derived table. One donor file, OPTIMIZATIONS.md, lacks a copyright line; its authorship is established by the same single-author history. Changes after the move, in src/lib.rs: the crate name in documentation; module, type and window documentation and test comments restated without reference to the donor workspace; the unsafe expectation on the GlobalAlloc implementation; must_use on the two close methods; peak_report returning its line in place of report_peak printing it; a note on the page-size assumption of resident_kib; in the test module, one lint expectation and one statement moved below its constants. README.md and OPTIMIZATIONS.md are rewritten. An independent review compared the allocator implementation, atomics, orderings, thread-local ledger and drain logic with the donor and found them unchanged.",
+  "files": {
+    "Cargo.toml.orig": "c00876d1c7edddd8f093d085541b5d85d0e36aff2ca1738907fe00c5b71ef943",
+    "OPTIMIZATIONS.md": "6089a7e4a830d500b037b01c96af8299135d6293fcd5ce29d97edf89fb6f86b8",
+    "README.md": "31b8f87ce765ba1e9658a391cde7dbff0ab434c0fe99c245adfd7b00a0aa0b54",
+    "examples/thin-rust-alloc-probe-portable.rs": "8d1da13ae3545278f12ca9e8b264d7be3c737f51ce69674652b4f98b9d53687b",
+    "src/lib.rs": "ae3437ddb77e45b4dc57b6fe33257dfb774306674f0f743b8ffebf5ca47eea58"
+  },
+  "generated": {},
+  "dependencies": {}
+}

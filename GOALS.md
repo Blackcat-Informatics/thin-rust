@@ -144,9 +144,11 @@ Measure the complete operation as well as its hot loops. Report throughput,
 latency, work and memory under reproducible conditions.
 
 Use a safe portable implementation to define the result. Add specialized
-kernels when measurement shows a gain in the calling operation. Confine
-unsafe code to audited boundaries and prove that every execution path
-preserves the same outputs, errors and bounds.
+kernels when measurement shows a gain in the calling operation. A shipped
+library contains no unsafe code. A development tool, such as the
+allocation probe, may contain it at a documented boundary and never enters
+a production build. Prove that every execution path preserves the same
+outputs, errors and bounds.
 
 ### Maximal portability
 

@@ -63,6 +63,41 @@ def staged():
             subprocess.run(["prose-check", *prose], check=True)
 
 
+DEV_TOOLS = {"thin-rust-alloc-probe"}
+
+
+FORBID = "#![forbid(unsafe_code)]"
+COMMENTS = re.compile(r"(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
+
+
+def forbids_unsafe(source):
+    """Accept a crate root whose first item after comments forbids unsafe code."""
+    return source[COMMENTS.match(source).end() :].startswith(FORBID)
+
+
+def check_unsafe(packages):
+    """Check every target root, including build scripts, tests and examples."""
+    for name, pkg in packages.items():
+        if name in DEV_TOOLS:
+            continue
+        for target in pkg["targets"]:
+            path = Path(target["src_path"])
+            require(
+                forbids_unsafe(path.read_text(encoding="utf-8")),
+                f"{path}: start each target of a shipped crate with {FORBID}",
+            )
+
+
+def check_dev_tool_edges(packages):
+    """Refuse a normal or build dependency on a development tool."""
+    for name, pkg in packages.items():
+        for dep in pkg["dependencies"]:
+            require(
+                dep["kind"] == "dev" or dep["name"] not in DEV_TOOLS,
+                f"{name}: {dep['name']} is a development tool; use a dev-dependency",
+            )
+
+
 SECTIONS = ("Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
 OPTIMIZE = "docs/HOW_TO_OPTIMIZE.md"
 USES = "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md"
@@ -123,6 +158,10 @@ def workspace():
         and defaults["publish"] == ["crates-io"],
         "Cargo.toml: restore the workspace license, Rust version, edition and registry",
     )
+    require(
+        manifest["lints"]["rust"].get("unsafe_code") == "deny",
+        "Cargo.toml: deny unsafe_code in the workspace lints",
+    )
     command = ["cargo", "metadata", "--locked", "--format-version", "1"]
     metadata = json.loads(subprocess.check_output([*command, "--no-deps"]))
     packages = {p["name"]: p for p in metadata["packages"]}
@@ -161,6 +200,8 @@ def workspace():
                 and dep["req"] != "*",
                 f"{name}: use a versioned workspace dependency for {dep['name']}",
             )
+    check_unsafe(packages)
+    check_dev_tool_edges(packages)
     if packages:
         graph = json.loads(subprocess.check_output(command))
         members = set(graph["workspace_members"])

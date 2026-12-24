@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-.PHONY: build check precommit documents policy portable test tooling census clippy wasm book-source book bench
+.PHONY: build check precommit documents policy portable test tooling census census-shrink clippy wasm book-source book bench
 
 build:
 	cargo build --release --locked --workspace
@@ -39,10 +39,10 @@ format-and-sources:
 	cargo deny --locked check bans sources
 
 census:
-	cargo raf-census self-test
-	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-	cargo raf-census lint-capture --trust-lints --out "$$tmp/lint.ttl"; \
-	cargo raf-census check --require-module-paths-in-package --lint-evidence "$$tmp/lint.ttl"
+	python3 -B tools/census.py
+
+census-shrink:
+	python3 -B tools/census.py --shrink
 
 clippy:
 	cargo clippy --locked --workspace --all-targets -- -D warnings
