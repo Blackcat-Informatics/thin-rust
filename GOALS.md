@@ -1,0 +1,157 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# thin-rust goals
+
+Build the best general-purpose Rust libraries we can, with the least code,
+fewest dependencies and simplest licensing obligations a user needs to take
+on. A library earns its place by solving a real problem well enough that
+someone outside our projects would choose it on its own merits.
+
+These goals govern every crate, dependency and release. The
+[implementation plan](PLAN.md) sets out how to deliver them.
+
+## The project is
+
+### Greenfield first, state of the art
+
+Start from the problem, the standards and the best available research.
+Explore what a new implementation can do with today's Rust and hardware.
+Preserve the behavior that matters to callers. Give every design decision
+an independent justification.
+
+- Compare the strongest practical algorithms on representative workloads,
+  including small inputs, adverse inputs and the limits of available memory.
+- Choose among designs by correctness, utility, speed, memory use,
+  portability and the cost of building and maintaining them. State the
+  trade-off when no design wins on every measure.
+- Revisit a choice when better algorithms, language support or measurements
+  change the result.
+
+### Rust first, WebAssembly throughout
+
+Implement every library in Rust. Use stable language features and make
+ownership, lifetimes and invariants explicit in the types. A binding
+adapts the calling convention and data ownership. The Rust implementation
+decides the result.
+
+- Every library builds for `wasm32-unknown-unknown`. Design for that target
+  from the first public interface.
+- Prefer `core`, use `alloc` when ownership requires storage and use `std`
+  where it serves the contract. Keep allocation-free operations available
+  to callers that supply their own buffers.
+- Leave files, terminals, networks, clocks, entropy and worker resources
+  under host control. A parser takes arguments. A decoder takes bytes.
+  The application decides where they come from and where the result goes.
+
+### Clean-room implementations
+
+**No copies. No imports. No vendoring.** Write every implementation from
+scratch, including replacements for our own code. A permissive license or
+common ownership gives no exception.
+
+- Work from specifications, mathematical definitions, research and
+  independently described observable behavior. Keep existing source,
+  translated code, patches, reference implementations and upstream tests
+  out of the implementation process.
+- Separate implementation from source review and independent comparison.
+  Apply the same separation to people, automated sessions, generated code
+  and the material supplied to each.
+- Keep evidence of origin for every contribution. When the origin or
+  independence of material cannot be established, exclude it and implement
+  the behavior independently.
+
+### One verified license regime
+
+Offer all code under **`MIT OR Apache-2.0 OR MulanPSL-2.0`**. The recipient
+chooses any one of the three. This covers library code, tools, generators,
+tests, benchmarks and executable examples. License documentation under
+**`CC-BY-4.0`**.
+
+Verify the right to make the full offer for every contribution and every
+generated output. Check the files and dependencies that actually ship.
+Keep separately licensed data and derived tables outside the base crates.
+A release with incomplete provenance or an additional licensing obligation
+fails verification.
+
+### Thin by construction
+
+Make the cost of a capability visible at the crate boundary. Someone who
+needs hexadecimal decoding should be able to take it without a hashing
+engine, a text parser or a word list.
+
+- Keep leaf crates dependency-free. A shipped package may depend only on
+  the Rust toolchain libraries and the thin-rust crates its work requires.
+  Apply the same rule to build dependencies and procedural macros.
+- Give each shared operation one home in an acyclic dependency graph.
+  Publish crates individually. Keep repository tooling, test harnesses
+  and benchmarks outside consumers' production builds.
+- Measure how much source a caller takes on, what Cargo builds, what the
+  operation allocates and which obligations reach the recipient. Reduce
+  each cost without weakening the contract.
+
+### Subsume, extend, enhance
+
+When a dependency limits what a caller can do, take responsibility for the
+whole useful operation. Establish its obligations, implement it independently
+and improve on it. A streaming interface, a precise refusal or the ability
+to work in a caller's memory budget can matter as much as raw throughput.
+
+PurRDF, EntailKit, Isotrip and GMEOW supply real workloads. Keep their
+domain decisions in those projects. Design the shared interfaces so that
+unrelated applications can use them directly.
+
+### Low optionality and hard failures
+
+Each published crate delivers its full declared behavior. Express meaningful
+choices through explicit inputs, profiles and limits. Keep semantics
+independent of Cargo features, installed software and the host processor.
+
+Missing requirements stop the build or operation with an actionable
+diagnosis. Return typed errors with the relevant position, limit and cause.
+Never silently discard information, weaken validation or pass off a partial
+result as complete.
+
+### Strengthen the ecosystem
+
+Give the community an independent implementation against which others can
+test their own. Two implementations can agree on a standard, expose an
+ambiguity or uncover a defect that a shared implementation reproduces
+everywhere.
+
+Publish precise contracts, original conformance cases and reproducible
+comparisons. Test interoperability in both directions. When results differ,
+reduce the disagreement to a small example and establish what the governing
+standard requires. Make that evidence useful to other implementations.
+
+## The three maximums
+
+### Maximal utility
+
+Support the broadest useful behavior consistent with the contract. Make
+the common operation straightforward and give demanding callers control
+over storage, streaming, limits and diagnostics. A caller should be able
+to understand a failure and decide what to do next.
+
+### Maximal performance
+
+Pursue the fastest correct Rust implementation. Improve algorithms, data
+layout, ownership and memory traffic before tuning individual instructions.
+Measure the complete operation as well as its hot loops. Report throughput,
+latency, work and memory under reproducible conditions.
+
+Use a safe portable implementation to define the result. Add specialized
+kernels when measurement shows a gain in the calling operation. Confine
+unsafe code to audited boundaries and prove that every execution path
+preserves the same outputs, errors and bounds.
+
+### Maximal portability
+
+Deliver the same capabilities and results on native hosts and in
+WebAssembly. Use the full capacity of a 64-bit host while respecting the
+address space and resources of smaller targets. Check conversions at those
+boundaries. A resource limit produces a precise refusal.
+
+Keep deterministic output independent of byte order, pointer width,
+processor features and worker count. Demonstrate portability by executing
+the target-specific behavior as well as compiling the library.

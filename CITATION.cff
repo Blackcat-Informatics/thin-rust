@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: CC-BY-4.0
+
+cff-version: 1.2.0
+message: Cite thin-rust with the package version or commit you used.
+title: thin-rust
+type: software
+authors:
+  - name: "Blackcat Informatics® Inc."
+    website: "https://blackcatinformatics.ca/"
+repository-code: "https://github.com/Blackcat-Informatics/thin-rust"
+abstract: >-
+  Independent, general-purpose Rust libraries designed for native hosts and
+  WebAssembly with minimal dependencies and a common choice of licenses.
+license:
+  - MIT
+  - Apache-2.0
+  - MulanPSL-2.0
+keywords:
+  - Rust
+  - WebAssembly
+  - portability
+  - clean room

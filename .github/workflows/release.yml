@@ -1,0 +1,169 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      crate:
+        description: Workspace library name
+        type: string
+        required: true
+      target:
+        description: Destination for an authorized publication
+        type: choice
+        options: [all, rust, github]
+        default: all
+      publish:
+        description: Publish from the matching crate release tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thin-rust-release
+  cancel-in-progress: false
+
+env:
+  CRATE: ${{ inputs.crate }}
+
+jobs:
+  checks:
+    uses: ./.github/workflows/rust.yml
+
+  package:
+    needs: checks
+    runs-on: ubuntu-24.04
+    outputs:
+      stem: ${{ steps.identity.outputs.stem }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the crate, reviewed inventory and release ref
+        id: identity
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          args=(--crate "$CRATE")
+          if [[ $PUBLISH == true ]]; then args+=(--publish); fi
+          stem=$(python3 -B tools/release.py "${args[@]}")
+          echo "stem=$stem" >> "$GITHUB_OUTPUT"
+      - name: Rehearse the registry upload and verify the archive
+        env:
+          STEM: ${{ steps.identity.outputs.stem }}
+        run: |
+          cargo publish --locked --dry-run --package "$CRATE"
+          cargo package --locked --package "$CRATE"
+          archive="target/package/$STEM.crate"
+          python3 -B tools/release.py --crate "$CRATE" --archive "$archive"
+          mkdir dist unpacked
+          cp "$archive" dist/
+          cp "provenance/$CRATE.json" "dist/$STEM.provenance.json"
+          tar -xzf "$archive" -C unpacked
+      - name: Describe the packaged source
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: unpacked
+          format: spdx-json
+          output-file: dist/${{ steps.identity.outputs.stem }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Bind the inventory and bill of materials to the archive
+        run: |
+          cd dist
+          sha256sum -- *.crate *.provenance.json *.spdx.json > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  attest:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - run: sha256sum --check --strict SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+      - name: Attest the bill of materials
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: '${{ needs.package.outputs.stem }}.crate'
+          sbom-path: '${{ needs.package.outputs.stem }}.spdx.json'
+      - name: Verify both attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          signer="$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          for asset in *.crate *.json; do
+            gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" --signer-workflow "$signer"
+          done
+          gh attestation verify ./*.crate --repo "$GITHUB_REPOSITORY" --signer-workflow "$signer" \
+            --predicate-type https://spdx.dev/Document/v2.3
+
+  crates-io:
+    needs: [package, attest]
+    if: inputs.publish && github.ref_type == 'tag' && (inputs.target == 'all' || inputs.target == 'rust')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Require a byte-identical rebuild
+        env:
+          STEM: ${{ needs.package.outputs.stem }}
+        run: |
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          cargo package --locked --package "$CRATE"
+          cmp "dist/$STEM.crate" "target/package/$STEM.crate"
+      - id: publisher
+        uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
+      - name: Publish the qualified crate
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.publisher.outputs.token }}
+        run: cargo publish --locked --package "$CRATE"
+
+  github:
+    needs: [attest, crates-io]
+    if: >-
+      !cancelled() && inputs.publish && github.ref_type == 'tag' &&
+      needs.attest.result == 'success' &&
+      (inputs.target == 'github' || (inputs.target == 'all' && needs.crates-io.result == 'success'))
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Publish the verified files at the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --generate-notes ./*.crate ./*.json SHA256SUMS

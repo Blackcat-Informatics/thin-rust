@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: CC-BY-4.0
+name: Bug report
+description: Report an unexpected result, a failed build or a performance regression.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security concerns, use the [private reporting process](https://github.com/Blackcat-Informatics/thin-rust/blob/main/SECURITY.md).
+        Remove private data from examples and logs.
+  - type: input
+    id: version
+    attributes:
+      label: Crate and version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Give the command and a minimal original input. Omit source from other implementations.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+      description: Include the relevant error message or the first difference in output.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the platform, the target and the Rust toolchain version.

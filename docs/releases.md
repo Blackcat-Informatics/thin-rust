@@ -1,0 +1,112 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# Package releases
+
+The [Release workflow](../.github/workflows/release.yml) handles one
+version of one library. Dispatch it manually. Pushing a tag alone does
+nothing. Publish dependencies before their consumers.
+
+## Prepare the package
+
+Choose a three-part version under the [compatibility policy](compatibility.md)
+and inherit the metadata and lints in
+the [workspace](../Cargo.toml). Include a README, the three complete code
+license texts at the crate root and the reviewed source. A package can
+use relative symlinks to the root license texts. Verify their contents in
+the archive. Keep separately licensed data outside the crate.
+
+Check the original files against the [provenance requirements](../PROVENANCE.md#library-contributions).
+Create `provenance/<crate>.json` with the first contribution. The local
+hook and CI check the file against the checkout before release.
+
+| Field | Required value |
+| --- | --- |
+| `crate`, `version` | Package name and version as strings |
+| `license` | The exact [code license expression](../LICENSING.md#code) |
+| `origin` | Independent authorship, approved references and evidence of rights |
+| `review` | The review record for those claims |
+| `files` | An object mapping each reviewed archive path to its lowercase SHA-256 digest |
+| `unshipped` | An optional object mapping each reviewed package file excluded from the archive to its lowercase SHA-256 digest, including excluded tests and benchmarks |
+| `generated` | An object mapping each generated source path to evidence of its inputs, terms and generator. Use `{}` when there are none. |
+| `dependencies` | An object mapping direct and transitive crate names to verified archive digests. Use `{}` for a leaf. Add each dependency's SHA-256 digest when published. Release checks require an exact match to the packaged lockfile. |
+
+Use paths relative to the package root. List `Cargo.toml.orig` with the
+digest of the original manifest, `README.md` and all packaged Rust and
+Markdown sources in `files`. The verifier handles the license texts and
+Cargo's normalized manifest, lockfile and Git metadata separately. It
+rejects additional files. Review the actual inputs before approving their
+digests. Use `sha256sum` on the reviewed bytes. Keep inventory paths
+unique across both file lists. Automated checks cannot establish
+independent authorship.
+
+## Rehearse
+
+Set `CRATE` to the name of a workspace library. Run from a clean checkout
+after reviewing the inventory. Cargo must be able to resolve every
+published dependency.
+
+```sh
+make portable test
+stem=$(python3 -B tools/release.py --crate "$CRATE")
+cargo publish --locked --dry-run --package "$CRATE"
+cargo package --locked --package "$CRATE"
+python3 -B tools/release.py --crate "$CRATE" --archive "target/package/$stem.crate"
+```
+
+Dispatch a hosted rehearsal on the reviewed commit on `main`.
+
+```sh
+gh workflow run release.yml --ref main -f crate="$CRATE" -f publish=false
+```
+
+The workflow runs the Rust checks, rehearses the upload and verifies the
+packaged files. It generates an SPDX bill of materials from the unpacked
+crate. The `release` artifact contains the crate, reviewed inventory,
+bill of materials and `SHA256SUMS`. GitHub records build provenance for
+the three files and a bill of materials attestation for the crate.
+The workflow verifies both kinds of attestation. A rehearsal publishes
+no package or GitHub release.
+
+## Configure publishing
+
+Create the GitHub environment `release`. Require approval, restrict
+deployments to protected tags matching `thin-rust-*-v*` and review the
+workflow at the tagged commit. Enable GitHub artifact attestations for
+the repository.
+
+Configure [crates.io trusted publishing](https://crates.io/docs/trusted-publishing)
+for each existing library. Use organization `Blackcat-Informatics`,
+repository `thin-rust`, workflow `release.yml` and environment `release`.
+The first version of a new crate needs a separately authorized upload
+before trusted publishing can be configured. Verify its bytes against the
+rehearsal. Keep registry credentials out of repository secrets.
+
+## Publish
+
+After a successful rehearsal and release authorization, tag the reviewed
+commit on `main` as `<crate>-v<version>`. Dispatch **Release** on that tag.
+
+```sh
+gh workflow run release.yml --ref "$CRATE-v$VERSION" -f crate="$CRATE" -f publish=true -f target=all
+```
+
+Choose `rust` for crates.io or `github` for GitHub Releases alone. With
+`all`, crates.io runs first. The registry job compares the rebuilt archive
+with the attested bytes before requesting short-lived credentials. Approve
+each publication in the protected environment. If only GitHub publication
+remains, rerun that failed job or select `github`. Never move a published
+tag or replace an existing version.
+
+## Verify a download
+
+Run these commands in a directory containing the release assets.
+
+```sh
+sha256sum --check --strict SHA256SUMS
+repo=Blackcat-Informatics/thin-rust
+signer="$repo/.github/workflows/release.yml"
+gh attestation verify ./*.crate --repo "$repo" --signer-workflow "$signer"
+gh attestation verify ./*.crate --repo "$repo" --signer-workflow "$signer" \
+  --predicate-type https://spdx.dev/Document/v2.3
+```

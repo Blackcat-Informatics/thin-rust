@@ -1,0 +1,48 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# Compatibility
+
+Version each crate independently. The unit of compatibility is the
+documented behavior a caller can rely on for a given package version.
+
+| Change | Version decision |
+| --- | --- |
+| Fix a defect within the documented contract | Patch release |
+| Add behavior without breaking existing callers | Minor release |
+| Break a public contract at or above 1.0 | Major release |
+| Break a public contract in the 0.x series | Advance the minor version and reset the patch level. Do not promise compatible upgrades between 0.0.x releases. |
+
+Apply the [Cargo compatibility rules](https://doc.rust-lang.org/cargo/reference/semver.html).
+Before 1.0, reserve patch releases for compatible corrections. Explain
+breaking changes and their migration in the changelog before publication.
+
+## What callers can rely on
+
+- Preserve public paths, type identity, bounds, lifetimes, trait
+  implementations and documented macro use. Check exhaustive matching
+  before adding a variant. Keep error codes, field types and meanings
+  stable within a compatible series.
+- Preserve documented outputs, ordering, failure positions, native path
+  handling, panic conditions and resource bounds. Treat changes to
+  guaranteed allocation behavior and host capabilities as contract
+  changes. An optimization must preserve results on every supported target.
+- Keep the minimum Rust version, WebAssembly support, any promised
+  `no_std` support and the license choice. A higher minimum compiler
+  requires an explicit compatibility decision and a breaking release.
+  The [project goals](../GOALS.md) govern dependency and license changes
+  across every version.
+
+## Check a proposed release
+
+Compile the smallest affected caller against the last compatible release
+and the candidate with the same options. Exercise the documented cases
+on both, including refusals. Identify each intentional difference and
+check downstream packages whose public types cross the changed boundary.
+A first release uses the contract cases and an independent caller as the
+baseline. Keep comparisons with existing products outside the clean room.
+
+Change a dependent crate only when its requirements or behavior change.
+Publish dependencies first. Keep consumers on one compatible copy of a
+shared public type. Use the [release guide](releases.md) to qualify the
+archive and update real consumers through their own release procedures.
