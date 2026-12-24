@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: CC-BY-4.0
+name: Feature or design proposal
+description: Propose a library operation, performance improvement or interface change.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use case
+      description: Which task needs attention? Include a concrete workload and its resource limits.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the result you need, its failure cases and how to check it against a public specification.
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility
+      description: How would the change affect existing programs, dependencies or WebAssembly builds?

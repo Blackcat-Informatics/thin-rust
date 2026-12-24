@@ -1,1 +1,86 @@
-# thin-rust
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+<p align="center">
+  <a href="./docs/social-preview.png">
+    <img src="./docs/thin-rust-logo.svg" width="160" height="160" alt="Black cat holding a slice of thin-crust pepperoni pizza">
+  </a>
+</p>
+
+<h1 align="center">thin-rust</h1>
+
+Small, independent Rust libraries for native hosts and WebAssembly. A
+caller should be able to choose one operation, see exactly what it costs
+and use it without bringing in an unrelated runtime or license.
+
+The workspace has no published libraries yet. Structured errors and argument
+parsing come first. The [goals](GOALS.md) define the design and clean-room
+rules. The [plan](PLAN.md) describes how to qualify each library with
+PurRDF, EntailKit, Isotrip, GMEOW and independent users.
+
+Start with the contracts for [borrowed error inspection](docs/contracts/error.md)
+and [argument parsing](docs/contracts/args.md). They define the inputs,
+observable results and acceptance cases for the first two libraries.
+The [compatibility policy](docs/compatibility.md) and
+[measurement guide](docs/measurements.md) apply to each crate separately.
+
+## Build and run the gates
+
+Install GNU Make, Git, Python 3.11 or later and Rust through rustup.
+Install Node.js 24 or later to execute WebAssembly examples.
+The [workspace](Cargo.toml) targets **Rust 1.98** and edition 2024.
+The [development toolchain](rust-toolchain.toml) selects nightly for
+formatting and lint checks. Use stable language features. The
+[Rust workflow](.github/workflows/rust.yml) also checks the minimum compiler.
+
+Install the Rust checks and enable the tracked commit hook once per clone.
+The hook needs `text-check` and `prose-check` on the local path.
+
+```sh
+cargo install cargo-deny --locked --version '=0.20.2'
+cargo install cargo-raf-census --locked --version '=0.10.1'
+git config core.hooksPath .githooks
+```
+
+| Command | Scope |
+| --- | --- |
+| `make policy` | Test release safeguards, check licenses, contribution records and workspace dependencies, and assemble the guide |
+| `make precommit` | Check staged prose, repository policy and Census |
+| `make portable test` | Run portable CI checks, including Clippy, native and WebAssembly examples, and release tests |
+| `make wasm` | Check libraries for WebAssembly and run the same examples on the host and in Node.js |
+| `make bench CRATE=<package>` | Run a single package's opt-in performance baseline |
+| `make check test` | Include the local prose checks |
+| `make build` | Build the release libraries once the workspace has members |
+| `make book` | Render this guide in `site/book` with mdBook 0.5.3 |
+
+With no members, the gates run the repository and tooling checks and
+report that no Rust targets exist. The first library activates formatting,
+dependency checks, Census, Clippy, Windows tests and WebAssembly execution.
+Each library lives under `crates/` and has its own version.
+
+The [Docs workflow](.github/workflows/docs.yml) builds the guide for pull
+requests and pushes to `main`. To deploy from `main`, select GitHub Actions
+as the Pages source and set the repository variable `PAGES_ENABLED` to
+`true`. The [release guide](docs/releases.md) covers package qualification,
+manual publication and verification.
+
+## Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Base crate | An independently usable library with only Rust toolchain and thin-rust production dependencies |
+| Clean room | Separation between studying existing behavior, writing an independent implementation and comparing results |
+| Census | The duplicate-code detector that checks the helper ledger and records production Clippy evidence |
+| MSRV | Minimum supported Rust version |
+| Provenance inventory | A reviewed record of the origins, rights and file digests for one crate version |
+
+## Contribute
+
+Read the [contribution guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md)
+and [security policy](SECURITY.md). See the [changelog](CHANGELOG.md),
+[citation record](CITATION.cff) and [brand guide](docs/BRAND.md).
+
+## License
+
+Choose `MIT OR Apache-2.0 OR MulanPSL-2.0` for code. Documentation uses
+`CC-BY-4.0`. See [Licensing](LICENSING.md) and [Provenance](PROVENANCE.md).

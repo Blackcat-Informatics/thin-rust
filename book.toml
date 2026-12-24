@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[book]
+title = "thin-rust"
+authors = ["Blackcat Informatics® Inc."]
+language = "en"
+src = "site/src"
+
+[build]
+build-dir = "site/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/Blackcat-Informatics/thin-rust"
+site-url = "/thin-rust/"

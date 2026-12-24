@@ -1,0 +1,164 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+"""Qualify one workspace library and its registry archive. Never upload files."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tarfile
+import tomllib
+from pathlib import Path, PurePosixPath
+
+from check import workspace
+from provenance import CODE, DOCS, TEXTS, inventory, require, spdx
+
+
+def identity(packages, name, publish):
+    require(name in packages, f"{name}: select an existing workspace library")
+    version = packages[name]["version"]
+    require(
+        re.fullmatch(r"thin-rust-[a-z0-9]+(?:-[a-z0-9]+)*", name)
+        and re.fullmatch(r"\d+\.\d+\.\d+", version),
+        f"{name} {version}: expected a thin-rust library and a three-part version",
+    )
+    if publish:
+        tag = f"refs/tags/{name}-v{version}"
+        require(os.environ.get("GITHUB_REF") == tag, f"publication requires {tag}")
+        subprocess.run(
+            ["git", "merge-base", "--is-ancestor", "HEAD", "origin/main"], check=True
+        )
+    return f"{name}-{version}"
+
+
+def check_cargo(manifest, lock, packages, name, dependencies):
+    pkg = manifest["package"]
+    expected = packages[name]
+    require(
+        pkg["name"] == name
+        and pkg["version"] == expected["version"]
+        and pkg.get("license") == CODE
+        and pkg.get("rust-version") == "1.98",
+        "incorrect packaged identity, license or Rust version",
+    )
+    for table in [manifest, *manifest.get("target", {}).values()]:
+        for key in ("dependencies", "build-dependencies", "dev-dependencies"):
+            for alias, dep in table.get(key, {}).items():
+                require(
+                    dep.get("package", alias) in packages
+                    and not ({"git", "path", "registry"} & dep.keys()),
+                    f"{alias}: unexpected packaged dependency",
+                )
+    seen = set()
+    for dep in lock["package"]:
+        key = dep["name"]
+        require(key not in seen, f"{key}: duplicate package in archive lockfile")
+        seen.add(key)
+        require(
+            key in packages and dep["version"] == packages[key]["version"],
+            f"{key}: unreviewed dependency or version in packaged lockfile",
+        )
+        if key == name:
+            require(
+                "source" not in dep, f"{key}: expected the archive root in the lockfile"
+            )
+        else:
+            require(
+                dep.get("source")
+                == "registry+https://github.com/rust-lang/crates.io-index",
+                f"{key}: unexpected registry",
+            )
+            require(
+                key in dependencies and dep.get("checksum") == dependencies[key],
+                f"{key}: packaged checksum differs from the reviewed dependency",
+            )
+    require(
+        seen == dependencies.keys() | {name} and name not in dependencies,
+        "packaged dependency list differs from the reviewed inventory",
+    )
+
+
+def verify_archive(archive, packages, name, files, dependencies):
+    stem = identity(packages, name, False)
+    require(archive.name == f"{stem}.crate", f"expected archive {stem}.crate")
+    contents = {}
+    with tarfile.open(archive, "r:gz") as tar:
+        for entry in tar:
+            path = PurePosixPath(entry.name)
+            require(
+                entry.isfile()
+                and path.parts[0] == stem
+                and ".." not in path.parts
+                and str(path) == entry.name
+                and len(path.parts) > 1,
+                f"{entry.name}: unexpected archive entry",
+            )
+            relative = str(path.relative_to(stem))
+            require(relative not in contents, f"{relative}: duplicate archive entry")
+            contents[relative] = tar.extractfile(entry).read()
+
+    if ".cargo_vcs_info.json" in contents:
+        git = json.loads(contents.pop(".cargo_vcs_info.json"))["git"]
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        require(
+            git["sha1"] == head and not git.get("dirty"),
+            "archive source differs from HEAD",
+        )
+    require(
+        "Cargo.toml" in contents and "Cargo.lock" in contents,
+        "missing Cargo manifest or lockfile",
+    )
+    check_cargo(
+        tomllib.loads(contents.pop("Cargo.toml").decode()),
+        tomllib.loads(contents.pop("Cargo.lock").decode()),
+        packages,
+        name,
+        dependencies,
+    )
+    for path, digest in TEXTS.items():
+        require(
+            path in contents
+            and hashlib.sha256(contents.pop(path)).hexdigest() == digest,
+            f"{path}: missing or changed license text",
+        )
+    require(
+        files.keys() == contents.keys(),
+        f"archive differs from reviewed inventory: {sorted(files.keys() ^ contents.keys())}",
+    )
+    for path, data in contents.items():
+        require(
+            hashlib.sha256(data).hexdigest() == files[path],
+            f"{path}: unreviewed contents",
+        )
+        require(
+            path.endswith((".rs", ".md")) or path == "Cargo.toml.orig",
+            f"{path}: unexpected file type in base crate",
+        )
+        spdx(path, data, DOCS if path.endswith(".md") else CODE)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--crate", required=True)
+    parser.add_argument(
+        "--publish", action="store_true", help="require a release tag on main"
+    )
+    parser.add_argument(
+        "--archive", type=Path, help="check a packaged crate against its inventory"
+    )
+    args = parser.parse_args()
+    packages = workspace()
+    stem = identity(packages, args.crate, args.publish)
+    files, dependencies = inventory(
+        Path("provenance") / f"{args.crate}.json", packages[args.crate]
+    )
+    if args.archive:
+        verify_archive(args.archive, packages, args.crate, files, dependencies)
+    print(stem)
+
+
+if __name__ == "__main__":
+    main()
