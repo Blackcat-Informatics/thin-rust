@@ -21,7 +21,9 @@ beside this workspace and gives the full revision at which the donor
 deleted the source and the crates retired from it. The check fails when
 that revision still holds a body equal to a body of a listed crate. List a
 donor in the change that follows its deletion, and add the checkout of
-that donor to the hosted workflow in the same change.
+that donor to the hosted workflow in the same change. The comparison
+covers function bodies. It does not see the body of a macro, so confirm by
+a text search that the donor no longer defines a moved macro.
 
 ## In a consumer
 

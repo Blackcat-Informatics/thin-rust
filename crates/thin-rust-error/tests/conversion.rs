@@ -174,6 +174,21 @@ impl core::fmt::Display for High {
 }
 
 thin_rust_error::variant_from!(High { Low(Low) });
+
+#[derive(Debug)]
+enum Owner {
+    Shared(Arc<Low>),
+}
+
+thin_rust_error::variant_from!(Owner { Shared(Low) via Arc::new });
+
+/// The owned form hands the source itself to the named function.
+#[test]
+fn an_owned_conversion_keeps_the_source_it_was_given() {
+    let Owner::Shared(shared) = Owner::from(Low(3));
+    assert_eq!(shared.0, 3);
+    assert_eq!(Arc::strong_count(&shared), 1);
+}
 thin_rust_error::error_sources!(High, Low);
 
 /// A cause produced by a counted expression is evaluated once, and the

@@ -31,8 +31,8 @@ pub enum Inspection {
 /// the visit continues.
 ///
 /// A producer keeps each list and record balanced: every begin has its own
-/// end, in order. Returning `Err` stops the visit. [`inspect`] hands that failure back
-/// unchanged. A borrowed [`ErrorValue::Cause`] or [`ErrorValue::Record`] is
+/// end, in order. Returning `Err` stops the visit. [`inspect`] hands that
+/// failure back unchanged. A borrowed [`ErrorValue::Cause`] or [`ErrorValue::Record`] is
 /// skipped by not visiting it.
 pub trait ControlledVisitor<'error> {
     /// The failure this visitor can report.
