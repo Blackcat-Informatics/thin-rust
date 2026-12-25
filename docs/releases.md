@@ -66,10 +66,20 @@ ignores every version published after it.
   holds, with the checksum that the inventory names. The command fails and
   names the dependency and that version if it is absent, yanked or different.
 - The archive check compares the version and checksum of every locked
-  dependency. It fails if a newer compatible version was published before
-  the cutoff. The workspace and the inventory then need that version.
+  dependency. It fails if Cargo locked an older version than the workspace
+  holds: publish the workspace's version first. It fails if Cargo locked a
+  newer one: package under the cutoff. If that version was published before
+  the cutoff, the workspace and the inventory need it.
 - Package one crate at a time. Packaging several together replaces a
   registry checksum with a local one.
+
+A short window remains. The age is computed just before each Cargo command,
+so the cutoff moves later by the time between the two. `cargo publish`
+packages the crate once more, after the archive check and the comparison of
+the rebuild. A dependency version published or yanked inside that window can
+change the uploaded archive. The comparison of the served digest after the
+upload is the check that covers this case. It fails the release, and the
+uploaded version stays on crates.io.
 
 Dry runs verify the cutoff. No publication under a cutoff is recorded, and
 one is needed to prove the upload, Cargo's wait for the new version and the

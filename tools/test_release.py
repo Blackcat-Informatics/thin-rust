@@ -4,6 +4,7 @@
 """Exercise the publication boundary with original, in-memory package data."""
 
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -23,6 +24,7 @@ from release import (
     identity,
     pending,
     publish_age,
+    published,
     verify_archive,
     verify_served,
 )
@@ -168,8 +170,34 @@ class ReleaseChecks(unittest.TestCase):
 
         with answer(404):
             self.assertEqual(fetch("https://index.crates.io/th/in/x"), b"")
-        with answer(503), self.assertRaisesRegex(SystemExit, "returned 503"):
-            fetch("https://index.crates.io/th/in/x")
+        with answer(503), self.assertRaisesRegex(SystemExit, "Error 503"):
+            published(self.name, fetch)
+
+    def test_an_unreadable_registry_answer_names_the_crate_the_url_and_the_cause(self):
+        url = "https://index.crates.io/th/in/thin-rust-sample"
+        refused = urllib.error.URLError(ConnectionRefusedError(111, "refused"))
+        for error, cause in (
+            (refused, "refused"),
+            (TimeoutError("timed out"), "timed out"),
+            (http.client.IncompleteRead(b"{"), "IncompleteRead"),
+        ):
+            with (
+                self.subTest(cause),
+                patch("urllib.request.urlopen", side_effect=error),
+                self.assertRaisesRegex(
+                    SystemExit, f"^{self.name}: cannot read {url}: .*{cause}"
+                ),
+            ):
+                published(self.name, fetch)
+        for body in (b"<html>busy</html>", b'{"vers":"1.0.0","cks', b'{"errors":[]}'):
+            with (
+                self.subTest(body),
+                patch("urllib.request.urlopen", return_value=io.BytesIO(body)),
+                self.assertRaisesRegex(
+                    SystemExit, f"^{self.name}: {url} did not answer .*Error"
+                ),
+            ):
+                published(self.name, fetch)
 
     def limit(self, dependencies, **versions):
         held = {"error": "0.1.0", "alloc-probe": "0.1.0"} | versions
@@ -201,6 +229,19 @@ class ReleaseChecks(unittest.TestCase):
             self.limit({"thin-rust-error": ERROR}, error="0.0.0")
         with self.assertRaisesRegex(SystemExit, f"error 0.1.0, .* serves: {ERROR}"):
             self.limit({"thin-rust-error": PROBE})
+
+    def test_a_version_without_a_publication_time_gives_no_cutoff(self):
+        url = "https://index.crates.io/th/in/thin-rust-error"
+        lines = [json.loads(line) for line in INDEX[url].splitlines()]
+        del lines[1]["pubtime"]
+        untimed = {url: "\n".join(map(json.dumps, lines)).encode()}
+        with (
+            patch.dict(INDEX, untimed),
+            self.assertRaisesRegex(
+                SystemExit, "thin-rust-error 0.1.0, .* no publication time"
+            ),
+        ):
+            self.limit({"thin-rust-error": ERROR})
 
     def test_missing_origin(self):
         del self.review["origin"]
@@ -234,8 +275,8 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "tables.bin"):
             self.verify()
 
-    def lock_other(self, version):
-        self.packages["thin-rust-other"] = {"version": "1.0.0"}
+    def lock_other(self, version, held="1.0.0"):
+        self.packages["thin-rust-other"] = {"version": held}
         self.review["dependencies"]["thin-rust-other"] = "0" * 64
         self.files["Cargo.lock"] += (
             f'[[package]]\nname = "thin-rust-other"\nversion = "{version}"\n'
@@ -243,10 +284,19 @@ class ReleaseChecks(unittest.TestCase):
             f'checksum = "{"1" * 64}"\n'
         ).encode()
 
-    def test_a_newer_version_before_the_cutoff_belongs_in_the_inventory(self):
-        self.lock_other("1.0.1")
+    def test_a_newer_locked_version_needs_the_cutoff_or_the_inventory(self):
+        self.lock_other("1.0.10", held="1.0.9")
         with self.assertRaisesRegex(
-            SystemExit, "thin-rust-other: .* holds 1.0.0; .* inventory .* need 1.0.1"
+            SystemExit,
+            "thin-rust-other: .* holds 1.0.9; package under .* --cutoff"
+            " .* admits 1.0.10, .* inventory .* need 1.0.10",
+        ):
+            self.verify()
+
+    def test_an_older_locked_version_needs_the_publication_of_the_held_one(self):
+        self.lock_other("1.0.9", held="1.0.10")
+        with self.assertRaisesRegex(
+            SystemExit, "holds 1.0.10; publish thin-rust-other 1.0.10 before"
         ):
             self.verify()
 

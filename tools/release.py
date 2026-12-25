@@ -5,6 +5,7 @@
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -39,6 +40,11 @@ def identity(packages, name, publish):
     return f"{name}-{version}"
 
 
+def order(version):
+    """Return the three numbers of a version, which compare in release order."""
+    return [int(part) for part in re.findall(r"\d+", version)[:3]]
+
+
 def check_cargo(manifest, lock, packages, name, dependencies):
     pkg = manifest["package"]
     expected = packages[name]
@@ -63,11 +69,17 @@ def check_cargo(manifest, lock, packages, name, dependencies):
         require(key not in seen, f"{key}: duplicate package in archive lockfile")
         seen.add(key)
         require(key in packages, f"{key}: unreviewed dependency in packaged lockfile")
-        held = packages[key]["version"]
+        locked, held = dep["version"], packages[key]["version"]
+        if order(locked) < order(held):
+            remedy = f"publish {key} {held} before {name}"
+        else:
+            remedy = (
+                "package under the cutoff that --cutoff prints; if it admits"
+                f" {locked}, the workspace and the inventory of {name} need {locked}"
+            )
         require(
-            dep["version"] == held,
-            f"{key}: Cargo locked {dep['version']} and the workspace holds {held};"
-            f" the workspace and the inventory of {name} need {dep['version']}",
+            locked == held,
+            f"{key}: Cargo locked {locked} and the workspace holds {held}; {remedy}",
         )
         if key == name:
             require(
@@ -151,21 +163,36 @@ def verify_archive(archive, packages, name, files, dependencies):
 def fetch(url):
     """Return what the registry answers, or nothing for a crate it does not know.
 
-    Any other failure stops the run, so an outage never reads as an absent version.
+    Any other failure is raised, so an outage never reads as an absent version.
     """
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "release-check"})
         with urllib.request.urlopen(request, timeout=30) as response:
             return response.read()
     except urllib.error.HTTPError as error:
-        require(error.code == 404, f"{url} returned {error.code}")
+        if error.code != 404:
+            raise
         return b""
 
 
 def published(name, get):
-    """Return the index entry of each version of a crate that crates.io lists."""
-    index = get(f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}")
-    return {entry["vers"]: entry for entry in map(json.loads, index.splitlines())}
+    """Return the index entry of each version of a crate that crates.io lists.
+
+    An answer that does not arrive whole or is no index stops the run.
+    """
+    url = f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}"
+    try:
+        entries = [json.loads(line) for line in get(url).splitlines()]
+        return {entry["vers"]: entry for entry in entries}
+    except (OSError, http.client.HTTPException) as error:
+        raise SystemExit(
+            f"{name}: cannot read {url}: {error or type(error).__name__}; run again"
+            " once crates.io answers"
+        ) from error
+    except (ValueError, KeyError, TypeError) as error:
+        raise SystemExit(
+            f"{name}: {url} did not answer with a crates.io index: {error!r}"
+        ) from error
 
 
 def cutoff(name, packages, dependencies, get=fetch):
