@@ -611,7 +611,7 @@ mod running {
                     Stage::Shrinking(input, message) => writeln!(
                         text,
                         "property `{name}` had failed before this panic: {message}\n\
-                         the shrinking ended at another input, which panics\n\
+                         the shrinking ended with this panic\n\
                          choice sequence of the simplest failure so far \
                          (hex, for Choices::from_hex): {}",
                         input.describe()

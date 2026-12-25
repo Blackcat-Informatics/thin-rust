@@ -29,7 +29,8 @@ pub use crate::workspace_root;
 /// already. [`crate::workspace_root!`] supplies the caller's manifest directory.
 /// Table-header lines may have surrounding whitespace and trailing comments.
 /// The result is canonical on Unix, when the file system allows it, and
-/// absolute on Windows.
+/// absolute on Windows. A relative `start` whose root is the current
+/// directory gives the empty path.
 ///
 /// # Panics
 /// When an existing ancestor manifest cannot be read as UTF-8.
