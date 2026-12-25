@@ -54,8 +54,8 @@ same example runs on a native host and as a freestanding WebAssembly
 executable. The Node.js runner calls the exported `main` and fails on
 missing imports, traps and nonzero status.
 
-Keep the library free of unsafe code. Hardware acceleration is the one
-exception, under the [kernel rule](GOALS.md#maximal-performance). Name the
+Keep the library free of unsafe code. The one exception is code that the
+[kernel rule](GOALS.md#maximal-performance) allows. Name the
 kernel module in `KERNELS` in the [policy check](tools/check.py), which
 then checks the crate against that rule and runs its portable example in
 a WebAssembly build with vector instructions as well.

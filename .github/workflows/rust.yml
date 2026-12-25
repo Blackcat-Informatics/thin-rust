@@ -77,6 +77,8 @@ jobs:
         run: |
           cargo test --locked --release -p thin-rust-hex
           cargo test --locked --release -p thin-rust-hex --no-default-features
+      - name: Measure the NEON kernels against the portable paths
+        run: make bench CRATE=thin-rust-hex
 
   windows:
     runs-on: windows-2025

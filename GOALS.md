@@ -150,18 +150,26 @@ Use a safe portable implementation to define the result. Add specialized
 kernels when measurement shows a gain in the calling operation. Prove that
 every execution path preserves the same outputs, errors and bounds.
 
-A shipped crate may contain unsafe code only for hardware acceleration and
-only under this rule:
+A shipped crate may contain unsafe code only where it is the optimal way to
+do the task and the base path, which WebAssembly uses, does the same task
+without it and to the same effect. Unsafe code is never required. Vector
+and cryptographic instructions, a platform call and a thread pool can
+qualify. The rule:
 
 - One named kernel module holds all of it. Everything outside that module
   is safe.
 - Each unsafe block has a comment directly above it that proves it sound.
   Use a safe operation wherever one gives the same machine code.
-- The portable path is always built and is sufficient by itself.
-- Tests compare each fast path with the portable path on every class of
-  input.
-- The crate's `OPTIMIZATIONS.md` records the measured gain. Without a gain
-  the unsafe code goes.
+- The base path is always built and is sufficient by itself.
+- Tests compare each unsafe path with the base path: an input that fits
+  both gives the same result on both.
+- The crate's `OPTIMIZATIONS.md` records the measured gain in speed. Without
+  a gain the unsafe code goes.
+
+Optimize the main code for present hardware and better hardware. The
+WebAssembly path gives the same results and may be slower and hold less
+data. Its limits in speed or memory never limit the size, speed or design
+of the native path, and none of them appears in the common interface.
 
 A development tool, such as the allocation probe, may contain unsafe code
 at a documented boundary and never enters a production build.
