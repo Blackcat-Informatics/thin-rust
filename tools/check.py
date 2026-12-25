@@ -309,7 +309,11 @@ def check_requirements(packages, declared):
                 entry is not None,
                 f"Cargo.toml: declare {dep['name']} in workspace.dependencies for {name}",
             )
-            common = entry if isinstance(entry, str) else entry["version"]
+            common = entry if isinstance(entry, str) else entry.get("version")
+            require(
+                common is not None,
+                f"Cargo.toml: state a version for {dep['name']} in workspace.dependencies",
+            )
             stated, least = lowest(dep["req"]), lowest(common)
             require(
                 stated is not None and least is not None and stated >= least,

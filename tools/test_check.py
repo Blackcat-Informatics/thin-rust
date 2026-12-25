@@ -310,6 +310,8 @@ class UnsafePolicy(unittest.TestCase):
                     requires(requirement, {"thin-rust-b": entry})
         with self.assertRaisesRegex(SystemExit, "declare thin-rust-b"):
             requires("^0.1.1", {})
+        with self.assertRaisesRegex(SystemExit, "state a version for thin-rust-b"):
+            requires("^0.1.1", {"thin-rust-b": {"path": "crates/thin-rust-b"}})
 
 
 class OutsidePackages(unittest.TestCase):
