@@ -1,0 +1,69 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# thin-rust-xxh64
+
+The hash function `XXH64` as its
+[specification](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md#xxh64-algorithm-description)
+defines it. Zstandard frames store it as a checksum, and Parquet builds its
+Bloom filters on it. Hash a slice at once or bytes in parts, under any seed.
+
+The crate has no dependency, no feature and no unsafe code. It needs `core`
+only and builds for `wasm32-unknown-unknown`.
+
+```toml
+[dependencies]
+thin-rust-xxh64 = "0.1"
+```
+
+## Example
+
+```rust
+use thin_rust_xxh64::{Xxh64, hash};
+
+// At once, under the seed zero.
+let whole = hash(0, b"abc");
+assert_eq!(whole, 0x44bc_2cf5_ad77_0999);
+
+// In parts. The split does not change the hash, and asking for the hash of
+// a prefix does not change the state.
+let mut state = Xxh64::with_seed(0);
+state.update(b"a");
+assert_eq!(state.finish(), hash(0, b"a"));
+state.update(b"bc");
+assert_eq!(state.finish(), whole);
+
+// A Zstandard frame stores the low four bytes, the lowest first.
+assert_eq!((whole as u32).to_le_bytes(), [0x99, 0x09, 0x77, 0xad]);
+```
+
+## What it computes
+
+`hash(seed, input)` and `Xxh64` give the same 64-bit word for the same seed
+and bytes, on every target. The word has no byte order of its own. The format
+that stores it states one.
+
+`Xxh64` also implements `core::hash::Hasher`. The integer methods of that
+trait pass bytes in the order of the target. For a result that is equal
+everywhere, give it bytes alone.
+
+`PRIME_1` is the first prime of the specification. Zstandard encoders use the
+same number to index their match tables.
+
+This is not a cryptographic hash. It finds accidental damage and spreads keys
+over a table. Someone who chooses the bytes can choose the result, so use
+`thin-rust-sha2` against tampering.
+
+## Cost
+
+- No operation allocates, fails or panics.
+- Whole stripes of 32 bytes are read where they lie. An `Xxh64` holds 80
+  bytes, of which 32 are for an incomplete stripe.
+- An input shorter than one stripe skips the four accumulators.
+
+[OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
+
+## License
+
+`MIT OR Apache-2.0 OR MulanPSL-2.0`. The three complete license texts
+accompany the crate.

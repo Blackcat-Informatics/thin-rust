@@ -28,6 +28,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
+| Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 
 ## Crates
 
@@ -203,3 +204,34 @@ example. The others were not compiled or run for this guide.
 back.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
+
+### `thin-rust-xxh64`
+
+**What it is.** The hash function `XXH64` for one slice and for bytes in
+parts, under any seed. The result is one 64-bit word.
+
+**Why use it.** Zstandard frames and Parquet Bloom filters fix this function,
+so a reader of either format needs exactly it. The crate has no dependency,
+needs only `core`, allocates nothing and answers as the reference library
+does. It reads long inputs at more than ten bytes a nanosecond on the measured
+machine.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the Zstandard codec and
+the Parquet reader of that workspace share it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Find damage in a file or a message that no one had reason to forge: store
+  `hash` behind the bytes and compare on reading.
+- Ask for the hash of every prefix of a log while it grows: `finish` leaves an
+  `Xxh64` as it was.
+- Build a Bloom filter or a sketch: call `hash` with one seed for each function
+  it needs.
+- Skip work on unchanged input: keep the hash of the last input of a build
+  step. The caller accepts the small chance of an equal hash.
+
+**Pairs with.** `thin-rust-sha2`, for bytes that someone may have changed on
+purpose.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-xxh64/OPTIMIZATIONS.md)

@@ -14,6 +14,8 @@
   standard library.
 - Add `thin-rust-sha2`, the hash functions SHA-224, SHA-256, SHA-384 and
   SHA-512 for whole messages, streams and batches of short messages.
+- Add `thin-rust-xxh64`, the hash of Zstandard checksums and Parquet Bloom
+  filters, for whole slices and streams under any seed.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It
   implements `Debug` for a type from the fields the caller lists and marks
   that others are left out. Callers of 0.1.0 need no change.

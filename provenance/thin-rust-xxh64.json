@@ -1,0 +1,21 @@
+{
+  "crate": "thin-rust-xxh64",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Whole file: crates/hash/src/xxh64.rs with the SHA-256 a58eeddbcc7ab8eb73e3c307eceb25f5c223a071925106211256a46246caa1f6. Parts: the behavior of BlockBuffer::absorb and pending from crates/hash/src/block.rs, of debug_non_exhaustive and default_from_new from crates/hash/src/impls.rs, and the cases of crates/hash-conformance/tests/xxh64.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs and tests/known_answers.rs hold the moved source and keep the three code licenses. tests/allocations.rs, benches/thin-rust-xxh64-baseline.rs and examples/thin-rust-xxh64-portable.rs are new. Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision: the revision history of each path shows one author; the source depends on nothing outside the Rust standard library and the donor's own modules; it holds no marker of a port or a translation and no table derived from outside data. The donor provenance record of the crate states that its implementations were written from specifications without consulting outside implementations, that later source consultation is recorded by algorithm, and that no outside code was copied or ported; it records none for this module and does not describe the module by name. The file names one source, the XXH64 section of the xxHash algorithm specification, which was consulted and not copied. The review compared the five primes, the four initial accumulators, the round, the convergence, the three tail steps and the final mix with that section of the specification and found them equal. The donor test names a second source, twox-hash 2.1.5, whose answers it records; those answers and their file are not moved. The review called libxxhash 0.8.4, the reference library, on the inputs of that file and got the same 304 answers. The expected values of tests/known_answers.rs are answers of the function XXH64 of the installed libxxhash 0.8.4, called as a black box on inputs written for this test; its source was not read. Changes after the move. The copyright line drops the contact address, and paths and documentation name this crate. The module becomes the crate root. The buffer of a stream is a plain array whose fill follows from the length, in place of the donor's shared block buffer, which overwrites its bytes after use. finish is also an inherent method. The convergence and the end of the hash are two functions in place of one with an option. Debug and Default are written out. Tests: the donor's harness, vector reader and random source are replaced by the test attribute and a rule for the input; every length to 256 bytes, every split of 100 bytes and parts of every size to 70 bytes are compared.",
+  "files": {
+    "Cargo.toml.orig": "00e8fcfcf6455da65a094958bc143b5c6069a6168bae616c0880dfd08c638c19",
+    "OPTIMIZATIONS.md": "b8916043637368b90b5f8ea75890acde98d0e75426529c91cdbfded422293d16",
+    "README.md": "ad5086a4d6e569646ace7ef8201209bfd6c467611bcdb0d7edf011f8672fc5c3",
+    "benches/thin-rust-xxh64-baseline.rs": "61b4ac4bdd8d41341174baabe9345c6923d7600781a871ad79e8411a1aac7f27",
+    "examples/thin-rust-xxh64-portable.rs": "ed829ef7c292b3b76c6c18c29feadcd57da6e70c5feb32606ed87f7a8b51cfaf",
+    "src/lib.rs": "1fb8068fbfe74db0f02ab570931c299a4fd3ee159040d368163d02549145333a",
+    "tests/allocations.rs": "a7483b6176be35748856145f6875bc611c860985e80d0bfe9f6510f8e9618706",
+    "tests/known_answers.rs": "f6b60938ce8602641c945b8b6814dfca1c8eea099c4fce69000eb8f9cc0b065e"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe"
+  }
+}
