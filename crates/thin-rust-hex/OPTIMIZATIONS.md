@@ -39,23 +39,25 @@ These are medians in nanoseconds for one call, with the least and the
 greatest of 25 batches in brackets. The build is release for the default
 `x86-64` target, set with `RUSTFLAGS="-C target-cpu=x86-64"`.
 
-| Operation | 32 bytes | 256 bytes | 4096 bytes | 1 MiB |
-| --- | --- | --- | --- | --- |
-| Portable path | 7.9 (5.6 to 11.0) | 52 (45 to 56) | 655 (546 to 827) | 177,921 (137,514 to 205,666) |
-| SSSE3 path | 5.7 (4.4 to 9.8) | 26 (14 to 27) | 323 (225 to 356) | 77,340 (56,033 to 82,245) |
-| AVX2 path | 9.0 (8.2 to 9.9) | 17 (12 to 18) | 143 (107 to 162) | 44,727 (40,958 to 46,572) |
-| `encode_to_slice` | 7.8 (5.1 to 9.2) | 20 (14 to 22) | 123 (103 to 168) | 45,218 (42,716 to 47,127) |
-| The same, then a UTF-8 check | 18.1 (9.5 to 18.8) | 45 (24 to 47) | 440 (312 to 587) | 121,657 (93,764 to 142,745) |
-| `encode` | 20.1 (11.1 to 20.9) | 32 (30 to 34) | 246 (192 to 268) | 74,433 (67,511 to 78,947) |
-| `encode_into` a new string | 32.3 (26.0 to 34.5) | 57 (32 to 63) | 626 (374 to 678) | 139,103 (100,857 to 163,742) |
-| `decode_to_slice` | 14.4 (13.8 to 16.3) | 68 (58 to 95) | 1,308 (1,110 to 1,365) | 315,064 (254,491 to 334,237) |
-| `decode` | 26.4 (24.7 to 29.0) | 86 (59 to 102) | 1,316 (1,247 to 1,437) | 332,335 (242,617 to 342,508) |
+| Operation | 32 bytes | 33 bytes | 64 bytes | 256 bytes | 4096 bytes | 1 MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Portable path | 7.9 (5.6 to 11.0) | 10.2 (6.4 to 13.1) | 15.1 (10.9 to 17.5) | 52 (45 to 56) | 655 (546 to 827) | 177,921 (137,514 to 205,666) |
+| SSSE3 path | 5.7 (4.4 to 9.8) | 7.6 (5.4 to 11.7) | 11.5 (6.2 to 12.3) | 26 (14 to 27) | 323 (225 to 356) | 77,340 (56,033 to 82,245) |
+| AVX2 path | 9.0 (8.2 to 9.9) | 9.5 (5.7 to 25.2) | 9.3 (5.0 to 10.3) | 17 (12 to 18) | 143 (107 to 162) | 44,727 (40,958 to 46,572) |
+| `encode_to_slice` | 7.8 (5.1 to 9.2) | 8.7 (5.7 to 12.1) | 11.2 (7.9 to 11.3) | 20 (14 to 22) | 123 (103 to 168) | 45,218 (42,716 to 47,127) |
+| The same, then a UTF-8 check | 18.1 (9.5 to 18.8) | 22.0 (15.5 to 23.3) | 22.8 (11.5 to 24.2) | 45 (24 to 47) | 440 (312 to 587) | 121,657 (93,764 to 142,745) |
+| `encode` | 20.1 (11.1 to 20.9) | 23.7 (12.5 to 24.5) | 21.8 (12.3 to 23.8) | 32 (30 to 34) | 246 (192 to 268) | 74,433 (67,511 to 78,947) |
+| `encode_into` a new string | 32.3 (26.0 to 34.5) | 34.3 (20.9 to 36.9) | 33.2 (24.5 to 33.8) | 57 (32 to 63) | 626 (374 to 678) | 139,103 (100,857 to 163,742) |
+| `decode_to_slice` | 14.4 (13.8 to 16.3) | 17.9 (10.3 to 20.4) | 24.8 (15.1 to 26.5) | 68 (58 to 95) | 1,308 (1,110 to 1,365) | 315,064 (254,491 to 334,237) |
+| `decode` | 26.4 (24.7 to 29.0) | 28.5 (18.1 to 32.8) | 37.0 (21.6 to 41.1) | 86 (59 to 102) | 1,316 (1,247 to 1,437) | 332,335 (242,617 to 342,508) |
 
-They show the gain of each unsafe block. From 256 bytes on, the SSSE3 path
-takes about half the time of the portable one, and the AVX2 path a third to
-a fifth. A form of `encode_to_slice` without unsafe code checks the digits as
-UTF-8 and takes 2.2 to 3.6 times as long. A form of `encode` without unsafe
-code is `encode_into` a new string, which takes 1.6 to 2.5 times as long.
+They show the gain of each unsafe block on this machine. From 256 bytes on,
+the SSSE3 path takes about half the time of the portable one, and the AVX2
+path a third to a fifth. A form of `encode_to_slice` without the unsafe block
+in `encode_text` checks the digits as UTF-8 and takes 2.0 to 3.6 times as
+long. A form of `encode` without the block in `encode_string` is `encode_into`
+a new string. In this table its median is 1.4 to 2.5 times as long, with a
+gain at each length. The batches of the two overlap at 33 and 256 bytes.
 
 A build for a newer processor packs the portable loop into wider vectors.
 These are the medians in nanoseconds for each path in such builds on the
@@ -83,7 +85,24 @@ the same build 523 ns. For 1 MiB they take 144,566 ns and 203,167 ns. That
 path contains no unsafe code. A caller outside the repository timed it from
 JavaScript over 25 batches, startup excluded.
 
-The NEON path is not measured, so it has no performance claim.
+On a hosted 64-bit Arm runner (`ubuntu-24.04-arm`), the NEON path takes
+18 ns for 256 bytes, 266 ns for 4096 bytes and 68,758 ns for 1 MiB. The
+portable path of the same build takes 31 ns, 490 ns and 127,596 ns. The
+CI job `NEON kernels` repeats the measurement on every change.
+
+The block in `encode_string` has no gain at every length on that runner.
+These are the medians in nanoseconds of `encode` and of `encode_into` a new
+string.
+
+| Operation | 32 bytes | 33 bytes | 64 bytes | 256 bytes | 4096 bytes | 1 MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| `encode` | 23.1 | 26.1 | 37.4 | 50.5 | 335 | 95,078 |
+| `encode_into` a new string | 27.4 | 31.0 | 31.5 | 49.5 | 479 | 145,602 |
+
+`encode` is faster at 32 and 33 bytes, slower at 64 and 256 bytes, and
+faster again from 4096 bytes up. The block in `encode_text` gains at each of
+these lengths: the UTF-8 check makes `encode_to_slice` take 1.5 to 2.2 times
+as long.
 
 The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3
 and rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the
@@ -102,8 +121,9 @@ then times 25 batches. It prints each path that the machine can run.
 - Reading in place needs half the length of the text. `decoded_len` checks
   the text and gives the length first.
 - `Lower` and `Upper` use 256 bytes of stack for a value of any length.
-- An owned result takes one allocation of its exact size, and a refused
-  read none. `tests/allocations.rs` holds these counts.
+- A returned `String` or `Vec` takes one allocation of its exact size, and a
+  refused read none. `encode_into` takes at most one, which can be larger
+  than the text. `tests/allocations.rs` holds the counts.
 - `Digest32` is 32 bytes, where its text is 64.
 
 ## Trade-offs

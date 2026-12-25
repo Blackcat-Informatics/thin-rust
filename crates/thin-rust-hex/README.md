@@ -88,8 +88,11 @@ changes no other item and no result.
 ## Cost
 
 - The items that take a buffer, a digit or a formatter allocate nothing.
-- An owned result is one allocation of its exact size. A refused text
-  allocates nothing.
+- A returned `String` or `Vec` is one allocation of its exact size. A refused
+  text allocates nothing.
+- `encode_into` and `encode_upper_into` reserve the room once. They make at
+  most one allocation, which can be larger than the text, and none when the
+  string has the room.
 - An input of up to 32 bytes renders inline. A longer one runs on the first
   path the processor has: AVX2 and then SSSE3 on x86-64, NEON on 64-bit Arm,
   `simd128` in a WebAssembly build that enables it, or portable code.

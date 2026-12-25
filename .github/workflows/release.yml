@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+# Policy: release 1
 
 name: Release
 
@@ -179,7 +180,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check --strict SHA256SUMS
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+          if draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft); then
+            if [[ $draft != false ]]; then
+              echo "::error::The release $GITHUB_REF_NAME is a draft. Delete the draft and rerun this job."
+              exit 1
+            fi
+          else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
               --title "$GITHUB_REF_NAME" --generate-notes ./*.crate ./*.json SHA256SUMS
           fi

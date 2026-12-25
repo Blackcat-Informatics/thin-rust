@@ -12,7 +12,8 @@
   hosts and WebAssembly. Include Windows path tests for the argument parser.
 - Add `thin-rust-hex`, a strict hexadecimal codec that also builds without the
   standard library.
-- Allow unsafe code for hardware acceleration in one declared and checked
-  kernel module of a shipped crate.
+- Allow unsafe code in one declared and checked kernel module of a shipped
+  crate, where it is the optimal form and the base path, which WebAssembly
+  uses, does the same task without it.
 - Compare a released crate with the archive that crates.io serves, and let a
   repeated release pass over an upload that crates.io already accepted.

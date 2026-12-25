@@ -66,8 +66,9 @@ def staged():
 DEV_TOOLS = {"thin-rust-alloc-probe"}
 
 
-# The one module of a shipped crate that may contain unsafe code, for hardware
-# acceleration only. Every other shipped crate contains none.
+# The one module of a shipped crate that may contain unsafe code, and only where
+# that is the optimal way to do the task and the base path, which WebAssembly
+# uses, does the same task without it. Every other shipped crate contains none.
 KERNELS = {"thin-rust-hex": "src/kernel.rs"}
 
 
@@ -88,15 +89,29 @@ def starts_with(source, attribute):
     return source[COMMENTS.match(source).end() :].startswith(attribute)
 
 
-def code_only(source):
-    """Blank what is not code and keep every line where it is."""
+# Attributes and macros that make another file part of the crate. The word alone
+# also finds the macro where an import renames it.
+OUTSIDE = re.compile(r"\binclude\b|#\s*!?\s*\[\s*(?:path\b|cfg_attr\b[^\]]*\bpath\s*=)")
+
+
+def code_only(path, source):
+    """Blank what is not code and keep every line where it is.
+
+    Rust nests block comments and the patterns here do not, so a comment that
+    opens another is refused.
+    """
+    for match in OPAQUE.finditer(source):
+        require(
+            not (match[0].startswith("/*") and "/*" in match[0][2:]),
+            f"{path}:{source.count(chr(10), 0, match.start()) + 1}:"
+            " do not open a block comment inside another",
+        )
     return OPAQUE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), source)
 
 
-def check_kernel(path, source):
+def check_kernel(path, source, code):
     """Accept unsafe blocks alone, each directly below its safety comment."""
-    lines = source.splitlines()
-    code = code_only(source)
+    lines = source.split("\n")
     for match in re.finditer(r"\bunsafe\b", code):
         row = code.count("\n", 0, match.start())
         require(
@@ -107,7 +122,7 @@ def check_kernel(path, source):
         while above and lines[above - 1].lstrip().startswith("//"):
             above -= 1
         require(
-            any(line.lstrip().startswith("// SAFETY: ") for line in lines[above:row]),
+            any(re.match(r"\s*// SAFETY: +\S", line) for line in lines[above:row]),
             f"{path}:{row + 1}: prove the unsafe block in a // SAFETY: comment above it",
         )
 
@@ -124,13 +139,21 @@ def check_unsafe(packages):
             attribute = FORBID
             if kernel and "lib" in target["kind"]:
                 library, attribute = path, DENY
+            source = path.read_text(encoding="utf-8")
+            code_only(path, source)
             require(
-                starts_with(path.read_text(encoding="utf-8"), attribute),
+                starts_with(source, attribute),
                 f"{path}: start this target of a shipped crate with {attribute}",
             )
-        if not kernel:
-            continue
         root = Path(pkg["manifest_path"]).parent
+        if not kernel:
+            for path in sorted(root.rglob("*.rs")):
+                code = code_only(path, path.read_text(encoding="utf-8"))
+                require(
+                    not re.search(r"\bunsafe\b", code),
+                    f"{path}: {name} has no kernel module and may hold no unsafe code",
+                )
+            continue
         module = root / kernel
         require(module.is_file(), f"{module}: missing kernel module")
         allowance = re.compile(
@@ -140,9 +163,14 @@ def check_unsafe(packages):
         )
         for path in sorted(root.rglob("*.rs")):
             source = path.read_text(encoding="utf-8")
-            code = code_only(source)
+            code = code_only(path, source)
+            require(
+                not OUTSIDE.search(code),
+                f"{path}: declare each module in its default file; include! and"
+                " #[path] pull in a file that this check does not read",
+            )
             if path == module:
-                check_kernel(path, source)
+                check_kernel(path, source, code)
             else:
                 require(
                     not re.search(r"\bunsafe\b", code),

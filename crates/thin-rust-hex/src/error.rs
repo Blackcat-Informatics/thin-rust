@@ -80,10 +80,9 @@ impl Display for HexError {
             Self::InvalidDigit { offset, byte } => {
                 write!(f, "byte {byte:#04x} at offset {offset} is not a hex digit")
             }
-            Self::OutputTooShort { needed, available } => write!(
-                f,
-                "a hex rendering of {needed} bytes does not fit in {available}"
-            ),
+            Self::OutputTooShort { needed, available } => {
+                write!(f, "a result of {needed} bytes does not fit in {available}")
+            }
         }
     }
 }

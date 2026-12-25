@@ -174,6 +174,11 @@ fn write_chars<const UPPER: bool>(
 /// Makes one allocation, of the exact length, and none for an empty slice.
 /// Needs the `std` feature.
 ///
+/// # Panics
+///
+/// When the text would exceed [`isize::MAX`] bytes, which is the capacity
+/// overflow of [`encode_into`].
+///
 /// ```
 /// assert_eq!(thin_rust_hex::encode(&[0x00, 0x0f, 0xff]), "000fff");
 /// assert_eq!(thin_rust_hex::encode(&[]), "");
@@ -186,6 +191,10 @@ pub fn encode(bytes: &[u8]) -> String {
 
 /// `bytes` as an owned uppercase base16 string: [`encode`] with `A`–`F`, at
 /// the same cost. Needs the `std` feature.
+///
+/// # Panics
+///
+/// As [`encode`] does.
 ///
 /// ```
 /// assert_eq!(thin_rust_hex::encode_upper(&[0x00, 0x0f, 0xff]), "000FFF");
@@ -206,7 +215,8 @@ fn encode_owned<const UPPER: bool>(bytes: &[u8]) -> String {
 /// building one string out of several parts.
 ///
 /// Reserves room for `2 * bytes.len()` characters at once, so it makes at most
-/// one allocation and none when `out` has the room. Needs the `std` feature.
+/// one allocation and none when `out` has the room. As [`String::reserve`]
+/// does, it can take more room than the text needs. Needs the `std` feature.
 ///
 /// # Panics
 ///

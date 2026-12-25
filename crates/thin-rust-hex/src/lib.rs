@@ -66,8 +66,10 @@
 //!
 //! # Cost
 //!
-//! Every item outside the owned ones allocates nothing. An owned result is
-//! one allocation of its exact size, and a refused read allocates nothing.
+//! Every item outside the owned ones allocates nothing. A returned owned
+//! value is one allocation of its exact size, and a refused read allocates
+//! nothing. `encode_into` and `encode_upper_into` reserve room once with
+//! `String::reserve`: at most one allocation, which can exceed the text.
 //!
 //! Rendering maps each nibble to its digit by comparisons only: `n + b'0'` is
 //! the digit for `n <= 9`, and a letter adds a constant selected by a
@@ -80,7 +82,9 @@
 //!   call;
 //! * longer inputs run [`HexBackend::selected`]: AVX2 or else SSSE3 `pshufb`
 //!   on x86-64, NEON `tbl` on 64-bit Arm and wasm `i8x16.swizzle` in a
-//!   `simd128` build. The tail of each kernel is the portable loop.
+//!   `simd128` build. The AVX2 kernel hands the tail after its last whole
+//!   step to the SSSE3 kernel. The tail of every other kernel, that one
+//!   included, runs in the portable loop.
 //!
 //! Readers classify up to 16 digits at a time using unsigned range tests.
 //! The either-case readers fold `A`–`F` onto `a`–`f` with `b | 0x20`
@@ -94,9 +98,11 @@
 //!
 //! # Unsafe code
 //!
-//! The private `kernel` module is the only one that may contain unsafe code.
-//! The portable path is built on every target and gives every result by
-//! itself.
+//! The private `kernel` module is the only one that may contain unsafe code,
+//! and only where that is the optimal form. The portable path, which
+//! WebAssembly uses without `simd128`, is built on every target and writes
+//! the same digits without unsafe code. On every path, two blocks hand the
+//! digits out as text without a UTF-8 check of what was just written.
 
 #![deny(unsafe_code)]
 #![no_std]
@@ -111,7 +117,7 @@ mod encode;
 mod error;
 #[expect(
     unsafe_code,
-    reason = "hardware acceleration: each block carries its proof"
+    reason = "the optimal form beside a safe base path: each block carries its proof"
 )]
 mod kernel;
 

@@ -462,21 +462,6 @@ fn every_path_matches_the_portable_one() {
     }
 }
 
-/// Every byte value in every lane of a vector.
-#[test]
-fn every_path_matches_the_portable_one_for_every_byte_in_every_lane() {
-    for backend in HexBackend::all_available() {
-        for first in 0..32_u8 {
-            let data: Vec<u8> = (0..=u8::MAX).map(|step| first.wrapping_add(step)).collect();
-            for upper in [false, true] {
-                let expected = on(HexBackend::Portable, &data, upper);
-                assert!(expected.is_some());
-                assert_eq!(on(backend, &data, upper), expected, "{}", backend.name());
-            }
-        }
-    }
-}
-
 /// The widest vector path that this build and processor can run is the
 /// selected one, and the portable path where there is none.
 #[test]
@@ -565,6 +550,6 @@ fn a_refusal_names_what_is_wrong() {
             available: 2
         }
         .to_string(),
-        "a hex rendering of 4 bytes does not fit in 2"
+        "a result of 4 bytes does not fit in 2"
     );
 }

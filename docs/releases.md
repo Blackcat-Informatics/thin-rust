@@ -106,7 +106,8 @@ python3 -B tools/release.py --crate "$CRATE" --archive "target/package/$stem.cra
 
 A GitHub release is immutable once published, so one call creates it with
 every file. The job then downloads the files and compares them with the
-attested ones. A repeated run only compares.
+attested ones. A repeated run only compares. It fails if the release is a
+draft, which an interrupted call can leave: delete the draft and rerun the job.
 
 Approve each publication in the protected environment. If a job fails after
 an upload, mend the cause and rerun the failed jobs of the same run. If only
