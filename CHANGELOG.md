@@ -12,6 +12,7 @@
   hosts and WebAssembly. Include Windows path tests for the argument parser.
 - Add `thin-rust-hex`, a strict hexadecimal codec that also builds without the
   standard library.
+- Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
 - Allow unsafe code in one declared and checked kernel module of a shipped
   crate, where it is the optimal form and the base path, which WebAssembly
   uses, does the same task without it.

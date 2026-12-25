@@ -27,6 +27,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
+| Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
 
 ## Crates
 
@@ -169,3 +170,35 @@ example. The others were not compiled or run for this guide.
 fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
+
+### `thin-rust-crc32`
+
+**What it is.** CRC-32/ISO-HDLC, the checksum of gzip, zip and PNG, for one
+slice or a message in parts.
+
+**Why use it.** It has no dependency, needs only `core`, allocates nothing
+and cannot fail. Processor instructions serve long inputs, and the portable
+path gives the same value everywhere.
+
+**Where it came from.** The checksum module of PurRDF's `purrdf-hash`, which
+checks the gzip data of that workspace. The path on 512-bit vectors and the
+form without the standard library were added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Guard a message on a serial line: append the value of `Crc32::checksum`
+  and compare it on arrival. The caller supplies the framing.
+- Write a PNG file: call `update` with the type and then the data of each
+  chunk, and store the value with the high byte first.
+- Find the first damaged record of a log: keep one `Crc32` over the file and
+  call `finalize` after each record, which leaves the state in place.
+- Skip an unchanged block when copying a disk image. A caller that must not
+  trust the data compares the bytes or uses a cryptographic digest.
+- Teach what a processor instruction gains: time one input on each path of
+  `Crc32Backend::all_available`.
+
+**Pairs with.** `thin-rust-hex`, whose `Lower` renders the four bytes of a
+value as text.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-crc32/OPTIMIZATIONS.md)
