@@ -14,9 +14,9 @@ The only library dependency is [thin-rust-error](error.md).
 donor revision, paths and origin review in the
 [contribution inventory](../../PROVENANCE.md#library-contributions).
 The public descriptions of
-[OsStr](https://doc.rust-lang.org/1.98.0/std/ffi/struct.OsStr.html) and
-[OsString](https://doc.rust-lang.org/1.98.0/std/ffi/struct.OsString.html)
-from Rust 1.98 define native string semantics. No material from those
+[OsStr](https://doc.rust-lang.org/1.101.0/std/ffi/struct.OsStr.html) and
+[OsString](https://doc.rust-lang.org/1.101.0/std/ffi/struct.OsString.html)
+from Rust 1.101.0 define native string semantics. No material from those
 references ships in the crate. The cases below define an original example
 command. Establish any additional consumer requirements by observing each
 real command before switching callers.

@@ -14,6 +14,9 @@
   standard library.
 - Add `thin-rust-sha2`, the hash functions SHA-224, SHA-256, SHA-384 and
   SHA-512 for whole messages, streams and batches of short messages.
+- Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
+- Add `thin-rust-deflate`, a decoder and an encoder for DEFLATE streams and gzip
+  files.
 - Add `thin-rust-xxh64`, the hash of Zstandard checksums and Parquet Bloom
   filters, for whole slices and streams under any seed.
 - Add `thin-rust-fnv`, the hash FNV-1a with 64 bits at run time and at compile
@@ -34,3 +37,6 @@
   uses, does the same task without it.
 - Compare a released crate with the archive that crates.io serves, and let a
   repeated release pass over an upload that crates.io already accepted.
+- Raise the minimum supported Rust version of every crate to 1.101.0. Each
+  crate takes it with its next release. Published versions keep the minimum
+  that they declare.

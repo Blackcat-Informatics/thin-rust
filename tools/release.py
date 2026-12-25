@@ -5,15 +5,18 @@
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
 import subprocess
+import sys
 import tarfile
 import time
 import tomllib
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from check import workspace
@@ -37,6 +40,11 @@ def identity(packages, name, publish):
     return f"{name}-{version}"
 
 
+def order(version):
+    """Return the three numbers of a version, which compare in release order."""
+    return [int(part) for part in re.findall(r"\d+", version)[:3]]
+
+
 def check_cargo(manifest, lock, packages, name, dependencies):
     pkg = manifest["package"]
     expected = packages[name]
@@ -44,7 +52,7 @@ def check_cargo(manifest, lock, packages, name, dependencies):
         pkg["name"] == name
         and pkg["version"] == expected["version"]
         and pkg.get("license") == CODE
-        and pkg.get("rust-version") == "1.98",
+        and pkg.get("rust-version") == "1.101.0",
         "incorrect packaged identity, license or Rust version",
     )
     for table in [manifest, *manifest.get("target", {}).values()]:
@@ -60,9 +68,18 @@ def check_cargo(manifest, lock, packages, name, dependencies):
         key = dep["name"]
         require(key not in seen, f"{key}: duplicate package in archive lockfile")
         seen.add(key)
+        require(key in packages, f"{key}: unreviewed dependency in packaged lockfile")
+        locked, held = dep["version"], packages[key]["version"]
+        if order(locked) < order(held):
+            remedy = f"publish {key} {held} before {name}"
+        else:
+            remedy = (
+                "package under the cutoff that --cutoff prints; if it admits"
+                f" {locked}, the workspace and the inventory of {name} need {locked}"
+            )
         require(
-            key in packages and dep["version"] == packages[key]["version"],
-            f"{key}: unreviewed dependency or version in packaged lockfile",
+            locked == held,
+            f"{key}: Cargo locked {locked} and the workspace holds {held}; {remedy}",
         )
         if key == name:
             require(
@@ -146,15 +163,76 @@ def verify_archive(archive, packages, name, files, dependencies):
 def fetch(url):
     """Return what the registry answers, or nothing for a crate it does not know.
 
-    Any other failure stops the run, so an outage never reads as an absent version.
+    Any other failure is raised, so an outage never reads as an absent version.
     """
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "release-check"})
         with urllib.request.urlopen(request, timeout=30) as response:
             return response.read()
     except urllib.error.HTTPError as error:
-        require(error.code == 404, f"{url} returned {error.code}")
+        if error.code != 404:
+            raise
         return b""
+
+
+def published(name, get):
+    """Return the index entry of each version of a crate that crates.io lists.
+
+    An answer that does not arrive whole or is no index stops the run.
+    """
+    url = f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}"
+    try:
+        entries = [json.loads(line) for line in get(url).splitlines()]
+        return {entry["vers"]: entry for entry in entries}
+    except (OSError, http.client.HTTPException) as error:
+        raise SystemExit(
+            f"{name}: cannot read {url}: {error or type(error).__name__}; run again"
+            " once crates.io answers"
+        ) from error
+    except (ValueError, KeyError, TypeError) as error:
+        raise SystemExit(
+            f"{name}: {url} did not answer with a crates.io index: {error!r}"
+        ) from error
+
+
+def cutoff(name, packages, dependencies, get=fetch):
+    """Return the time just after the newest dependency version was published.
+
+    Cargo then resolves the archive as if no later version existed. The versions
+    are those of the workspace, with the checksums of the inventory. A crate
+    without dependencies has no cutoff.
+    """
+    times = []
+    for dep, checksum in dependencies.items():
+        require(dep in packages, f"{dep}: the inventory of {name} names no library")
+        version = packages[dep]["version"]
+        entry = published(dep, get).get(version)
+        require(
+            entry is not None,
+            f"{name} needs {dep} {version}, which crates.io lacks; publish it first",
+        )
+        require(
+            not entry["yanked"],
+            f"{name} needs {dep} {version}, which is yanked on crates.io",
+        )
+        require(
+            entry["cksum"] == checksum,
+            f"{name} needs {dep} {version}, and its inventory lacks the checksum"
+            f" that crates.io serves: {entry['cksum']}",
+        )
+        require(
+            entry.get("pubtime"),
+            f"{name} needs {dep} {version}, which has no publication time on crates.io",
+        )
+        times.append(datetime.fromisoformat(entry["pubtime"]))
+    return max(times) + timedelta(seconds=1) if times else None
+
+
+def publish_age(limit, now):
+    """Return the cutoff as Cargo reads it, an age, where "0" admits every version."""
+    if limit is None:
+        return "0"
+    return f"{max(0, int((now - limit).total_seconds()))} seconds"
 
 
 def pending(name, version, archive, get=fetch):
@@ -163,9 +241,7 @@ def pending(name, version, archive, get=fetch):
     A version it holds must be the built archive, so a repeated run passes
     over it and a released version never stands for other contents.
     """
-    index = get(f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}")
-    entries = map(json.loads, index.splitlines())
-    entry = next((entry for entry in entries if entry["vers"] == version), None)
+    entry = published(name, get).get(version)
     if entry is None:
         return True
     require(not entry["yanked"], f"{name} {version} is yanked")
@@ -201,6 +277,12 @@ def main():
         help="with --archive, print whether crates.io lacks the version, or wait"
         " until it serves the archive",
     )
+    parser.add_argument(
+        "--cutoff",
+        action="store_true",
+        help="print the value of CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE for a Cargo"
+        " command that starts now",
+    )
     args = parser.parse_args()
     require(args.archive or not args.registry, "--registry needs --archive")
     packages = workspace()
@@ -208,6 +290,12 @@ def main():
     files, dependencies = inventory(
         Path("provenance") / f"{args.crate}.json", packages[args.crate]
     )
+    if args.cutoff:
+        limit = cutoff(args.crate, packages, dependencies)
+        shown = "none, no dependencies" if limit is None else limit.isoformat()
+        print(f"{stem}: publication cutoff {shown}", file=sys.stderr)
+        print(publish_age(limit, datetime.now(UTC)))
+        return
     if args.archive:
         verify_archive(args.archive, packages, args.crate, files, dependencies)
     version = packages[args.crate]["version"]

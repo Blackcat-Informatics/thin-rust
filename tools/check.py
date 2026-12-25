@@ -74,6 +74,10 @@ DEV_TOOLS = {"thin-rust-alloc-probe", "thin-rust-testkit"}
 # Beside the module stands the condition of the targets on which it holds unsafe
 # code, as the library root states it. No condition admits WebAssembly.
 KERNELS = {
+    "thin-rust-crc32": (
+        "src/kernel.rs",
+        'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
+    ),
     "thin-rust-hex": ("src/kernel.rs", 'not(target_family = "wasm")'),
     "thin-rust-sha2": (
         "src/kernel.rs",
@@ -501,7 +505,7 @@ def workspace():
     defaults = manifest["package"]
     require(
         defaults["license"] == CODE
-        and defaults["rust-version"] == "1.98"
+        and defaults["rust-version"] == "1.101.0"
         and defaults["edition"] == "2024"
         and defaults["publish"] == ["crates-io"],
         "Cargo.toml: restore the workspace license, Rust version, edition and registry",

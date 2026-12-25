@@ -38,6 +38,8 @@ the guides and the table together.
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Build one `Spec` and pass it to `parse_spec` for every command line. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Render and read in a buffer you own with `encode_to_slice` and `decode_to_slice`. |
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
+| [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. |
+| [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Keep one `GzipDecoder` and one output buffer for many files, with a `reset` before each. |
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Hash bytes that you hold whole with one call of `hash`. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. |
 | [`thin-rust-mix`](../crates/thin-rust-mix/OPTIMIZATIONS.md) | Draw from `splitmix64_next`, and use `splitmix64_step` for a word by its index. |
