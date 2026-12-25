@@ -60,7 +60,8 @@ cargo raf-census check \
   --registry-features thin-rust-sha2=default,std \
   --registry-features thin-rust-xxh64= \
   --registry-features thin-rust-fnv= \
-  --registry-features thin-rust-mix=
+  --registry-features thin-rust-mix= \
+  --registry-features thin-rust-testkit=
 ```
 
 The command reads each archive from Cargo's registry cache and compares
@@ -70,6 +71,7 @@ it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
 
 Deny the packages that do the same job in `deny.toml`. The table lists
 the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
+`thin-rust-testkit` and its packages concern development dependencies alone.
 
 | thin-rust crate | Denied packages |
 | --- | --- |
@@ -79,6 +81,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
 | `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |
 | `thin-rust-fnv` | `fnv`, `fnv_rs`, `const-fnv1a-hash` |
+| `thin-rust-testkit` | `criterion`, `divan`, `expect-test`, `goldenfile`, `insta`, `libtest-mimic`, `proptest`, `quickcheck`, `tempfile`, `wasm-bindgen-test` |
 
 ### Ban local alternatives
 

@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "thin-rust-testkit"
+description = "Test support for development dependencies: property tests, a libtest-compatible runner that also works on WebAssembly, benchmarks, golden files, scratch directories, frozen vectors, seeded streams and an exact rational oracle"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["testing", "property", "benchmark", "golden", "wasm"]
+categories = ["development-tools::testing"]
+# The golden file of the suite holds exact bytes and carries no license header.
+exclude = ["tests/golden/"]
+
+# The programs that the suites run as child processes and that
+# tools/testkit.py runs on WebAssembly.
+[[bin]]
+name = "thin-rust-testkit-harness-fixture"
+path = "src/bin/harness_fixture.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "thin-rust-testkit-harness-print-fixture"
+path = "src/bin/harness_print_fixture.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "thin-rust-testkit-harness-serial-fixture"
+path = "src/bin/harness_serial_fixture.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "thin-rust-testkit-wasm-host-fixture"
+path = "src/bin/wasm_host_fixture.rs"
+test = false
+doc = false
+
+[[bench]]
+name = "thin-rust-testkit-baseline"
+harness = false
+
+# These targets end in `harness_main!`, so they also run on WebAssembly.
+[[test]]
+name = "bench"
+harness = false
+
+[[test]]
+name = "choices"
+harness = false
+
+[[test]]
+name = "error_capture"
+harness = false
+
+[[test]]
+name = "exact"
+harness = false
+
+[[test]]
+name = "harness_arguments"
+harness = false
+
+[[test]]
+name = "prop"
+harness = false
+
+[[test]]
+name = "rng"
+harness = false
+
+[[test]]
+name = "scalars"
+harness = false
+
+[[test]]
+name = "seeds"
+harness = false
+
+[[test]]
+name = "text"
+harness = false
+
+[[test]]
+name = "vectors"
+harness = false
+
+[dependencies]
+# 0.1.1 is the first version with `debug_non_exhaustive!`.
+thin-rust-error = { version = "0.1.1", path = "../thin-rust-error" }
+thin-rust-fnv.workspace = true
+thin-rust-hex = { workspace = true, features = ["std"] }
+thin-rust-mix.workspace = true
+thin-rust-sha2 = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

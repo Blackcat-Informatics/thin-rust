@@ -20,6 +20,9 @@
   time.
 - Add `thin-rust-mix`, integer mixers and repeatable streams of words and
   numbers for test data.
+- Add `thin-rust-testkit`, test support without outside packages: property
+  tests, a test runner that also works on WebAssembly, benchmarks, golden
+  files, scratch directories, frozen answers and an exact rational oracle.
 - Let a crate state a higher requirement of another thin-rust crate than the
   workspace does, and refuse a lower one.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It
