@@ -101,8 +101,9 @@
 //! The private `kernel` module is the only one that may contain unsafe code,
 //! and only where that is the optimal form. The portable path, which
 //! WebAssembly uses without `simd128`, is built on every target and writes
-//! the same digits without unsafe code. On every path, two blocks hand the
-//! digits out as text without a UTF-8 check of what was just written.
+//! the same digits without unsafe code. On a native target two more blocks
+//! hand the digits out as text without a UTF-8 check of what was just
+//! written. A WebAssembly build makes that check and contains no unsafe code.
 
 #![deny(unsafe_code)]
 #![no_std]
@@ -115,9 +116,12 @@ mod decode;
 mod digest;
 mod encode;
 mod error;
-#[expect(
-    unsafe_code,
-    reason = "the optimal form beside a safe base path: each block carries its proof"
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        unsafe_code,
+        reason = "the optimal form beside a safe base path: each block carries its proof"
+    )
 )]
 mod kernel;
 

@@ -15,7 +15,8 @@
 //! The `unsafe` here that is not a call into a kernel is in `encode_text` and
 //! `encode_string`: the digits the encoder has just written are handed out as
 //! text without a second pass over them to validate them as UTF-8, which
-//! costs more than the vector encoding itself.
+//! costs more than the vector encoding itself. A WebAssembly build makes that
+//! second pass, so it contains no unsafe code.
 
 use crate::HexBackend;
 use crate::encode::{encode_bytes, encode_portable};
@@ -107,15 +108,31 @@ pub(crate) fn encode_text<'o, const UPPER: bool>(input: &[u8], output: &'o mut [
         "a base16 rendering is two digits per input byte"
     );
     encode_bytes::<UPPER>(input, output);
-    debug_assert!(output.is_ascii());
-    // SAFETY: `encode_bytes` writes every byte of `output` (checked above to
-    // be exactly two per input byte), and every path it runs writes only
-    // digits of the two sixteen-digit base16 alphabets: the compare-select
-    // loop computes `n + b'0'` plus 0, 39 or 7 for a nibble `n < 16`, and the
-    // AVX2, SSSE3, NEON and `simd128` kernels look each nibble, masked to
-    // `0..16`, up in a sixteen-byte alphabet table. Those bytes are ASCII, and
-    // ASCII is UTF-8.
-    unsafe { core::str::from_utf8_unchecked(output) }
+    #[cfg(target_arch = "wasm32")]
+    {
+        checked_text(output)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        debug_assert!(output.is_ascii());
+        // SAFETY: `encode_bytes` writes every byte of `output` (checked above to
+        // be exactly two per input byte), and every path it runs writes only
+        // digits of the two sixteen-digit base16 alphabets: the compare-select
+        // loop computes `n + b'0'` plus 0, 39 or 7 for a nibble `n < 16`, and
+        // the AVX2, SSSE3 and NEON kernels look each nibble, masked to
+        // `0..16`, up in a sixteen-byte alphabet table. Those bytes are ASCII,
+        // and ASCII is UTF-8.
+        unsafe { core::str::from_utf8_unchecked(output) }
+    }
+}
+
+/// The digits as text on the base path, which checks them.
+#[cfg(target_arch = "wasm32")]
+fn checked_text(digits: &[u8]) -> &str {
+    match core::str::from_utf8(digits) {
+        Ok(text) => text,
+        Err(_) => unreachable!("base16 digits are ASCII"),
+    }
 }
 
 /// The base16 rendering of `input` as an owned `String`: [`encode_text`]
@@ -124,9 +141,19 @@ pub(crate) fn encode_text<'o, const UPPER: bool>(input: &[u8], output: &'o mut [
 pub(crate) fn encode_string<const UPPER: bool>(input: &[u8]) -> std::string::String {
     let mut digits = std::vec![0_u8; 2 * input.len()];
     let _ = encode_text::<UPPER>(input, &mut digits);
-    // SAFETY: `encode_text` wrote every byte of `digits` as an ASCII base16
-    // digit (see its SAFETY comment), so the buffer is UTF-8.
-    unsafe { std::string::String::from_utf8_unchecked(digits) }
+    #[cfg(target_arch = "wasm32")]
+    {
+        match std::string::String::from_utf8(digits) {
+            Ok(text) => text,
+            Err(_) => unreachable!("base16 digits are ASCII"),
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // SAFETY: `encode_text` wrote every byte of `digits` as an ASCII
+        // base16 digit (see its SAFETY comment), so the buffer is UTF-8.
+        unsafe { std::string::String::from_utf8_unchecked(digits) }
+    }
 }
 
 /// The base16 alphabet, RFC 4648 §8's in upper case and with `a`–`f` for

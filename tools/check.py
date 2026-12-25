@@ -74,6 +74,7 @@ KERNELS = {"thin-rust-hex": "src/kernel.rs"}
 
 FORBID = "#![forbid(unsafe_code)]"
 DENY = "#![deny(unsafe_code)]"
+WASM_FREE = 'not(target_arch = "wasm32")'
 COMMENTS = re.compile(r"(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
 
 
@@ -157,7 +158,8 @@ def check_unsafe(packages):
         module = root / kernel
         require(module.is_file(), f"{module}: missing kernel module")
         allowance = re.compile(
-            r"#\[expect\(\s*unsafe_code\s*,\s*reason\s*=[\s,]*\)\]\s*mod\s+"
+            r"#\[cfg_attr\(\s*not\(\s*target_arch\s*=\s*\)\s*,\s*expect\(\s*unsafe_code\s*,"
+            r"\s*reason\s*=[\s,]*\)\s*,?\s*\)\]\s*mod\s+"
             + re.escape(module.stem)
             + r"\s*;"
         )
@@ -179,7 +181,12 @@ def check_unsafe(packages):
             if path == library:
                 require(
                     len(allowance.findall(code)) == 1,
-                    f"{path}: expect unsafe_code with a reason on mod {module.stem} alone",
+                    f"{path}: expect unsafe_code with a reason on mod {module.stem} alone,"
+                    " outside WebAssembly",
+                )
+                require(
+                    WASM_FREE in source,
+                    f"{path}: keep the WebAssembly build free of unsafe code with {WASM_FREE}",
                 )
                 code = allowance.sub("", code)
             for attribute in (FORBID, DENY):
