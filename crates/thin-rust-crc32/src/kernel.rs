@@ -103,11 +103,11 @@ fn wide_detected(register: u32, data: &[u8]) -> u32 {
 #[cfg(target_arch = "x86_64")]
 mod x86_64 {
     use core::arch::x86_64::{
-        __m128i, __m512i, _mm_clmulepi64_si128, _mm_cvtsi32_si128, _mm_cvtsi64_si128,
-        _mm_cvtsi128_si64, _mm_extract_epi64, _mm_set_epi64x, _mm_setzero_si128, _mm_srli_si128,
-        _mm_unpackhi_epi64, _mm_xor_si128, _mm512_broadcast_i32x4, _mm512_clmulepi64_epi128,
-        _mm512_extracti32x4_epi32, _mm512_set_epi64, _mm512_ternarylogic_epi64, _mm512_xor_si512,
-        _mm512_zextsi128_si512,
+        __m128i, __m512i, _mm_blendv_epi8, _mm_clmulepi64_si128, _mm_cvtsi32_si128,
+        _mm_cvtsi64_si128, _mm_cvtsi128_si64, _mm_extract_epi64, _mm_set_epi64x, _mm_setzero_si128,
+        _mm_shuffle_epi8, _mm_srli_si128, _mm_unpackhi_epi64, _mm_xor_si128,
+        _mm512_broadcast_i32x4, _mm512_clmulepi64_epi128, _mm512_extracti32x4_epi32,
+        _mm512_set_epi64, _mm512_ternarylogic_epi64, _mm512_xor_si512, _mm512_zextsi128_si512,
     };
 
     use crate::fold::reduction::{DIVISOR, QUOTIENT, TO_64, TO_96};
@@ -140,19 +140,22 @@ mod x86_64 {
         _mm_xor_si128(_mm_xor_si128(low, high), next)
     }
 
-    /// Folds `data` down to a 128-bit accumulator, 64 bytes at a time, reduces
-    /// it, and finishes the tail below 16 bytes with the tables. An input
-    /// below 64 bytes takes the tables alone.
+    /// Folds `data` down to a 128-bit accumulator, 64 bytes at a time, and
+    /// reduces it. An input below 16 bytes takes the tables alone.
     #[target_feature(enable = "pclmulqdq,sse4.1")]
     pub(super) fn fold_kernel(register: u32, data: &[u8]) -> u32 {
-        let (chunks, tail) = data.as_chunks::<16>();
+        let (chunks, _) = data.as_chunks::<16>();
+        // The register enters as the first 32 message bits.
+        let start = _mm_cvtsi32_si128(register.cast_signed());
         let Some((first, mut rest)) = chunks.split_first_chunk::<4>() else {
-            return portable::update(register, data);
+            let Some((first, rest)) = chunks.split_first() else {
+                return portable::update(register, data);
+            };
+            return finish(_mm_xor_si128(load(first), start), rest, data);
         };
         let by_512 = operands(BY_512);
-        // The register enters as the first 32 message bits.
         let mut acc = [
-            _mm_xor_si128(load(&first[0]), _mm_cvtsi32_si128(register.cast_signed())),
+            _mm_xor_si128(load(&first[0]), start),
             load(&first[1]),
             load(&first[2]),
             load(&first[3]),
@@ -163,23 +166,61 @@ mod x86_64 {
             }
             rest = after;
         }
-        finish(acc, rest, tail)
+        finish(join(acc), rest, data)
     }
 
-    /// The register after four accumulators of 16 bytes, in message order, the
-    /// whole chunks that follow them and the tail.
+    /// Four accumulators of 16 bytes, in message order, as one.
     #[inline]
-    #[target_feature(enable = "pclmulqdq,sse4.1")]
-    fn finish(acc: [__m128i; 4], chunks: &[[u8; 16]], tail: &[u8]) -> u32 {
+    #[target_feature(enable = "pclmulqdq")]
+    fn join([first, others @ ..]: [__m128i; 4]) -> __m128i {
         let by_128 = operands(BY_128);
-        let mut single = acc[0];
-        for lane in &acc[1..] {
-            single = fold(single, by_128, *lane);
+        let mut single = first;
+        for lane in others {
+            single = fold(single, by_128, lane);
         }
+        single
+    }
+
+    /// For each count of 1 to 15 last bytes, two shuffles stand here: the 16
+    /// bytes from that count on move the head of an accumulator to the end of a
+    /// vector, and those 16 further on move the rest of it to the front. An
+    /// index above 127 gives a zero.
+    const SHIFTS: [u8; 48] = {
+        let mut shifts = [0x80; 48];
+        let mut index = 0;
+        while index < 16 {
+            shifts[16 + index as usize] = index;
+            index += 1;
+        }
+        shifts
+    };
+
+    /// The register after an accumulator, the whole chunks that follow it and
+    /// the bytes after them, which are the last ones of `data`.
+    #[inline]
+    #[target_feature(enable = "pclmulqdq,ssse3,sse4.1")]
+    fn finish(mut acc: __m128i, chunks: &[[u8; 16]], data: &[u8]) -> u32 {
+        let by_128 = operands(BY_128);
         for chunk in chunks {
-            single = fold(single, by_128, load(chunk));
+            acc = fold(acc, by_128, load(chunk));
         }
-        portable::update(reduce(single), tail)
+        let count = data.len() % 16;
+        if count > 0 {
+            let (Some(last), Some(to_end), Some(to_front)) = (
+                data.last_chunk(),
+                SHIFTS[count..].first_chunk(),
+                SHIFTS[count + 16..].first_chunk(),
+            ) else {
+                unreachable!("an accumulator holds 16 bytes of the data")
+            };
+            // The accumulator and the last bytes are 16 + `count` bytes. Their
+            // first `count` fold over the 16 that end the message.
+            let to_front = load(to_front);
+            let head = _mm_shuffle_epi8(acc, load(to_end));
+            let rest = _mm_blendv_epi8(_mm_shuffle_epi8(acc, to_front), load(last), to_front);
+            acc = fold(head, by_128, rest);
+        }
+        reduce(acc)
     }
 
     /// `F·x^32 mod P` for the 128-bit accumulator `F`, as a CRC register.
@@ -239,34 +280,38 @@ mod x86_64 {
         _mm512_ternarylogic_epi64::<0x96>(low, high, next)
     }
 
-    /// The steps of [`fold_kernel`] in four vectors of 64 bytes, then in one
-    /// for each remaining 64 bytes. An input below 256 bytes goes to
-    /// [`fold_kernel`].
+    /// The steps of [`fold_kernel`] in four vectors of 64 bytes, then in one for
+    /// each remaining 64 bytes. An input below 256 bytes begins with one, and an
+    /// input below 128 bytes goes to [`fold_kernel`].
     #[target_feature(enable = "avx512f,vpclmulqdq,pclmulqdq,sse4.1")]
     pub(super) fn wide_kernel(register: u32, data: &[u8]) -> u32 {
         let (blocks, tail) = data.as_chunks::<64>();
-        let Some((first, mut rest)) = blocks.split_first_chunk::<4>() else {
-            return fold_kernel(register, data);
-        };
-        let by_2048 = _mm512_broadcast_i32x4(operands(BY_2048));
         let by_512 = _mm512_broadcast_i32x4(operands(BY_512));
         let start = _mm512_zextsi128_si512(_mm_cvtsi32_si128(register.cast_signed()));
-        let mut acc = [
-            _mm512_xor_si512(load_wide(&first[0]), start),
-            load_wide(&first[1]),
-            load_wide(&first[2]),
-            load_wide(&first[3]),
-        ];
-        while let Some((group, after)) = rest.split_first_chunk::<4>() {
-            for (lane, block) in acc.iter_mut().zip(group) {
-                *lane = fold_wide(*lane, by_2048, load_wide(block));
+        let (mut single, rest) = match blocks {
+            [] | [_] => return fold_kernel(register, data),
+            [first, second, third, fourth, rest @ ..] => {
+                let by_2048 = _mm512_broadcast_i32x4(operands(BY_2048));
+                let mut acc = [
+                    _mm512_xor_si512(load_wide(first), start),
+                    load_wide(second),
+                    load_wide(third),
+                    load_wide(fourth),
+                ];
+                let (groups, rest) = rest.as_chunks::<4>();
+                for group in groups {
+                    for (lane, block) in acc.iter_mut().zip(group) {
+                        *lane = fold_wide(*lane, by_2048, load_wide(block));
+                    }
+                }
+                let [mut single, others @ ..] = acc;
+                for lane in others {
+                    single = fold_wide(single, by_512, lane);
+                }
+                (single, rest)
             }
-            rest = after;
-        }
-        let mut single = acc[0];
-        for lane in &acc[1..] {
-            single = fold_wide(single, by_512, *lane);
-        }
+            [first, rest @ ..] => (_mm512_xor_si512(load_wide(first), start), rest),
+        };
         for block in rest {
             single = fold_wide(single, by_512, load_wide(block));
         }
@@ -276,8 +321,8 @@ mod x86_64 {
             _mm512_extracti32x4_epi32::<2>(single),
             _mm512_extracti32x4_epi32::<3>(single),
         ];
-        let (chunks, tail) = tail.as_chunks::<16>();
-        finish(lanes, chunks, tail)
+        let (chunks, _) = tail.as_chunks::<16>();
+        finish(join(lanes), chunks, data)
     }
 }
 
@@ -285,8 +330,8 @@ mod x86_64 {
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
 mod aarch64 {
     use core::arch::aarch64::{
-        __crc32b, __crc32d, uint64x2_t, vdupq_n_u64, veorq_u64, vgetq_lane_u64, vmull_p64,
-        vreinterpretq_u64_p128, vsetq_lane_u64,
+        __crc32b, __crc32d, __crc32h, __crc32w, uint64x2_t, vdupq_n_u64, veorq_u64, vgetq_lane_u64,
+        vmull_p64, vreinterpretq_u64_p128, vsetq_lane_u64,
     };
 
     use crate::fold::{BY_128, BY_512};
@@ -298,6 +343,15 @@ mod aarch64 {
         let (words, tail) = data.as_chunks::<8>();
         for word in words {
             register = __crc32d(register, u64::from_le_bytes(*word));
+        }
+        // One instruction for each of the powers of two in the rest.
+        let (words, tail) = tail.as_chunks::<4>();
+        for word in words {
+            register = __crc32w(register, u32::from_le_bytes(*word));
+        }
+        let (halves, tail) = tail.as_chunks::<2>();
+        for half in halves {
+            register = __crc32h(register, u16::from_le_bytes(*half));
         }
         for &byte in tail {
             register = __crc32b(register, byte);

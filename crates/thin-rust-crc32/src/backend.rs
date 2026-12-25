@@ -31,11 +31,12 @@ use crate::{Crc32, portable};
 pub enum Crc32Backend {
     /// Folding of 256 bytes at a time with `vpclmulqdq` on 512-bit vectors,
     /// x86-64 with `avx512f`, `vpclmulqdq`, `pclmulqdq` and `sse4.1`. An input
-    /// below 256 bytes takes the steps of
+    /// below 256 bytes folds 64 at a time, and one below 128 takes the steps of
     /// [`X86Pclmulqdq`](Self::X86Pclmulqdq).
     X86Avx512Vpclmulqdq,
     /// Folding of 64 bytes at a time with `pclmulqdq` and a Barrett reduction,
-    /// x86-64 with `pclmulqdq` and `sse4.1`.
+    /// x86-64 with `pclmulqdq` and `sse4.1`. An input below 16 bytes takes the
+    /// tables.
     X86Pclmulqdq,
     /// The Armv8 `crc32` instructions, eight bytes in each, little-endian 64-bit
     /// Arm with `crc`.

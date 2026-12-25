@@ -25,6 +25,9 @@ fn no_operation_allocates() {
         for path in Crc32Backend::all_available() {
             agree &= path.checksum(&data) == Some(whole);
         }
+        let selected = Crc32Backend::selected();
+        agree &= selected.is_available() && !selected.name().is_empty();
+        agree &= Crc32::default().finalize() == 0;
         crc.reset();
         agree &= crc.finalize() == 0;
         let cost = window.close();

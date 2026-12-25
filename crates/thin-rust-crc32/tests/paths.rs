@@ -12,7 +12,8 @@ use support::{by_definition, sample};
 use thin_rust_crc32::{Crc32, Crc32Backend};
 
 /// Three of the widest steps and every tail below one, so that each count of
-/// whole blocks, chunks and bytes after them occurs.
+/// whole blocks, chunks and bytes after them occurs, and with it the length one
+/// below and one above each step of 4, 8, 16, 64, 128 and 256 bytes.
 const LONGEST: usize = 3 * 256 + 255;
 
 #[test]

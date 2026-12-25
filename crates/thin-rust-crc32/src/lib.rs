@@ -45,7 +45,7 @@
 //! [`Crc32Backend::selected`]:
 //!
 //! * x86-64 folds 256 bytes at a time with `vpclmulqdq` on AVX-512, or 64 at
-//!   a time with `pclmulqdq`;
+//!   a time with `pclmulqdq`, from inputs of 16 bytes on;
 //! * 64-bit Arm runs the `crc32` instructions, eight bytes in each;
 //! * everything else, WebAssembly included, runs the portable path: sixteen
 //!   lookup tables of 1 KiB, computed from the polynomial at compile time,
