@@ -10,8 +10,11 @@
 //! This helper recognizes those table-header lines, including trailing comments;
 //! it does not resolve Cargo's explicit `package.workspace` override.
 //!
-//! The root is canonical where the file system can canonicalize it, so paths
-//! joined onto it compare equal to canonicalized paths found by a walk.
+//! On Unix the root is canonical where the file system can canonicalize it, so
+//! paths joined onto it compare equal to canonicalized paths found by a walk. On
+//! Windows it is absolute and keeps its symbolic links, because the canonical
+//! form there starts with `\\?\`, which many programs and a join with `/` do
+//! not take.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -25,7 +28,8 @@ pub use crate::workspace_root;
 /// directory it was asked to scan — rather than one inside the workspace
 /// already. [`crate::workspace_root!`] supplies the caller's manifest directory.
 /// Table-header lines may have surrounding whitespace and trailing comments.
-/// The result is canonicalized when the file system allows it.
+/// The result is canonical on Unix, when the file system allows it, and
+/// absolute on Windows.
 ///
 /// # Panics
 /// When an existing ancestor manifest cannot be read as UTF-8.
@@ -60,7 +64,19 @@ pub fn try_workspace_root_from(start: &Path) -> io::Result<Option<PathBuf>> {
             Err(error) => Some(Err(error)),
         }
     });
-    Ok(manifest_root(manifests)?.map(|root| root.canonicalize().unwrap_or(root)))
+    Ok(manifest_root(manifests)?.map(|root| full(&root).unwrap_or(root)))
+}
+
+/// `root` in full, in the form that other programs take.
+#[cfg(windows)]
+fn full(root: &Path) -> io::Result<PathBuf> {
+    std::path::absolute(root)
+}
+
+/// `root` in full, without symbolic links.
+#[cfg(not(windows))]
+fn full(root: &Path) -> io::Result<PathBuf> {
+    root.canonicalize()
 }
 
 fn manifest_root<'a>(

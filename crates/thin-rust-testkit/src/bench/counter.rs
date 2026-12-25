@@ -385,12 +385,15 @@ fn run_count_rows_protocol(
             "[{}] {row}: rows={size} witness={witness} {report}",
             spec.bench
         );
+        #[cfg(target_os = "linux")]
         if instructions {
-            #[cfg(target_os = "linux")]
             count_samples(spec, row, size, witness);
-            #[cfg(not(target_os = "linux"))]
-            panic!("native instruction counting requires Linux perf");
         }
+        #[cfg(not(target_os = "linux"))]
+        assert!(
+            !instructions,
+            "native instruction counting requires Linux perf"
+        );
     }
 }
 

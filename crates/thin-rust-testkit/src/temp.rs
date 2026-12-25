@@ -191,9 +191,9 @@ fn fresh_path(prefix: &str, root: &Path) -> io::Result<PathBuf> {
     Ok(root.join(format!("{prefix}{pid}-{counter}-{nanos}")))
 }
 
-/// A creation error, with an `AlreadyExists` one named as a collision.
+/// A creation error, with the one for a taken name named as a collision.
 fn collision_or(error: io::Error, path: &Path) -> io::Error {
-    if error.kind() == io::ErrorKind::AlreadyExists {
+    if is_collision(error.kind(), path, cfg!(windows)) {
         io::Error::new(
             io::ErrorKind::AlreadyExists,
             format!(
@@ -204,6 +204,19 @@ fn collision_or(error: io::Error, path: &Path) -> io::Error {
     } else {
         error
     }
+}
+
+/// Whether an exclusive creation of `path` failed because the name is taken.
+///
+/// The system decides that with the creation itself. Where `denies_directory`
+/// is true, as on Windows, it answers `PermissionDenied` for a file over an
+/// existing directory. An entry that is there tells that answer from a missing
+/// permission.
+fn is_collision(kind: io::ErrorKind, path: &Path, denies_directory: bool) -> bool {
+    kind == io::ErrorKind::AlreadyExists
+        || (denies_directory
+            && kind == io::ErrorKind::PermissionDenied
+            && std::fs::symlink_metadata(path).is_ok())
 }
 
 /// The file cargo writes at the root of every directory it builds into.
@@ -288,6 +301,12 @@ mod tests {
         let error = NamedTempFile::create_at(taken).expect_err("an existing entry is not adopted");
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert!(error.to_string().contains("name collision"), "{error}");
+
+        let taken = holder.path().join("taken");
+        let denied = io::ErrorKind::PermissionDenied;
+        assert!(is_collision(denied, &taken, true));
+        assert!(!is_collision(denied, &taken, false));
+        assert!(!is_collision(denied, &holder.path().join("absent"), true));
 
         let fresh =
             TempDir::create_at(holder.path().join("fresh")).expect("a fresh name is created");

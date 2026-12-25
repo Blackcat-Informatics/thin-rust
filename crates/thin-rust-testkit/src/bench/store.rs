@@ -27,7 +27,8 @@ pub const HOME_VARIABLE: &str = "THIN_RUST_BENCH_HOME";
 /// digits, `-`, `_`, and `.` (except leading) stand for themselves, and every
 /// other byte of the UTF-8 text is `%XX` in upper-case hex. `/` inside a
 /// component therefore never adds a directory level, and `.`/`..` never name
-/// a parent.
+/// a parent. A file system that ignores case, or the final dot of a name, can
+/// still give two components one directory.
 #[must_use]
 pub fn path_component(component: &str) -> String {
     let mut out = String::with_capacity(component.len());

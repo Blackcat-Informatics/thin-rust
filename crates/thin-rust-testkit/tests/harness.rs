@@ -225,7 +225,9 @@ fn the_fixture_reports_libtest_output_serially_and_exits_non_zero() {
         "unexpected output:\n{stdout}"
     );
     assert!(
-        stdout.contains("src/bin/harness_fixture.rs:"),
+        stdout
+            .replace('\\', "/")
+            .contains("src/bin/harness_fixture.rs:"),
         "the panic location is reported:\n{stdout}"
     );
 }
