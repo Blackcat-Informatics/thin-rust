@@ -1,0 +1,21 @@
+{
+  "crate": "thin-rust-fnv",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Whole file with its tests: crates/hash/src/fnv.rs with the SHA-256 dcec5db03e1ec7990a35566275f91aafab5fd5e3ef96eb67afa6208f20603741. Part: the test of a split input from crates/hash-conformance/tests/splitmix_fnv.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs and tests/known_answers.rs hold the moved source and keep the three code licenses. tests/allocations.rs, benches/thin-rust-fnv-baseline.rs and examples/thin-rust-fnv-portable.rs are new. Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision: the revision history of each path shows one author; the source depends on nothing outside the Rust standard library and the donor's own modules; it holds no marker of a port or a translation and no table derived from outside data. The donor provenance record of the crate states that its implementations were written from specifications without consulting outside implementations, that later source consultation is recorded by algorithm, and that no outside code was copied or ported; it records none for this module and does not describe the module by name. The file names one source, the draft draft-eastlake-fnv of the authors of FNV, since published as RFC 9923, which was consulted and not copied. The review compared the offset basis and the prime with RFC 9923 and found them equal, and a test computes the basis from the text that the authors specify. The expected values of tests/known_answers.rs are facts that RFC 9923 publishes in its test program, besides the value for the text b, which the donor took from the reference test suite of the authors of FNV. The review read that part of the RFC for the values; no code of the RFC is in the crate. The donor's recorded vector file for this hash holds its own answers and is not moved. Changes after the move. The copyright line drops the contact address, and paths and documentation name this crate. The module becomes the crate root. The two functions and the two constants are unchanged but for the case of the digits. Tests: they stand in a file of their own, gain five published values, and check a split of all byte values from four states.",
+  "files": {
+    "Cargo.toml.orig": "fe5a54cee473c900e791468ee92460493b937ee0eb48f2b425f7a8df1fc65902",
+    "OPTIMIZATIONS.md": "d9fb98b5f1b7eb795ce835b982d8881f09b7908bcc4beb9212cce97d4b3baeaa",
+    "README.md": "c4f7c1c70219dd6a442f7208c1464c04b2d6671662b72267517bf3e93e0e8bf1",
+    "benches/thin-rust-fnv-baseline.rs": "f23f22c9fc74f4a189f786ef6b3722c3bc35b59803c3f4eab56d41f674e30708",
+    "examples/thin-rust-fnv-portable.rs": "9ffec6ab1a3f1745a9805ba557cc5c68927d425dd97167556dad38728f71b1d0",
+    "src/lib.rs": "e76c173054d2c8b09b59645e7f5460c0663e41b2fdcf34b6bd6776f924a62d1c",
+    "tests/allocations.rs": "2497408b842a403079020c1f8d04b1d0cefc3226eaab61dcafc76d37f3fa9b07",
+    "tests/known_answers.rs": "edc50cfc2d97b58e44a6b6b0a3007318bc549ec92a48ac9bb5569f4fdbac321a"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe"
+  }
+}

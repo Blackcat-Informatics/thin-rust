@@ -29,6 +29,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
+| Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 
 ## Crates
 
@@ -235,3 +236,33 @@ example. The others were not compiled or run for this guide.
 purpose.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-xxh64/OPTIMIZATIONS.md)
+
+### `thin-rust-fnv`
+
+**What it is.** The hash FNV-1a with 64 bits: one function for a slice of
+bytes, and one that goes on from any state. Both run at compile time.
+
+**Why use it.** A name in the source becomes a constant, and the same name read
+at run time gives the same number on every target. The state is a plain `u64`,
+so there is no type to carry. The crate has no dependency and needs only
+`core`.
+
+**Where it came from.** PurRDF's `purrdf-hash`, which names test runs, schema
+fragments and loss records with it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Dispatch on a word with a `match` over hashes from constants. Compare the
+  word itself in the arm.
+- Derive a seed for each test from its name: pass `fnv1a64` of the name to a
+  generator, so that adding a test changes no other one.
+- Compare the output of two builds: `fold` each line with a separator, and
+  print one number.
+- Number the events of a device without a table of texts: send `fnv1a64` of the
+  text, and look it up in the source of the build.
+
+**Pairs with.** `thin-rust-mix`, whose `splitmix64_finalize` spreads the result
+for a table that uses its high bits.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-fnv/OPTIMIZATIONS.md)

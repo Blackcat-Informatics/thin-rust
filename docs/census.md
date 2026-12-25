@@ -58,7 +58,8 @@ cargo raf-census check \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-sha2=default,std \
-  --registry-features thin-rust-xxh64=
+  --registry-features thin-rust-xxh64= \
+  --registry-features thin-rust-fnv=
 ```
 
 The command reads each archive from Cargo's registry cache and compares
@@ -76,6 +77,7 @@ the first ones for each thin-rust crate.
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
 | `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |
+| `thin-rust-fnv` | `fnv`, `fnv_rs`, `const-fnv1a-hash` |
 
 ### Ban local alternatives
 
