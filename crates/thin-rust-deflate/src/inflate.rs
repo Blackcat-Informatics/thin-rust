@@ -19,7 +19,8 @@ use crate::huffman::{
     TAG_PAIR, entry, entry_aux, entry_bits, entry_tag, entry_value,
 };
 use crate::tables::{
-    CODE_LENGTH_ORDER, FIXED_DIST_LENGTHS, FIXED_LITLEN_LENGTHS, LITLEN_SYMBOLS, MAX_MATCH, WINDOW,
+    CODE_LENGTH_ORDER, FIXED_DIST_LENGTHS, FIXED_LITLEN_LENGTHS, LITLEN_SYMBOLS, MAX_CL_CODE_LEN,
+    MAX_CODE_LEN, MAX_MATCH, WINDOW,
 };
 
 /// Decoded bytes the buffer holds beyond the window before it slides.
@@ -31,7 +32,20 @@ const SLIDE_ROOM: usize = 16 * 1024;
 /// Primary index widths of the three tables.
 const LITLEN_BITS: u32 = 11;
 const DIST_BITS: u32 = 8;
-const CODE_LENGTH_BITS: u32 = 7;
+const CODE_LENGTH_BITS: u32 = MAX_CL_CODE_LEN as u32;
+/// Entries of the largest table of each kind. The alphabets are those of the
+/// fixed code, which has every symbol.
+const LITLEN_ENTRIES: usize =
+    DecodeTable::max_entries(LITLEN_BITS, MAX_CODE_LEN as u32, FIXED_LITLEN_LENGTHS.len());
+const DIST_ENTRIES: usize =
+    DecodeTable::max_entries(DIST_BITS, MAX_CODE_LEN as u32, FIXED_DIST_LENGTHS.len());
+const CODE_LENGTH_ENTRIES: usize = 1 << CODE_LENGTH_BITS;
+/// The fixed code has literals of nine bits and distances of five at most.
+const FIXED_LITLEN_BITS: u32 = 9;
+const FIXED_DIST_BITS: u32 = 5;
+/// Output of a dynamic block after which its table gets entries for pairs of
+/// literals. A short block never repays that work.
+const PAIRS_AFTER: u64 = 1024;
 
 /// Why a call that decodes returned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,15 +118,35 @@ impl Sink for SliceSink<'_> {
 }
 
 pub(crate) struct VecSink<'a> {
-    pub(crate) out: &'a mut Vec<u8>,
-    pub(crate) written: usize,
+    out: &'a mut Vec<u8>,
+    written: usize,
+    /// The most bytes that the limit of the caller still admits.
+    room: u64,
+}
+
+impl<'a> VecSink<'a> {
+    pub(crate) const fn new(out: &'a mut Vec<u8>, room: u64) -> Self {
+        Self {
+            out,
+            written: 0,
+            room,
+        }
+    }
 }
 
 impl Sink for VecSink<'_> {
     fn put(&mut self, bytes: &[u8]) -> usize {
+        let len = bytes.len();
+        if self.out.capacity() - self.out.len() < len {
+            // The capacity doubles, but not past what the limit admits.
+            let left = self.room.saturating_sub(self.written as u64);
+            let left = usize::try_from(left).unwrap_or(usize::MAX);
+            let more = self.out.capacity().min(left).max(len);
+            self.out.reserve_exact(more);
+        }
         self.out.extend_from_slice(bytes);
-        self.written += bytes.len();
-        bytes.len()
+        self.written += len;
+        len
     }
     fn written(&self) -> usize {
         self.written
@@ -151,7 +185,16 @@ pub struct Inflater {
     litlen: DecodeTable,
     dist: DecodeTable,
     code_length: DecodeTable,
-    tables_fixed: bool,
+    /// The tables of the fixed code, built with the first fixed block.
+    fixed_litlen: DecodeTable,
+    fixed_dist: DecodeTable,
+    /// Whether the block in progress uses the fixed code.
+    fixed: bool,
+    /// The output at which the literal table gets its pairs; `u64::MAX` once
+    /// nothing is left to do.
+    pairs_at: u64,
+    /// Offset in the input of the match in progress.
+    match_start: u64,
     hlit: usize,
     hdist: usize,
     hclen: usize,
@@ -193,14 +236,18 @@ impl Default for Inflater {
 
 impl Inflater {
     /// The most heap memory that a decoder holds at any moment, whatever its
-    /// input. The decoder itself and the buffers of the caller are not in it.
+    /// input: its window and its code tables. The decoder itself and the buffers
+    /// of the caller are not in it.
     #[must_use]
     pub const fn max_live_heap_bytes() -> usize {
         BUF_LEN
             + COPY_SLACK
-            + DecodeTable::max_live_heap_bytes(LITLEN_BITS)
-            + DecodeTable::max_live_heap_bytes(DIST_BITS)
-            + DecodeTable::max_live_heap_bytes(CODE_LENGTH_BITS)
+            + (LITLEN_ENTRIES
+                + DIST_ENTRIES
+                + CODE_LENGTH_ENTRIES
+                + (1 << FIXED_LITLEN_BITS)
+                + (1 << FIXED_DIST_BITS))
+                * size_of::<u32>()
     }
 
     /// A decoder at the start of a stream, without a limit. It allocates its
@@ -215,7 +262,11 @@ impl Inflater {
             litlen: DecodeTable::new(LITLEN_BITS),
             dist: DecodeTable::new(DIST_BITS),
             code_length: DecodeTable::new(CODE_LENGTH_BITS),
-            tables_fixed: false,
+            fixed_litlen: DecodeTable::new(FIXED_LITLEN_BITS),
+            fixed_dist: DecodeTable::new(FIXED_DIST_BITS),
+            fixed: false,
+            pairs_at: u64::MAX,
+            match_start: 0,
             hlit: 0,
             hdist: 0,
             hclen: 0,
@@ -244,9 +295,9 @@ impl Inflater {
 
     /// Returns to the start of a stream. The limit and the buffers stay.
     pub const fn reset(&mut self) {
-        // The window, the tables (and whether they hold the fixed code) are
-        // kept: nothing decoded later reads a window byte before writing it,
-        // and every block rebuilds or revalidates its tables.
+        // The window and the tables are kept: nothing decoded later reads a
+        // window byte before writing it, and every dynamic block builds its own
+        // tables.
         self.state = State::BlockHeader;
         self.final_block = false;
         self.bitbuf = 0;
@@ -296,16 +347,15 @@ impl Inflater {
 
     /// Decodes from `input` and appends the output to `output`. It never
     /// returns [`Status::OutputFull`]. Bytes that were appended before an error
-    /// stay there.
+    /// stay there. `output` grows as needed, and never to room for more bytes
+    /// than the limit admits.
     ///
     /// # Errors
     ///
     /// Those of [`feed`](Self::feed).
     pub fn feed_to_vec(&mut self, input: &[u8], output: &mut Vec<u8>) -> Result<Progress, Error> {
-        let mut sink = VecSink {
-            out: output,
-            written: 0,
-        };
+        let given = self.base + self.delivered as u64;
+        let mut sink = VecSink::new(output, self.limit.saturating_sub(given));
         self.feed_sink(input, &mut sink)
     }
 
@@ -322,8 +372,12 @@ impl Inflater {
         let result = self.run(input, &mut consumed, sink);
         self.total_in += consumed as u64;
         let status = result.map_err(|kind| {
-            // Bits taken from the input and not yet accepted are given back.
-            let error = Error::new(kind, self.total_in - u64::from(self.nbits.div_ceil(8)));
+            let offset = match (kind, self.state) {
+                (ErrorKind::LimitExceeded { .. }, State::Copy { .. }) => self.match_start,
+                // Bits taken from the input and not yet accepted are given back.
+                _ => self.total_in - u64::from(self.nbits.div_ceil(8)),
+            };
+            let error = Error::new(kind, offset);
             self.error = Some(error);
             error
         })?;
@@ -429,10 +483,12 @@ impl Inflater {
     /// literal alone.
     fn peek(&mut self, which: Table, input: &[u8], ipos: &mut usize) -> Option<u32> {
         loop {
-            let table = match which {
-                Table::LiteralLength => &self.litlen,
-                Table::Distance => &self.dist,
-                Table::CodeLength => &self.code_length,
+            let table = match (which, self.fixed) {
+                (Table::LiteralLength, false) => &self.litlen,
+                (Table::LiteralLength, true) => &self.fixed_litlen,
+                (Table::Distance, false) => &self.dist,
+                (Table::Distance, true) => &self.fixed_dist,
+                (Table::CodeLength, _) => &self.code_length,
             };
             let mut e = table.entries[(self.bitbuf & table.primary_mask()) as usize];
             if entry_tag(e) == TAG_LINK && entry_bits(e) <= self.nbits {
@@ -472,16 +528,7 @@ impl Inflater {
                     self.state = match header >> 1 {
                         0 => State::StoredHeader,
                         1 => {
-                            if !self.tables_fixed {
-                                self.litlen.build(
-                                    &FIXED_LITLEN_LENGTHS,
-                                    Kind::LiteralLength,
-                                    true,
-                                )?;
-                                self.dist
-                                    .build(&FIXED_DIST_LENGTHS, Kind::Distance, false)?;
-                                self.tables_fixed = true;
-                            }
+                            self.begin_fixed()?;
                             State::Symbols
                         }
                         _ => State::DynamicCounts,
@@ -559,7 +606,8 @@ impl Inflater {
                         self.cl_index += 1;
                     }
                     let lengths = self.cl_lengths;
-                    self.code_length.build(&lengths, Kind::CodeLength, false)?;
+                    self.code_length
+                        .build(&lengths, Kind::CodeLength, CODE_LENGTH_ENTRIES)?;
                     self.len_index = 0;
                     self.state = State::DynamicLengths;
                 }
@@ -607,15 +655,19 @@ impl Inflater {
                     if self.lengths[256] == 0 {
                         return Err(ErrorKind::MissingEndOfBlock);
                     }
-                    let lengths = self.lengths;
+                    let (litlen, dist) = self.lengths[..total].split_at(self.hlit);
                     self.litlen
-                        .build(&lengths[..self.hlit], Kind::LiteralLength, true)?;
-                    self.dist
-                        .build(&lengths[self.hlit..total], Kind::Distance, false)?;
-                    self.tables_fixed = false;
+                        .build(litlen, Kind::LiteralLength, LITLEN_ENTRIES)?;
+                    self.dist.build(dist, Kind::Distance, DIST_ENTRIES)?;
+                    self.fixed = false;
+                    self.pairs_at = self.total_out() + PAIRS_AFTER;
                     self.state = State::Symbols;
                 }
                 State::Symbols => {
+                    if self.total_out() >= self.pairs_at {
+                        self.litlen.pair_literals();
+                        self.pairs_at = u64::MAX;
+                    }
                     self.fast_symbols(input, ipos)?;
                     if self.state != State::Symbols {
                         continue;
@@ -651,6 +703,8 @@ impl Inflater {
                             }
                         }
                         TAG_LENGTH => {
+                            self.match_start =
+                                self.total_in + *ipos as u64 - u64::from(self.nbits.div_ceil(8));
                             self.consume(entry_bits(e));
                             self.state = State::LengthExtra {
                                 base: entry_value(e),
@@ -728,6 +782,22 @@ impl Inflater {
         }
     }
 
+    /// Selects the fixed code and builds its tables if this is the first use.
+    fn begin_fixed(&mut self) -> Result<(), ErrorKind> {
+        self.fixed = true;
+        self.pairs_at = u64::MAX;
+        if self.fixed_dist.entries.is_empty() {
+            self.fixed_litlen.build(
+                &FIXED_LITLEN_LENGTHS,
+                Kind::LiteralLength,
+                1 << FIXED_LITLEN_BITS,
+            )?;
+            self.fixed_dist
+                .build(&FIXED_DIST_LENGTHS, Kind::Distance, 1 << FIXED_DIST_BITS)?;
+        }
+        Ok(())
+    }
+
     fn after_block(&mut self) -> State {
         if !self.final_block {
             return State::BlockHeader;
@@ -766,13 +836,23 @@ impl Inflater {
         if end < MAX_MATCH + 2 {
             return Ok(());
         }
-        let fast_end = end - (MAX_MATCH + 2);
+        // The pairs of the literal table are due within this many bytes.
+        let until_pairs = self.pairs_at.saturating_sub(self.total_out());
+        let fast_end =
+            usize::try_from(until_pairs).map_or(usize::MAX, |n| self.pos.saturating_add(n));
+        let fast_end = fast_end.min(end - (MAX_MATCH + 2));
+        let (litlen, dist) = if self.fixed {
+            (&self.fixed_litlen, &self.fixed_dist)
+        } else {
+            (&self.litlen, &self.dist)
+        };
+        let (lmask, dmask) = (litlen.primary_mask(), dist.primary_mask());
+        let (litlen, dist) = (litlen.entries.as_slice(), dist.entries.as_slice());
+        let window = self.window.as_mut_slice();
         let mut bitbuf = self.bitbuf;
         let mut nbits = self.nbits;
         let mut pos = self.pos;
         let mut ip = *ipos;
-        let lmask = self.litlen.primary_mask();
-        let dmask = self.dist.primary_mask();
         let result = loop {
             if pos > fast_end {
                 break Ok(());
@@ -785,20 +865,20 @@ impl Inflater {
             ip += whole as usize;
             nbits += whole << 3;
 
-            let mut e = self.litlen.entries[(bitbuf & lmask) as usize];
+            let mut e = litlen[(bitbuf & lmask) as usize];
             if entry_tag(e) == TAG_LINK {
                 let index = (bitbuf >> LITLEN_BITS) & ((1u64 << entry_aux(e)) - 1);
-                e = self.litlen.entries[entry_value(e) as usize + index as usize];
+                e = litlen[entry_value(e) as usize + index as usize];
             }
             match entry_tag(e) {
                 TAG_LITERAL => {
-                    self.window[pos] = entry_value(e) as u8;
+                    window[pos] = entry_value(e) as u8;
                     pos += 1;
                 }
                 TAG_PAIR => {
                     let v = entry_value(e);
-                    self.window[pos] = v as u8;
-                    self.window[pos + 1] = (v >> 8) as u8;
+                    window[pos] = v as u8;
+                    window[pos + 1] = (v >> 8) as u8;
                     pos += 2;
                 }
                 TAG_LENGTH => {
@@ -809,10 +889,10 @@ impl Inflater {
                     let length = entry_value(e) + (bitbuf & ((1u64 << extra) - 1)) as u32;
                     bitbuf >>= extra;
                     nbits -= extra;
-                    let mut d = self.dist.entries[(bitbuf & dmask) as usize];
+                    let mut d = dist[(bitbuf & dmask) as usize];
                     if entry_tag(d) == TAG_LINK {
                         let index = (bitbuf >> DIST_BITS) & ((1u64 << entry_aux(d)) - 1);
-                        d = self.dist.entries[entry_value(d) as usize + index as usize];
+                        d = dist[entry_value(d) as usize + index as usize];
                     }
                     if let Err(error) = check_distance_entry(d) {
                         break Err(error);
@@ -830,7 +910,7 @@ impl Inflater {
                             available: self.base + pos as u64,
                         });
                     }
-                    copy_match(&mut self.window, pos, distance as usize, length as usize);
+                    copy_match(window, pos, distance as usize, length as usize);
                     pos += length as usize;
                     continue;
                 }
@@ -901,7 +981,8 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 /// The decoded bytes of one raw DEFLATE stream, if they are at most `limit`.
-/// The result starts empty and grows as needed.
+/// The result starts empty and grows as needed. Its capacity is never above
+/// `limit`.
 ///
 /// # Errors
 ///
@@ -944,5 +1025,99 @@ fn check_distance_entry(e: u32) -> Result<(), ErrorKind> {
         _ => Err(ErrorKind::InvalidCode {
             alphabet: Alphabet::Distance,
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use super::{
+        CODE_LENGTH_ENTRIES, DIST_ENTRIES, FIXED_DIST_LENGTHS, FIXED_LITLEN_LENGTHS, Inflater,
+        LITLEN_ENTRIES,
+    };
+
+    /// The most table entries that the header of one block can make the decoder
+    /// write: each table is doubled or cleared into place and then written once
+    /// more, with a write for each symbol.
+    const BLOCK_WORK: usize = 2 * (LITLEN_ENTRIES + DIST_ENTRIES + CODE_LENGTH_ENTRIES)
+        + FIXED_LITLEN_LENGTHS.len()
+        + FIXED_DIST_LENGTHS.len()
+        + 19;
+    const _: () = assert!(BLOCK_WORK < 7000);
+    /// The most for each byte of input, over the blocks below.
+    const BYTE_WORK: usize = 256;
+
+    /// Fields of one to 14 bits, each least significant bit first.
+    fn blocks(fields: &[(u32, u32)], len: usize) -> (Vec<u8>, usize) {
+        let (mut out, mut acc, mut count, mut blocks) = (Vec::new(), 0, 0, 0);
+        while out.len() < len {
+            for &(value, bits) in fields {
+                acc |= value << count;
+                count += bits;
+                while count >= 8 {
+                    out.push(acc as u8);
+                    acc >>= 8;
+                    count -= 8;
+                }
+            }
+            blocks += 1;
+        }
+        (out, blocks)
+    }
+
+    /// A dynamic block without output whose tables have their full width: the
+    /// end of the block has a code of 11 bits and one distance a code of 8. The
+    /// lengths are sent as two runs of zeros, 11 and 8.
+    const DYNAMIC: [(u32, u32); 23] = [
+        (0, 1),
+        (2, 2),
+        (0, 5),
+        (0, 5),
+        (11 - 4, 4),
+        // Codes for the lengths 18, 8 and 11, in the order of RFC 1951.
+        (0, 3),
+        (0, 3),
+        (2, 3),
+        (0, 3),
+        (2, 3),
+        (0, 3),
+        (0, 3),
+        (0, 3),
+        (0, 3),
+        (0, 3),
+        (2, 3),
+        (0b01, 2),
+        (138 - 11, 7),
+        (0b01, 2),
+        (118 - 11, 7),
+        (0b10, 2),
+        (0b00, 2),
+        // The end of the block.
+        (0, 11),
+    ];
+
+    /// The work that input can cause without output does not depend on time or
+    /// on the machine: it is counted.
+    #[test]
+    fn empty_blocks_cause_bounded_work() {
+        let fixed = [(0, 1), (1, 2), (0, 7)];
+        let alternating = [DYNAMIC.as_slice(), &fixed].concat();
+        for fields in [DYNAMIC.as_slice(), &alternating, &fixed] {
+            let (input, blocks) = blocks(fields, 1 << 20);
+            let mut inflater = Inflater::new();
+            let mut out = Vec::new();
+            assert!(inflater.feed_to_vec(&input, &mut out).is_ok());
+            assert_eq!(out, []);
+            let dynamic: usize = [&inflater.litlen, &inflater.dist, &inflater.code_length]
+                .map(|table| table.written)
+                .iter()
+                .sum();
+            assert!(dynamic <= blocks * BLOCK_WORK, "{dynamic} in {blocks}");
+            assert!(dynamic <= input.len() * BYTE_WORK, "{dynamic}");
+            // The fixed tables are built once at most.
+            let fixed = inflater.fixed_litlen.written + inflater.fixed_dist.written;
+            assert!(fixed <= BLOCK_WORK, "{fixed}");
+        }
     }
 }

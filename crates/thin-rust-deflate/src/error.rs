@@ -84,7 +84,9 @@ impl Error {
     /// * For [`Truncated`](ErrorKind::Truncated) and
     ///   [`Empty`](ErrorKind::Empty), the length of the input.
     /// * For [`LimitExceeded`](ErrorKind::LimitExceeded), the byte that holds
-    ///   the first bit after the last one whose output fits.
+    ///   the first bit of the first symbol whose output does not fit whole. For
+    ///   a match, that is the first bit of its length. In a stored block, the
+    ///   first byte that does not fit.
     #[must_use]
     pub const fn offset(&self) -> u64 {
         self.offset

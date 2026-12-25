@@ -114,182 +114,196 @@ pub(crate) const fn reverse_bits(code: u32, len: u32) -> u32 {
     code.reverse_bits() >> (32 - len)
 }
 
-/// The first canonical code of each length for `lengths` (RFC 1951 §3.2.2).
-fn first_codes(lengths: &[u8], kind: Kind) -> Result<[u32; 16], ErrorKind> {
-    let mut count = [0u32; 16];
+/// How many codes each length has. The entry for the length 0 is 0.
+fn count_lengths(lengths: &[u8], kind: Kind) -> Result<[usize; 16], ErrorKind> {
+    let mut count = [0; 16];
     for &len in lengths {
         count[usize::from(len)] += 1;
     }
     count[0] = 0;
     // Kraft check: over-subscription means no prefix code has these lengths.
-    let mut left: i64 = 1;
-    for &c in &count[1..] {
-        left = (left << 1) - i64::from(c);
-        if left < 0 {
+    let mut left = 1;
+    for &codes in &count[1..] {
+        left *= 2;
+        if codes > left {
             return Err(ErrorKind::OversubscribedCode {
                 alphabet: kind.alphabet(),
             });
         }
+        left -= codes;
     }
-    let mut next = [0u32; 16];
-    let mut code = 0u32;
-    for len in 1..16 {
-        code = (code + count[len - 1]) << 1;
-        next[len] = code;
-    }
-    Ok(next)
+    Ok(count)
 }
 
 /// A two-level decode table: a primary table indexed by the next
 /// `primary_bits` stream bits, and subtables for longer codes.
+///
+/// The primary table is no wider than the longest code, so a code of a few
+/// short lengths costs a few entries to build, and none is ever cleared
+/// beforehand.
 #[derive(Clone, Debug)]
 pub(crate) struct DecodeTable {
     pub(crate) entries: Vec<u32>,
     pub(crate) primary_bits: u32,
-    /// Scratch copy of the primary table, reused by the pair pass.
-    scratch: Vec<u32>,
-    /// Subtable widths, reused across dynamic blocks.
-    sub_len: Vec<u8>,
+    /// The primary width for codes that are at least as long.
+    max_bits: u32,
+    /// Entries written by every build, for the test of the work bound.
+    #[cfg(test)]
+    pub(crate) written: usize,
 }
 
 impl DecodeTable {
-    /// Includes old/new buffer overlap during growth; code lengths are at most 15.
-    pub(crate) const fn max_live_heap_bytes(primary_bits: u32) -> usize {
-        let primary = 1_usize << primary_bits;
-        2 * ((primary + (1 << 15) + primary) * size_of::<u32>() + primary)
+    /// The entries of the largest table for an alphabet: the primary table and
+    /// every subtable.
+    ///
+    /// Codes are placed in ascending order without gaps, so a subtable is full
+    /// unless it is the last. Of those `w` bits wide only the first can hold a
+    /// code shorter than the widest, so every other full one has a symbol for
+    /// each entry. That leaves the first of each width and the last.
+    pub(crate) const fn max_entries(max_bits: u32, longest: u32, symbols: usize) -> usize {
+        let widest = longest - max_bits;
+        let subtables = if widest == 0 {
+            0
+        } else {
+            symbols + (3 << widest)
+        };
+        (1 << max_bits) + subtables
     }
 
-    pub(crate) fn new(primary_bits: u32) -> Self {
+    pub(crate) const fn new(max_bits: u32) -> Self {
         Self {
             entries: Vec::new(),
-            primary_bits,
-            scratch: Vec::new(),
-            sub_len: Vec::new(),
+            primary_bits: 0,
+            max_bits,
+            #[cfg(test)]
+            written: 0,
         }
     }
 
     #[inline]
     pub(crate) const fn primary_mask(&self) -> u64 {
-        (1u64 << self.primary_bits) - 1
+        (1 << self.primary_bits) - 1
     }
 
-    /// Build the table for `lengths` (index = symbol). `pairs` merges two
-    /// literals into one entry wherever both codes fit in the primary index.
+    /// Build the table for `lengths` (index = symbol), in a vector that takes
+    /// `room` entries when it is first used.
+    ///
+    /// The primary table begins as one entry and doubles for each code length,
+    /// so that a code is written once and copied with everything shorter.
     pub(crate) fn build(
         &mut self,
         lengths: &[u8],
         kind: Kind,
-        pairs: bool,
+        room: usize,
     ) -> Result<(), ErrorKind> {
-        let primary = self.primary_bits;
-        let mut next = first_codes(lengths, kind)?;
-
-        // Longest code under each primary prefix, to size subtables.
-        let primary_size = 1usize << primary;
-        assert!(lengths.len() <= MAX_SYMBOLS, "DEFLATE alphabet bound");
-        let mut reversed = [0u32; MAX_SYMBOLS];
-        self.sub_len.clear();
-        self.sub_len.resize(primary_size, 0);
+        let count = count_lengths(lengths, kind)?;
+        // The symbols in the order of their codes: by length, then by symbol.
+        let mut start = [0; 16];
+        for len in 1..16 {
+            start[len] = start[len - 1] + count[len - 1];
+        }
+        let mut order = [0_u16; MAX_SYMBOLS];
         for (symbol, &len) in lengths.iter().enumerate() {
-            if len == 0 {
-                continue;
+            if len != 0 {
+                let at = &mut start[usize::from(len)];
+                order[*at] = symbol as u16;
+                *at += 1;
             }
-            let len32 = u32::from(len);
-            let rev = reverse_bits(next[usize::from(len)], len32);
-            next[usize::from(len)] += 1;
-            reversed[symbol] = rev;
-            if len32 > primary {
-                let prefix = (rev & ((1 << primary) - 1)) as usize;
-                self.sub_len[prefix] = self.sub_len[prefix].max(len - primary as u8);
+        }
+        let mut symbols = order.iter().map(|&symbol| usize::from(symbol));
+
+        let longest = count.iter().rposition(|&codes| codes != 0).unwrap_or(0) as u32;
+        let primary = longest.clamp(1, self.max_bits);
+        self.primary_bits = primary;
+        self.entries.clear();
+        self.entries.reserve_exact(room);
+        self.entries.push(entry(primary, TAG_INVALID, 0, 0));
+        let mut code = 0;
+        for len in 1..=primary {
+            code <<= 1;
+            self.entries.extend_from_within(..);
+            for symbol in symbols.by_ref().take(count[len as usize]) {
+                let index = reverse_bits(code, len) as usize;
+                self.entries[index] = kind.symbol_entry(symbol, len);
+                code += 1;
+            }
+            #[cfg(test)]
+            {
+                self.written += self.entries.len() / 2 + count[len as usize];
             }
         }
 
-        self.lay_out();
-        for (symbol, &len) in lengths.iter().enumerate() {
-            if len == 0 {
-                continue;
-            }
-            let len32 = u32::from(len);
-            let rev = reversed[symbol];
-            let e = kind.symbol_entry(symbol, len32);
-            if len32 <= primary {
-                let mut index = rev as usize;
-                while index < primary_size {
-                    self.entries[index] = e;
-                    index += 1 << len32;
+        // The subtable that takes the next code.
+        let mut offset = 0;
+        for len in primary + 1..=longest {
+            code <<= 1;
+            let own = len - primary;
+            for placed in 0..count[len as usize] {
+                let Some(symbol) = symbols.next() else {
+                    break;
+                };
+                let index = reverse_bits(code, len);
+                let prefix = (index & ((1 << primary) - 1)) as usize;
+                if entry_tag(self.entries[prefix]) != TAG_LINK {
+                    // The first code under this prefix: the codes that follow
+                    // fill the subtable, and the longest of them sets its width.
+                    let mut width = own;
+                    let mut left = (1_usize << own).saturating_sub(count[len as usize] - placed);
+                    while left > 0 && primary + width < longest {
+                        width += 1;
+                        left = (2 * left).saturating_sub(count[(primary + width) as usize]);
+                    }
+                    offset = self.entries.len();
+                    self.entries[prefix] = entry(primary, TAG_LINK, width, offset as u32);
+                    let invalid = entry(primary + width, TAG_INVALID, 0, 0);
+                    self.entries.resize(offset + (1 << width), invalid);
+                    #[cfg(test)]
+                    {
+                        self.written += 1 << width;
+                    }
                 }
-            } else {
-                let prefix = (rev & ((1 << primary) - 1)) as usize;
-                let link = self.entries[prefix];
-                let width = entry_aux(link);
-                let offset = entry_value(link) as usize;
-                let high = (rev >> primary) as usize;
-                let step = 1usize << (len32 - primary);
-                let mut index = high;
-                while index < (1usize << width) {
-                    self.entries[offset + index] = e;
-                    index += step;
+                let meaning = kind.symbol_entry(symbol, len);
+                let slots = &mut self.entries[offset + (index >> primary) as usize..];
+                for slot in slots.iter_mut().step_by(1 << own) {
+                    *slot = meaning;
+                    #[cfg(test)]
+                    {
+                        self.written += 1;
+                    }
                 }
+                code += 1;
             }
-        }
-        if pairs {
-            self.merge_literal_pairs();
         }
         Ok(())
     }
 
-    /// Size the table for the subtable widths in `sub_len`, link each subtable
-    /// from its primary entry and mark every other entry as invalid.
-    fn lay_out(&mut self) {
-        let primary = self.primary_bits;
-        let primary_size = 1_usize << primary;
-        self.entries.clear();
-        // Reserve the complete table once, keeping its capacity bounded by the
-        // primary table plus at most one full 15-bit secondary code space.
-        let table_len = primary_size
-            + self
-                .sub_len
-                .iter()
-                .filter(|&&width| width != 0)
-                .map(|&width| 1_usize << width)
-                .sum::<usize>();
-        self.entries.reserve_exact(table_len);
-        self.entries
-            .resize(primary_size, entry(primary, TAG_INVALID, 0, 0));
-        // Subtable links, in prefix order.
-        for (prefix, &width) in self.sub_len.iter().enumerate() {
-            if width == 0 {
-                continue;
-            }
-            let offset = self.entries.len() as u32;
-            let width = u32::from(width);
-            self.entries[prefix] = entry(primary, TAG_LINK, width, offset);
-            let invalid = entry(primary + width, TAG_INVALID, 0, 0);
-            self.entries
-                .extend(core::iter::repeat_n(invalid, 1usize << width));
-        }
-    }
-
     /// Replace each primary literal entry whose remaining index bits hold a
-    /// whole second literal code with a two-literal entry.
-    fn merge_literal_pairs(&mut self) {
-        let primary = self.primary_bits;
-        let size = 1usize << primary;
-        self.scratch.clear();
-        self.scratch.extend_from_slice(&self.entries[..size]);
-        for index in 0..size {
-            let first = self.scratch[index];
+    /// whole second literal code with a two-literal entry. The primary table
+    /// first grows to its full width, where more pairs fit.
+    pub(crate) fn pair_literals(&mut self) {
+        let shortest = self.entries[..1 << self.primary_bits]
+            .iter()
+            .filter(|&&e| entry_tag(e) == TAG_LITERAL)
+            .map(|&e| entry_bits(e))
+            .min();
+        if shortest.is_none_or(|bits| 2 * bits > self.max_bits) {
+            return;
+        }
+        // A table below its full width has no subtables behind it.
+        while self.primary_bits < self.max_bits {
+            self.entries.extend_from_within(..);
+            self.primary_bits += 1;
+        }
+        // The second literal stands at a lower index, which is not yet changed.
+        for index in (0..1_usize << self.primary_bits).rev() {
+            let first = self.entries[index];
             if entry_tag(first) != TAG_LITERAL {
                 continue;
             }
             let l1 = entry_bits(first);
-            let rest = index >> l1;
-            let second = self.scratch[rest];
-            if entry_tag(second) != TAG_LITERAL {
-                continue;
-            }
+            let second = self.entries[index >> l1];
             let l2 = entry_bits(second);
-            if l1 + l2 > primary {
+            if entry_tag(second) != TAG_LITERAL || l1 + l2 > self.primary_bits {
                 continue;
             }
             let value = entry_value(first) | (entry_value(second) << 8);
@@ -443,7 +457,12 @@ pub(crate) fn canonical_codes(lengths: &[u8], codes: &mut [u16]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Alphabet, DecodeTable, ErrorKind, Kind, code_lengths};
+    use alloc::vec;
+
+    use super::{
+        Alphabet, DecodeTable, ErrorKind, Kind, TAG_LINK, canonical_codes, code_lengths, entry_aux,
+        entry_tag, entry_value,
+    };
 
     fn kraft_ok(lengths: &[u8], limit: u8) -> bool {
         let sum: u64 = lengths
@@ -494,12 +513,64 @@ mod tests {
     fn oversubscribed_lengths_are_refused_and_incomplete_accepted() {
         let mut table = DecodeTable::new(7);
         assert_eq!(
-            table.build(&[1, 1, 1], Kind::CodeLength, false),
+            table.build(&[1, 1, 1], Kind::CodeLength, 128),
             Err(ErrorKind::OversubscribedCode {
                 alphabet: Alphabet::CodeLength
             })
         );
-        assert!(table.build(&[1, 1], Kind::CodeLength, false).is_ok());
-        assert!(table.build(&[1, 0, 0], Kind::CodeLength, false).is_ok());
+        assert!(table.build(&[1, 1], Kind::CodeLength, 128).is_ok());
+        assert!(table.build(&[1, 0, 0], Kind::CodeLength, 128).is_ok());
+    }
+
+    /// Every code of random sets of lengths, complete or not, leads to its
+    /// symbol, and no table passes the bound on its entries.
+    #[test]
+    fn every_code_is_found_in_a_table_within_its_bound() {
+        let mut state = 0x7E57_u64;
+        let mut below = |bound: usize| {
+            state = state.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(1);
+            (state >> 33) as usize % bound
+        };
+        let (mut largest, mut checked) = ([0; 2], 0);
+        for round in 0..6000 {
+            let (which, max_bits, symbols, kind) = if round % 2 == 0 {
+                (0, 11, 288, Kind::LiteralLength)
+            } else {
+                (1, 8, 32, Kind::Distance)
+            };
+            // Mostly long codes, and only as many as the code space has room for.
+            let least = 1 + below(15);
+            let mut lengths = vec![0; symbols];
+            let mut space = 1 << 15;
+            for _ in 0..below(2 * symbols) {
+                let len = (least + below(16 - least)) as u8;
+                let at = below(symbols);
+                if lengths[at] == 0 && space >= 1 << (15 - len) {
+                    space -= 1 << (15 - len);
+                    lengths[at] = len;
+                }
+            }
+            let room = DecodeTable::max_entries(max_bits, 15, symbols);
+            let mut table = DecodeTable::new(max_bits);
+            assert!(table.build(&lengths, kind, room).is_ok());
+            assert!(table.entries.len() <= room, "{lengths:?}");
+            largest[which] = table.entries.len().max(largest[which]);
+            let mut codes = vec![0; symbols];
+            canonical_codes(&lengths, &mut codes);
+            for (symbol, (&code, &len)) in codes.iter().zip(&lengths).enumerate() {
+                if len == 0 {
+                    continue;
+                }
+                let bits = usize::from(code);
+                let mut found = table.entries[bits & table.primary_mask() as usize];
+                if entry_tag(found) == TAG_LINK {
+                    let index = (bits >> max_bits) & ((1 << entry_aux(found)) - 1);
+                    found = table.entries[entry_value(found) as usize + index];
+                }
+                assert_eq!(found, kind.symbol_entry(symbol, u32::from(len)));
+                checked += 1;
+            }
+        }
+        assert!(checked > 100_000 && largest[0] > 2048 && largest[1] > 256);
     }
 }

@@ -85,7 +85,10 @@ enum Stage {
 /// arrive before the checksum of their member is known, so trust them only
 /// once `finish` has succeeded.
 ///
-/// The decoder keeps its buffers from one member to the next. An error stays:
+/// One decoder reads one file, with all its members. Call
+/// [`reset`](Self::reset) before the next file, whether the last one was
+/// accepted or refused: the decoder keeps its buffers and the limit. Without
+/// it, a second file counts as more members of the first, and an error stays:
 /// every later call returns it again.
 ///
 /// ```
@@ -100,6 +103,12 @@ enum Stage {
 /// }
 /// decoder.finish()?;
 /// assert_eq!((out.as_slice(), decoder.members()), (b"one, two".as_slice(), 2));
+///
+/// decoder.reset();
+/// out.clear();
+/// decoder.feed_to_vec(&gzip::compress(b"next file", Level::DEFAULT), &mut out)?;
+/// decoder.finish()?;
+/// assert_eq!((out.as_slice(), decoder.members()), (b"next file".as_slice(), 1));
 /// # Ok::<(), Error>(())
 /// ```
 pub struct GzipDecoder {
@@ -167,21 +176,38 @@ impl GzipDecoder {
         }
     }
 
-    /// Refuses input that decodes to more than `limit` bytes over all members,
-    /// with [`ErrorKind::LimitExceeded`]. Input of exactly `limit` bytes is
-    /// accepted. Set it before the first input: it takes effect at the next
-    /// member.
+    /// Refuses a file that decodes to more than `limit` bytes, with
+    /// [`ErrorKind::LimitExceeded`]. A file of exactly `limit` bytes is
+    /// accepted.
+    ///
+    /// The limit counts the output of all members since the decoder was made or
+    /// [`reset`](Self::reset), not of each member. Set it before the first
+    /// input: it takes effect at the next member.
     pub const fn set_limit(&mut self, limit: u64) {
         self.limit = limit;
     }
 
-    /// The number of members decoded and checked.
+    /// Returns to the start of a file, after success, an error or part of a
+    /// file. The limit applies in full to the next file. The counts of members
+    /// and bytes return to zero. The limit and the buffers stay, so it
+    /// allocates nothing.
+    pub const fn reset(&mut self) {
+        self.stage = Stage::Fixed { have: 0 };
+        self.members = 0;
+        self.member_out = 0;
+        self.completed_out = 0;
+        self.total_in = 0;
+        self.member_start = 0;
+        self.error = None;
+    }
+
+    /// The number of members of the file decoded and checked.
     #[must_use]
     pub const fn members(&self) -> u64 {
         self.members
     }
 
-    /// The number of bytes decoded over all members.
+    /// The number of bytes decoded over all members of the file.
     #[must_use]
     pub const fn total_out(&self) -> u64 {
         self.completed_out + self.member_out
@@ -210,19 +236,15 @@ impl GzipDecoder {
 
     /// Decodes all of `input` and appends the output to `output`. It always
     /// returns [`Status::NeedsInput`]. Bytes that were appended before an error
-    /// stay there.
+    /// stay there. `output` grows as needed, and never to room for more bytes
+    /// than the limit admits.
     ///
     /// # Errors
     ///
     /// Those of [`feed`](Self::feed).
     pub fn feed_to_vec(&mut self, input: &[u8], output: &mut Vec<u8>) -> Result<Progress, Error> {
-        self.feed_sink(
-            input,
-            &mut VecSink {
-                out: output,
-                written: 0,
-            },
-        )
+        let room = self.limit.saturating_sub(self.total_out());
+        self.feed_sink(input, &mut VecSink::new(output, room))
     }
 
     fn feed_sink<S: Sink>(&mut self, input: &[u8], output: &mut S) -> Result<Progress, Error> {
@@ -504,7 +526,7 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>, Error> {
 /// `limit`.
 ///
 /// The result begins with room for as many bytes as `data` has, up to `limit`
-/// and 64 MiB, and grows as needed.
+/// and 64 MiB, and grows as needed. Its capacity is never above `limit`.
 ///
 /// # Errors
 ///

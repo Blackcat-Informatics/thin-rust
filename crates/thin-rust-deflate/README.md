@@ -74,7 +74,17 @@ encoder measures a match with it, and it serves alone for sorted keys.
 - Every member of a gzip file is decoded. The checksum and the length of each
   one are checked, and bytes after the last member are refused.
 - Set a limit for input that you do not trust. DEFLATE can expand to about a
-  thousand times its size.
+  thousand times its size. The limit counts the output of one file, with all
+  its members. The result gets no room for more bytes than the limit admits.
+- Bound the length of the input as well. Blocks without output never reach the
+  limit, and each one can carry new code tables. The header of a block makes
+  the decoder write fewer than 7,000 table entries of four bytes, whatever it
+  holds, and the tables of the fixed code are built once. In 1 MiB of empty
+  dynamic blocks, alone or in turn with fixed ones, the work is at most 256
+  entries for each byte of input. A test counts it. So the time stays in
+  proportion to the length of the input.
+- One `GzipDecoder` reads one file. Call `reset` before the next one, after
+  success as after a refusal. It keeps the buffers and the limit.
 - Decoded bytes arrive before the checksum that covers them. Trust them only
   when the decoder has finished without an error.
 

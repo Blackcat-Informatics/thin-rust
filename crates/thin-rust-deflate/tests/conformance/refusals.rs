@@ -8,7 +8,9 @@
 
 use crate::support::{Bits, Random, canonical, decode, lines, member, text};
 use thin_rust_crc32::Crc32;
-use thin_rust_deflate::{Alphabet, Error, ErrorKind, GzipDecoder, Level, deflate, gzip, inflate};
+use thin_rust_deflate::{
+    Alphabet, Error, ErrorKind, GzipDecoder, Inflater, Level, deflate, gzip, inflate,
+};
 
 /// The kind and the offset of a refusal.
 fn refusal<T>(result: Result<T, Error>) -> Option<(ErrorKind, u64)> {
@@ -340,6 +342,117 @@ fn output_beyond_the_limit_is_refused() {
     );
 }
 
+/// The offset is that of the first symbol whose output does not fit whole, in
+/// each kind of block.
+#[test]
+fn a_limit_is_refused_at_the_first_symbol_that_does_not_fit() {
+    // `x`, a match of 258 at the distance 1, and `y`.
+    let mut fixed = Bits::default();
+    fixed.header(true, 1);
+    fixed.fixed(u32::from(b'x'));
+    let match_at = fixed.offset();
+    fixed.fixed(285);
+    fixed.code(0, 5);
+    let after = fixed.offset();
+    fixed.fixed(u32::from(b'y'));
+    fixed.fixed(256);
+    // The same with codes that begin the match at another byte.
+    let mut litlen = vec![0; 286];
+    for symbol in *b"xy" {
+        litlen[usize::from(symbol)] = 9;
+    }
+    (litlen[256], litlen[285]) = (2, 15);
+    let codes = canonical(&litlen);
+    let mut dynamic = Bits::default();
+    dynamic.dynamic(&litlen, &[1]);
+    let put = |bits: &mut Bits, symbol: usize| {
+        let at = bits.offset();
+        bits.code(codes[symbol], u32::from(litlen[symbol]));
+        at
+    };
+    let first = put(&mut dynamic, usize::from(b'x'));
+    let dynamic_match = put(&mut dynamic, 285);
+    dynamic.code(0, 1);
+    let last = put(&mut dynamic, usize::from(b'y'));
+    put(&mut dynamic, 256);
+    assert!(first < dynamic_match && dynamic_match < last);
+
+    for (raw, at) in [
+        (fixed.finish(), [0, match_at, after]),
+        (dynamic.finish(), [first, dynamic_match, last]),
+    ] {
+        assert_eq!(inflate::decompress(&raw).map(|out| out.len()), Ok(260));
+        // The match straddles every limit from 2 to 258.
+        for (limit, offset) in [
+            (0, at[0]),
+            (1, at[1]),
+            (2, at[1]),
+            (100, at[1]),
+            (258, at[1]),
+            (259, at[2]),
+        ] {
+            let expected = Some((ErrorKind::LimitExceeded { limit }, offset));
+            let found = inflate::decompress_with_limit(&raw, limit);
+            assert_eq!(refusal(found), expected);
+            // The same when the input arrives one byte at a time.
+            let mut inflater = Inflater::new();
+            inflater.set_limit(limit);
+            let mut out = Vec::new();
+            let found = raw
+                .chunks(1)
+                .find_map(|byte| inflater.feed_to_vec(byte, &mut out).err());
+            assert_eq!(found.map(|error| (error.kind(), error.offset())), expected);
+        }
+    }
+}
+
+/// A match that passes the limit after the window has moved.
+#[test]
+fn a_limit_is_refused_at_a_match_of_a_long_stream() {
+    let mut raw = Bits::default();
+    raw.header(true, 1);
+    raw.fixed(u32::from(b'x'));
+    let mut starts = Vec::new();
+    for _ in 0..2000 {
+        starts.push(raw.offset());
+        raw.fixed(285);
+        raw.code(0, 5);
+    }
+    raw.fixed(256);
+    let raw = raw.finish();
+    for (at, &start) in starts.iter().enumerate().step_by(37) {
+        for limit in [1 + 258 * at as u64, 258 * at as u64 + 258] {
+            let expected = Some((ErrorKind::LimitExceeded { limit }, start));
+            let found = inflate::decompress_with_limit(&raw, limit);
+            assert_eq!(refusal(found), expected);
+        }
+    }
+}
+
+/// The limit bounds the memory of the result as well as its length.
+#[test]
+fn a_result_has_no_room_past_the_limit() {
+    for len in [1, 1000, 190_000, 1_500_000] {
+        let data = lines(len, 5);
+        let limit = len as u64;
+        let raw = deflate::compress(&data, Level::DEFAULT);
+        let file = gzip::compress(&data, Level::DEFAULT);
+        let mut decoder = GzipDecoder::new();
+        decoder.set_limit(limit);
+        let mut parts = Vec::new();
+        for part in file.chunks(1000) {
+            assert!(decoder.feed_to_vec(part, &mut parts).is_ok());
+        }
+        for out in [
+            inflate::decompress_with_limit(&raw, limit),
+            gzip::decompress_with_limit(&file, limit),
+            decoder.finish().map(|()| parts),
+        ] {
+            assert!(out.is_ok_and(|out| out == data && out.capacity() <= len));
+        }
+    }
+}
+
 #[test]
 fn a_small_input_that_expands_without_end_stops_at_the_limit() {
     let mut deflater = deflate::Deflater::new(Level::DEFAULT);
@@ -369,6 +482,71 @@ fn a_limit_spans_all_gzip_members() {
         refusal(gzip::decompress_with_limit(&two, 7)),
         Some(expected)
     );
+}
+
+/// After a reset a decoder reads the next file as a new one does, whatever it
+/// read before, and the limit applies in full.
+#[test]
+fn a_reset_decoder_reads_the_next_file() {
+    let data = lines(600, 9);
+    let file = gzip::compress(&data, Level::DEFAULT);
+    let changed = |at: usize, byte: u8| {
+        let mut file = file.clone();
+        file[at] ^= byte;
+        file
+    };
+    // A header with a checksum that is not that of its bytes.
+    let mut header = file.clone();
+    header[3] = 2;
+    header.splice(10..10, [0, 0]);
+    let end = file.len();
+    let before = [
+        file.clone(),
+        [file.as_slice(), &gzip::compress(&data[..400], Level::NONE)].concat(),
+        Vec::new(),
+        file[..5].to_vec(),
+        file[..end / 2].to_vec(),
+        file[..end - 3].to_vec(),
+        b"text".to_vec(),
+        changed(2, 1),
+        changed(3, 0x80),
+        header,
+        changed(10, 6),
+        changed(end - 8, 1),
+        changed(end - 1, 1),
+        [file.as_slice(), b"more"].concat(),
+        [file.as_slice(), &file].concat(),
+    ];
+    let mut decoder = GzipDecoder::new();
+    decoder.set_limit(1000);
+    let mut kinds = Vec::new();
+    for first in &before {
+        let mut out = Vec::new();
+        let read = decoder
+            .feed_to_vec(first, &mut out)
+            .and_then(|_| decoder.finish());
+        kinds.push(read.err().map(|error| error.kind()));
+        decoder.reset();
+        out.clear();
+        assert_eq!((decoder.members(), decoder.total_out()), (0, 0));
+        assert!(decoder.feed_to_vec(&file, &mut out).is_ok());
+        assert_eq!(decoder.finish(), Ok(()), "after {:?}", kinds.last());
+        assert_eq!((decoder.members(), decoder.total_out()), (1, 600));
+        assert_eq!(out, data);
+        decoder.reset();
+    }
+    // Each file before was accepted or refused for a reason of its own.
+    assert_eq!(kinds.iter().filter(|kind| kind.is_none()).count(), 2);
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    kinds.dedup();
+    assert_eq!(kinds.len(), 12, "{kinds:?}");
+
+    // Without a reset the second file is a second member under one limit.
+    let mut out = Vec::new();
+    assert!(decoder.feed_to_vec(&file, &mut out).is_ok());
+    let refused = decoder.feed_to_vec(&file, &mut out);
+    let limit = ErrorKind::LimitExceeded { limit: 1000 };
+    assert_eq!(refused.map_err(|error| error.kind()), Err(limit));
 }
 
 // --- gzip --------------------------------------------------------------------

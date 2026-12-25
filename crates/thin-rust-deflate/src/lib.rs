@@ -39,7 +39,8 @@
 //! A refusal is an [`Error`] with its [`ErrorKind`] and the offset in the
 //! input. A limit on the decoded bytes refuses the first byte past it. Set one
 //! for input that you do not trust: a stream can expand to about a thousand
-//! times its size.
+//! times its size. Blocks without output cost time in proportion to the length
+//! of the input, which the caller bounds.
 //!
 //! # Encoding
 //!

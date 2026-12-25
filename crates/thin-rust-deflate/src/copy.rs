@@ -7,13 +7,13 @@
 /// this much writable room after every position it copies to.
 pub(crate) const COPY_SLACK: usize = 32;
 
-/// Copies `N` bytes from `from` to `to`, read before they are written.
+/// Copies `N` bytes from `from` to `to`, read before they are written. It
+/// panics where either range leaves `buf`.
 #[inline(always)]
 fn chunk<const N: usize>(buf: &mut [u8], from: usize, to: usize) {
-    let bytes = *buf[from..].first_chunk::<N>().unwrap_or(&[0; N]);
-    if let Some(out) = buf[to..].first_chunk_mut::<N>() {
-        *out = bytes;
-    }
+    let mut bytes = [0; N];
+    bytes.copy_from_slice(&buf[from..from + N]);
+    buf[to..to + N].copy_from_slice(&bytes);
 }
 
 /// Copies `len` bytes to `buf[at..]` from `dist` bytes earlier, byte by byte
@@ -21,8 +21,9 @@ fn chunk<const N: usize>(buf: &mut [u8], from: usize, to: usize) {
 /// bytes. May overwrite `buf[at + len..at + len + COPY_SLACK]`.
 ///
 /// Whole chunks are copied, so the slack takes what the last one writes past
-/// the match. A distance below a chunk is widened first: each step doubles the
-/// length of the repeated part until a chunk no longer overlaps its source.
+/// the match. A distance below a chunk of 32 bytes is widened first: each step
+/// doubles the length of the repeated part until a chunk no longer overlaps
+/// its source.
 ///
 /// # Panics
 ///
@@ -41,16 +42,26 @@ pub(crate) fn copy_match(buf: &mut [u8], at: usize, dist: usize, len: usize) {
         }
         return;
     }
-    // `buf[..filled]` is final and repeats with period `period`.
-    let (mut period, mut filled) = (dist, dist);
+    // `buf[..period]` is final and repeats with the distance.
+    let mut period = dist;
     while period < 16 {
         chunk::<16>(buf, 0, period);
-        filled = 2 * period;
-        period = filled;
+        period *= 2;
     }
+    if period < 32 {
+        if period >= end {
+            return;
+        }
+        // Two chunks reach at most 32 bytes past `period`, which is not yet at
+        // the end of the match.
+        chunk::<16>(buf, 0, period);
+        chunk::<16>(buf, 16, period + 16);
+        period *= 2;
+    }
+    let mut filled = period;
     while filled < end {
-        chunk::<16>(buf, filled - period, filled);
-        filled += 16;
+        chunk::<32>(buf, filled - period, filled);
+        filled += 32;
     }
 }
 
