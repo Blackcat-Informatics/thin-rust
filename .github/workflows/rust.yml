@@ -108,3 +108,7 @@ jobs:
             cargo test --locked --release -p thin-rust-args --test windows_paths
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          if ($metadata.packages.name -contains 'thin-rust-testkit') {
+            cargo test --locked --release -p thin-rust-testkit
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
