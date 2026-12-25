@@ -42,6 +42,12 @@ check downstream packages whose public types cross the changed boundary.
 A first release uses the contract cases and a caller outside the donor
 project as the baseline.
 
+A requirement on another thin-rust crate names the lowest compatible
+version, such as `0.1.0`, and never an exact one. Two crates share a
+release only where one shows the other's types in its public interface.
+`thin-rust-args` returns `thin-rust-error` types, so a breaking release
+of `thin-rust-error` needs a release of `thin-rust-args`.
+
 Change a dependent crate only when its requirements or behavior change.
 Publish dependencies first. Keep consumers on one compatible copy of a
 shared public type. Use the [release guide](releases.md) to qualify the
