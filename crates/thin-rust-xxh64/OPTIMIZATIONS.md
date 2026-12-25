@@ -93,10 +93,10 @@ divided by the time there, in two runs of the program for each build.
 | `Xxh64`, parts of 4 KiB | 1 MiB | 0.996 and 1.022 | 0.999 and 1.000 |
 
 `hash` is as fast as its source in the `x86-64` build, and within about 1% of it
-from 31 bytes on in the `native` build. Below that the ratio in the `native`
-build depends on where the compiler places the code: this program measures 1.16
-for the empty input, and a second program with another layout measures 0.75 to
-0.77. The difference is less than a nanosecond. A stream in short parts is
+from 31 bytes on in the `native` build. Below that two programs disagree on
+the sign of the difference in the `native` build: this one measures 1.16 for
+the empty input, and a second one measures 0.75 to 0.77. The difference is at
+most about 1.3 ns, and its cause was not established. A stream in short parts is
 faster, because its buffer is not overwritten after each stripe.
 
 ### Machine and command

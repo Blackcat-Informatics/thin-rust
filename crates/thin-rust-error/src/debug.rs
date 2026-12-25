@@ -25,10 +25,10 @@
 /// fields. A tuple struct and an enum take an empty list.
 ///
 /// Each argument that follows the name of the type is one token, or one group
-/// in parentheses or brackets, or a lifetime: `U<T>`, `U<'a, u8>` and
-/// `U<(Vec<T>,)>` are accepted, `U<Vec<T>>`, `U<&'static str>` and
-/// `U<core::primitive::u8>` are not. A type alias gives such an argument one
-/// name. The expansion names items of `core` alone, allocates nothing and
+/// in parentheses, brackets or braces, or a lifetime: `U<T>`, `U<'a, u8>` and
+/// `U<(Vec<T>)>` are accepted, `U<Vec<T>>`, `U<&'static str>` and
+/// `U<core::primitive::u8>` are not. A type alias gives a concrete argument
+/// one name. The expansion names items of `core` alone, allocates nothing and
 /// follows the alternate form `{:#?}`.
 ///
 /// ```
