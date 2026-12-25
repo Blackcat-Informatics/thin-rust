@@ -11,12 +11,34 @@ import tarfile
 import tempfile
 import unittest
 import urllib.error
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 from check import staged_sources
 from provenance import CODE, TEXTS, inventory
-from release import fetch, identity, pending, verify_archive, verify_served
+from release import (
+    cutoff,
+    fetch,
+    identity,
+    pending,
+    publish_age,
+    verify_archive,
+    verify_served,
+)
+
+ERROR = "7799c10efcbe003c7270d5bafcec00140090c136519ce1c25c8d79551200ff11"
+PROBE = "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe"
+# Answers of the crates.io index, one version on each line.
+INDEX = {
+    "https://index.crates.io/th/in/thin-rust-error": b'''\
+{"name":"thin-rust-error","vers":"0.0.0","deps":[],"cksum":"f258fdad68e991e61ac4ec84741258cbf39a910f3ae39a3227135a254908d896","features":{},"yanked":true,"rust_version":"1.98","pubtime":"2026-12-25T00:00:28Z"}
+{"name":"thin-rust-error","vers":"0.1.0","deps":[{"name":"thin-rust-alloc-probe","req":"^0.1.0","features":[],"optional":false,"default_features":true,"target":null,"kind":"dev"}],"cksum":"7799c10efcbe003c7270d5bafcec00140090c136519ce1c25c8d79551200ff11","features":{"default":["std"],"std":[]},"yanked":false,"rust_version":"1.98","pubtime":"2026-12-25T02:47:32Z"}
+''',
+    "https://index.crates.io/th/in/thin-rust-alloc-probe": b'''\
+{"name":"thin-rust-alloc-probe","vers":"0.1.0","deps":[],"cksum":"86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe","features":{},"yanked":false,"rust_version":"1.98","pubtime":"2026-12-24T23:54:34Z"}
+''',
+}
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -149,6 +171,37 @@ class ReleaseChecks(unittest.TestCase):
         with answer(503), self.assertRaisesRegex(SystemExit, "returned 503"):
             fetch("https://index.crates.io/th/in/x")
 
+    def limit(self, dependencies, **versions):
+        held = {"error": "0.1.0", "alloc-probe": "0.1.0"} | versions
+        packages = {f"thin-rust-{key}": {"version": v} for key, v in held.items()}
+        return cutoff(self.name, packages, dependencies, INDEX.__getitem__)
+
+    def test_the_cutoff_admits_the_newest_named_version_and_nothing_later(self):
+        probe = {"thin-rust-alloc-probe": PROBE}
+        both = {"thin-rust-error": ERROR} | probe
+        self.assertEqual(
+            self.limit(probe), datetime(2026, 12, 24, 23, 54, 35, tzinfo=UTC)
+        )
+        self.assertEqual(
+            self.limit(both), datetime(2026, 12, 25, 2, 47, 33, tzinfo=UTC)
+        )
+        self.assertIsNone(self.limit({}))
+
+    def test_cargo_reads_the_cutoff_as_an_age(self):
+        limit = datetime(2026, 12, 25, 2, 47, 33, tzinfo=UTC)
+        later = limit + timedelta(hours=1, milliseconds=900)
+        self.assertEqual(publish_age(limit, later), "3600 seconds")
+        self.assertEqual(publish_age(limit, limit - timedelta(seconds=5)), "0 seconds")
+        self.assertEqual(publish_age(None, later), "0")
+
+    def test_a_cutoff_needs_the_served_version_that_the_workspace_holds(self):
+        with self.assertRaisesRegex(SystemExit, "thin-rust-error 0.1.1, .* lacks"):
+            self.limit({"thin-rust-error": ERROR}, error="0.1.1")
+        with self.assertRaisesRegex(SystemExit, "thin-rust-error 0.0.0, .* yanked"):
+            self.limit({"thin-rust-error": ERROR}, error="0.0.0")
+        with self.assertRaisesRegex(SystemExit, f"error 0.1.0, .* serves: {ERROR}"):
+            self.limit({"thin-rust-error": PROBE})
+
     def test_missing_origin(self):
         del self.review["origin"]
         with self.assertRaisesRegex(SystemExit, "missing origin"):
@@ -181,14 +234,24 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "tables.bin"):
             self.verify()
 
-    def test_registry_package_with_unreviewed_bytes(self):
+    def lock_other(self, version):
         self.packages["thin-rust-other"] = {"version": "1.0.0"}
         self.review["dependencies"]["thin-rust-other"] = "0" * 64
         self.files["Cargo.lock"] += (
-            '[[package]]\nname = "thin-rust-other"\nversion = "1.0.0"\n'
+            f'[[package]]\nname = "thin-rust-other"\nversion = "{version}"\n'
             'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
             f'checksum = "{"1" * 64}"\n'
         ).encode()
+
+    def test_a_newer_version_before_the_cutoff_belongs_in_the_inventory(self):
+        self.lock_other("1.0.1")
+        with self.assertRaisesRegex(
+            SystemExit, "thin-rust-other: .* holds 1.0.0; .* inventory .* need 1.0.1"
+        ):
+            self.verify()
+
+    def test_registry_package_with_unreviewed_bytes(self):
+        self.lock_other("1.0.0")
         with self.assertRaisesRegex(SystemExit, "packaged checksum"):
             self.verify()
 

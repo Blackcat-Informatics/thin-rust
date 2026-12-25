@@ -5,7 +5,10 @@
 
 The [Release workflow](../.github/workflows/release.yml) handles one
 version of one library. Dispatch it manually. Pushing a tag alone does
-nothing. Publish dependencies before their consumers.
+nothing. Publish a dependency before the first release of a crate that
+needs it. A later release of the dependency does not hold up that crate:
+the [cutoff](#package-the-dependency-versions-of-the-commit) keeps newer
+versions out of the archive.
 
 ## Prepare the package
 
@@ -40,6 +43,38 @@ digests. Use `sha256sum` on the reviewed bytes. Keep inventory paths
 unique across both file lists. Automated checks cannot establish
 an origin.
 
+## Package the dependency versions of the commit
+
+`cargo package` resolves one crate against crates.io and writes the highest
+compatible version of each dependency into the archive's `Cargo.lock`. A
+release needs the versions that its own commit holds. Each Cargo command
+that builds the archive therefore runs with a publication cutoff, and Cargo
+ignores every version published after it.
+
+- The cutoff lies one second after the publication time of the newest
+  dependency version that the inventory names. A crate with an empty
+  `dependencies` object has no cutoff: its value is `0`, Cargo's default.
+- `tools/release.py --cutoff` reads the publication times from the crates.io
+  index. It writes the cutoff to the log and prints the value of
+  [`CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE`](https://doc.rust-lang.org/nightly/cargo/reference/config.html#registryglobal-min-publish-age).
+  The value is an age, counted back from the start of the Cargo command, so
+  compute it directly before each command.
+- The cutoff needs Cargo `1.100` or newer. The [toolchain file](../rust-toolchain.toml)
+  selects the nightly Cargo that packages. The minimum Rust version of the
+  libraries is separate and packages nothing.
+- crates.io must serve each dependency at the version that the workspace
+  holds, with the checksum that the inventory names. The command fails and
+  names the dependency and that version if it is absent, yanked or different.
+- The archive check compares the version and checksum of every locked
+  dependency. It fails if a newer compatible version was published before
+  the cutoff. The workspace and the inventory then need that version.
+- Package one crate at a time. Packaging several together replaces a
+  registry checksum with a local one.
+
+Dry runs verify the cutoff. No publication under a cutoff is recorded, and
+one is needed to prove the upload, Cargo's wait for the new version and the
+served digest.
+
 ## Rehearse
 
 Set `CRATE` to the name of a workspace library. Run from a clean checkout
@@ -49,8 +84,10 @@ published dependency.
 ```sh
 make portable test
 stem=$(python3 -B tools/release.py --crate "$CRATE")
-cargo publish --locked --dry-run --package "$CRATE"
-cargo package --locked --package "$CRATE"
+age=$(python3 -B tools/release.py --crate "$CRATE" --cutoff)
+CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="$age" cargo publish --locked --dry-run --package "$CRATE"
+age=$(python3 -B tools/release.py --crate "$CRATE" --cutoff)
+CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="$age" cargo package --locked --package "$CRATE"
 python3 -B tools/release.py --crate "$CRATE" --archive "target/package/$stem.crate"
 ```
 
