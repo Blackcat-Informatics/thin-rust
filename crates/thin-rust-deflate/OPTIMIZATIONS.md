@@ -232,34 +232,30 @@ batches in brackets, in a release build for the default
 
 | Operation | Input | 512 bytes | 4 KiB | 1 MiB | MB/s at 1 MiB |
 | --- | --- | --- | --- | --- | --- |
-| `Deflater`, level 0 | words | 3.10 (3.06 to 3.14) | 13.6 (13.5 to 13.7) | 3,260 (3,237 to 3,278) | 322 |
-| `Deflater`, level 0 | lines | 3.30 (3.25 to 3.37) | 13.6 (13.5 to 13.7) | 3,178 (3,153 to 3,207) | 330 |
-| `Deflater`, level 0 | noise | 6.77 (6.74 to 6.82) | 17.7 (17.6 to 17.9) | 3,420 (3,399 to 3,451) | 307 |
-| `Deflater`, level 1 | words | 11.3 (11.0 to 11.6) | 65.0 (61.6 to 67.7) | 4,105 (4,092 to 4,126) | 255 |
-| `Deflater`, level 1 | lines | 42.4 (39.1 to 51.4) | 66.5 (64.6 to 69.3) | 1,287 (1,283 to 1,306) | 815 |
-| `Deflater`, level 1 | noise | 61.0 (57.9 to 63.9) | 84.5 (75.0 to 89.1) | 19,792 (19,726 to 19,865) | 53 |
-| `Deflater`, level 6 | words | 11.9 (11.7 to 12.3) | 89.8 (88.0 to 102) | 27,236 (27,213 to 27,299) | 38 |
-| `Deflater`, level 6 | lines | 56.7 (54.4 to 60.3) | 69.2 (65.5 to 79.6) | 2,975 (2,969 to 2,992) | 353 |
-| `Deflater`, level 6 | noise | 53.7 (51.9 to 60.3) | 78.0 (76.3 to 81.9) | 19,837 (19,748 to 19,890) | 53 |
-| `Deflater`, level 9 | words | 11.9 (11.7 to 13.1) | 105 (101 to 109) | 119,927 (119,783 to 121,793) | 9 |
-| `Deflater`, level 9 | lines | 57.3 (55.8 to 60.2) | 80.8 (73.3 to 88.7) | 19,475 (19,419 to 19,584) | 54 |
-| `Deflater`, level 9 | noise | 53.5 (51.5 to 56.7) | 79.7 (76.9 to 91.8) | 19,853 (19,735 to 20,103) | 53 |
-| `Inflater` | words | 2.14 (2.13 to 2.16) | 6.51 (6.49 to 6.55) | 651 (649 to 663) | 1,610 |
-| `Inflater` | lines | 1.81 (1.78 to 1.81) | 5.27 (5.26 to 5.34) | 464 (462 to 473) | 2,261 |
-| `Inflater` | noise | 0.043 (0.043 to 0.043) | 0.13 (0.13 to 0.14) | 56.7 (56.5 to 57.5) | 18,486 |
-| `GzipDecoder` | words | 2.16 (2.16 to 2.18) | 6.69 (6.67 to 6.72) | 692 (690 to 697) | 1,516 |
-| `GzipDecoder` | lines | 1.77 (1.77 to 1.78) | 5.41 (5.40 to 5.43) | 504 (501 to 517) | 2,081 |
-| `GzipDecoder` | noise | 0.11 (0.11 to 0.11) | 0.37 (0.36 to 0.38) | 97.6 (97.0 to 99.1) | 10,739 |
-| `gzip::decompress` | words | 3.13 (3.12 to 3.15) | 7.63 (7.57 to 7.72) | 696 (693 to 702) | 1,506 |
-| `gzip::decompress` | lines | 2.73 (2.71 to 2.76) | 6.37 (6.35 to 6.41) | 507 (507 to 510) | 2,066 |
-| `gzip::decompress` | noise | 0.90 (0.89 to 0.91) | 1.17 (1.16 to 1.18) | 99.3 (98.6 to 101) | 10,560 |
-
-The encoder of that run lowers every entry of its chains at each move of the
-window, once for 32 KiB of input after the first 64 KiB. This encoder does not,
-so its times at 1 MiB on Arm are not measured. The decoder is the same.
+| `Deflater`, level 0 | words | 2.84 (2.83 to 2.86) | 12.7 (12.6 to 12.8) | 3,113 (3,082 to 3,150) | 337 |
+| `Deflater`, level 0 | lines | 3.05 (3.04 to 3.08) | 12.9 (12.8 to 13.0) | 3,052 (3,003 to 3,070) | 344 |
+| `Deflater`, level 0 | noise | 6.61 (6.59 to 6.65) | 16.8 (16.7 to 17.2) | 3,272 (3,231 to 3,299) | 320 |
+| `Deflater`, level 1 | words | 12.2 (11.5 to 12.6) | 72.6 (70.5 to 85.2) | 3,862 (3,837 to 3,904) | 272 |
+| `Deflater`, level 1 | lines | 52.1 (50.7 to 57.6) | 71.4 (68.9 to 77.5) | 1,053 (1,049 to 1,067) | 996 |
+| `Deflater`, level 1 | noise | 57.6 (55.8 to 60.0) | 88.5 (80.5 to 97.2) | 16,073 (15,932 to 16,265) | 65 |
+| `Deflater`, level 6 | words | 13.2 (12.9 to 14.4) | 104 (102 to 110) | 24,497 (24,468 to 24,547) | 43 |
+| `Deflater`, level 6 | lines | 61.1 (57.7 to 65.1) | 74.7 (72.0 to 79.7) | 2,664 (2,643 to 2,694) | 394 |
+| `Deflater`, level 6 | noise | 58.0 (56.3 to 62.6) | 83.7 (81.1 to 88.8) | 16,000 (15,864 to 16,202) | 66 |
+| `Deflater`, level 9 | words | 13.2 (13.0 to 13.4) | 107 (104 to 114) | 106,895 (106,818 to 107,053) | 10 |
+| `Deflater`, level 9 | lines | 54.8 (51.0 to 65.0) | 80.5 (76.6 to 90.0) | 17,995 (17,940 to 18,062) | 58 |
+| `Deflater`, level 9 | noise | 67.8 (59.6 to 70.8) | 83.5 (79.1 to 98.7) | 16,075 (15,992 to 16,253) | 65 |
+| `Inflater` | words | 2.15 (2.14 to 2.17) | 6.42 (6.39 to 6.44) | 656 (651 to 664) | 1,598 |
+| `Inflater` | lines | 1.78 (1.77 to 1.80) | 5.29 (5.26 to 5.31) | 465 (463 to 479) | 2,253 |
+| `Inflater` | noise | 0.042 (0.042 to 0.042) | 0.13 (0.13 to 0.13) | 57.5 (56.9 to 59.4) | 18,250 |
+| `GzipDecoder` | words | 2.13 (2.12 to 2.14) | 6.55 (6.51 to 6.59) | 698 (692 to 704) | 1,502 |
+| `GzipDecoder` | lines | 1.73 (1.73 to 1.74) | 5.39 (5.38 to 5.40) | 505 (502 to 512) | 2,075 |
+| `GzipDecoder` | noise | 0.11 (0.11 to 0.12) | 0.39 (0.38 to 0.39) | 98.8 (97.8 to 100) | 10,617 |
+| `gzip::decompress` | words | 3.17 (3.14 to 3.22) | 7.54 (7.49 to 7.59) | 704 (697 to 710) | 1,490 |
+| `gzip::decompress` | lines | 2.75 (2.72 to 2.79) | 6.39 (6.35 to 6.43) | 510 (505 to 516) | 2,058 |
+| `gzip::decompress` | noise | 0.92 (0.90 to 0.94) | 1.17 (1.16 to 1.20) | 99.9 (98.6 to 101) | 10,499 |
 
 `common_prefix_len` of equal slices takes
-3.8 ns for 7, 1.6 ns for 15, 2.4 ns for 30 and 12.7 ns for 258 bytes
+3.6 ns for 7, 1.6 ns for 15, 2.5 ns for 30 and 12.7 ns for 258 bytes
 in that run.
 
 ### Machine and command
