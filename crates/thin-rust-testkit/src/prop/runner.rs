@@ -362,7 +362,7 @@ impl Runner {
         F: Fn(S::Value) -> Result<(), TestCaseError>,
     {
         #[cfg(target_arch = "wasm32")]
-        let _running = Running::enter(&self.name, self.seed);
+        let _running = running::enter(&self.name, self.seed);
         let mut stream = Xoshiro256::from_seed(self.seed);
         let mut rejects_left = self.config.max_rejects;
         let mut passed = 0u32;
@@ -376,6 +376,8 @@ impl Runner {
                     continue;
                 }
                 Outcome::Fail(message) => {
+                    #[cfg(target_arch = "wasm32")]
+                    running::failed(&choices, &message);
                     return Err(self.shrink(strategy, &test, choices.values(), message, passed));
                 }
                 Outcome::Invalid(Invalid::RejectLimit) => choices
@@ -477,102 +479,169 @@ pub fn replay<S: Strategy + ?Sized>(strategy: &S, hex: &str) -> S::Value {
     })
 }
 
+/// What the harness reports about a property when a panic ends the module.
+///
+/// Only `wasm32` has it. Elsewhere the panic is caught, and the property reports
+/// its failure itself.
 #[cfg(target_arch = "wasm32")]
-thread_local! {
-    /// The property that runs, for the report of a panic that ends the module.
-    static RUNNING: std::cell::RefCell<Option<Running>> =
-        const { std::cell::RefCell::new(None) };
-}
+mod running {
+    use std::cell::RefCell;
+    use std::fmt::Write as _;
 
-/// What a panic inside a property needs for its report.
-#[cfg(target_arch = "wasm32")]
-struct Running {
-    name: String,
-    seed: u64,
-    /// The record of the input under test, or `None` while one is generated.
-    choices: Option<Choices>,
-    /// The property around this one, if a property runs another.
-    outer: Option<Box<Running>>,
-}
+    use super::{Choices, SEED_VARIABLE};
 
-/// Ends the record that [`Running::enter`] began.
-#[cfg(target_arch = "wasm32")]
-struct Leave;
+    /// The most choices that a report prints. The seed makes a longer input
+    /// again.
+    const MOST_CHOICES: usize = 1024;
 
-#[cfg(target_arch = "wasm32")]
-impl Drop for Leave {
-    fn drop(&mut self) {
-        RUNNING.with_borrow_mut(|slot| {
-            *slot = slot
-                .take()
-                .and_then(|inner| inner.outer)
-                .map(|outer| *outer);
-        });
+    thread_local! {
+        /// The properties that run now, the innermost last.
+        static RUNNING: RefCell<Vec<Property>> = const { RefCell::new(Vec::new()) };
     }
-}
 
-#[cfg(target_arch = "wasm32")]
-impl Running {
-    fn enter(name: &str, seed: u64) -> Leave {
-        RUNNING.with_borrow_mut(|slot| {
-            *slot = Some(Self {
+    struct Property {
+        name: String,
+        seed: u64,
+        stage: Stage,
+    }
+
+    enum Stage {
+        /// The generator makes the input of the next case.
+        Generating,
+        /// The case runs on this input.
+        Testing(Input),
+        /// A case returned a failure, and the shrinking looks for a simpler
+        /// input than this one, which fails with the message.
+        Shrinking(Input, String),
+    }
+
+    /// The record of an input as far as a report prints it.
+    enum Input {
+        Bytes(Vec<u8>),
+        TooLong(usize),
+    }
+
+    impl Input {
+        fn of(choices: &Choices) -> Self {
+            if choices.len() > MOST_CHOICES {
+                Self::TooLong(choices.len())
+            } else {
+                Self::Bytes(choices.to_bytes())
+            }
+        }
+
+        fn describe(&self) -> String {
+            match self {
+                Self::Bytes(bytes) if bytes.is_empty() => "(empty)".to_owned(),
+                Self::Bytes(bytes) => thin_rust_hex::encode(bytes),
+                Self::TooLong(count) => format!("({count} choices, too many to print)"),
+            }
+        }
+    }
+
+    /// Ends the property that [`enter`] began.
+    pub(super) struct Leave;
+
+    impl Drop for Leave {
+        fn drop(&mut self) {
+            RUNNING.with_borrow_mut(Vec::pop);
+        }
+    }
+
+    pub(super) fn enter(name: &str, seed: u64) -> Leave {
+        RUNNING.with_borrow_mut(|running| {
+            running.push(Property {
                 name: name.to_owned(),
                 seed,
-                choices: None,
-                outer: slot.take().map(Box::new),
+                stage: Stage::Generating,
             });
         });
         Leave
     }
 
-    fn generated(choices: &Choices) {
-        RUNNING.with_borrow_mut(|slot| {
-            if let Some(running) = slot {
-                running.choices = Some(choices.clone());
+    fn update(stage: impl FnOnce(&Stage) -> Option<Stage>) {
+        RUNNING.with_borrow_mut(|running| {
+            if let Some(property) = running.last_mut()
+                && let Some(next) = stage(&property.stage)
+            {
+                property.stage = next;
             }
         });
     }
+
+    /// A case begins. The failure that is being shrunk stays the one to report.
+    pub(super) fn generating() {
+        update(|stage| match stage {
+            Stage::Testing(_) => Some(Stage::Generating),
+            Stage::Generating | Stage::Shrinking(..) => None,
+        });
+    }
+
+    /// The input of the case is made.
+    pub(super) fn testing(choices: &Choices) {
+        update(|stage| match stage {
+            Stage::Generating | Stage::Testing(_) => Some(Stage::Testing(Input::of(choices))),
+            Stage::Shrinking(..) => None,
+        });
+    }
+
+    /// The input of `choices` is the simplest one so far that fails.
+    pub(super) fn failed(choices: &Choices, message: &str) {
+        update(|_| Some(Stage::Shrinking(Input::of(choices), message.to_owned())));
+    }
+
+    /// The seed and the input of each property that a panic interrupts, the
+    /// innermost first. Empty where none runs.
+    pub(crate) fn interrupted() -> String {
+        RUNNING.with_borrow(|running| {
+            let mut text = String::new();
+            for Property { name, seed, stage } in running.iter().rev() {
+                let _ = match stage {
+                    Stage::Generating => writeln!(
+                        text,
+                        "property `{name}` ended here: the generator of the next case panicked"
+                    ),
+                    Stage::Testing(input) => writeln!(
+                        text,
+                        "property `{name}` ended here, unshrunk: a panic ends a wasm32 run. \
+                         prop_assert! returns the failure and is shrunk\n\
+                         choice sequence (hex, for Choices::from_hex): {}",
+                        input.describe()
+                    ),
+                    Stage::Shrinking(input, message) => writeln!(
+                        text,
+                        "property `{name}` had failed before this panic: {message}\n\
+                         the shrinking ended at another input, which panics\n\
+                         choice sequence of the simplest failure so far \
+                         (hex, for Choices::from_hex): {}",
+                        input.describe()
+                    ),
+                };
+                let _ = writeln!(
+                    text,
+                    "seed: {seed:#018x}; rerun the same cases with {SEED_VARIABLE}={seed:#x}"
+                );
+            }
+            text
+        })
+    }
 }
 
-/// The seed and the input of the property that a panic interrupts, or `None`
-/// where none runs.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn interrupted() -> Option<String> {
-    RUNNING.with_borrow(|slot| {
-        let Running {
-            name,
-            seed,
-            choices,
-            ..
-        } = slot.as_ref()?;
-        let input = choices.as_ref().map_or_else(
-            || "the panic came from the generator".to_owned(),
-            |choices| {
-                format!(
-                    "choice sequence (hex, for Choices::from_hex): {}",
-                    choices.to_hex()
-                )
-            },
-        );
-        Some(format!(
-            "property `{name}` ended here, unshrunk: a panic ends a wasm32 run. \
-             prop_assert! returns the failure and is shrunk\n\
-             {input}\n\
-             seed: {seed:#018x}; rerun the same cases with {SEED_VARIABLE}={seed:#x}\n"
-        ))
-    })
-}
+pub(crate) use running::interrupted;
 
 fn evaluate<S, F>(strategy: &S, test: &F, choices: &mut Choices) -> Outcome
 where
     S: Strategy + ?Sized,
     F: Fn(S::Value) -> Result<(), TestCaseError>,
 {
+    #[cfg(target_arch = "wasm32")]
+    running::generating();
     let result = panic::catch_unwind(AssertUnwindSafe(|| match strategy.generate(choices) {
         Err(invalid) => Outcome::Invalid(invalid),
         Ok(value) => {
             #[cfg(target_arch = "wasm32")]
-            Running::generated(choices);
+            running::testing(choices);
             match test(value) {
                 Ok(()) => Outcome::Pass,
                 Err(TestCaseError::Fail(message)) => Outcome::Fail(message),
@@ -625,6 +694,8 @@ where
         if let Outcome::Fail(message) = evaluate(self.strategy, self.test, &mut choices) {
             let drawn = choices.values();
             if simpler(&drawn, &self.best) {
+                #[cfg(target_arch = "wasm32")]
+                running::failed(&choices, &message);
                 self.best = drawn;
                 self.message = message;
                 self.shrinks += 1;

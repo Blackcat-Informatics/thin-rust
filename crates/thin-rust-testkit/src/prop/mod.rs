@@ -61,9 +61,16 @@
 //! Check a property with [`crate::prop_assert!`] and its siblings, which return
 //! the failure. A panic, such as that of `assert!`, is caught and shrunk
 //! natively. On `wasm32-unknown-unknown` nothing can catch it: the module ends
-//! at the first failing input, before any shrinking. The
-//! [`harness`](crate::harness) then prints the seed of the property and the
-//! choice sequence of that input below the message of the panic.
+//! at the panic. The [`harness`](crate::harness) then prints below the message:
+//!
+//! * the seed of the property, which reruns the same cases;
+//! * the choice sequence of the input that panics, unshrunk, or a statement that
+//!   the generator panicked;
+//! * for a panic during the shrinking of a returned failure, that failure and
+//!   the choice sequence of the simplest input so far that gives it, in place of
+//!   the input that panics;
+//! * the count of the choices in place of a sequence of more than 1,024;
+//! * the same for each property around it, if one runs inside another.
 
 mod arbitrary;
 mod choices;

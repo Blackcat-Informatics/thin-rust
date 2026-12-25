@@ -60,14 +60,18 @@ def tally(result, passed, failed, filtered):
     )
 
 
+OTHERS = 10  # The cases of the host fixture without the one that a run names.
+SEQUENCE = "(hex, for Choices::from_hex): "
+
+
 def sealed(case, source):
     """A read inside the seal fails by the name of the source."""
-    shown = [f"test {case} ... FAILED", f"{source} is sealed", tally("FAILED", 0, 1, 7)]
+    shown = [f"test {case} ... FAILED", f"{source} is sealed", tally("FAILED", 0, 1, OTHERS)]
     return (HOST, ["--exact", case], 101, shown, [])
 
 
 def unsealed(case):
-    return (HOST, ["--exact", case], 0, [f"test {case} ... ok", tally("ok", 1, 0, 7)], [])
+    return (HOST, ["--exact", case], 0, [f"test {case} ... ok", tally("ok", 1, 0, OTHERS)], [])
 
 
 # A run on arguments that are longer than an operating system passes to a process.
@@ -151,7 +155,44 @@ OBSERVATIONS = (
             "property `panics_above_nine` ended here, unshrunk",
             "choice sequence (hex, for Choices::from_hex): 017d\n",
             "seed: 0x0000000000000007; rerun the same cases with THIN_RUST_PROP_SEED=0x7\n",
-            tally("FAILED", 0, 1, 7),
+            tally("FAILED", 0, 1, OTHERS),
+        ],
+        ["the run went on"],
+    ),
+    (
+        HOST,
+        ["--exact", "a_generator_that_panics_reports_no_earlier_input_fails"],
+        101,
+        [
+            "passed with 381",
+            "the generator drew 9",
+            "property `generator` ended here: the generator of the next case panicked\nseed: ",
+            tally("FAILED", 0, 1, OTHERS),
+        ],
+        [SEQUENCE, "the run went on"],
+    ),
+    (
+        HOST,
+        ["--exact", "a_panic_while_shrinking_keeps_the_failure_fails"],
+        101,
+        [
+            "zero has no quotient\nproperty `shrinks` had failed before this panic: ",
+            "the number was 381",
+            f"the simplest failure so far {SEQUENCE}017d\nseed: ",
+            tally("FAILED", 0, 1, OTHERS),
+        ],
+        ["the run went on"],
+    ),
+    (
+        HOST,
+        ["--exact", "a_panic_in_a_nested_property_reports_both_fails"],
+        101,
+        [
+            "2000 bytes\nproperty `inner` ended here",
+            f"{SEQUENCE}(2000 choices, too many to print)\nseed: 0x0000000000000008",
+            "property `outer` ended here",
+            f"{SEQUENCE}017d\nseed: 0x0000000000000007",
+            tally("FAILED", 0, 1, OTHERS),
         ],
         ["the run went on"],
     ),

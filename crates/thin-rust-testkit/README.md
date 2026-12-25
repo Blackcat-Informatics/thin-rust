@@ -42,8 +42,10 @@ A failing property prints the simplest input that it found and a text of
 hexadecimal digits. `prop::replay` makes the input again from that text, so a
 counterexample becomes an ordinary test. Use `prop_assert!` and its siblings,
 not `assert!`, in a property that also runs on WebAssembly. A panic ends the
-module there, and the report has the seed and the digits of the first failing
-input, not of the simplest one.
+module there, before the input is simplified. The report then has the seed and,
+for an input of up to 1,024 choices, its digits. If the panic comes while a
+returned failure is simplified, the report keeps that failure and its simplest
+input so far.
 
 ## Modules
 

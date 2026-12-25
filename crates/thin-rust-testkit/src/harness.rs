@@ -957,9 +957,7 @@ fn install_panic_hook() {
                 // The panic is final here, so the property that runs can never
                 // report its seed itself.
                 #[cfg(target_arch = "wasm32")]
-                if let Some(note) = crate::prop::interrupted() {
-                    text.push_str(&note);
-                }
+                text.push_str(&crate::prop::interrupted());
                 if cfg!(target_arch = "wasm32") {
                     platform::fail_armed(&text);
                 } else if capture.echo {
