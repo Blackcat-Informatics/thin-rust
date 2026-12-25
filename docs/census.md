@@ -46,12 +46,15 @@ dependency is a `REFERENCE-COPY` finding. No debt record can hold it. The
 reference refuses when the consumer depends on no `thin-rust-*` package.
 
 Seal the registry packages when running the check. State the complete
-feature set of each sealed package. thin-rust crates have none.
+feature set of each sealed package as the consumer enables it. A crate
+without features takes an empty set. `thin-rust-error` has the default
+feature `std`; a consumer that builds without the standard library states
+an empty set for it.
 
 ```sh
 cargo raf-census check \
   --seal-registry 'thin-rust-*' \
-  --registry-features thin-rust-error= \
+  --registry-features thin-rust-error=default,std \
   --registry-features thin-rust-args=
 ```
 

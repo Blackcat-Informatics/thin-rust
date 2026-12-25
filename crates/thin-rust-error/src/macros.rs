@@ -8,21 +8,59 @@
 /// enum variants have no underlying error. The original cause is borrowed
 /// without rendering, cloning or type erasure beyond the Error trait.
 /// Named fields and nested variants use `patterns Pattern => cause` arms.
+///
+/// The three forms, each on an error that already implements `Debug` and
+/// `Display`:
+///
+/// ```
+/// use core::fmt;
+/// use core::num::ParseIntError;
+///
+/// #[derive(Debug)]
+/// enum Tuple { Number(ParseIntError), Empty }
+/// #[derive(Debug)]
+/// enum Named { Number { cause: ParseIntError }, Empty }
+/// #[derive(Debug)]
+/// struct Held(Option<ParseIntError>);
+/// impl Held {
+///     fn cause(&self) -> Option<&ParseIntError> { self.0.as_ref() }
+/// }
+/// # macro_rules! shown { ($($kind:ty),*) => {$(
+/// #     impl fmt::Display for $kind {
+/// #         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("refused") }
+/// #     }
+/// # )*}; }
+/// # shown!(Tuple, Named, Held);
+///
+/// // Each listed variant holds its cause as its one field.
+/// thin_rust_error::error_sources!(Tuple, Number);
+/// // A pattern binds the cause wherever the variant keeps it.
+/// thin_rust_error::error_sources!(Named, patterns Self::Number { cause } => cause);
+/// // A method returns the cause, if there is one.
+/// thin_rust_error::error_sources!(Held, native cause);
+///
+/// let cause = || "x".parse::<u8>().unwrap_err();
+/// assert!(core::error::Error::source(&Tuple::Number(cause())).is_some());
+/// assert!(core::error::Error::source(&Tuple::Empty).is_none());
+/// assert!(core::error::Error::source(&Named::Number { cause: cause() }).is_some());
+/// assert!(core::error::Error::source(&Named::Empty).is_none());
+/// assert!(core::error::Error::source(&Held(Some(cause()))).is_some());
+/// ```
 #[macro_export]
 macro_rules! error_sources {
     ($kind:ty, patterns $($pattern:pat => $cause:expr),+ $(,)?) => {
         impl ::core::error::Error for $kind {
-            fn source(&self) -> Option<&(dyn ::core::error::Error + 'static)> {
+            fn source(&self) -> ::core::option::Option<&(dyn ::core::error::Error + 'static)> {
                 match self {
-                    $($pattern => Some($cause),)+
-                    _ => None,
+                    $($pattern => ::core::option::Option::Some($cause),)+
+                    _ => ::core::option::Option::None,
                 }
             }
         }
     };
     ($kind:ty, native $method:ident) => {
         impl ::core::error::Error for $kind {
-            fn source(&self) -> Option<&(dyn ::core::error::Error + 'static)> {
+            fn source(&self) -> ::core::option::Option<&(dyn ::core::error::Error + 'static)> {
                 self.$method()
                     .map(|cause| cause as &dyn ::core::error::Error)
             }
@@ -30,10 +68,10 @@ macro_rules! error_sources {
     };
     ($kind:ty, $($variant:ident),+ $(,)?) => {
         impl ::core::error::Error for $kind {
-            fn source(&self) -> Option<&(dyn ::core::error::Error + 'static)> {
+            fn source(&self) -> ::core::option::Option<&(dyn ::core::error::Error + 'static)> {
                 match self {
-                    $(Self::$variant(cause) => Some(cause),)+
-                    _ => None,
+                    $(Self::$variant(cause) => ::core::option::Option::Some(cause),)+
+                    _ => ::core::option::Option::None,
                 }
             }
         }
@@ -54,6 +92,45 @@ macro_rules! error_sources {
 /// For a named struct, `@record self { all, physical, fields } => "code" { ... }`
 /// checks its complete shape while expressions use its existing semantic
 /// accessors. Encoded private fields need not be decoded a second time.
+///
+/// The enum, record and tuple forms:
+///
+/// ```
+/// use thin_rust_error::{ErrorValue, StructuredError};
+///
+/// pub enum Refusal<'input> {
+///     TooLong { name: &'input str, limit: usize },
+///     Nested(core::num::ParseIntError),
+///     Empty,
+/// }
+/// impl StructuredError for Refusal<'_> {
+///     thin_rust_error::error_visit! {
+///         TooLong { name, limit } => "too-long" {
+///             "name" => Text(name),
+///             "limit" => ByteCount(*limit as u128),
+///         },
+///         Nested(cause) => "nested" { "cause" => Cause(cause) },
+///         Empty => "empty" {},
+///     }
+/// }
+///
+/// pub struct Frame { offsets: [u32; 2], note: Option<&'static str> }
+/// impl StructuredError for Frame {
+///     thin_rust_error::error_visit! {
+///         @record self { offsets, note } => "frame" {
+///             "offsets" => List(self.offsets.iter().map(|at| ErrorValue::Unsigned(u128::from(*at)))),
+///             "note" => Value(self.note.map_or(ErrorValue::Absent, ErrorValue::Message)),
+///         }
+///     }
+/// }
+///
+/// pub struct Generation(u64);
+/// impl StructuredError for Generation {
+///     thin_rust_error::error_visit! {
+///         @tuple self (value) => "generation" { "value" => Unsigned(u128::from(*value)) }
+///     }
+/// }
+/// ```
 ///
 /// A producer cannot add a variant without exposing it:
 ///
@@ -109,9 +186,9 @@ macro_rules! error_visit {
             $($field:literal => $kind:ident $(($value:expr))?),* $(,)?
         }
     ) => {
-        fn visit<'error>(
-            &'error $this,
-            visitor: &mut dyn $crate::ErrorVisitor<'error>,
+        fn visit<'thin_rust_error>(
+            &'thin_rust_error $this,
+            visitor: &mut dyn $crate::ErrorVisitor<'thin_rust_error>,
         ) {
             // Bind the complete shape, as for named records and enum variants.
             let Self($($member),*) = $this;
@@ -129,9 +206,9 @@ macro_rules! error_visit {
             $($field:literal => $kind:ident $(($value:expr))?),* $(,)?
         }
     ) => {
-        fn visit<'error>(
-            &'error $this,
-            visitor: &mut dyn $crate::ErrorVisitor<'error>,
+        fn visit<'thin_rust_error>(
+            &'thin_rust_error $this,
+            visitor: &mut dyn $crate::ErrorVisitor<'thin_rust_error>,
         ) {
             // Check the complete physical shape, while semantic accessors can
             // decode private representations without duplicating their logic.
@@ -155,9 +232,9 @@ macro_rules! error_visit {
             }
         ),* $(,)?
     ) => {
-        fn visit<'error>(
-            &'error self,
-            visitor: &mut dyn $crate::ErrorVisitor<'error>,
+        fn visit<'thin_rust_error>(
+            &'thin_rust_error self,
+            visitor: &mut dyn $crate::ErrorVisitor<'thin_rust_error>,
         ) {
             match self {
                 $(Self::$variant $({ $($named),* })? $(($($tuple),*))? => {

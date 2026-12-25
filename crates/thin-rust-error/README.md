@@ -28,16 +28,20 @@ The feature adds the implementations for `String`, `TryReserveError`,
 `SystemTimeError`, `std::io::ErrorKind` and `std::io::Error`, and the items
 `IoFailure`, `io_error` and `io_error_kind_name`. Only this crate can
 implement its trait for a type of the standard library, so these cannot
-live elsewhere. The feature changes no other item.
+live elsewhere. The feature changes no other item. A build with `alloc`
+and no `std` does not get the implementations for `String` and
+`TryReserveError`.
 
 ## Cost
 
 - Nothing runs until an error is visited.
 - An error type gains no field. `Result<T, E>` is as wide as the caller's
   `E`.
-- A visit allocates nothing and makes one dynamic call for each event.
-  The indirection lets a cause nest as `&dyn StructuredError` and keeps
-  one compiled `visit` for each error type.
+- A visit allocates nothing. It makes one dynamic call for each event,
+  and a producer written with `error_visit!` or `visit_list` makes one
+  more, `is_stopped`, before each field and list entry. The indirection
+  lets a cause nest as `&dyn StructuredError` and keeps one compiled
+  `visit` for each error type.
 - An `ErrorValue` is at most 32 bytes. An `IoFailure` is one pointer.
 
 [OPTIMIZATIONS](OPTIMIZATIONS.md) names each allocation the `std` items
@@ -129,7 +133,8 @@ fails to compile until the pattern lists it.
 A field is `"name" => Kind(value)` for a kind of `ErrorValue`,
 `"name" => Absent`, `"name" => List(iterator)` or `"name" => Value(value)`
 for a value built by an expression. For a struct, write
-`@record self { every, field } => "code" { ... }`.
+`@record self { every, field } => "code" { ... }`, and for a tuple struct
+`@tuple self (every, field) => "code" { ... }`.
 
 `error_sources!` implements `std::error::Error::source` from the variants
 that hold a cause. The source is the original value: its address and type
@@ -209,6 +214,10 @@ The codes and fields the crate reports are part of its interface.
 | `u32` and `usize` | `unsigned-evidence` | `value`, unsigned |
 | `str` and `String` | `text-value` | `text` |
 | A pair of two values | `pair` | `first` and `second`, records |
+
+`std::io::Error` reports `kind` as record events and `message` as absent.
+`IoFailure` reports `kind` as a borrowed record and `message` as the
+captured text of an opaque error.
 
 A `native_discriminant` is the compiler's own number for the category. It
 identifies a category within one build and is not a stable code.

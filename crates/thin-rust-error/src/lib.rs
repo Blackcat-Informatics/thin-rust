@@ -19,19 +19,24 @@
 //! no size from this crate: [`StructuredError`] is implemented on the
 //! caller's own type, so `Result<T, E>` is as wide as the caller's `E` makes
 //! it. A visit allocates nothing. It makes one dynamic call for each event,
-//! through `&mut dyn ErrorVisitor`. That indirection lets a nested cause be
-//! held as `&dyn StructuredError` and keeps one compiled `visit` for each
-//! error type, however many visitors read it. [`ErrorValue`] is at most 32
-//! bytes and is passed by value.
+//! through `&mut dyn ErrorVisitor`, and a producer written with
+//! [`error_visit!`](crate::error_visit) or [`visit_list`] makes one more,
+//! [`ErrorVisitor::is_stopped`], before each field and list entry. A record
+//! of three fields is four events and three such queries. That indirection
+//! lets a nested cause be held as `&dyn StructuredError` and keeps one
+//! compiled `visit` for each error type, however many visitors read it.
+//! [`ErrorValue`] is at most 32 bytes and is passed by value.
 //!
 //! # The `std` feature
 //!
-//! The crate links `core` only. The default feature `std` adds what the
-//! standard library alone can supply: the implementations for `String`,
-//! `TryReserveError`, `SystemTimeError`, `std::io::ErrorKind` and
-//! `std::io::Error`, and the items `IoFailure`, `io_error` and
-//! `io_error_kind_name`. Only this crate can implement its trait for those
-//! types, which is why the feature exists. It changes no other item.
+//! The crate links `core` only. The default feature `std` adds the
+//! implementations for `String`, `TryReserveError`, `SystemTimeError`,
+//! `std::io::ErrorKind` and `std::io::Error`, and the items `IoFailure`,
+//! `io_error` and `io_error_kind_name`. Only this crate can implement its
+//! trait for those types, which is why the feature exists. It changes no
+//! other item. The crate has this one feature on purpose: a build with
+//! `alloc` and no `std` does not get the implementations for `String` and
+//! `TryReserveError`, and reports such a value through its own field.
 
 #![forbid(unsafe_code)]
 #![no_std]
@@ -162,7 +167,9 @@ pub trait ErrorVisitor<'error> {
     /// A named field or an unnamed list entry, preserving its primitive kind.
     fn value(&mut self, name: Option<&'static str>, value: ErrorValue<'error>);
 
-    /// Begin a named list field or an unnamed nested list entry.
+    /// Begin a named list field or an unnamed nested list entry. `length` is
+    /// the number of entries the list holds, whether or not the visit reads
+    /// them all.
     fn begin_list(&mut self, name: Option<&'static str>, length: usize);
 
     /// End the most recently begun list.

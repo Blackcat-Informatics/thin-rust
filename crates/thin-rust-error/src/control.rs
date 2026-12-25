@@ -5,7 +5,8 @@
 
 use crate::{ErrorValue, ErrorVisitor, StructuredError};
 
-/// What a [`ControlledVisitor`] asks for after one event.
+/// What a [`ControlledVisitor`] asks for after one event. These three
+/// answers are the whole set, so the enum is exhaustive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flow {
     /// Deliver the next event.
@@ -17,7 +18,8 @@ pub enum Flow {
     Stop,
 }
 
-/// How a visit driven by [`inspect`] ended.
+/// How a visit driven by [`inspect`] ended. A visit that did not fail ends
+/// in one of these two ways, so the enum is exhaustive.
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Inspection {

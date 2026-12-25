@@ -4,8 +4,8 @@
 //! Original standard I/O failures with borrowed native metadata.
 
 use std::boxed::Box;
-use std::fmt;
-use std::string::{String, ToString};
+use std::fmt::{self, Write as _};
+use std::string::String;
 use std::sync::{Arc, OnceLock};
 
 use crate::{ErrorValue, ErrorVisitor, NativeError, StructuredError};
@@ -80,6 +80,15 @@ fn visit_io_kind_fields(kind: std::io::ErrorKind, visitor: &mut dyn ErrorVisitor
     );
 }
 
+/// The text `value` displays. A `Display` that reports a failure gives the
+/// text it wrote before failing.
+fn rendered(value: &dyn fmt::Display) -> String {
+    let mut text = String::new();
+    // The failure of a broken `Display` is not a reason to lose the capture.
+    let _ = write!(text, "{value}");
+    text
+}
+
 struct Payload {
     kind: std::io::ErrorKind,
     raw_os_error: Option<i32>,
@@ -122,7 +131,8 @@ impl std::error::Error for NativeIoCause {
 ///
 /// The call makes three allocations: one box that holds the cause behind its
 /// erased type, so that it can be found again by one concrete type, and the
-/// two that `std::io::Error::new` makes for any custom payload.
+/// two that `std::io::Error::new` makes for any custom payload. A cause of
+/// size zero needs no box of its own, which leaves two.
 pub fn io_error(
     kind: std::io::ErrorKind,
     cause: impl std::error::Error + StructuredError + Send + Sync + 'static,
@@ -138,16 +148,25 @@ pub fn io_error(
 /// An original I/O failure, shared without cloning or replacing its opaque cause.
 ///
 /// The native kind and OS code remain typed. A cause wrapped by [`io_error`]
-/// remains structured and is never rendered by capture or inspection. An opaque
-/// external I/O message is captured once for the existing string presentation API.
+/// remains structured and is never rendered by capture or inspection. The
+/// message of an opaque I/O error is captured once, when the failure is built.
 /// Original custom payloads remain available through [`original`](Self::original)
 /// and the standard source chain, without inventing fields for an opaque type.
 /// External captures compare by kind, OS code and message; typed cause owners
 /// compare by identity because an erased error need not implement equality.
 ///
 /// A failure is one pointer wide, and so is `Result<(), IoFailure>`. Building
-/// one allocates the shared payload, and for an opaque error also its message
-/// text. Cloning, comparing, hashing and inspecting allocate nothing.
+/// one from a structured cause makes one allocation, the shared payload. An
+/// opaque error adds its message text, and an operating-system error also
+/// what the standard library allocates to describe the code. Cloning,
+/// comparing, hashing and inspecting allocate nothing. No method panics: a
+/// cause whose `Display` reports a failure gives the text written before it.
+///
+/// A visit reports the same code and fields as one of `std::io::Error`, with
+/// two differences. The `kind` field is a borrowed [`ErrorValue::Record`]
+/// here and a pair of record events there, since an I/O error gives its kind
+/// by value. The `message` field holds the captured text of an opaque error
+/// here and is always absent there, since inspection renders nothing.
 #[derive(Clone)]
 pub struct IoFailure {
     payload: Arc<Payload>,
@@ -184,7 +203,7 @@ impl From<std::io::Error> for IoFailure {
     fn from(original: std::io::Error) -> Self {
         let external_message = native_io_cause(&original)
             .is_none()
-            .then(|| original.to_string());
+            .then(|| rendered(&original));
         Self {
             payload: Arc::new(Payload {
                 kind: original.kind(),
@@ -221,7 +240,7 @@ impl IoFailure {
         self.payload.external_message.as_deref().unwrap_or_else(|| {
             self.payload
                 .rendered
-                .get_or_init(|| self.original().to_string())
+                .get_or_init(|| rendered(self.original()))
         })
     }
 
@@ -231,7 +250,9 @@ impl IoFailure {
         &self.payload.original
     }
 
-    /// The typed bridge and original cause supplied through [`io_error`].
+    /// The structured cause supplied through [`io_error`], or `None` for any
+    /// other I/O error. The value is the carrier, with code
+    /// `std-io-native-cause`; its `cause` field is the original cause.
     #[must_use]
     pub fn native_cause(&self) -> Option<&dyn StructuredError> {
         native_io_cause(self.original()).map(|cause| cause as &dyn StructuredError)

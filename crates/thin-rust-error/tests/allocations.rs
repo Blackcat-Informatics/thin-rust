@@ -135,9 +135,63 @@ fn a_field_value_stays_within_32_bytes() {
 
 #[cfg(feature = "std")]
 mod standard {
+    use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+
     use thin_rust_error::{IoFailure, StructuredError, io_error};
 
     use super::{Tally, allocations, number};
+
+    /// A cause whose rendering reports a failure after its first word.
+    #[derive(Debug)]
+    struct Mute;
+
+    impl core::fmt::Display for Mute {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            f.write_str("partial")?;
+            Err(core::fmt::Error)
+        }
+    }
+
+    impl core::error::Error for Mute {}
+
+    #[test]
+    fn an_opaque_capture_keeps_its_message_and_never_panics() {
+        // The shared payload and the message text.
+        let simple = std::io::Error::from(std::io::ErrorKind::NotFound);
+        let (failure, count) = allocations(|| IoFailure::from(simple));
+        assert_eq!(count, 2);
+        let hasher = BuildHasherDefault::<DefaultHasher>::default();
+        let (same, count) = allocations(|| {
+            let twin = failure.clone();
+            failure == twin && hasher.hash_one(&failure) == hasher.hash_one(&twin)
+        });
+        assert_eq!(count, 0);
+        assert!(same);
+
+        let broken = IoFailure::from(std::io::Error::other(Mute));
+        assert_eq!(broken.message(), "partial");
+        assert_eq!(broken.to_string(), "partial");
+    }
+
+    #[test]
+    fn the_values_of_the_standard_library_allocate_nothing() {
+        let reserve = std::vec::Vec::<u8>::new().try_reserve_exact(usize::MAX);
+        let earlier = std::time::UNIX_EPOCH
+            .duration_since(std::time::UNIX_EPOCH + core::time::Duration::from_secs(1));
+        let (Err(reserve), Err(earlier)) = (reserve, earlier) else {
+            panic!("both requests are refused");
+        };
+        let text = std::string::String::from("owned");
+        let mut tally = Tally::default();
+        let ((), count) = allocations(|| {
+            reserve.visit(&mut tally);
+            earlier.visit(&mut tally);
+            text.visit(&mut tally);
+        });
+        assert_eq!(count, 0);
+        // One code; one code and two fields; one code and one field.
+        assert_eq!(tally.events, 6);
+    }
 
     #[test]
     fn an_io_failure_is_one_pointer_and_shares_its_capture() {

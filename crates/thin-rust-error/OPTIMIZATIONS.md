@@ -24,8 +24,9 @@ Only the `std` items allocate, and each allocation has one reason.
 
 | Call | Allocations | Reason |
 | --- | --- | --- |
-| `io_error` | 3 | One box holds the cause behind its erased type, so that one concrete type finds it again. `std::io::Error::new` makes the other two for any custom payload. |
-| `IoFailure::from` | 1, and the message text of an opaque error | The payload that every clone shares. An opaque error has no fields, so its message is kept once. |
+| `io_error` | 3, or 2 for a cause of size zero | One box holds the cause behind its erased type, so that one concrete type finds it again. `std::io::Error::new` makes the other two for any custom payload. |
+| `IoFailure::from` of a structured cause | 1 | The payload that every clone shares. |
+| `IoFailure::from` of an opaque error | 2, and for an operating-system error what the standard library allocates to describe the code | The payload and the message text. An opaque error has no fields, so its message is kept once. |
 | First `IoFailure::message` on a structured cause | The rendered text | Presentation is rendered on request and kept. |
 | A conversion named in `variant_from!` with `as` or `via` | What the named function allocates | The caller chose it. |
 
@@ -55,8 +56,9 @@ payload.
 
 An `ErrorVisitor` cannot skip or fail, and it receives every field unless
 it overrides `is_stopped`. One that does override it sees no end for a
-list or record open at the stop. `ControlledVisitor` adds one branch per
-event and a `Result` per call. A producer that ignores `is_stopped` still
+list or record open at the stop. `ControlledVisitor` adds two tests and a
+match on the answer per event. `Flow::Skip` on a list drops its entries
+but the producer still computes each one. A producer that ignores `is_stopped` still
 runs to its end after a stop, with every later event dropped, so its work
 is bounded by its field count and not by the consumer. `IoFailure`
 captures the message of an opaque I/O error once, when it is built, which
