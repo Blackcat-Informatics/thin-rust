@@ -85,6 +85,10 @@ the same build 523 ns. For 1 MiB they take 144,566 ns and 203,167 ns. That
 path contains no unsafe code. A caller outside the repository timed it from
 JavaScript over 25 batches, startup excluded.
 
+A WebAssembly build contains no unsafe code at all. The forms that return
+text, such as `encode_to_slice`, `Lower` and `encode`, check their digits
+as UTF-8 there before they hand them out. That cost is not measured.
+
 On a hosted 64-bit Arm runner (`ubuntu-24.04-arm`), the NEON path takes
 18 ns for 256 bytes, 266 ns for 4096 bytes and 68,758 ns for 1 MiB. The
 portable path of the same build takes 31 ns, 490 ns and 127,596 ns. The
@@ -138,5 +142,5 @@ then times 25 batches. It prints each path that the machine can run.
   within the spread from 4096 bytes on. The build target's features do not
   tell that processor from `x86-64-v4`, where the AVX2 path takes half the
   time at 4096 bytes.
-- The vector paths add one unsafe call, and text without a UTF-8 check two
-  unsafe blocks. All three are in `src/kernel.rs`.
+- On a native target the hardware paths add one unsafe call, and text
+  without a UTF-8 check two unsafe blocks. All three are in `src/kernel.rs`.

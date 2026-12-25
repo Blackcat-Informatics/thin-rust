@@ -129,7 +129,7 @@ class UnsafePolicy(unittest.TestCase):
 
     LIBRARY = (
         f"{check.DENY}\nmod safe;\n"
-        '#[cfg_attr(\n    not(target_arch = "wasm32"),\n'
+        '#[cfg_attr(\n    not(target_family = "wasm"),\n'
         '    expect(unsafe_code, reason = "speed")\n)]\nmod kernel;\n'
     )
     KERNEL = (
@@ -165,7 +165,11 @@ class UnsafePolicy(unittest.TestCase):
             ("main.rs: start this", {"main": check.DENY}),
             ("mod kernel alone", {"lib": library.replace("mod kernel", "mod other")}),
             ("mod kernel alone", {"lib": library.replace("expect", "allow")}),
-            ("free of unsafe code", {"lib": library.replace("wasm32", "wasm64")}),
+            ("free of unsafe code", {"lib": library.replace('"wasm"', '"unix"')}),
+            (
+                "free of unsafe code",
+                {"lib": library.replace('"wasm"', '"unix"') + '// not(target_family = "wasm")\n'},
+            ),
             ("change the unsafe_code lint", {"safe": "#[expect(unsafe_code)]\nfn f() {}\n"}),
             ("change the unsafe_code lint", {"kernel": "#![allow(unsafe_code)]\n"}),
         ):

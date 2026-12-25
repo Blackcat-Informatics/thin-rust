@@ -117,7 +117,7 @@ mod digest;
 mod encode;
 mod error;
 #[cfg_attr(
-    not(target_arch = "wasm32"),
+    not(target_family = "wasm"),
     expect(
         unsafe_code,
         reason = "the optimal form beside a safe base path: each block carries its proof"

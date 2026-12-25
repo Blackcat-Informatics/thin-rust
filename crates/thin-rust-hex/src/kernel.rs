@@ -108,11 +108,11 @@ pub(crate) fn encode_text<'o, const UPPER: bool>(input: &[u8], output: &'o mut [
         "a base16 rendering is two digits per input byte"
     );
     encode_bytes::<UPPER>(input, output);
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(target_family = "wasm")]
     {
         checked_text(output)
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(target_family = "wasm"))]
     {
         debug_assert!(output.is_ascii());
         // SAFETY: `encode_bytes` writes every byte of `output` (checked above to
@@ -127,7 +127,7 @@ pub(crate) fn encode_text<'o, const UPPER: bool>(input: &[u8], output: &'o mut [
 }
 
 /// The digits as text on the base path, which checks them.
-#[cfg(target_arch = "wasm32")]
+#[cfg(target_family = "wasm")]
 fn checked_text(digits: &[u8]) -> &str {
     match core::str::from_utf8(digits) {
         Ok(text) => text,
@@ -140,16 +140,18 @@ fn checked_text(digits: &[u8]) -> &str {
 #[cfg(feature = "std")]
 pub(crate) fn encode_string<const UPPER: bool>(input: &[u8]) -> std::string::String {
     let mut digits = std::vec![0_u8; 2 * input.len()];
-    let _ = encode_text::<UPPER>(input, &mut digits);
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(target_family = "wasm")]
     {
+        // One check of the digits, on the owned buffer.
+        encode_bytes::<UPPER>(input, &mut digits);
         match std::string::String::from_utf8(digits) {
             Ok(text) => text,
             Err(_) => unreachable!("base16 digits are ASCII"),
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(target_family = "wasm"))]
     {
+        let _ = encode_text::<UPPER>(input, &mut digits);
         // SAFETY: `encode_text` wrote every byte of `digits` as an ASCII
         // base16 digit (see its SAFETY comment), so the buffer is UTF-8.
         unsafe { std::string::String::from_utf8_unchecked(digits) }
