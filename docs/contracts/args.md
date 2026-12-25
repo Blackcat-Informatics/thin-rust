@@ -110,8 +110,9 @@ or an identifier declared twice, the short names `h` and `V`, a short
 name that is not one ASCII letter, the long names `help` and `version`, a
 long name that starts with a hyphen, a global argument below the root
 command, an option without a long name, a positional with an option name,
-a repeating positional that is not last, a subcommand with an empty name
-and a relation that names no declared argument.
+a repeating positional that is not last, a subcommand whose name is
+empty, starts with a hyphen or holds a space, and a relation that names
+no declared argument.
 
 Give a root command and its subcommand each an argument with the same
 identifier, and require the subcommand's. Supplying only the root's is

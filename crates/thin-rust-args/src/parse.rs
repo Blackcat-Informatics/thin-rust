@@ -290,14 +290,21 @@ impl<'a> Walk<'a> {
         let found = name
             .and_then(|name| name.strip_prefix("--"))
             .and_then(|bare| self.find(|arg| arg.long == Some(bare)));
+        // The token as written, without any `=VALUE`.
+        let written = || {
+            let shown = lossy(token);
+            shown
+                .split_once('=')
+                .map_or(shown.clone(), |(name, _)| name.to_owned())
+        };
         let Some((owner, arg)) = found else {
             return Err(self.usage(UsageKind::UnknownArgument {
-                argument: name.map_or_else(|| lossy(token), str::to_owned),
+                argument: written(),
             }));
         };
         let Some(value) = after_equals(token) else {
             return Err(self.usage(UsageKind::UnknownArgument {
-                argument: lossy(token),
+                argument: written(),
             }));
         };
         self.take(arg, owner, Some(&value), tokens, index)
