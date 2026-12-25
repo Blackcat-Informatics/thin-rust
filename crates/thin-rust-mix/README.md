@@ -39,7 +39,7 @@ assert_eq!(KEY, splitmix64_finalize(42));
 
 | Item | What it does |
 | --- | --- |
-| `splitmix64_next` | Advances the published `SplitMix64` generator, whose state is a counter |
+| `splitmix64_next` | Advances the `SplitMix64` generator, whose state is a counter |
 | `splitmix64_step` | Mixes a word plus the increment. Use it for an index, or feed it its own result |
 | `splitmix64_finalize` | Mixes a word without the increment |
 | `signed_unit` | Turns a word into an `f64` from −1 to below 1 |
@@ -48,8 +48,15 @@ assert_eq!(KEY, splitmix64_finalize(42));
 | `lcg64_next` | Advances a linear congruential generator with the multiplier of MMIX |
 | `GOLDEN_GAMMA`, `LCG64_MULTIPLIER`, `LCG64_MMIX_INCREMENT` | The constants |
 
-`SplitMix64` is from Steele, Lea and Flood, "Fast Splittable Pseudorandom
-Number Generators", [OOPSLA 2014](https://doi.org/10.1145/2660193.2660195).
+The counter of `SplitMix64` and its increment are from Steele, Lea and Flood,
+"Fast Splittable Pseudorandom Number Generators",
+[OOPSLA 2014](https://doi.org/10.1145/2660193.2660195). The function that mixes
+the counter is variant 13 of David Stafford's
+["Better Bit Mixing"](https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html).
+The generator in the paper mixes with other constants and gives other outputs.
+The outputs here are those that
+[Rosetta Code](https://rosettacode.org/wiki/Pseudo-random_numbers/Splitmix64)
+lists for `SplitMix64`.
 The multiplier and increment of MMIX are from Knuth, "The Art of Computer
 Programming", volume 2.
 

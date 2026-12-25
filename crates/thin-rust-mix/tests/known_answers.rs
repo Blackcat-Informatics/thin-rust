@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Each stream gives its published outputs, and the numbers from −1 to 1 are
+//! Each stream gives its known outputs, and the numbers from −1 to 1 are
 //! exact.
 //!
 //! The outputs for the seed 1234567 are those that the Rosetta Code task
-//! "Pseudo-random numbers/Splitmix64" publishes. The other expected words were
-//! computed outside Rust with integers of any size, from the definition in the
-//! paper of Steele, Lea and Flood and from Knuth's recurrence. The four
+//! "Pseudo-random numbers/Splitmix64" lists. The other expected words were
+//! computed outside Rust with integers of any size: from the counter and
+//! increment of Steele, Lea and Flood with variant 13 of Stafford's mixers, and
+//! from Knuth's recurrence. The generator in the paper of Steele, Lea and Flood
+//! mixes with other constants and is not the source of any value. The four
 //! expected numbers of `signed_unit_step` are pinned: test data that exists
 //! was made from them.
 
@@ -22,7 +24,7 @@ use thin_rust_mix::{
 };
 
 #[test]
-fn the_generator_gives_the_published_outputs() {
+fn the_generator_gives_the_outputs_that_rosetta_code_lists() {
     let mut state = 1_234_567;
     let outputs = [(); 5].map(|()| splitmix64_next(&mut state));
     assert_eq!(

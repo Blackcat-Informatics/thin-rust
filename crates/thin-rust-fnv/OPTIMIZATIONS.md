@@ -38,9 +38,15 @@ machine's own processor, `target-cpu=native`.
 | 1 KiB | 1,373.9 (1,346.4 to 1,437.1) | 1,362.3 (1,323.5 to 1,742.5) |
 | 1 MiB | 1,446,550.2 (1,414,526.2 to 1,599,555.8) | 1,436,580.8 (1,398,949.2 to 1,576,664.0) |
 
-A WebAssembly build run by Node.js 27 takes 4.0 ns for 8 bytes, 77 ns for 64
-bytes, 1,394 ns for 1 KiB and 1.47 ms for 1 MiB. A caller outside the
+The next table is a WebAssembly build run by Node.js 27. A caller outside the
 repository timed it from JavaScript over 25 batches, startup excluded.
+
+| Input | WebAssembly |
+| --- | --- |
+| 8 bytes | 4.0 (3.8 to 7.2) |
+| 64 bytes | 77.2 (51.6 to 104.4) |
+| 1 KiB | 1,393.6 (1,352.4 to 1,439.3) |
+| 1 MiB | 1,465,782.0 (1,434,605.5 to 1,612,047.8) |
 
 The definition allows no step to start before the last one ends, so neither
 vectors nor a wider processor shorten a long input. The crate has one safe
@@ -50,8 +56,12 @@ bytes on.
 
 ### Against the source of the move
 
-The code comes from the `fnv` module of PurRDF, and its loop is unchanged. One
-program timed both in 101 alternating pairs of batches. The median over the
+The code comes from the `fnv` module of PurRDF at revision
+`ab0828acfe6772b35b4b2999c49739ce26f8eefe`, and
+its loop is unchanged. One program holds that file
+without a change beside this crate, so one compiler with the same flags builds
+both. Its lock file names no outside package. It timed both in 101 alternating
+pairs of batches. The median over the
 pairs of the time here divided by the time there is between 0.98 and 1.01 from
 8 bytes to 1 MiB, but for one of the four runs at 8 bytes with 0.965. At one
 byte it is between 0.93 and 1.01.
@@ -59,7 +69,10 @@ byte it is between 0.93 and 1.01.
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3 and
-rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the machine busy
+rustc 1.103.0-nightly (47a8f579a) with LLVM 23.1.8 and Cargo 1.103.0-nightly
+(27b02cce6), one thread. The lock file is the one of this workspace and names no
+outside package. The size of a program and the time to compile it were not
+measured. Other work kept the machine busy
 during the runs, which widens the spread. Compare the rows of one build with
 each other, not one build with the next. Repeat the measurement with the
 command below.

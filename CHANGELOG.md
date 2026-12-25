@@ -22,7 +22,8 @@
   numbers for test data.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It
   implements `Debug` for a type from the fields the caller lists and marks
-  that others are left out. Callers of 0.1.0 need no change.
+  that others are left out. The release adds a macro and breaks no caller of
+  0.1.0, and before 1.0 such an addition is a patch release.
 - Allow unsafe code in one declared and checked kernel module of a shipped
   crate, where it is the optimal form and the base path, which WebAssembly
   uses, does the same task without it.

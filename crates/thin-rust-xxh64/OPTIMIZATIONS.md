@@ -54,10 +54,15 @@ The next table is the same for a build for the machine's own processor,
 | 8 KiB | 611.3 (590.7 to 635.8) | 4,328.0 (4,125.5 to 4,584.3) | 639.4 (593.9 to 719.2) |
 | 1 MiB | 79,867.5 (78,365.4 to 91,927.3) | 558,316.7 (538,105.4 to 636,484.2) | 79,687.2 (77,760.5 to 89,911.3) |
 
-A WebAssembly build run by Node.js 27 takes 5.8 ns for 8 bytes, 15.9 ns for
-64 bytes, 112 ns for 1 KiB and 93 µs for 1 MiB with `hash`. In parts of 17
-bytes it takes 17.8 ns, 63.8 ns, 894 ns and 830 µs. A caller outside the
+The next table is a WebAssembly build run by Node.js 27. A caller outside the
 repository timed it from JavaScript over 25 batches, startup excluded.
+
+| Input | `hash` | `Xxh64`, parts of 17 bytes |
+| --- | --- | --- |
+| 8 bytes | 5.8 (4.7 to 18.9) | 17.8 (9.2 to 19.3) |
+| 64 bytes | 15.9 (10.7 to 24.7) | 63.8 (48.5 to 85.7) |
+| 1 KiB | 112.0 (84.3 to 142.8) | 894.1 (565.6 to 2,472.8) |
+| 1 MiB | 93,233.5 (67,988.9 to 118,487.4) | 830,211.8 (592,070.0 to 1,165,271.8) |
 
 The specification makes each round of an accumulator wait for the one before,
 and that chain of an addition, a rotation and a multiplication bounds the
@@ -66,13 +71,18 @@ are four. The crate therefore has one safe path and no kernel for a processor.
 
 ### Against the source of the move
 
-The code comes from the `xxh64` module of PurRDF. One program timed both in 101
-alternating pairs of batches. This is the median over the pairs of the time here
+The code comes from the `xxh64` module of PurRDF at revision
+`ab0828acfe6772b35b4b2999c49739ce26f8eefe`. One program holds that file
+without a change beside this crate, so one compiler with the same flags builds
+both. Its lock file names no outside package. It timed both in 101 alternating
+pairs of batches. This is the median over the pairs of the time here
 divided by the time there, in two runs of the program for each build.
 
 | Operation | Input | `x86-64` | `native` |
 | --- | --- | --- | --- |
+| `hash` | empty | 1.001 and 1.000 | 1.161 and 1.163 |
 | `hash` | 8 bytes | 1.001 and 1.002 | 1.031 and 1.040 |
+| `hash` | 16 bytes | 1.001 and 1.003 | 1.033 and 1.059 |
 | `hash` | 31 bytes | 0.997 and 0.998 | 1.010 and 1.002 |
 | `hash` | 64 bytes | 0.998 and 0.996 | 1.001 and 1.008 |
 | `hash` | 1 KiB | 1.001 and 1.001 | 1.006 and 1.001 |
@@ -82,15 +92,20 @@ divided by the time there, in two runs of the program for each build.
 | `Xxh64`, parts of 17 bytes | 1 MiB | 0.744 and 0.540 | 0.832 and 0.804 |
 | `Xxh64`, parts of 4 KiB | 1 MiB | 0.996 and 1.022 | 0.999 and 1.000 |
 
-`hash` is as fast as its source. In the `native` build the compiler makes the
-same instructions for both, so what is left there at 8 bytes comes from
-where the two copies lie in the program. A stream in short parts is faster,
-because its buffer is not overwritten after each stripe.
+`hash` is as fast as its source in the `x86-64` build, and within about 1% of it
+from 31 bytes on in the `native` build. Below that the ratio in the `native`
+build depends on where the compiler places the code: this program measures 1.16
+for the empty input, and a second program with another layout measures 0.75 to
+0.77. The difference is less than a nanosecond. A stream in short parts is
+faster, because its buffer is not overwritten after each stripe.
 
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3 and
-rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the machine busy
+rustc 1.103.0-nightly (47a8f579a) with LLVM 23.1.8 and Cargo 1.103.0-nightly
+(27b02cce6), one thread. The lock file is the one of this workspace and names no
+outside package. The size of a program and the time to compile it were not
+measured. Other work kept the machine busy
 during the runs, which widens the spread. Compare the rows of one build with
 each other, not one build with the next. Repeat the measurement with the
 command below.
@@ -110,5 +125,6 @@ make bench CRATE=thin-rust-xxh64
   someone who chooses the bytes. `thin-rust-sha2` is, at a lower speed.
 - For a text of a few bytes `thin-rust-fnv` costs about the same and also runs
   at compile time.
-- The buffer of an `Xxh64` keeps its last bytes until they are replaced. The
-  `Debug` form does not show them.
+- The buffer of an `Xxh64` is not overwritten after a stripe is taken, nor when
+  the value is dropped. Input bytes can stay in memory, so the type is not for
+  secrets. The `Debug` form does not show them.

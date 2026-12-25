@@ -39,19 +39,27 @@ The builds are release for the default `x86-64` target, set with
 | `signed_unit_next` | 1.59 (1.08 to 1.74) | 1.43 (1.25 to 1.60) |
 | `signed_unit_step` | 4.41 (4.35 to 4.54) | 4.51 (4.40 to 4.72) |
 
-A WebAssembly build run by Node.js 27 takes 1.1 ns for a draw of
-`splitmix64_next`, 4.5 ns for `splitmix64_step` fed its own output, 0.4 ns for
-`lcg64_next` and 1.6 ns for `signed_unit_next`. A caller outside the
-repository timed them from JavaScript over 25 batches of 1,024 draws, startup
+The next table is a WebAssembly build run by Node.js 27. A caller outside the
+repository timed it from JavaScript over 25 batches of 1,024 draws, startup
 excluded.
+
+| Function | WebAssembly |
+| --- | --- |
+| `splitmix64_next` | 1.11 (0.94 to 1.45) |
+| `splitmix64_step` | 4.47 (4.43 to 4.97) |
+| `lcg64_next` | 0.42 (0.41 to 0.46) |
+| `signed_unit_next` | 1.60 (1.31 to 1.98) |
 
 The compiler makes the vector code of the `native` build from the safe source,
 so the crate has no kernel for a processor.
 
 ### Against the source of the move
 
-The code comes from the `mix` module of PurRDF. One program timed both in 101
-alternating pairs of batches of 1,024 draws. This is the median over the pairs
+The code comes from the `mix` module of PurRDF at revision
+`ab0828acfe6772b35b4b2999c49739ce26f8eefe`. One program holds that file
+without a change beside this crate, so one compiler with the same flags builds
+both. Its lock file names no outside package. It timed both in 101 alternating
+pairs of batches of 1,024 draws. This is the median over the pairs
 of the time here divided by the time there, in two runs of the program for each
 build.
 
@@ -71,7 +79,10 @@ target has no instruction for that operation and calls a function for it.
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3 and
-rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the machine busy
+rustc 1.103.0-nightly (47a8f579a) with LLVM 23.1.8 and Cargo 1.103.0-nightly
+(27b02cce6), one thread. The lock file is the one of this workspace and names no
+outside package. The size of a program and the time to compile it were not
+measured. Other work kept the machine busy
 during the runs, which widens the spread. Compare the rows of one build with
 each other, not one build with the next. Repeat the measurement with the
 command below.

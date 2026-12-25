@@ -4,16 +4,35 @@
 //! `XXH64` gives the answers of the reference library, at once, in every
 //! split and at every alignment.
 //!
-//! The expected values are answers of the function `XXH64` of libxxhash 0.8.4,
-//! the reference library of the authors of the specification. They were taken
-//! by calling the installed library with the inputs below. The specification
-//! itself states no test values.
+//! The expected values have two sources, and both give values alone. The
+//! authors of the specification publish a table of answers in the file
+//! `tests/sanity_test_vectors.h` of the xxHash repository, from which
+//! [`PUBLISHED`] takes some. The others are answers of the function `XXH64` of
+//! libxxhash 0.8.4, the authors' reference library, taken by calling the
+//! installed library with the inputs below. The specification itself states no
+//! test values.
 
 #![forbid(unsafe_code)]
 
 use std::hash::Hasher;
 
 use thin_rust_xxh64::{PRIME_1, Xxh64, hash};
+
+/// The seeds of the table that the authors publish.
+const PUBLISHED_SEEDS: [u64; 2] = [0, 0x9e37_79b1];
+
+/// Lengths of [`published_input`] with the published answer under each of
+/// [`PUBLISHED_SEEDS`].
+const PUBLISHED: [(usize, [u64; 2]); 8] = [
+    (0, [0xef46_db37_51d8_e999, 0xac75_fda2_929b_17ef]),
+    (1, [0xe934_a84a_db05_2768, 0x5014_6076_43a9_b4c3]),
+    (8, [0xcdbc_f538_e71d_1348, 0xfe0c_047a_5353_cdac]),
+    (14, [0x8282_dcc4_994e_35c8, 0xc3bd_6bf6_3deb_6df0]),
+    (32, [0x18b2_1649_2bb4_4b70, 0xb3f3_3bdf_93ad_e409]),
+    (101, [0xa51e_a210_1b2d_114c, 0x6b38_a5bb_ba1f_049c]),
+    (222, [0xb641_ae8c_b691_c174, 0x20cb_8ab7_ae10_c14a]),
+    (4160, [0xeee6_a4e2_ac95_2a5e, 0xa4cb_59e1_9d6a_35f9]),
+];
 
 /// Zero, one, the seed that makes the fourth accumulator zero, and the largest
 /// one.
@@ -228,6 +247,32 @@ fn input() -> Vec<u8> {
     (0..1024_u32)
         .map(|index| index.wrapping_mul(0x9e37_79b1).to_be_bytes()[0])
         .collect()
+}
+
+/// The input of the published table: each byte is the top byte of a word that
+/// starts as the second seed and is multiplied by one constant for the next.
+/// The constant is not [`PRIME_1`], from which it differs in the last digit.
+fn published_input() -> Vec<u8> {
+    std::iter::successors(Some(PUBLISHED_SEEDS[1]), |word| {
+        Some(word.wrapping_mul(0x9e37_79b1_85eb_ca8d))
+    })
+    .take(4160)
+    .map(|word| word.to_be_bytes()[0])
+    .collect()
+}
+
+#[test]
+fn the_published_answers_are_given() {
+    let input = published_input();
+    for (length, answers) in PUBLISHED {
+        for (seed, answer) in PUBLISHED_SEEDS.into_iter().zip(answers) {
+            assert_eq!(
+                hash(seed, &input[..length]),
+                answer,
+                "{length} bytes, seed {seed:#x}"
+            );
+        }
+    }
 }
 
 #[test]

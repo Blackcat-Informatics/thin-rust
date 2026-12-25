@@ -19,9 +19,16 @@
 /// type goes to the generated `fmt`, for example a comment on why a field is
 /// left out.
 ///
-/// The listed fields must implement `Debug`. A listed field exists on every
-/// value, so a list names the fields of a struct, and an enum takes an empty
-/// list. The expansion names items of `core` alone, allocates nothing and
+/// Each listed field must implement `Debug` and be [`Sized`], so a field of
+/// type `str` or `[u8]` can only be left out. A listed field has a name and
+/// exists on every value, so a list names the fields of a struct with named
+/// fields. A tuple struct and an enum take an empty list.
+///
+/// Each argument that follows the name of the type is one token, or one group
+/// in parentheses or brackets, or a lifetime: `U<T>`, `U<'a, u8>` and
+/// `U<(Vec<T>,)>` are accepted, `U<Vec<T>>`, `U<&'static str>` and
+/// `U<core::primitive::u8>` are not. A type alias gives such an argument one
+/// name. The expansion names items of `core` alone, allocates nothing and
 /// follows the alternate form `{:#?}`.
 ///
 /// ```

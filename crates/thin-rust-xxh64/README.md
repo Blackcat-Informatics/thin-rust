@@ -47,12 +47,16 @@ that stores it states one.
 trait pass bytes in the order of the target. For a result that is equal
 everywhere, give it bytes alone.
 
-`PRIME_1` is the first prime of the specification. Zstandard encoders use the
-same number to index their match tables.
+`PRIME_1` is the first prime of the specification. It is public for a caller
+that needs an odd multiplier of 64 bits. An encoder may use it to index a match
+table.
 
 This is not a cryptographic hash. It finds accidental damage and spreads keys
 over a table. Someone who chooses the bytes can choose the result, so use
 `thin-rust-sha2` against tampering.
+
+An `Xxh64` does not overwrite the input bytes it buffers, neither after use nor
+when it is dropped. Give it no secrets.
 
 ## Cost
 

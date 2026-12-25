@@ -11,7 +11,7 @@
     "examples/thin-rust-error-portable.rs": "c0015db079418252e7f49672db0c5bd0d4a353884f4b125134c8121decfc52d3",
     "src/control.rs": "8dfe3ca8f39dadbf379b7eb833670d0a1ce48a0743db4cd88874834317d7e17b",
     "src/convert.rs": "0be38c396aedac7b991db320e8d7c7c9dc55c3dce199ccc563acc6bf07748039",
-    "src/debug.rs": "23734605c4c6e1bbd99e286a691c3f9b0eb5c12f7461c67274e7df259c4326db",
+    "src/debug.rs": "09b03c4f55bbba2d5929937e67a510c12630789ff4818a10542dedb0a7b57308",
     "src/host.rs": "48a745843e6a3ab4a7ebbd7dbfb27c0177e427231a56726ca71b0d4813526eb4",
     "src/io.rs": "fa422b45f424d0d55a805aae2a81092013c3a5792d24f2f7b0c2a0c0c44a991d",
     "src/lib.rs": "2c97f3e5744d0ee9144332105523afc8a451e64197e3f6fca6ad99911d8c6abb",

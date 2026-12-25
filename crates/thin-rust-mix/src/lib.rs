@@ -7,7 +7,7 @@
 //! | Need | Item |
 //! |---|---|
 //! | spread the bits of a word | [`splitmix64_finalize`] |
-//! | the published `SplitMix64` generator | [`splitmix64_next`] |
+//! | the `SplitMix64` generator, whose state is a counter | [`splitmix64_next`] |
 //! | a draw for an index, or from the draw before | [`splitmix64_step`] |
 //! | a number from −1 to below 1 | [`signed_unit`] and its stream forms |
 //! | the linear congruential generator of MMIX | [`lcg64_next`] |
@@ -21,13 +21,21 @@
 //! assert_eq!(signed_unit(1 << 62), -0.5);
 //! ```
 //!
-//! `SplitMix64` is the generator of Steele, Lea and Flood in "Fast Splittable
-//! Pseudorandom Number Generators" (OOPSLA 2014,
+//! `SplitMix64` has two sources. The counter as the state and its increment are
+//! from Steele, Lea and Flood, "Fast Splittable Pseudorandom Number
+//! Generators" (OOPSLA 2014,
 //! [doi:10.1145/2660193.2660195](https://doi.org/10.1145/2660193.2660195)).
+//! The function that mixes the counter is variant 13 of David Stafford's
+//! [Better Bit Mixing](https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html).
+//! The generator in the paper mixes with other constants, so its outputs differ
+//! from these. The combination here gives the outputs that the Rosetta Code
+//! task [Pseudo-random numbers/Splitmix64](https://rosettacode.org/wiki/Pseudo-random_numbers/Splitmix64)
+//! lists.
+//!
 //! Two streams are built from its parts, and one does not replace the other:
 //!
-//! * [`splitmix64_next`] is the published generator. Its state is a counter,
-//!   so it visits every state before it repeats one.
+//! * [`splitmix64_next`] has a counter as its state, so it visits every state
+//!   before it repeats one.
 //! * [`splitmix64_step`] takes its own output as the next state, so the state
 //!   is the mixed word. Each word has one successor and one predecessor, and
 //!   the length of a cycle is not known.
@@ -53,7 +61,7 @@
 pub const GOLDEN_GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
 
 /// The output function of `SplitMix64`, which spreads each bit of `word` over
-/// the result.
+/// the result. It is variant 13 of Stafford's mixers.
 ///
 /// Two different words never give the same result. Zero gives zero. Where zero
 /// is a likely input, use [`splitmix64_step`], which adds [`GOLDEN_GAMMA`]

@@ -48,8 +48,8 @@ const STRIPE: usize = 32;
 
 /// The first of the five primes that the specification fixes.
 ///
-/// It is public because Zstandard encoders also multiply by it to index their
-/// match tables.
+/// It is public for a caller that needs an odd multiplier of 64 bits. An
+/// encoder may use it to index a match table.
 pub const PRIME_1: u64 = 0x9e37_79b1_85eb_ca87;
 const PRIME_2: u64 = 0xc2b2_ae3d_27d4_eb4f;
 const PRIME_3: u64 = 0x1656_67b1_9e37_79f9;
@@ -67,6 +67,10 @@ const PRIME_5: u64 = 0x27d4_eb2f_1656_67c5;
 /// `write` is `update`. The integer methods of that trait, such as
 /// `write_u32`, pass the bytes in the order of the target, so a result that
 /// must be equal on every target comes from bytes alone.
+///
+/// The state holds up to 32 bytes of the input. They are not overwritten after
+/// use, nor when the value is dropped, so they can stay in memory. This hash is
+/// not for secrets.
 #[derive(Clone)]
 pub struct Xxh64 {
     length: u64,
