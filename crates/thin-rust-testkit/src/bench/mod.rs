@@ -134,21 +134,14 @@ pub enum BatchSize {
 }
 
 impl BatchSize {
-    /// The iterations per batch for a sample of `iterations`.
-    const fn per_batch(self, iterations: u64) -> u64 {
+    /// The iterations per batch for a sample of `iterations`, at most `most`.
+    fn per_batch(self, iterations: u64, most: u64) -> u64 {
         let batches = match self {
             Self::SmallInput => 10,
             Self::LargeInput => 1000,
         };
-        largest_batch(iterations.div_ceil(batches))
+        iterations.div_ceil(batches).min(most)
     }
-}
-
-/// As many of `iterations` as one vector holds. A routine without inputs,
-/// outputs or work passes that number on a 32-bit target.
-const fn largest_batch(iterations: u64) -> u64 {
-    let most = usize::MAX as u64;
-    if iterations < most { iterations } else { most }
 }
 
 /// A benchmark's name within its group: a function name, a parameter, or
@@ -805,6 +798,8 @@ impl BenchmarkGroup<'_> {
 #[derive(Debug)]
 pub struct Bencher {
     iterations: u64,
+    /// The most inputs or outputs that one vector takes.
+    largest_batch: u64,
     elapsed_nanos: f64,
     timed: bool,
 }
@@ -813,6 +808,9 @@ impl Bencher {
     const fn new(iterations: u64) -> Self {
         Self {
             iterations,
+            // A routine without inputs, outputs or work runs more iterations
+            // than this on a 32-bit target.
+            largest_batch: usize::MAX as u64,
             elapsed_nanos: 0.0,
             timed: false,
         }
@@ -853,7 +851,7 @@ impl Bencher {
         let mut remaining = self.iterations;
         let mut elapsed = 0.0;
         while remaining > 0 {
-            let batch = largest_batch(remaining);
+            let batch = self.largest_batch.min(remaining);
             let mut outputs = Vec::with_capacity(batch as usize);
             let clock = platform::Stopwatch::start();
             for _ in 0..batch {
@@ -874,7 +872,7 @@ impl Bencher {
         R: FnMut(I) -> O,
     {
         self.mark_timed();
-        let per_batch = size.per_batch(self.iterations);
+        let per_batch = size.per_batch(self.iterations, self.largest_batch);
         let mut remaining = self.iterations;
         let mut elapsed = 0.0;
         while remaining > 0 {
@@ -899,7 +897,7 @@ impl Bencher {
         R: FnMut(&mut I) -> O,
     {
         self.mark_timed();
-        let per_batch = size.per_batch(self.iterations);
+        let per_batch = size.per_batch(self.iterations, self.largest_batch);
         let mut remaining = self.iterations;
         let mut elapsed = 0.0;
         while remaining > 0 {
@@ -1216,4 +1214,66 @@ macro_rules! bench_main {
             )
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::{BatchSize, Bencher};
+
+    /// Counts the values of a batch that exist at one time.
+    #[derive(Default)]
+    struct Live {
+        now: Cell<u64>,
+        most: Cell<u64>,
+        made: Cell<u64>,
+    }
+
+    struct Value<'a>(&'a Live);
+
+    impl Live {
+        fn make(&self) -> Value<'_> {
+            self.made.set(self.made.get() + 1);
+            self.now.set(self.now.get() + 1);
+            self.most.set(self.most.get().max(self.now.get()));
+            Value(self)
+        }
+    }
+
+    impl Drop for Value<'_> {
+        fn drop(&mut self) {
+            self.0.now.set(self.0.now.get() - 1);
+        }
+    }
+
+    #[test]
+    fn no_form_holds_more_than_the_largest_batch() {
+        // Ten batches of ten, but for the limit of four.
+        let bencher = || Bencher {
+            largest_batch: 4,
+            ..Bencher::new(100)
+        };
+        let held = |run: &dyn Fn(&Live)| {
+            let live = Live::default();
+            run(&live);
+            (live.made.get(), live.most.get(), live.now.get())
+        };
+        assert_eq!(
+            held(&|live| bencher().iter_with_large_drop(|| live.make())),
+            (100, 4, 0)
+        );
+        assert_eq!(
+            held(&|live| bencher().iter_batched(
+                || live.make(),
+                |value| value,
+                BatchSize::SmallInput
+            )),
+            (100, 4, 0)
+        );
+        assert_eq!(
+            held(&|live| bencher().iter_batched_ref(|| live.make(), |_| (), BatchSize::SmallInput)),
+            (100, 4, 0)
+        );
+    }
 }

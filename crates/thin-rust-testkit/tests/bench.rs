@@ -535,19 +535,15 @@ fn a_measured_run_reports_its_estimates() {
         );
     });
     group.finish();
-    // Without inputs, outputs or work a count of iterations passes 2^32 within
-    // the warm-up, and there a vector on a 32-bit target holds no more.
+    // Without inputs, outputs or work an optimized build of this routine counts
+    // more iterations in the warm-up than a vector on a 32-bit target holds.
     let mut group = bench.benchmark_group("zero_size");
     group.bench_function("batched", |b| {
         b.iter_batched(|| (), |()| (), BatchSize::SmallInput);
     });
-    group.bench_function("batched_ref", |b| {
-        b.iter_batched_ref(|| (), |()| (), BatchSize::LargeInput);
-    });
-    group.bench_function("large_drop", |b| b.iter_with_large_drop(|| ()));
     group.finish();
     let outcomes = bench.outcomes();
-    assert_eq!(outcomes.len(), 5);
+    assert_eq!(outcomes.len(), 3);
     for outcome in &outcomes {
         assert_eq!(outcome.failure, None, "{}", bench.console());
         let estimates = outcome.estimates.as_ref().expect("measured");
