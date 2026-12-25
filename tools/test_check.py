@@ -226,5 +226,74 @@ class UnsafePolicy(unittest.TestCase):
                 check.check_dev_tool_edges(uses(kind))
 
 
+class OutsidePackages(unittest.TestCase):
+    def edge(self, kind, **change):
+        dep = {"name": "outside", "kind": kind, "source": "registry"} | change
+        packages = {"thin-rust-a": {"dependencies": [dep]}, "thin-rust-b": {"dependencies": []}}
+        check.check_outside_edges(packages, {Path("/crates/b")})
+
+    def approve(self, name):
+        return patch.object(check, "APPROVED", frozenset({name}))
+
+    def test_a_member_is_no_outside_package(self):
+        member = {"name": "thin-rust-b", "source": None, "path": "/crates/b"}
+        for kind in (None, "build", "dev"):
+            self.edge(kind, **member)
+            for change in ({"path": "/other/b"}, {"path": None}, {"source": "registry"}):
+                with self.subTest(kind=kind, change=change), self.assertRaises(SystemExit):
+                    self.edge(kind, **member | change)
+
+    def test_a_normal_or_build_edge_has_no_exception(self):
+        for kind, word in ((None, "normal"), ("build", "build")):
+            reason = f"thin-rust-a: outside package outside is a {word} dependency"
+            with self.subTest(kind=kind), self.assertRaisesRegex(SystemExit, reason):
+                self.edge(kind)
+            with self.approve("outside"), self.assertRaisesRegex(SystemExit, reason):
+                self.edge(kind)
+
+    def test_a_development_edge_needs_approval_by_name(self):
+        reason = "thin-rust-a: outside package outside is a development dependency"
+        with self.assertRaisesRegex(SystemExit, reason):
+            self.edge("dev")
+        with self.approve("other"), self.assertRaisesRegex(SystemExit, reason):
+            self.edge("dev")
+        with self.approve("outside"):
+            self.edge("dev")
+
+    def test_the_lock_file_names_members_and_approved_packages_alone(self):
+        members = {"thin-rust-a": {}}
+        own = {"name": "thin-rust-a", "version": "0.1.0"}
+        check.check_lock(members, {"version": 4, "package": [own]})
+        outside = {"name": "outside", "version": "1.2.3", "source": "registry"}
+        for package in (outside, own | {"source": "registry"}):
+            reason = f"Cargo.lock: outside package {package['name']} {package['version']}"
+            with self.subTest(package=package), self.assertRaisesRegex(SystemExit, reason):
+                check.check_lock(members, {"package": [own, package]})
+        with self.approve("outside"):
+            check.check_lock(members, {"package": [own, outside]})
+
+    def test_a_repository_tool_needs_approval_for_an_outside_import(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "own.py").write_text("import json, os.path\nfrom . import own\n")
+            (folder / "run.mjs").write_text('import { a } from "node:fs/promises";\n')
+            check.check_tool_imports(folder)
+            for file, source in (
+                ("bad.py", "import own\ndef f():\n    import outside.part\n"),
+                ("bad.py", "from outside.part import a\n"),
+                ("bad.mjs", 'import a from "outside";\n'),
+                ("bad.mjs", 'const a = await import("outside");\n'),
+            ):
+                bad = folder / file
+                bad.write_text(source)
+                reason = f"{file}: outside package outside is a tool dependency"
+                with self.subTest(source=source):
+                    with self.assertRaisesRegex(SystemExit, reason):
+                        check.check_tool_imports(folder)
+                    with self.approve("outside"):
+                        check.check_tool_imports(folder)
+                bad.unlink()
+
+
 if __name__ == "__main__":
     unittest.main()

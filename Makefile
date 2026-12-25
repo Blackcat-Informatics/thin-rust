@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-.PHONY: build check precommit documents policy portable test tooling census census-shrink clippy wasm book-source book bench
+.PHONY: build check precommit documents policy workspace portable test tooling census census-shrink clippy wasm book-source book bench
 
 build:
 	cargo build --release --locked --workspace
@@ -21,7 +21,9 @@ documents:
 tooling:
 	python3 -B -m unittest discover -s tools
 
-policy: tooling book-source
+policy: tooling book-source workspace
+
+workspace:
 	python3 -B tools/check.py
 
 book-source:
@@ -34,7 +36,7 @@ ifneq ($(wildcard crates/*/Cargo.toml),)
 policy: format-and-sources
 
 .PHONY: format-and-sources
-format-and-sources:
+format-and-sources: workspace
 	cargo fmt --all --check
 	cargo deny --locked check bans sources
 

@@ -23,6 +23,11 @@ terms, tool versions and check commands.
 - Add a crate under `crates/` with its first working operation and caller.
   Inherit package metadata and lints. Declare versions for internal
   dependencies once in `[workspace.dependencies]`.
+- Depend only on the Rust toolchain libraries and thin-rust crates in the
+  normal dependencies, build dependencies and procedural macros of a crate,
+  without exception. A test, a benchmark or a repository tool may use an
+  outside package only once `APPROVED` in [the policy check](tools/check.py)
+  names it.
 - Preserve Rust 1.98 compatibility and support `wasm32-unknown-unknown`.
   Keep host resources explicit, return typed errors and test resource
   boundaries.

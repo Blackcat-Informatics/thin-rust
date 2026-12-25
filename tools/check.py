@@ -4,10 +4,12 @@
 """Check repository licensing and the resolved Cargo workspace."""
 
 import argparse
+import ast
 import hashlib
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import tomllib
 from collections import Counter
@@ -216,6 +218,77 @@ def check_dev_tool_edges(packages):
             )
 
 
+# The outside packages that tests, benchmarks and repository tools may use, each
+# approved by name. An approval covers one package and none of its dependencies.
+APPROVED = frozenset()
+
+
+def check_outside_edges(packages, folders):
+    """Refuse an outside package in every declared dependency of every crate.
+
+    Each member is published, so its normal and build dependencies, which hold
+    the procedural macros, are other members without exception.
+    """
+    for name, pkg in packages.items():
+        for dep in pkg["dependencies"]:
+            if (
+                dep.get("path")
+                and Path(dep["path"]) in folders
+                and dep["name"] in packages
+                and dep["source"] is None
+            ):
+                continue
+            kind = {None: "normal", "dev": "development"}.get(dep["kind"], dep["kind"])
+            require(
+                kind == "development",
+                f"{name}: outside package {dep['name']} is a {kind} dependency;"
+                " a published crate depends on thin-rust crates alone",
+            )
+            require(
+                dep["name"] in APPROVED,
+                f"{name}: outside package {dep['name']} is a {kind} dependency"
+                " that APPROVED in tools/check.py does not name",
+            )
+
+
+def check_lock(packages, lock):
+    """Refuse an outside package that reaches the lock file by any way."""
+    for package in lock.get("package", []):
+        name = package["name"]
+        require(
+            (name in packages and "source" not in package) or name in APPROVED,
+            f"Cargo.lock: outside package {name} {package['version']} is locked,"
+            " and APPROVED in tools/check.py does not name it",
+        )
+
+
+def check_tool_imports(folder):
+    """Refuse an outside package in the imports of the repository tools."""
+    scripts = sorted(folder.glob("*.py"))
+    known = sys.stdlib_module_names | {path.stem for path in scripts} | APPROVED
+    for path in scripts:
+        for node in ast.walk(ast.parse(path.read_bytes())):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module]
+            for name in (name.partition(".")[0] for name in names):
+                require(
+                    name in known,
+                    f"{path}: outside package {name} is a tool dependency"
+                    " that APPROVED in tools/check.py does not name",
+                )
+    for path in sorted(folder.glob("*.mjs")):
+        source = path.read_text(encoding="utf-8")
+        for name in re.findall(r"""\b(?:from|import)\s*\(?\s*(?:"|')([^"']+)""", source):
+            require(
+                name.startswith(("node:", "./")) or name in APPROVED,
+                f"{path}: outside package {name} is a tool dependency"
+                " that APPROVED in tools/check.py does not name",
+            )
+
+
 SECTIONS = ("Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
 OPTIMIZE = "docs/HOW_TO_OPTIMIZE.md"
 USES = "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md"
@@ -280,10 +353,11 @@ def workspace():
         manifest["lints"]["rust"].get("unsafe_code") == "deny",
         "Cargo.toml: deny unsafe_code in the workspace lints",
     )
-    command = ["cargo", "metadata", "--locked", "--format-version", "1"]
-    metadata = json.loads(subprocess.check_output([*command, "--no-deps"]))
+    command = ["cargo", "metadata", "--locked", "--format-version", "1", "--no-deps"]
+    metadata = json.loads(subprocess.check_output(command))
     packages = {p["name"]: p for p in metadata["packages"]}
     folders = {Path(p["manifest_path"]).parent for p in packages.values()}
+    check_outside_edges(packages, folders)
     for file in Path("crates").rglob("Cargo.toml"):
         require(file.resolve().parent in folders, f"{file}: missing workspace member")
     for name, pkg in packages.items():
@@ -311,11 +385,7 @@ def workspace():
         )
         for dep in pkg["dependencies"]:
             require(
-                dep.get("path")
-                and Path(dep["path"]) in folders
-                and dep["name"] in packages
-                and dep["source"] is None
-                and dep["req"] != "*",
+                dep["req"] != "*",
                 f"{name}: use a versioned workspace dependency for {dep['name']}",
             )
             require(
@@ -325,16 +395,8 @@ def workspace():
     check_kernel_list(packages)
     check_unsafe(packages)
     check_dev_tool_edges(packages)
-    if packages:
-        graph = json.loads(subprocess.check_output(command))
-        members = set(graph["workspace_members"])
-        for node in graph["resolve"]["nodes"]:
-            if node["id"] in members:
-                for edge in node["deps"]:
-                    require(
-                        edge["pkg"] in members,
-                        f"external dependency: {edge['pkg']}",
-                    )
+    check_lock(packages, tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8")))
+    check_tool_imports(Path("tools"))
     return packages
 
 
