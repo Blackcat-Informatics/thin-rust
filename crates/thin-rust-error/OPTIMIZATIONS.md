@@ -26,7 +26,7 @@ Only the `std` items allocate, and each allocation has one reason.
 | --- | --- | --- |
 | `io_error` | 3, or 2 for a cause of size zero | One box holds the cause behind its erased type, so that one concrete type finds it again. `std::io::Error::new` makes the other two for any custom payload. |
 | `IoFailure::from` of a structured cause | 1 | The payload that every clone shares. |
-| `IoFailure::from` of an opaque error | 2, and for an operating-system error what the standard library allocates to describe the code | The payload and the message text. An opaque error has no fields, so its message is kept once. |
+| `IoFailure::from` of an opaque error | 1, and what rendering the message allocates: one more for a fixed text | The payload and the message text. An opaque error has no fields, so its message is kept once. |
 | First `IoFailure::message` on a structured cause | The rendered text | Presentation is rendered on request and kept. |
 | A conversion named in `variant_from!` with `as` or `via` | What the named function allocates | The caller chose it. |
 

@@ -21,8 +21,9 @@
 //! it. A visit allocates nothing. It makes one dynamic call for each event,
 //! through `&mut dyn ErrorVisitor`, and a producer written with
 //! [`error_visit!`](crate::error_visit) or [`visit_list`] makes one more,
-//! [`ErrorVisitor::is_stopped`], before each field and list entry. A record
-//! of three fields is four events and three such queries. That indirection
+//! [`ErrorVisitor::is_stopped`], before each field and list entry and once
+//! at the end of a list. A record of three fields is four events and three
+//! such queries. That indirection
 //! lets a nested cause be held as `&dyn StructuredError` and keeps one
 //! compiled `visit` for each error type, however many visitors read it.
 //! [`ErrorValue`] is at most 32 bytes and is passed by value.

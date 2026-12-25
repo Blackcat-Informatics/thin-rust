@@ -157,10 +157,10 @@ pub fn io_error(
 ///
 /// A failure is one pointer wide, and so is `Result<(), IoFailure>`. Building
 /// one from a structured cause makes one allocation, the shared payload. An
-/// opaque error adds its message text, and an operating-system error also
-/// what the standard library allocates to describe the code. Cloning,
-/// comparing, hashing and inspecting allocate nothing. No method panics: a
-/// cause whose `Display` reports a failure gives the text written before it.
+/// opaque error adds what rendering its message allocates. Cloning,
+/// comparing, hashing and inspecting allocate nothing. A cause whose
+/// `Display` reports a failure gives the text written before it, without a
+/// panic.
 ///
 /// A visit reports the same code and fields as one of `std::io::Error`, with
 /// two differences. The `kind` field is a borrowed [`ErrorValue::Record`]
