@@ -22,7 +22,7 @@ thin-rust-error = "0.1"
 | Form | Dependency line | Holds |
 | --- | --- | --- |
 | Default | `thin-rust-error = "0.1"` | Everything below |
-| `core` only | `thin-rust-error = { version = "0.1", default-features = false }` | The traits, `ErrorValue`, `visit_list`, the three macros, `inspect` and the implementations for the values of `core` |
+| `core` only | `thin-rust-error = { version = "0.1", default-features = false }` | The traits, `ErrorValue`, `visit_list`, the four macros, `inspect` and the implementations for the values of `core` |
 
 The feature adds the implementations for `String`, `TryReserveError`,
 `SystemTimeError`, `std::io::ErrorKind` and `std::io::Error`, and the items
@@ -152,6 +152,31 @@ conversion `?` applies. The source moves in once. It has three forms.
 The first form keeps the cause and its type. The other two store whatever
 the named function returns, so a function that renders the source turns
 the cause into text. No form does that unless the function is named.
+
+## Showing an error without all its fields
+
+`core::error::Error` requires `Debug` of every error type.
+`debug_non_exhaustive!` implements it for a type with a field that must not
+be printed or has no `Debug`: the type name, the fields you list and `..`
+for the rest.
+
+```rust
+struct Refused<'input, F> {
+    name: &'input str,
+    retry: F,
+}
+
+thin_rust_error::debug_non_exhaustive!(['input, F] Refused<'input, F> { name });
+
+let refused = Refused { name: "frame", retry: || 9 };
+assert_eq!(format!("{refused:?}"), r#"Refused { name: "frame", .. }"#);
+assert_eq!((refused.retry)(), 9);
+```
+
+The brackets hold the parameters of the type with their bounds, and a type
+without parameters has none. The list can be empty. An attribute before the
+type goes to the generated `fmt`. The macro is new in version 0.1.1 and names
+items of `core` alone.
 
 ## Consuming an error
 

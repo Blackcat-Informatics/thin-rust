@@ -10,8 +10,8 @@ can all use the same contract.
 
 ## Origin and references
 
-`thin-rust-error` moves the error inspection module of `purrdf-hash` and
-the conversion macro of `purrdf-lex` under
+`thin-rust-error` moves the error inspection module and the `Debug` macro of
+`purrdf-hash` and the conversion macro of `purrdf-lex` under
 the [move procedure](../../PLAN.md#move-code-with-a-verified-origin). Record
 the donor revision, paths and origin review in the
 [contribution inventory](../../PROVENANCE.md#library-contributions).
@@ -30,7 +30,8 @@ error or record is a borrowed value, `ErrorValue::Cause` or
 `ErrorValue::Record`, which the consumer enters by visiting it.
 `error_sources!` implements the standard `source` from the variants that
 hold a cause. `variant_from!` implements `From` for an error by wrapping a
-source in one variant.
+source in one variant. `debug_non_exhaustive!` implements `Debug` for a type
+from the fields that the caller lists.
 
 A consumer that reads everything implements `ErrorVisitor`. A consumer
 that skips, stops or fails implements `ControlledVisitor` and calls
@@ -65,6 +66,12 @@ failure. A producer serves both without change.
 - A conversion macro evaluates its input once. Conversion preserves the
   source and its type when the destination has a cause. No conversion
   implicitly flattens the cause into text.
+- `debug_non_exhaustive!` shows the type name, the listed fields in the
+  order of the list and then the marker of the standard library for fields
+  left out. An empty list shows the name and the marker. The macro takes a
+  type with lifetimes, type arguments and bounds, and passes attributes to
+  the generated `fmt`. It needs `Debug` of the listed fields alone and
+  expands to items of `core`.
 - A declared source is the original cause: the same address and type,
   with no conversion to text. Capturing an I/O error in `IoFailure` keeps
   the original error and its cause. The public interface and the macros
@@ -86,6 +93,7 @@ signed zero.
 | Stop at `prefix` | Visit no later field or cause. A new visit still sees the complete error. |
 | Return a visitor failure on the first record | Return the same failure without entering the second record. |
 | Convert a cause produced by a counted expression | Evaluate it once and preserve access to the original cause through the standard error interface. |
+| Show a type through `debug_non_exhaustive!`: a plain one, one with a lifetime, one with type arguments and one with no listed field | Print the name, the listed fields and the marker. Never ask a field that is not listed for its `Debug`. |
 | Ask an error for its declared source | Return the original cause at its address with its type, without rendering it. |
 | Visit an error with no fields or cause | Return its code, an empty field sequence and no cause. |
 | Stop or skip under a producer that never asks whether the visit stopped | Deliver no event after the stop, and none inside the skipped value. |

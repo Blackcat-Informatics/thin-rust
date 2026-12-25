@@ -47,6 +47,7 @@ extern crate std;
 
 mod control;
 mod convert;
+mod debug;
 #[cfg(feature = "std")]
 mod host;
 #[cfg(feature = "std")]
@@ -149,11 +150,7 @@ pub enum ErrorValue<'error> {
 
 // A debug view must not accidentally render a retained or recursively nested
 // cause. The visitor, not Debug, is the complete structural interface.
-impl core::fmt::Debug for ErrorValue<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ErrorValue").finish_non_exhaustive()
-    }
-}
+crate::debug_non_exhaustive!(['error] ErrorValue<'error> {});
 
 /// Receives one structured error and its fields.
 ///
