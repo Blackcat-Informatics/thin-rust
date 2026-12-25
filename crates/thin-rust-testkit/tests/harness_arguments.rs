@@ -50,6 +50,10 @@ fn the_parser_accepts_the_libtest_flag_set() {
     assert_eq!(quiet.run_ignored, RunIgnored::Yes);
     assert!(quiet.nocapture);
     assert_eq!(quiet.filters, ["--literal"]);
+    let repeated = Arguments::parse(["--exact", "--exact", "--color=always", "--color=never"])
+        .expect("a repeated option parses");
+    assert!(repeated.exact);
+    assert_eq!(repeated.color, ColorChoice::Never, "the last value counts");
     assert_eq!(
         Arguments::parse(["--list", "--help"])
             .expect("parses")

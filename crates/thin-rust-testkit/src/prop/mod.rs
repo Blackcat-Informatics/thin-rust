@@ -55,6 +55,15 @@
 //! A failure prints the shrunk input and its choice sequence in hexadecimal.
 //! `replay(&strategy, hex)` ([`replay`]) regenerates the input from it, which is how a
 //! counterexample is kept as an ordinary named `#[test]`.
+//!
+//! # A panic on `wasm32-unknown-unknown`
+//!
+//! Check a property with [`crate::prop_assert!`] and its siblings, which return
+//! the failure. A panic, such as that of `assert!`, is caught and shrunk
+//! natively. On `wasm32-unknown-unknown` nothing can catch it: the module ends
+//! at the first failing input, before any shrinking. The
+//! [`harness`](crate::harness) then prints the seed of the property and the
+//! choice sequence of that input below the message of the panic.
 
 mod arbitrary;
 mod choices;
@@ -66,6 +75,8 @@ mod strategy;
 
 pub use arbitrary::{AnyBool, AnyChar, AnyInt, Arbitrary, any};
 pub use choices::{Choices, HexError, Invalid};
+#[cfg(target_arch = "wasm32")]
+pub(crate) use runner::interrupted;
 pub use runner::{
     CASES_VARIABLE, Config, FailedCase, Failure, RunSummary, Runner, SEED_VARIABLE, TestCaseError,
     cases_from_env, parse_cases, parse_seed, replay, run_test, seed_for,

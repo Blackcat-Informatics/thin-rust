@@ -21,7 +21,10 @@
 //!   call again with a buffer of the returned length.
 //! * The module accepts no more than [`MAX_TEXT`] bytes for one result, and for
 //!   all arguments together with one byte more for each of them. Beyond that it
-//!   writes a message to standard error and traps, before it allocates.
+//!   writes a message to standard error and traps. It refuses a long result
+//!   before it makes a buffer for it, and a count of arguments above the limit
+//!   before it reads one. A sum above the limit is refused at the argument that
+//!   passes it.
 //! * A flag is 0 or 1. A time is a count of milliseconds as an `f64`.
 //!
 //! This is the one module of the crate with unsafe code, and it exists on this
@@ -121,6 +124,8 @@ fn receive(what: &str, mut fill: impl FnMut(&mut [u8]) -> u32) -> Option<String>
         }
     }
     buffer.truncate(length as usize);
+    // Many short arguments would otherwise hold a first buffer each.
+    buffer.shrink_to_fit();
     match String::from_utf8(buffer) {
         Ok(text) => Some(text),
         Err(_) => refuse(&format!("the host gives no UTF-8 for {what}")),
@@ -129,9 +134,15 @@ fn receive(what: &str, mut fill: impl FnMut(&mut [u8]) -> u32) -> Option<String>
 
 /// The command-line arguments after the module path.
 pub(crate) fn args() -> Vec<String> {
-    let mut args = Vec::new();
+    let count = import::arg_count();
+    if count > MAX_TEXT {
+        refuse(&format!(
+            "the host counts {count} arguments, more than {MAX_TEXT}"
+        ));
+    }
+    let mut args = Vec::with_capacity(count as usize);
     let mut total = 0;
-    for index in 0..import::arg_count() {
+    for index in 0..count {
         let text = receive("an argument", |buffer| {
             let capacity = length_of(buffer);
             // SAFETY: the pointer and the capacity are those of `buffer`, which

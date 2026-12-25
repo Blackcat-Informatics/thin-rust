@@ -44,6 +44,12 @@ macro_rules! scratch_constructors {
     ($ty:ident, $what:literal) => {
         impl $ty {
             #[doc = concat!("A fresh ", $what, " directly under `root`, which is created if absent.")]
+            ///
+            /// # Errors
+            ///
+            /// The error of creating `root` or the entry, a clock before the
+            /// Unix epoch, and [`io::ErrorKind::AlreadyExists`] for a name that
+            /// is taken.
             pub fn new_in(root: impl AsRef<Path>) -> io::Result<Self> {
                 Self::with_prefix_in(DEFAULT_PREFIX, root)
             }
@@ -52,6 +58,11 @@ macro_rules! scratch_constructors {
             ///
             /// A prefix holding a path separator, or one that is `.` or `..`, is
             /// refused: the entry would not be a direct child of `root`.
+            ///
+            /// # Errors
+            ///
+            /// [`io::ErrorKind::InvalidInput`] for such a prefix, and those of
+            /// [`Self::new_in`].
             pub fn with_prefix_in(prefix: &str, root: impl AsRef<Path>) -> io::Result<Self> {
                 Self::create_at(fresh_path(prefix, root.as_ref())?)
             }
@@ -68,8 +79,12 @@ macro_rules! scratch_constructors {
             /// (`<root>/<profile>/deps/` in the classic layout, deeper in the
             /// per-package one). The nearest ancestor holding the tag is the root, and
             /// its `tmp` directory is the one `CARGO_TARGET_TMPDIR` names for a host
-            /// build. An executable with no such ancestor is an error, never a
-            /// fallback.
+            /// build.
+            ///
+            /// # Errors
+            ///
+            /// [`io::ErrorKind::NotFound`] for an executable with no such ancestor,
+            /// the error of finding the executable, and those of [`Self::new_in`].
             pub fn for_unit_test() -> io::Result<Self> {
                 Self::new_in(unit_test_root()?)
             }

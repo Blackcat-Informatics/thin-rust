@@ -40,7 +40,10 @@ a_quotient_rounds_to_the_closest_float();
 
 A failing property prints the simplest input that it found and a text of
 hexadecimal digits. `prop::replay` makes the input again from that text, so a
-counterexample becomes an ordinary test.
+counterexample becomes an ordinary test. Use `prop_assert!` and its siblings,
+not `assert!`, in a property that also runs on WebAssembly. A panic ends the
+module there, and the report has the seed and the digits of the first failing
+input, not of the simplest one.
 
 ## Modules
 
@@ -49,7 +52,7 @@ counterexample becomes an ordinary test.
 | `golden`, `assert_golden!` | Compares output with a file under `tests/golden/`, byte for byte | Compiles. There are no files |
 | `TempDir`, `NamedTempFile`, `temp_dir!`, `temp_file!` | Makes a scratch path below the target directory and removes it at drop | Absent |
 | `harness`, `harness_main!` | Runs plain functions, or cases made at run time, with the console output and the options of libtest | Yes, in Node.js |
-| `prop`, `prop_test!` | Checks a property over generated input and shrinks a failure | Yes |
+| `prop`, `prop_test!` | Checks a property over generated input and shrinks a failure | Yes. It shrinks a failure of `prop_assert!`, not a panic |
 | `bench`, `bench_group!`, `bench_main!` | Times a routine, with a bootstrap interval and a comparison with a saved run | Times. It saves nothing |
 | `rng` | Repeatable streams from a seed | Yes |
 | `exact` | Correct rounding of a decimal or a quotient, from integers alone | Yes |

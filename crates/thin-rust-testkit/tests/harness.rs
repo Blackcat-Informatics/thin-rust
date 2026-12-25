@@ -674,6 +674,8 @@ fn run_with_deadline(program: &str, args: &[&str], deadline: Duration) -> Output
         let mut bytes = Vec::new();
         stderr.read_to_end(&mut bytes).map(|_| bytes)
     });
+    // The standard library waits for a child without a limit, so the deadline
+    // that turns a deadlock into a failure needs this poll.
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().expect("poll the fixture") {

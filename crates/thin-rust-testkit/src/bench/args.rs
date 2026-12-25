@@ -127,8 +127,11 @@ impl Arguments {
     ///
     /// # Errors
     ///
-    /// An unknown or repeated option, a missing or malformed value, and
-    /// options that exclude each other. The message names the option.
+    /// An unknown option, a value for an option that takes none, a missing or
+    /// malformed baseline name, a second `--save-baseline`, a second one of
+    /// `--baseline` and `--baseline-lenient`, and options that exclude each
+    /// other. The message names the option. Any other option may be repeated
+    /// and counts once.
     #[expect(
         clippy::too_many_lines,
         reason = "one arm for each option, in the order of the usage text"

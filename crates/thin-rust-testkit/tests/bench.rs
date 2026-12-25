@@ -215,6 +215,11 @@ fn filters_exact_quick_and_noplot_parse() {
     let substring = parse(&["--bench", "one-shot"]);
     assert!(substring.selects("blake3/one-shot/64") && !substring.selects("hex/32B"));
     assert!(parse(&["--bench"]).selects("anything"));
+    let repeated = parse(&["--bench", "--quick", "--quick", "--exact", "--exact"]);
+    assert!(
+        repeated.quick && repeated.exact,
+        "a repeated flag counts once"
+    );
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -530,8 +535,19 @@ fn a_measured_run_reports_its_estimates() {
         );
     });
     group.finish();
+    // Without inputs, outputs or work a count of iterations passes 2^32 within
+    // the warm-up, and there a vector on a 32-bit target holds no more.
+    let mut group = bench.benchmark_group("zero_size");
+    group.bench_function("batched", |b| {
+        b.iter_batched(|| (), |()| (), BatchSize::SmallInput);
+    });
+    group.bench_function("batched_ref", |b| {
+        b.iter_batched_ref(|| (), |()| (), BatchSize::LargeInput);
+    });
+    group.bench_function("large_drop", |b| b.iter_with_large_drop(|| ()));
+    group.finish();
     let outcomes = bench.outcomes();
-    assert_eq!(outcomes.len(), 2);
+    assert_eq!(outcomes.len(), 5);
     for outcome in &outcomes {
         assert_eq!(outcome.failure, None, "{}", bench.console());
         let estimates = outcome.estimates.as_ref().expect("measured");

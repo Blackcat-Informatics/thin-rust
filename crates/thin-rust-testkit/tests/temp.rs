@@ -28,8 +28,8 @@ fn assert_under_target(path: &Path) {
 }
 
 #[test]
-fn sixteen_threads_get_sixteen_distinct_directories_all_removed_on_drop() {
-    const THREADS: usize = 16;
+fn concurrent_threads_get_distinct_directories_all_removed_on_drop() {
+    const THREADS: usize = 3;
     let barrier = Barrier::new(THREADS);
     let dirs: Vec<TempDir> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..THREADS)

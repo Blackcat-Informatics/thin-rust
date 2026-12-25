@@ -8,6 +8,7 @@
 //! or entropy source inside [`without_host_clock_or_entropy`]. Each must fail
 //! its run, and the error must name the source. The cases whose names end in
 //! `_passes` make the same read outside the seal, or after it, and must pass.
+//! One more case checks what the report says about a property that panics.
 //! Natively there is no host seal. Only the case that checks the seal hands
 //! back its computation's value is registered there.
 
@@ -66,6 +67,22 @@ fn a_host_clock_read_after_a_nested_seal_fails() {
     panic!("Date.now gave {now} inside the outer seal");
 }
 
+/// A panic inside a property ends the module, so the report of the harness
+/// carries the seed and the choice sequence.
+#[cfg(target_arch = "wasm32")]
+fn a_property_that_panics_names_its_seed_fails() {
+    use thin_rust_testkit::prop::{Config, Runner};
+
+    let outcome = Runner::with_seed(Config::default(), "panics_above_nine", 7).run(
+        &(0_u32..1000),
+        |number| {
+            assert!(number < 10, "the number was {number}");
+            Ok(())
+        },
+    );
+    panic!("the run went on with {outcome:?}");
+}
+
 thin_rust_testkit::harness_main!(
     the_seal_returns_the_computations_value_passes,
     #[cfg(target_arch = "wasm32")]
@@ -80,4 +97,6 @@ thin_rust_testkit::harness_main!(
     a_host_clock_read_after_the_seal_passes,
     #[cfg(target_arch = "wasm32")]
     a_host_clock_read_after_a_nested_seal_fails,
+    #[cfg(target_arch = "wasm32")]
+    a_property_that_panics_names_its_seed_fails,
 );

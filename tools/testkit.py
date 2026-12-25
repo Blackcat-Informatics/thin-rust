@@ -62,16 +62,17 @@ def tally(result, passed, failed, filtered):
 
 def sealed(case, source):
     """A read inside the seal fails by the name of the source."""
-    shown = [f"test {case} ... FAILED", f"{source} is sealed", tally("FAILED", 0, 1, 6)]
+    shown = [f"test {case} ... FAILED", f"{source} is sealed", tally("FAILED", 0, 1, 7)]
     return (HOST, ["--exact", case], 101, shown, [])
 
 
 def unsealed(case):
-    return (HOST, ["--exact", case], 0, [f"test {case} ... ok", tally("ok", 1, 0, 6)], [])
+    return (HOST, ["--exact", case], 0, [f"test {case} ... ok", tally("ok", 1, 0, 7)], [])
 
 
 # A run on arguments that are longer than an operating system passes to a process.
-# It takes the file URL of the host, the module and the arguments as an expression.
+# It takes the file URL of the host, the module, the arguments as an expression and
+# a statement that may change the host.
 LONG = """
 import { readFileSync } from "node:fs";
 const [url, file] = process.argv.slice(1);
@@ -79,18 +80,29 @@ const { createHost } = await import(url);
 let instance;
 const host = createHost({ args: %s, memory: () => instance.exports.memory });
 const module = new WebAssembly.Module(readFileSync(file));
+%s
 process.exitCode = host.run(() => {
   instance = new WebAssembly.Instance(module, host.imports);
   instance.exports.main(0, 0);
 });
+const used = instance.exports.memory.buffer.byteLength;
+if (used > 1 << 23) console.log(`the module holds ${used} bytes of memory`);
 """
 
-# Arguments, exit status, text that the output has and text it lacks.
+# A host that counts more arguments than the module admits. All are empty.
+COUNTS = "Object.assign(host.imports.thin_rust_testkit_host, { argCount: () => %d, arg: () => 0 });"
+HOLDS = "the module holds"
+
+# Arguments, change of the host, exit status, text that the output has and text it
+# lacks.
 LIMITS = (
-    ('["x".repeat((1 << 20) - 1)]', 0, [tally("ok", 0, 0, 5)], []),
-    ('["x".repeat(1 << 20)]', 101, ["the arguments have more than 1048576"], ["running "]),
-    ('["x".repeat((1 << 20) + 1)]', 101, ["for an argument, more than 1048576"], ["running "]),
-    ('Array(3).fill("x".repeat(400000))', 101, ["the arguments have more than 1048576"], ["running "]),
+    ("[]", COUNTS % 2, 101, [tally("FAILED", 2, 1, 0)], [HOLDS]),
+    ("[]", COUNTS % (2**20 + 1), 101, ["the host counts 1048577 arguments"], ["running ", HOLDS]),
+    ("[]", COUNTS % (2**32 - 1), 101, ["the host counts 4294967295 arguments"], ["running ", HOLDS]),
+    ('["x".repeat((1 << 20) - 1)]', "", 0, [tally("ok", 0, 0, 5)], []),
+    ('["x".repeat(1 << 20)]', "", 101, ["the arguments have more than 1048576"], ["running "]),
+    ('["x".repeat((1 << 20) + 1)]', "", 101, ["for an argument, more than 1048576"], ["running "]),
+    ('Array(3).fill("x".repeat(400000))', "", 101, ["the arguments have more than 1048576"], ["running "]),
 )
 
 # Fixture, arguments, exit status, text that the output has and text it lacks.
@@ -129,6 +141,20 @@ OBSERVATIONS = (
     unsealed("a_host_entropy_read_outside_the_seal_passes"),
     unsealed("a_host_clock_read_after_the_seal_passes"),
     unsealed("the_seal_returns_the_computations_value_passes"),
+    # The panic is final, so the report has the first failing input and its seed.
+    (
+        HOST,
+        ["--exact", "a_property_that_panics_names_its_seed_fails"],
+        101,
+        [
+            "the number was 381",
+            "property `panics_above_nine` ended here, unshrunk",
+            "choice sequence (hex, for Choices::from_hex): 017d\n",
+            "seed: 0x0000000000000007; rerun the same cases with THIN_RUST_PROP_SEED=0x7\n",
+            tally("FAILED", 0, 1, 7),
+        ],
+        ["the run went on"],
+    ),
     (
         PRINT,
         [],
@@ -219,10 +245,10 @@ def main():
             label = " ".join([fixture or "a silent module", *args])[:120]
             status, output = execute(modules[fixture] if fixture else silent, args)
             check_run(label, status, output, expected, shown, hidden)
-    for args, expected, shown, hidden in LIMITS:
-        program = ["--input-type=module", "--eval", LONG % args, HOST_SCRIPT.as_uri()]
+    for args, change, expected, shown, hidden in LIMITS:
+        program = ["--input-type=module", "--eval", LONG % (args, change), HOST_SCRIPT.as_uri()]
         status, output = node(*program, modules[HARNESS])
-        check_run(f"the arguments {args}", status, output, expected, shown, hidden)
+        check_run(f"the arguments {args} {change}", status, output, expected, shown, hidden)
     cases = 0
     for suite in SUITES:
         cases += check_suite(suite, *execute(modules[suite], []))

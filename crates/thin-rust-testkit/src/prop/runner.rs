@@ -361,6 +361,8 @@ impl Runner {
         S: Strategy + ?Sized,
         F: Fn(S::Value) -> Result<(), TestCaseError>,
     {
+        #[cfg(target_arch = "wasm32")]
+        let _running = Running::enter(&self.name, self.seed);
         let mut stream = Xoshiro256::from_seed(self.seed);
         let mut rejects_left = self.config.max_rejects;
         let mut passed = 0u32;
@@ -475,6 +477,92 @@ pub fn replay<S: Strategy + ?Sized>(strategy: &S, hex: &str) -> S::Value {
     })
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// The property that runs, for the report of a panic that ends the module.
+    static RUNNING: std::cell::RefCell<Option<Running>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// What a panic inside a property needs for its report.
+#[cfg(target_arch = "wasm32")]
+struct Running {
+    name: String,
+    seed: u64,
+    /// The record of the input under test, or `None` while one is generated.
+    choices: Option<Choices>,
+    /// The property around this one, if a property runs another.
+    outer: Option<Box<Running>>,
+}
+
+/// Ends the record that [`Running::enter`] began.
+#[cfg(target_arch = "wasm32")]
+struct Leave;
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for Leave {
+    fn drop(&mut self) {
+        RUNNING.with_borrow_mut(|slot| {
+            *slot = slot
+                .take()
+                .and_then(|inner| inner.outer)
+                .map(|outer| *outer);
+        });
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Running {
+    fn enter(name: &str, seed: u64) -> Leave {
+        RUNNING.with_borrow_mut(|slot| {
+            *slot = Some(Self {
+                name: name.to_owned(),
+                seed,
+                choices: None,
+                outer: slot.take().map(Box::new),
+            });
+        });
+        Leave
+    }
+
+    fn generated(choices: &Choices) {
+        RUNNING.with_borrow_mut(|slot| {
+            if let Some(running) = slot {
+                running.choices = Some(choices.clone());
+            }
+        });
+    }
+}
+
+/// The seed and the input of the property that a panic interrupts, or `None`
+/// where none runs.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn interrupted() -> Option<String> {
+    RUNNING.with_borrow(|slot| {
+        let Running {
+            name,
+            seed,
+            choices,
+            ..
+        } = slot.as_ref()?;
+        let input = choices.as_ref().map_or_else(
+            || "the panic came from the generator".to_owned(),
+            |choices| {
+                format!(
+                    "choice sequence (hex, for Choices::from_hex): {}",
+                    choices.to_hex()
+                )
+            },
+        );
+        Some(format!(
+            "property `{name}` ended here, unshrunk: a panic ends a wasm32 run. \
+             prop_assert! returns the failure and is shrunk\n\
+             {input}\n\
+             seed: {seed:#018x}; rerun the same cases with {SEED_VARIABLE}={seed:#x}\n"
+        ))
+    })
+}
+
 fn evaluate<S, F>(strategy: &S, test: &F, choices: &mut Choices) -> Outcome
 where
     S: Strategy + ?Sized,
@@ -482,11 +570,15 @@ where
 {
     let result = panic::catch_unwind(AssertUnwindSafe(|| match strategy.generate(choices) {
         Err(invalid) => Outcome::Invalid(invalid),
-        Ok(value) => match test(value) {
-            Ok(()) => Outcome::Pass,
-            Err(TestCaseError::Fail(message)) => Outcome::Fail(message),
-            Err(TestCaseError::Reject(reason)) => Outcome::Reject(reason),
-        },
+        Ok(value) => {
+            #[cfg(target_arch = "wasm32")]
+            Running::generated(choices);
+            match test(value) {
+                Ok(()) => Outcome::Pass,
+                Err(TestCaseError::Fail(message)) => Outcome::Fail(message),
+                Err(TestCaseError::Reject(reason)) => Outcome::Reject(reason),
+            }
+        }
     }));
     result.unwrap_or_else(|payload| {
         Outcome::Fail(format!("panicked: {}", panic_message(payload.as_ref())))

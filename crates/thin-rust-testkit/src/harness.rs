@@ -334,8 +334,10 @@ impl Arguments {
     ///
     /// # Errors
     ///
-    /// An option that this runner does not implement, a repeated one, and a
-    /// missing or malformed value.
+    /// An option that this runner does not implement, a value for an option
+    /// that takes none, a missing or malformed value, and options that exclude
+    /// each other. A repeated option is no error: `--skip` adds a name, any
+    /// other option with a value takes the last one, and a flag counts once.
     #[expect(
         clippy::too_many_lines,
         reason = "one arm for each option, in the order of the usage text"
@@ -946,7 +948,18 @@ fn install_panic_hook() {
                 let Some(capture) = slot.as_mut() else {
                     return false;
                 };
-                let text = format!("thread '{}' panicked{location}:\n{payload}\n", capture.name);
+                #[cfg_attr(
+                    not(target_arch = "wasm32"),
+                    expect(unused_mut, reason = "only the other target adds to it")
+                )]
+                let mut text =
+                    format!("thread '{}' panicked{location}:\n{payload}\n", capture.name);
+                // The panic is final here, so the property that runs can never
+                // report its seed itself.
+                #[cfg(target_arch = "wasm32")]
+                if let Some(note) = crate::prop::interrupted() {
+                    text.push_str(&note);
+                }
                 if cfg!(target_arch = "wasm32") {
                     platform::fail_armed(&text);
                 } else if capture.echo {

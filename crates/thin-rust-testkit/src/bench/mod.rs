@@ -134,18 +134,21 @@ pub enum BatchSize {
 }
 
 impl BatchSize {
-    /// The iterations per batch for a sample of `iterations`. A batch is a
-    /// vector, so it holds no more than a `usize` counts. A routine without
-    /// inputs, outputs or work reaches that on a 32-bit target.
+    /// The iterations per batch for a sample of `iterations`.
     const fn per_batch(self, iterations: u64) -> u64 {
         let batches = match self {
             Self::SmallInput => 10,
             Self::LargeInput => 1000,
         };
-        let batch = iterations.div_ceil(batches);
-        let most = usize::MAX as u64;
-        if batch < most { batch } else { most }
+        largest_batch(iterations.div_ceil(batches))
     }
+}
+
+/// As many of `iterations` as one vector holds. A routine without inputs,
+/// outputs or work passes that number on a 32-bit target.
+const fn largest_batch(iterations: u64) -> u64 {
+    let most = usize::MAX as u64;
+    if iterations < most { iterations } else { most }
 }
 
 /// A benchmark's name within its group: a function name, a parameter, or
@@ -847,13 +850,20 @@ impl Bencher {
         R: FnMut() -> O,
     {
         self.mark_timed();
-        let mut outputs = Vec::with_capacity(self.iterations as usize);
-        let clock = platform::Stopwatch::start();
-        for _ in 0..self.iterations {
-            outputs.push(black_box(routine()));
+        let mut remaining = self.iterations;
+        let mut elapsed = 0.0;
+        while remaining > 0 {
+            let batch = largest_batch(remaining);
+            let mut outputs = Vec::with_capacity(batch as usize);
+            let clock = platform::Stopwatch::start();
+            for _ in 0..batch {
+                outputs.push(black_box(routine()));
+            }
+            elapsed += clock.seconds();
+            drop(black_box(outputs));
+            remaining -= batch;
         }
-        self.elapsed_nanos = clock.seconds() * 1e9;
-        drop(black_box(outputs));
+        self.elapsed_nanos = elapsed * 1e9;
     }
 
     /// Time `routine` over inputs made by `setup`, which runs outside the
@@ -935,7 +945,7 @@ fn sample(config: Config, routine: &mut dyn FnMut(&mut Bencher)) -> Sampled {
     let mut total_nanos = 0.0;
     loop {
         total_nanos += time_iterations(routine, iterations);
-        total_iterations += iterations;
+        total_iterations = total_iterations.saturating_add(iterations);
         if warm_up.seconds() >= warm_up_seconds {
             break;
         }
