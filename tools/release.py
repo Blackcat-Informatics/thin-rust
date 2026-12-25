@@ -52,7 +52,7 @@ def check_cargo(manifest, lock, packages, name, dependencies):
         pkg["name"] == name
         and pkg["version"] == expected["version"]
         and pkg.get("license") == CODE
-        and pkg.get("rust-version") == "1.98",
+        and pkg.get("rust-version") == "1.101.0",
         "incorrect packaged identity, license or Rust version",
     )
     for table in [manifest, *manifest.get("target", {}).values()]:

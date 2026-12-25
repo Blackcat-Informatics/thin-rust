@@ -28,7 +28,7 @@ The [compatibility policy](docs/compatibility.md) and
 
 Install GNU Make, Git, Python 3.11 or later and Rust through rustup.
 Install Node.js 24 or later to execute WebAssembly examples.
-The [workspace](Cargo.toml) targets **Rust 1.98** and edition 2024.
+The [workspace](Cargo.toml) targets **Rust 1.101.0** and edition 2024.
 The [development toolchain](rust-toolchain.toml) selects nightly for
 formatting and lint checks. Use stable language features. The
 [Rust workflow](.github/workflows/rust.yml) also checks the minimum compiler.

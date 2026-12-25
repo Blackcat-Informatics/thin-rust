@@ -467,7 +467,7 @@ def workspace():
     defaults = manifest["package"]
     require(
         defaults["license"] == CODE
-        and defaults["rust-version"] == "1.98"
+        and defaults["rust-version"] == "1.101.0"
         and defaults["edition"] == "2024"
         and defaults["publish"] == ["crates-io"],
         "Cargo.toml: restore the workspace license, Rust version, edition and registry",

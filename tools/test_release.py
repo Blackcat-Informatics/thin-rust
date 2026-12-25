@@ -71,7 +71,7 @@ class ReleaseChecks(unittest.TestCase):
         }
         self.files.update({p: Path(p).read_bytes() for p in TEXTS})
         self.files["Cargo.toml"] = (
-            f'[package]\n{package}license = "{CODE}"\nrust-version = "1.98"\n'
+            f'[package]\n{package}license = "{CODE}"\nrust-version = "1.101.0"\n'
         ).encode()
         self.files["Cargo.lock"] = f"version = 4\n[[package]]\n{package}".encode()
 
