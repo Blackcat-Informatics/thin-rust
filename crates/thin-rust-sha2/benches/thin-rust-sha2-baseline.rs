@@ -89,12 +89,12 @@ fn main() -> io::Result<()> {
     // One, two and eight blocks with the padding.
     for len in [55, 119, 503] {
         let input = &message[..len as usize];
-        for count in [1_u32, 2, 4, 6, 8, 12, 16] {
+        for count in [1_u32, 2, 3, 4, 5, 6, 7, 8, 12, 16] {
             let mut batch = Sha256Batch::new();
             let mut row = |name: &str, drain: &mut dyn FnMut(&mut Sha256Batch)| {
                 report(&format!("batch of {count} {name}"), count * len, || {
                     for _ in 0..count {
-                        black_box(batch.push([black_box(input)]));
+                        black_box(batch.push([black_box(input)])).ok();
                     }
                     drain(&mut batch);
                 })

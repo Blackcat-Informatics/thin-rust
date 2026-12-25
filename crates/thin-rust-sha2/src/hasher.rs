@@ -19,8 +19,9 @@ macro_rules! hasher {
         ///
         /// However the message is split over the calls of
         /// [`update`](Self::update), the digest is that of
-        /// [`digest`](Self::digest) for the whole. No method allocates or
-        /// panics.
+        /// [`digest`](Self::digest) for the whole. No method allocates. The
+        /// one that panics is [`Digest::finalize_reset`], on an output shorter
+        /// than [`OUTPUT_LEN`](Self::OUTPUT_LEN).
         ///
         #[doc = concat!("The specification defines ", $label, " for a message shorter than ", $limit)]
         /// bytes. The hasher counts that far on every target, and past it the

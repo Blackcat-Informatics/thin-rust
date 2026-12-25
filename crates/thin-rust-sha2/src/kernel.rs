@@ -67,15 +67,12 @@ pub(crate) fn sha512(backend: Sha512Backend) -> Option<Sha512Blocks> {
     match backend {
         Sha512Backend::Portable => Some(compress64),
         #[cfg(target_arch = "x86_64")]
-        Sha512Backend::X86Sha512 => has!(is_x86_feature_detected: "sha512" "avx2")
-            .then_some(sha512_detected::<true> as Sha512Blocks),
-        #[cfg(target_arch = "x86_64")]
         Sha512Backend::X86Avx512Vl => has!(is_x86_feature_detected: "avx512f" "avx512vl" "bmi2")
-            .then_some(sha512_detected::<false> as Sha512Blocks),
+            .then_some(sha512_detected as Sha512Blocks),
         // The feature named sha3 covers FEAT_SHA512 and FEAT_SHA3.
         #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
         Sha512Backend::Aarch64Sha512 => has!(is_aarch64_feature_detected: "sha3" "neon")
-            .then_some(sha512_detected::<false> as Sha512Blocks),
+            .then_some(sha512_detected as Sha512Blocks),
         // A path of another target.
         _ => None,
     }
@@ -112,32 +109,22 @@ fn sha256_detected(state: &mut [u32; 8], whole: &[u8], tail: &[u8]) {
     unsafe { sha256_kernel(state, whole, tail) }
 }
 
-/// The safe entry to the SHA-512 kernels of this processor family: the one on
-/// the SHA-512 instructions of x86-64 when `ROUNDS`, the other one otherwise.
+/// The safe entry to the SHA-512 kernel of this processor family.
 #[cfg(any(
     target_arch = "x86_64",
     all(target_arch = "aarch64", target_endian = "little")
 ))]
-fn sha512_detected<const ROUNDS: bool>(state: &mut [u64; 8], whole: &[u8], tail: &[u8]) {
+fn sha512_detected(state: &mut [u64; 8], whole: &[u8], tail: &[u8]) {
     #[cfg(target_arch = "aarch64")]
     use aarch64::sha512_kernel;
     #[cfg(target_arch = "x86_64")]
     use x86_64::sha512_kernel;
 
-    // SAFETY: a kernel needs only the processor features it is compiled for.
-    // This function escapes only through `sha512`, which hands out each form
-    // once `has!` has established the features of the kernel that form runs:
-    // `sha512` and `avx2` for `x86_64::sha512_rounds_kernel`, which is the
-    // form with `ROUNDS`; `avx512f`, `avx512vl` and `bmi2` for
-    // `x86_64::sha512_kernel` and `sha3` and `neon` for
-    // `aarch64::sha512_kernel`, which are the forms without it.
-    unsafe {
-        #[cfg(target_arch = "x86_64")]
-        if ROUNDS {
-            return x86_64::sha512_rounds_kernel(state, whole, tail);
-        }
-        sha512_kernel(state, whole, tail);
-    }
+    // SAFETY: the kernel needs only the processor features it is compiled
+    // for. This function escapes only through `sha512`, which hands it out
+    // once `has!` has established them: `avx512f`, `avx512vl` and `bmi2` on
+    // x86-64, `sha3` and `neon` on 64-bit Arm.
+    unsafe { sha512_kernel(state, whole, tail) }
 }
 
 /// The safe entry to the kernel for sixteen messages.
@@ -149,7 +136,7 @@ fn batch_detected(lanes: &Lanes, blocks: &[u8; LANES]) -> Digests {
     unsafe { x86_64::sha256_lanes(lanes, blocks) }
 }
 
-/// The SHA extensions, the SHA512 extension and AVX-512.
+/// The SHA extensions and AVX-512.
 #[cfg(target_arch = "x86_64")]
 #[expect(
     clippy::many_single_char_names,
@@ -157,15 +144,11 @@ fn batch_detected(lanes: &Lanes, blocks: &[u8; LANES]) -> Digests {
 )]
 mod x86_64 {
     use core::arch::x86_64::{
-        __m128i, __m256i, __m512i, _mm_add_epi32, _mm_add_epi64, _mm_alignr_epi8,
-        _mm_cvtsi128_si64, _mm_extract_epi32, _mm_extract_epi64, _mm_ror_epi64, _mm_set_epi8,
-        _mm_set_epi32, _mm_set_epi64x, _mm_setzero_si128, _mm_sha256msg1_epu32,
-        _mm_sha256msg2_epu32, _mm_sha256rnds2_epu32, _mm_shuffle_epi8, _mm_shuffle_epi32,
-        _mm_srli_epi64, _mm_ternarylogic_epi64, _mm256_add_epi64, _mm256_alignr_epi8,
-        _mm256_broadcastsi128_si256, _mm256_castsi256_si128, _mm256_extract_epi64,
-        _mm256_extracti128_si256, _mm256_permute2x128_si256, _mm256_set_epi64x,
-        _mm256_setzero_si256, _mm256_sha512msg1_epi64, _mm256_sha512msg2_epi64,
-        _mm256_sha512rnds2_epi64, _mm256_shuffle_epi8, _mm512_add_epi32, _mm512_broadcast_i32x4,
+        __m128i, __m512i, _mm_add_epi32, _mm_add_epi64, _mm_alignr_epi8, _mm_cvtsi128_si64,
+        _mm_extract_epi32, _mm_extract_epi64, _mm_ror_epi64, _mm_set_epi8, _mm_set_epi32,
+        _mm_set_epi64x, _mm_setzero_si128, _mm_sha256msg1_epu32, _mm_sha256msg2_epu32,
+        _mm_sha256rnds2_epu32, _mm_shuffle_epi8, _mm_shuffle_epi32, _mm_srli_epi64,
+        _mm_ternarylogic_epi64, _mm256_extract_epi64, _mm512_add_epi32, _mm512_broadcast_i32x4,
         _mm512_castsi512_si256, _mm512_mask_add_epi32, _mm512_ror_epi32, _mm512_set_epi64,
         _mm512_set1_epi32, _mm512_setzero_si512, _mm512_shuffle_epi8, _mm512_shuffle_i32x4,
         _mm512_srli_epi32, _mm512_ternarylogic_epi32, _mm512_unpackhi_epi32, _mm512_unpackhi_epi64,
@@ -268,6 +251,23 @@ mod x86_64 {
         _mm_set_epi64x(high, low)
     }
 
+    /// The two small sigma functions of the SHA-512 schedule, added.
+    #[inline]
+    #[target_feature(enable = "avx512f,avx512vl")]
+    fn small_sums_of_two(next: __m128i, two_back: __m128i) -> __m128i {
+        let low = _mm_ternarylogic_epi64::<0x96>(
+            _mm_ror_epi64::<1>(next),
+            _mm_ror_epi64::<8>(next),
+            _mm_srli_epi64::<7>(next),
+        );
+        let high = _mm_ternarylogic_epi64::<0x96>(
+            _mm_ror_epi64::<19>(two_back),
+            _mm_ror_epi64::<61>(two_back),
+            _mm_srli_epi64::<6>(two_back),
+        );
+        _mm_add_epi64(low, high)
+    }
+
     /// SHA-384 and SHA-512 with two words of the schedule in each vector and
     /// rounds on the general registers (FIPS 180-4 §6.4.2). The words that the
     /// large rotations of a pair read precede that pair, so its two words do
@@ -294,9 +294,11 @@ mod x86_64 {
                             .wrapping_add($g ^ ($e & ($f ^ $g)))
                             .wrapping_add($sum.cast_unsigned());
                         $d = $d.wrapping_add(first);
-                        $h = first
-                            .wrapping_add(low)
-                            .wrapping_add($b ^ (($a ^ $b) & ($b ^ $c)));
+                        // Added from the left, these three sums lead the
+                        // compiler to pack the rounds into vectors for a
+                        // processor with wide ones, at twice the time.
+                        let second = low.wrapping_add($b ^ (($a ^ $b) & ($b ^ $c)));
+                        $h = first.wrapping_add(second);
                     };
                 }
                 macro_rules! pair {
@@ -309,124 +311,46 @@ mod x86_64 {
                 }
                 macro_rules! extend {
                     ($i:expr) => {
-                        let last = w[($i + 7) & 7];
                         let next = _mm_alignr_epi8::<8>(w[($i + 1) & 7], w[$i]);
                         let seven_back = _mm_alignr_epi8::<8>(w[($i + 5) & 7], w[($i + 4) & 7]);
-                        let low = _mm_ternarylogic_epi64::<0x96>(
-                            _mm_ror_epi64::<1>(next),
-                            _mm_ror_epi64::<8>(next),
-                            _mm_srli_epi64::<7>(next),
-                        );
-                        let high = _mm_ternarylogic_epi64::<0x96>(
-                            _mm_ror_epi64::<19>(last),
-                            _mm_ror_epi64::<61>(last),
-                            _mm_srli_epi64::<6>(last),
-                        );
-                        w[$i] = _mm_add_epi64(
-                            _mm_add_epi64(w[$i], low),
-                            _mm_add_epi64(seven_back, high),
-                        );
+                        let old = _mm_add_epi64(w[$i], seven_back);
+                        w[$i] = _mm_add_epi64(old, small_sums_of_two(next, w[($i + 7) & 7]));
+                    };
+                }
+                // One form of the rounds for each kind of group, so that no
+                // round asks which kind it is in.
+                macro_rules! loaded {
+                    ($i:expr) => {};
+                }
+                macro_rules! sixteen {
+                    ($constants:ident, $words:ident) => {
+                        let (constants, _) = $constants.as_chunks::<2>();
+                        sixteen!(constants, $words, 0, a b c d e f g h);
+                        sixteen!(constants, $words, 1, g h a b c d e f);
+                        sixteen!(constants, $words, 2, e f g h a b c d);
+                        sixteen!(constants, $words, 3, c d e f g h a b);
+                        sixteen!(constants, $words, 4, a b c d e f g h);
+                        sixteen!(constants, $words, 5, g h a b c d e f);
+                        sixteen!(constants, $words, 6, e f g h a b c d);
+                        sixteen!(constants, $words, 7, c d e f g h a b);
+                    };
+                    ($constants:ident, $words:ident, $i:literal, $($names:ident)+) => {
+                        $words!($i);
+                        pair!($constants, $i, $($names)+);
                     };
                 }
                 for (group, constants) in K64.as_chunks::<16>().0.iter().enumerate() {
-                    let (constants, _) = constants.as_chunks::<2>();
-                    macro_rules! turn {
-                        ($i:literal, $($names:ident)+) => {
-                            if group > 0 {
-                                extend!($i);
-                            }
-                            pair!(constants, $i, $($names)+);
-                        };
+                    if group == 0 {
+                        sixteen!(constants, loaded);
+                    } else {
+                        sixteen!(constants, extend);
                     }
-                    turn!(0, a b c d e f g h);
-                    turn!(1, g h a b c d e f);
-                    turn!(2, e f g h a b c d);
-                    turn!(3, c d e f g h a b);
-                    turn!(4, a b c d e f g h);
-                    turn!(5, g h a b c d e f);
-                    turn!(6, e f g h a b c d);
-                    turn!(7, c d e f g h a b);
                 }
                 for (word, add) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
                     *word = word.wrapping_add(add);
                 }
             }
         }
-    }
-
-    /// Four words as a vector, word `i` in lane `i`.
-    #[inline]
-    #[target_feature(enable = "avx2")]
-    fn four_wide(words: &[u64; 4]) -> __m256i {
-        let [a, b, c, d] = words.map(u64::cast_signed);
-        _mm256_set_epi64x(d, c, b, a)
-    }
-
-    /// SHA-384 and SHA-512 with `vsha512rnds2`, which makes two rounds, and
-    /// `vsha512msg1` and `vsha512msg2`, which extend the schedule by four words
-    /// (FIPS 180-4 §6.4.2). The state is held as the lanes F E B A and H G D C,
-    /// the order the round instruction takes.
-    #[target_feature(enable = "sha512,avx2")]
-    pub(super) fn sha512_rounds_kernel(state: &mut [u64; 8], whole: &[u8], tail: &[u8]) {
-        let reverse = _mm256_broadcastsi128_si256(_mm_set_epi8(
-            8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7,
-        ));
-        let [a, b, c, d, e, f, g, h] = *state;
-        let mut abef = four_wide(&[f, e, b, a]);
-        let mut cdgh = four_wide(&[h, g, d, c]);
-        for input in [whole, tail] {
-            for block in input.as_chunks::<128>().0 {
-                let (before_abef, before_cdgh) = (abef, cdgh);
-                let mut w = [_mm256_setzero_si256(); 4];
-                let (words, _) = block.as_chunks::<8>();
-                let (quarters, _) = words.as_chunks::<4>();
-                for (quarter, bytes) in w.iter_mut().zip(quarters) {
-                    let raw = four_wide(&bytes.map(u64::from_le_bytes));
-                    *quarter = _mm256_shuffle_epi8(raw, reverse);
-                }
-                for (group, constants) in K64.as_chunks::<16>().0.iter().enumerate() {
-                    let (constants, _) = constants.as_chunks::<4>();
-                    macro_rules! rounds {
-                        ($i:literal) => {
-                            if group > 0 {
-                                let next = _mm256_castsi256_si128(w[($i + 1) & 3]);
-                                let (two_back, last) = (w[($i + 2) & 3], w[($i + 3) & 3]);
-                                // The words seven back span the last two old groups.
-                                let across = _mm256_permute2x128_si256::<0x21>(two_back, last);
-                                let seven_back = _mm256_alignr_epi8::<8>(across, two_back);
-                                let low = _mm256_sha512msg1_epi64(w[$i], next);
-                                w[$i] = _mm256_sha512msg2_epi64(
-                                    _mm256_add_epi64(low, seven_back),
-                                    last,
-                                );
-                            }
-                            let sum = _mm256_add_epi64(w[$i], four_wide(&constants[$i]));
-                            let early = _mm256_castsi256_si128(sum);
-                            let late = _mm256_extracti128_si256::<1>(sum);
-                            cdgh = _mm256_sha512rnds2_epi64(cdgh, abef, early);
-                            abef = _mm256_sha512rnds2_epi64(abef, cdgh, late);
-                        };
-                    }
-                    rounds!(0);
-                    rounds!(1);
-                    rounds!(2);
-                    rounds!(3);
-                }
-                abef = _mm256_add_epi64(abef, before_abef);
-                cdgh = _mm256_add_epi64(cdgh, before_cdgh);
-            }
-        }
-        *state = [
-            _mm256_extract_epi64::<3>(abef),
-            _mm256_extract_epi64::<2>(abef),
-            _mm256_extract_epi64::<3>(cdgh),
-            _mm256_extract_epi64::<2>(cdgh),
-            _mm256_extract_epi64::<1>(abef),
-            _mm256_extract_epi64::<0>(abef),
-            _mm256_extract_epi64::<1>(cdgh),
-            _mm256_extract_epi64::<0>(cdgh),
-        ]
-        .map(i64::cast_unsigned);
     }
 
     /// Exchanges the rows and columns of a square of words: word `j` of result

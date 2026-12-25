@@ -361,7 +361,7 @@ fn cavp_messages_in_one_batch() {
     for path in Sha256BatchBackend::all_available() {
         let mut batch = Sha256Batch::new();
         for message in &messages {
-            assert!(batch.push([message.as_slice()]));
+            assert_eq!(batch.push([message.as_slice()]), Ok(()));
         }
         let (digests, count) = batch.finish_reset_with_backend(path).expect("available");
         assert_eq!(count, messages.len());

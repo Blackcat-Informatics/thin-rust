@@ -28,8 +28,10 @@
 //! caller hashes, and how it separates one kind of message from another, stays
 //! with the caller: the crate adds no prefix, length or label.
 //!
-//! No operation can fail, so the crate has no error type. An item that names an
-//! execution path answers `None` where that path cannot run.
+//! Hashing cannot fail. Three things can be refused: a batch answers a message
+//! it cannot take with a [`PushError`], an item that names an execution path
+//! answers `None` where that path cannot run, and
+//! [`Digest::finalize_reset`] panics on an output that is too short.
 //!
 //! # The `std` feature
 //!
@@ -72,7 +74,8 @@
 //! It holds the calls into the functions compiled for a processor feature,
 //! each made only once the feature is known to be there. The functions
 //! themselves are safe. The portable path is built on every target and
-//! contains no unsafe code, and a WebAssembly build has none at all.
+//! contains no unsafe code. A build for WebAssembly, or for any target other
+//! than x86-64 and little-endian 64-bit Arm, has none at all.
 
 #![deny(unsafe_code)]
 #![no_std]
@@ -86,7 +89,10 @@ mod block;
 mod digest;
 mod hasher;
 #[cfg_attr(
-    not(target_family = "wasm"),
+    any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_endian = "little")
+    ),
     expect(
         unsafe_code,
         reason = "the optimal form beside a safe base path: each block carries its proof"
@@ -97,7 +103,7 @@ mod portable;
 mod secret;
 
 pub use backend::{Sha256Backend, Sha256BatchBackend, Sha512Backend};
-pub use batch::Sha256Batch;
+pub use batch::{PushError, Sha256Batch};
 pub use digest::{Digest, MAX_OUTPUT_LEN};
 pub use hasher::{Sha224, Sha256, Sha384, Sha512};
 

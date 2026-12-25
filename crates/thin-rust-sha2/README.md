@@ -40,8 +40,8 @@ assert_eq!(out[..len], Sha512::digest(b"abc"));
 
 // Short messages together, returned in the order they came.
 let mut batch = Sha256Batch::new();
-assert!(batch.push([b"a".as_slice(), b"bc"]));
-assert!(batch.push([b"def".as_slice()]));
+assert_eq!(batch.push([b"a".as_slice(), b"bc"]), Ok(()));
+assert_eq!(batch.push([b"def".as_slice()]), Ok(()));
 let (digests, count) = batch.finish_reset();
 assert_eq!(digests[..count], [digest, Sha256::digest(b"def")]);
 ```
@@ -60,12 +60,13 @@ stream. The `Digest` trait gives the streaming calls through a
 `&mut dyn Digest` and can reset a hasher for the next message.
 
 `Sha256Batch` takes sixteen messages of up to 503 bytes each, in parts if the
-caller has them that way. `push` answers `false` for a full batch or a longer
-message and keeps what it has. `Sha256Batch::is_parallel` says whether the
-processor gains from it.
+caller has them that way. `push` refuses a message with a `PushError` and
+keeps what it has. `Full` asks the caller to empty the batch first, and
+`TooLong` to hash that message alone. `Sha256Batch::is_parallel` says whether
+the processor gains from a batch.
 
 The crate hashes the bytes it is given and adds no prefix, length or label.
-Hashing cannot fail, so there is no error type. The two sizes shortened from
+Hashing cannot fail. The two sizes shortened from
 SHA-512, SHA-512/224 and SHA-512/256, are not included.
 
 ## The `std` feature

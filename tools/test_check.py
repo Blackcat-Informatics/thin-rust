@@ -141,11 +141,21 @@ class UnsafePolicy(unittest.TestCase):
         "}\n"
     )
 
-    def accelerated(self, lib=LIBRARY, kernel=KERNEL, safe="fn f() {}\n", main=check.FORBID):
+    WASM_FREE = 'not(target_family = "wasm")'
+    X86_OR_ARM = 'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))'
+
+    def accelerated(
+        self,
+        lib=LIBRARY,
+        kernel=KERNEL,
+        safe="fn f() {}\n",
+        main=check.FORBID,
+        condition=WASM_FREE,
+    ):
         package = self.package(lib=lib, main=main)
         (self.root / "kernel.rs").write_text(kernel)
         (self.root / "safe.rs").write_text(safe)
-        with patch.dict(check.KERNELS, {"thin-rust-a": "kernel.rs"}, clear=True):
+        with patch.dict(check.KERNELS, {"thin-rust-a": ("kernel.rs", condition)}, clear=True):
             check.check_unsafe({"thin-rust-a": package})
 
     def test_a_declared_kernel_may_hold_proved_unsafe_blocks(self):
@@ -165,9 +175,9 @@ class UnsafePolicy(unittest.TestCase):
             ("main.rs: start this", {"main": check.DENY}),
             ("mod kernel alone", {"lib": library.replace("mod kernel", "mod other")}),
             ("mod kernel alone", {"lib": library.replace("expect", "allow")}),
-            ("free of unsafe code", {"lib": library.replace('"wasm"', '"unix"')}),
+            ("other target free", {"lib": library.replace('"wasm"', '"unix"')}),
             (
-                "free of unsafe code",
+                "other target free",
                 {"lib": library.replace('"wasm"', '"unix"') + '// not(target_family = "wasm")\n'},
             ),
             ("change the unsafe_code lint", {"safe": "#[expect(unsafe_code)]\nfn f() {}\n"}),
@@ -190,6 +200,51 @@ class UnsafePolicy(unittest.TestCase):
                     self.assertRaisesRegex(SystemExit, "does not read"),
                 ):
                     self.accelerated(**{file: source})
+
+    def test_the_library_states_the_condition_of_its_kernel(self):
+        formatted = (
+            'any(\n        target_arch = "x86_64",\n'
+            '        all(target_arch = "aarch64", target_endian = "little"),\n    )'
+        )
+        own = self.LIBRARY.replace(self.WASM_FREE, formatted)
+        self.accelerated(lib=own, condition=self.X86_OR_ARM)
+        for lib, condition in (
+            (own, self.WASM_FREE),
+            (self.LIBRARY, self.X86_OR_ARM),
+            (own.replace("x86_64", "x86"), self.X86_OR_ARM),
+            (own.replace("x86_64", "x86 _64"), self.X86_OR_ARM),
+            (own.replace("any(", "any(unix, "), self.X86_OR_ARM),
+            (own.replace("any(", "any(/* all */"), self.X86_OR_ARM),
+        ):
+            with self.subTest(lib=lib), self.assertRaisesRegex(SystemExit, "every other target free"):
+                self.accelerated(lib=lib, condition=condition)
+
+    def test_no_kernel_condition_admits_webassembly(self):
+        for condition in (
+            self.WASM_FREE,
+            self.X86_OR_ARM,
+            'all(unix, not(any(target_family = "wasm", target_os = "none")))',
+        ):
+            with self.subTest(condition=condition):
+                self.assertTrue(check.excludes_wasm(condition))
+        for condition in (
+            "unix",
+            "all()",
+            'target_family = "wasm"',
+            'target_arch = "wasm32"',
+            'not(target_arch = "wasm32")',
+            'not(target_family = "unix")',
+            'not(all(target_family = "wasm", target_os = "none"))',
+            'any(target_arch = "x86_64", target_endian = "little")',
+            'not(target_arch = "x86_64")',
+        ):
+            kernels = {"thin-rust-a": ("kernel.rs", condition)}
+            with (
+                self.subTest(condition=condition),
+                patch.dict(check.KERNELS, kernels, clear=True),
+                self.assertRaisesRegex(SystemExit, "may include WebAssembly"),
+            ):
+                check.check_kernel_list({"thin-rust-a": {}})
 
     def test_a_safety_comment_states_a_proof(self):
         for proof in ("// SAFETY:", "// SAFETY: ", "// SAFETY:  \n// "):

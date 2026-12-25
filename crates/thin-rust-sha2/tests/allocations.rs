@@ -64,10 +64,11 @@ fn a_batch_allocates_nothing_on_any_path() {
         let mut batch = Sha256Batch::new();
         for path in Sha256BatchBackend::all_available() {
             for _ in 0..Sha256Batch::CAPACITY {
-                assert!(batch.push([black_box(b"abc".as_slice())]));
+                assert!(batch.push([black_box(b"abc".as_slice())]).is_ok());
             }
+            assert!(batch.push([black_box(b"abc".as_slice())]).is_err());
             assert!(batch.finish_reset_with_backend(path).is_some());
-            assert!(batch.push([black_box(b"abc".as_slice())]));
+            assert!(batch.push([black_box(b"abc".as_slice())]).is_ok());
             assert_eq!(batch.finish_reset().0[0], Sha256::digest(b"abc"));
         }
     });

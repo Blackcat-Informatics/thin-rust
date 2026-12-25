@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_sha2::{
-    Digest, MAX_OUTPUT_LEN, Sha224, Sha256, Sha256Backend, Sha256Batch, Sha256BatchBackend, Sha384,
-    Sha512, Sha512Backend,
+    Digest, MAX_OUTPUT_LEN, PushError, Sha224, Sha256, Sha256Backend, Sha256Batch,
+    Sha256BatchBackend, Sha384, Sha512, Sha512Backend,
 };
 
 const LONGEST: usize = 260;
@@ -74,9 +74,13 @@ fn main() {
 
     let mut batch = Sha256Batch::new();
     for path in Sha256BatchBackend::all_available() {
-        assert!(batch.push([b"a".as_slice(), b"bc"]));
-        assert!(!batch.push([[0; Sha256Batch::MAX_INPUT_LEN + 1].as_slice()]));
-        assert!(batch.push([[7; 200].as_slice()]));
+        assert_eq!(batch.push([b"a".as_slice(), b"bc"]), Ok(()));
+        let limit = Sha256Batch::MAX_INPUT_LEN;
+        assert_eq!(
+            batch.push([[0; Sha256Batch::MAX_INPUT_LEN + 1].as_slice()]),
+            Err(PushError::TooLong { limit })
+        );
+        assert_eq!(batch.push([[7; 200].as_slice()]), Ok(()));
         let Some((digests, 2)) = batch.finish_reset_with_backend(path) else {
             unreachable!("the path is available and holds two messages")
         };

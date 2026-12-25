@@ -12,7 +12,8 @@ mod support;
 
 use support::{WIDTHS, Width, finish};
 use thin_rust_sha2::{
-    Digest, Sha256, Sha256Backend, Sha256Batch, Sha256BatchBackend, Sha512, Sha512Backend,
+    Digest, PushError, Sha256, Sha256Backend, Sha256Batch, Sha256BatchBackend, Sha512,
+    Sha512Backend,
 };
 
 /// `len` bytes without a short period.
@@ -111,7 +112,7 @@ fn a_batch_gives_the_digest_of_each_message_in_order() {
             let (now, later) = rest.split_at(rest.len().min(size));
             for &len in now {
                 let (head, tail) = data[..len].split_at(len / 3);
-                assert!(batch.push([head, &[], tail]));
+                assert_eq!(batch.push([head, &[], tail]), Ok(()));
             }
             let (digests, count) = match path {
                 Some(path) => batch.finish_reset_with_backend(path).expect("available"),
@@ -132,17 +133,31 @@ fn a_batch_gives_the_digest_of_each_message_in_order() {
 }
 
 #[test]
-fn a_refused_message_changes_no_accepted_one() {
+fn a_refusal_names_its_cause_and_changes_no_accepted_message() {
     let long = [0xc3; Sha256Batch::MAX_INPUT_LEN + 1];
+    let too_long = Err(PushError::TooLong {
+        limit: Sha256Batch::MAX_INPUT_LEN,
+    });
+    let full = Err(PushError::Full {
+        limit: Sha256Batch::CAPACITY,
+    });
     let mut batch = Sha256Batch::new();
-    assert!(batch.push([b"abc".as_slice()]));
+    assert!(batch.is_empty());
+    assert_eq!(batch.push([b"abc".as_slice()]), Ok(()));
     let (head, tail) = long.split_at(301);
-    assert!(!batch.push([head, tail]));
-    for _ in 1..Sha256Batch::CAPACITY {
-        assert!(batch.push([head, &tail[1..]]));
+    assert_eq!(batch.push([head, tail]), too_long);
+    for held in 1..Sha256Batch::CAPACITY {
+        assert_eq!((batch.len(), batch.is_full()), (held, false));
+        assert_eq!(batch.push([head, &tail[1..]]), Ok(()));
     }
-    assert!(!batch.push([b"full".as_slice()]));
+    assert!(batch.is_full());
+    assert_eq!(batch.push([b"full".as_slice()]), full);
+    assert_eq!(batch.push([head, tail]), full);
     let (digests, count) = batch.finish_reset();
+    // A caller that empties the batch and tries again learns that this
+    // message never fits.
+    assert!(batch.is_empty());
+    assert_eq!(batch.push([head, tail]), too_long);
     assert_eq!(count, Sha256Batch::CAPACITY);
     assert_eq!(digests[0], Sha256::digest(b"abc"));
     assert_eq!(digests[1..], [Sha256::digest(&long[1..]); 15]);
@@ -151,7 +166,7 @@ fn a_refused_message_changes_no_accepted_one() {
 /// The features of the processor decide with the `std` feature, and those of
 /// the build target without it.
 #[test]
-fn the_selected_path_is_the_fastest_that_was_measured() {
+fn the_selected_path_follows_the_features_of_the_processor() {
     macro_rules! has {
         ($arch:literal, $detected:ident: $($feature:tt)+) => {{
             #[cfg(all(feature = "std", target_arch = $arch))]

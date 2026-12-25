@@ -7,8 +7,8 @@ use crate::batch::{Digests, LANES, Lanes, one_by_one};
 use crate::kernel::{self, Sha256Blocks, Sha512Blocks};
 use crate::portable::{compress32, compress64};
 
-/// A family of paths. `selects` lists the paths that may be selected, the
-/// fastest first.
+/// A family of paths. `selects` lists the paths other than the portable one
+/// in the order of preference.
 macro_rules! family {
     (
         $(#[$meta:meta])*
@@ -117,10 +117,6 @@ family!(
         /// An AVX-512 message schedule, two words in a vector, with rounds on
         /// the general registers, x86-64 with `avx512f`, `avx512vl` and `bmi2`.
         X86Avx512Vl = "x86-avx512vl",
-        /// The x86 SHA512 extension, x86-64 with `sha512` and `avx2`. No
-        /// measurement of it exists, so it is never
-        /// [selected](Self::selected).
-        X86Sha512 = "x86-sha512",
         /// The Armv8 SHA512 instructions, little-endian 64-bit Arm with `sha3`.
         Aarch64Sha512 = "aarch64-sha512",
         /// Rounds on the general registers; always available.
@@ -182,10 +178,13 @@ impl Sha256BatchBackend {
 
     /// The faster path for messages of these numbers of blocks.
     pub(crate) fn selected_for(blocks: &[u8; LANES]) -> Self {
-        // The measured numbers of equal messages from which the lanes win.
+        // The number of equal messages from which the lanes win or tie at
+        // every measured length. The serial path is faster in a build whose target
+        // has AVX, which moves the number up.
         let lanes_that_pay = match Sha256Backend::selected() {
             Sha256Backend::Portable => 2,
-            _ => 8,
+            _ if cfg!(target_feature = "avx") => 8,
+            _ => 6,
         };
         let total: usize = blocks.iter().copied().map(usize::from).sum();
         let longest = blocks.iter().copied().max().map_or(0, usize::from);

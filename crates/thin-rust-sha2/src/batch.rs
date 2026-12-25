@@ -30,16 +30,19 @@ pub(crate) type Digests = [[u8; 32]; LANES];
 /// rounds.
 ///
 /// ```
-/// use thin_rust_sha2::{Sha256, Sha256Batch};
+/// use thin_rust_sha2::{PushError, Sha256, Sha256Batch};
 ///
 /// let mut batch = Sha256Batch::new();
-/// assert!(batch.push([b"a".as_slice(), b"bc"]));
-/// assert!(batch.push([b"".as_slice()]));
-/// // Too long: the caller hashes it alone.
-/// assert!(!batch.push([[0; Sha256Batch::MAX_INPUT_LEN + 1].as_slice()]));
+/// batch.push([b"a".as_slice(), b"bc"])?;
+/// batch.push([b"".as_slice()])?;
+/// // No batch takes this one: the caller hashes it alone.
+/// let long = [0; Sha256Batch::MAX_INPUT_LEN + 1];
+/// let limit = Sha256Batch::MAX_INPUT_LEN;
+/// assert_eq!(batch.push([long.as_slice()]), Err(PushError::TooLong { limit }));
 ///
 /// let (digests, count) = batch.finish_reset();
 /// assert_eq!(digests[..count], [Sha256::digest(b"abc"), Sha256::digest(b"")]);
+/// # Ok::<(), PushError>(())
 /// ```
 pub struct Sha256Batch {
     lanes: SecretBytes<LANES_LEN>,
@@ -76,20 +79,47 @@ impl Sha256Batch {
         )
     }
 
-    /// Adds one message, given as the parts that make it up in order. `false`,
-    /// with the accepted messages unchanged, when the batch is full or the
-    /// message is longer than [`MAX_INPUT_LEN`](Self::MAX_INPUT_LEN).
+    /// The number of messages the batch holds.
     #[must_use]
-    pub fn push<'a>(&mut self, parts: impl IntoIterator<Item = &'a [u8]>) -> bool {
-        if self.count == LANES {
-            return false;
+    pub const fn len(&self) -> usize {
+        self.count
+    }
+
+    /// Whether the batch holds no message.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// Whether the batch holds [`CAPACITY`](Self::CAPACITY) messages and takes
+    /// no other until it is emptied.
+    #[must_use]
+    pub const fn is_full(&self) -> bool {
+        self.count == LANES
+    }
+
+    /// Adds one message, given as the parts that make it up in order.
+    ///
+    /// # Errors
+    ///
+    /// The accepted messages are unchanged by a refusal.
+    ///
+    /// - [`PushError::Full`] when the batch [is full](Self::is_full), whatever
+    ///   the length of the message.
+    /// - [`PushError::TooLong`] when the batch has room and the message is
+    ///   longer than [`MAX_INPUT_LEN`](Self::MAX_INPUT_LEN).
+    pub fn push<'a>(&mut self, parts: impl IntoIterator<Item = &'a [u8]>) -> Result<(), PushError> {
+        if self.is_full() {
+            return Err(PushError::Full { limit: LANES });
         }
         let start = self.count * LANE_LEN;
         let lane = &mut self.lanes[start..start + LANE_LEN];
         let mut filled = 0;
         for part in parts {
             if part.len() > Self::MAX_INPUT_LEN - filled {
-                return false;
+                return Err(PushError::TooLong {
+                    limit: Self::MAX_INPUT_LEN,
+                });
             }
             lane[filled..filled + part.len()].copy_from_slice(part);
             filled += part.len();
@@ -107,7 +137,7 @@ impl Sha256Batch {
             self.blocks[self.count] = used as u8;
         }
         self.count += 1;
-        true
+        Ok(())
     }
 
     /// The digests of the messages in the order they came, and their number.
@@ -116,9 +146,11 @@ impl Sha256Batch {
     ///
     /// A parallel path takes the time of its longest message whatever the
     /// others are. The messages take it when their blocks, padding included,
-    /// number at least eight times those of the longest message, or twice
-    /// where [`Sha256Backend::selected`](crate::Sha256Backend::selected) is
-    /// the portable path. One message follows the other otherwise.
+    /// number at least six times those of the longest message, or eight times
+    /// in a build whose target has AVX. Where
+    /// [`Sha256Backend::selected`](crate::Sha256Backend::selected) is the
+    /// portable path, twice is enough. One message follows the other
+    /// otherwise.
     pub fn finish_reset(&mut self) -> ([[u8; 32]; LANES], usize) {
         let path = Sha256BatchBackend::selected_for(&self.blocks);
         match self.finish_reset_with_backend(path) {
@@ -155,6 +187,38 @@ pub(crate) fn one_by_one(compress: Sha256Blocks, lanes: &Lanes, blocks: &[u8; LA
     }
     digests
 }
+
+/// Why [`Sha256Batch::push`] refused a message.
+///
+/// Making and showing a refusal allocates nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PushError {
+    /// The batch holds as many messages as it can. It takes the message once
+    /// it is emptied, unless the message is too long.
+    Full {
+        /// The number of messages a batch takes, [`Sha256Batch::CAPACITY`].
+        limit: usize,
+    },
+    /// The message is longer than any batch takes. Hash it with
+    /// [`Sha256::digest`](crate::Sha256::digest); a retry is refused again.
+    TooLong {
+        /// The length in bytes of the longest message a batch takes,
+        /// [`Sha256Batch::MAX_INPUT_LEN`].
+        limit: usize,
+    },
+}
+
+impl fmt::Display for PushError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Full { limit } => write!(f, "the batch already holds {limit} messages"),
+            Self::TooLong { limit } => write!(f, "the message is longer than {limit} bytes"),
+        }
+    }
+}
+
+impl core::error::Error for PushError {}
 
 impl Default for Sha256Batch {
     fn default() -> Self {

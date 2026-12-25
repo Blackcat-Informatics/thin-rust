@@ -71,15 +71,19 @@ DEV_TOOLS = {"thin-rust-alloc-probe"}
 # The one module of a shipped crate that may contain unsafe code, and only where
 # that is the optimal way to do the task and the base path, which WebAssembly
 # uses, does the same task without it. Every other shipped crate contains none.
+# Beside the module stands the condition of the targets on which it holds unsafe
+# code, as the library root states it. No condition admits WebAssembly.
 KERNELS = {
-    "thin-rust-hex": "src/kernel.rs",
-    "thin-rust-sha2": "src/kernel.rs",
+    "thin-rust-hex": ("src/kernel.rs", 'not(target_family = "wasm")'),
+    "thin-rust-sha2": (
+        "src/kernel.rs",
+        'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
+    ),
 }
 
 
 FORBID = "#![forbid(unsafe_code)]"
 DENY = "#![deny(unsafe_code)]"
-WASM_FREE = 'not(target_family = "wasm")'
 COMMENTS = re.compile(r"(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
 
 
@@ -88,6 +92,48 @@ OPAQUE = re.compile(
     r"""//[^\n]*|/\*.*?\*/|\b[bc]?r(#*)".*?"\1|"(?:\\.|[^"\\])*"|'(?:\\[^\n]+?|[^'\\\n])'""",
     re.DOTALL,
 )
+
+
+def tokens(condition):
+    """Split a cfg condition, so that its layout does not count.
+
+    A trailing comma of a list is layout. Every other byte is part of a token.
+    """
+    found = re.findall(r'"[^"]*"|\w+|[^\w\s]', condition)
+    return [
+        token
+        for token, after in zip(found, [*found[1:], ""])
+        if (token, after) != (",", ")")
+    ]
+
+
+def excludes_wasm(condition):
+    """Tell whether a cfg condition is certain to be false on WebAssembly."""
+
+    def read(rest):
+        name = rest.pop(0)
+        if rest[:1] == ["="]:
+            value = rest[1]
+            del rest[:2]
+            wasm = value == '"wasm"' if name == "target_family" else value.startswith('"wasm')
+            # Certain to be false there, and certain to be true there.
+            return name == "target_arch" and not wasm, name == "target_family" and wasm
+        if rest[:1] != ["("]:
+            return False, False
+        parts = []
+        while rest.pop(0) != ")":
+            if rest[0] != ")":
+                parts.append(read(rest))
+        never, always = zip(*parts) if parts else ((), ())
+        if name == "not" and len(parts) == 1:
+            return always[0], never[0]
+        if name == "all":
+            return any(never), all(always)
+        if name == "any":
+            return all(never), any(always)
+        return False, False
+
+    return read(tokens(condition))[0]
 
 
 def starts_with(source, attribute):
@@ -138,7 +184,7 @@ def check_unsafe(packages):
     for name, pkg in packages.items():
         if name in DEV_TOOLS:
             continue
-        kernel = KERNELS.get(name)
+        kernel, condition = KERNELS.get(name, (None, None))
         library = None
         for target in pkg["targets"]:
             path = Path(target["src_path"])
@@ -163,7 +209,7 @@ def check_unsafe(packages):
         module = root / kernel
         require(module.is_file(), f"{module}: missing kernel module")
         allowance = re.compile(
-            r"#\[cfg_attr\(\s*(not\(\s*target_family\s*=\s*\))\s*,\s*expect\(\s*unsafe_code\s*,"
+            r"#\[cfg_attr\(\s*([^\[\]]*?)\s*,\s*expect\(\s*unsafe_code\s*,"
             r"\s*reason\s*=[\s,]*\)\s*,?\s*\)\]\s*mod\s+"
             + re.escape(module.stem)
             + r"\s*;"
@@ -187,11 +233,11 @@ def check_unsafe(packages):
                 require(
                     len(found := list(allowance.finditer(code))) == 1,
                     f"{path}: expect unsafe_code with a reason on mod {module.stem} alone,"
-                    " outside WebAssembly",
+                    f" under {condition}",
                 )
                 require(
-                    source[slice(*found[0].span(1))] == WASM_FREE,
-                    f"{path}: keep the WebAssembly build free of unsafe code with {WASM_FREE}",
+                    tokens(source[slice(*found[0].span(1))]) == tokens(condition),
+                    f"{path}: keep every other target free of unsafe code with {condition}",
                 )
                 code = allowance.sub("", code)
             for attribute in (FORBID, DENY):
@@ -203,9 +249,14 @@ def check_unsafe(packages):
 
 
 def check_kernel_list(packages):
-    """Refuse a kernel declared for a crate that does not exist."""
+    """Refuse a kernel of an unknown crate or one that WebAssembly would have."""
     unknown = sorted(KERNELS.keys() - packages.keys())
     require(not unknown, f"tools/check.py: kernel of an unknown crate: {unknown}")
+    for name, (_, condition) in KERNELS.items():
+        require(
+            excludes_wasm(condition),
+            f"tools/check.py: the kernel condition of {name} may include WebAssembly: {condition}",
+        )
 
 
 def check_dev_tool_edges(packages):
