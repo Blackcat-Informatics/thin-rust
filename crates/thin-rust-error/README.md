@@ -9,21 +9,54 @@ message, a clone or an allocation. The error stays the owner of every value
 the visitor receives.
 
 The crate has no dependency and no unsafe code. It builds for
-`wasm32-unknown-unknown`.
+`wasm32-unknown-unknown`, and without its default feature for targets
+that have `core` only.
 
 ```toml
 [dependencies]
 thin-rust-error = "0.1"
 ```
 
-## Producing an error
+## The `std` feature
 
-Implement `StructuredError` with `error_visit!`. The macro matches every
-variant and names every field in its pattern, so a new variant or field
-fails to compile until the pattern lists it.
+| Form | Dependency line | Holds |
+| --- | --- | --- |
+| Default | `thin-rust-error = "0.1"` | Everything below |
+| `core` only | `thin-rust-error = { version = "0.1", default-features = false }` | The traits, `ErrorValue`, `visit_list`, the three macros, `inspect` and the implementations for the values of `core` |
+
+The feature adds the implementations for `String`, `TryReserveError`,
+`SystemTimeError`, `std::io::ErrorKind` and `std::io::Error`, and the items
+`IoFailure`, `io_error` and `io_error_kind_name`. Only this crate can
+implement its trait for a type of the standard library, so these cannot
+live elsewhere. The feature changes no other item. A build with `alloc`
+and no `std` does not get the implementations for `String` and
+`TryReserveError`.
+
+## Cost
+
+- Nothing runs until an error is visited.
+- An error type gains no field. `Result<T, E>` is as wide as the caller's
+  `E`.
+- A visit allocates nothing. It makes one dynamic call for each event,
+  and a producer written with `error_visit!` or `visit_list` makes one
+  more, `is_stopped`, before each field and list entry. The indirection
+  lets a cause nest as `&dyn StructuredError` and keeps one compiled
+  `visit` for each error type.
+- An `ErrorValue` is at most 32 bytes. An `IoFailure` is one pointer.
+
+[OPTIMIZATIONS](OPTIMIZATIONS.md) names each allocation the `std` items
+make.
+
+## Example
+
+A producer defines an error and reports its code and fields. A consumer
+that wants one field stops at it.
 
 ```rust
-use thin_rust_error::StructuredError;
+use core::convert::Infallible;
+use thin_rust_error::{
+    ControlledVisitor, ErrorValue, Flow, Inspection, StructuredError, inspect,
+};
 
 pub enum Refusal {
     TooLong { length: usize, limit: usize },
@@ -39,12 +72,69 @@ impl StructuredError for Refusal {
         Empty => "empty" {},
     }
 }
+
+/// Reads the limit of a refusal and nothing after it.
+#[derive(Default)]
+struct Limit(Option<u128>);
+
+impl<'error> ControlledVisitor<'error> for Limit {
+    type Failure = Infallible;
+
+    fn variant(&mut self, code: &'static str) -> Result<Flow, Infallible> {
+        // Another refusal has no limit to read.
+        Ok(if code == "too-long" { Flow::Continue } else { Flow::Stop })
+    }
+
+    fn value(
+        &mut self,
+        name: Option<&'static str>,
+        value: ErrorValue<'error>,
+    ) -> Result<Flow, Infallible> {
+        if let (Some("limit"), ErrorValue::ByteCount(limit)) = (name, value) {
+            self.0 = Some(limit);
+            return Ok(Flow::Stop);
+        }
+        Ok(Flow::Continue)
+    }
+
+    fn begin_list(&mut self, _: Option<&'static str>, _: usize) -> Result<Flow, Infallible> {
+        Ok(Flow::Skip)
+    }
+
+    fn end_list(&mut self) -> Result<Flow, Infallible> {
+        Ok(Flow::Continue)
+    }
+
+    fn begin_record(
+        &mut self,
+        _: Option<&'static str>,
+        _: &'static str,
+    ) -> Result<Flow, Infallible> {
+        Ok(Flow::Skip)
+    }
+
+    fn end_record(&mut self) -> Result<Flow, Infallible> {
+        Ok(Flow::Continue)
+    }
+}
+
+let refusal = Refusal::TooLong { length: 9, limit: 8 };
+let mut limit = Limit::default();
+assert_eq!(inspect(&refusal, &mut limit), Ok(Inspection::Stopped));
+assert_eq!(limit.0, Some(8));
 ```
+
+## Producing an error
+
+Implement `StructuredError` with `error_visit!`. The macro matches every
+variant and names every field in its pattern, so a new variant or field
+fails to compile until the pattern lists it.
 
 A field is `"name" => Kind(value)` for a kind of `ErrorValue`,
 `"name" => Absent`, `"name" => List(iterator)` or `"name" => Value(value)`
 for a value built by an expression. For a struct, write
-`@record self { every, field } => "code" { ... }`.
+`@record self { every, field } => "code" { ... }`, and for a tuple struct
+`@tuple self (every, field) => "code" { ... }`.
 
 `error_sources!` implements `std::error::Error::source` from the variants
 that hold a cause. The source is the original value: its address and type
@@ -98,7 +188,8 @@ normalizes.
 ## Standard-library errors
 
 The crate implements `StructuredError` for the standard parse, conversion,
-UTF-8, time and I/O errors. `io_error` carries a structured cause through
+UTF-8, time and I/O errors. The rows for a `std` path and for `String`
+need the `std` feature. `io_error` carries a structured cause through
 `std::io::Error`, and `IoFailure` captures an I/O error once, shares it
 without cloning and keeps its kind, OS code and original cause.
 `io_error_kind_name` gives a portable name for each stable I/O category.
@@ -123,6 +214,10 @@ The codes and fields the crate reports are part of its interface.
 | `u32` and `usize` | `unsigned-evidence` | `value`, unsigned |
 | `str` and `String` | `text-value` | `text` |
 | A pair of two values | `pair` | `first` and `second`, records |
+
+`std::io::Error` reports `kind` as record events and `message` as absent.
+`IoFailure` reports `kind` as a borrowed record and `message` as the
+captured text of an opaque error.
 
 A `native_discriminant` is the compiler's own number for the category. It
 identifies a category within one build and is not a stable code.

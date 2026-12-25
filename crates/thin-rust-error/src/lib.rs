@@ -12,51 +12,55 @@
 //! [`ErrorVisitor`] receives every field. [`ControlledVisitor`] and
 //! [`inspect`] add skipping, early stop and a visitor failure for a consumer
 //! that needs them. A producer needs no change for either.
+//!
+//! # Cost
+//!
+//! Nothing runs until an error is visited. An error type gains no field and
+//! no size from this crate: [`StructuredError`] is implemented on the
+//! caller's own type, so `Result<T, E>` is as wide as the caller's `E` makes
+//! it. A visit allocates nothing. It makes one dynamic call for each event,
+//! through `&mut dyn ErrorVisitor`, and a producer written with
+//! [`error_visit!`](crate::error_visit) or [`visit_list`] makes one more,
+//! [`ErrorVisitor::is_stopped`], before each field and list entry and once
+//! at the end of a list. A record of three fields is four events and three
+//! such queries. That indirection
+//! lets a nested cause be held as `&dyn StructuredError` and keeps one
+//! compiled `visit` for each error type, however many visitors read it.
+//! [`ErrorValue`] is at most 32 bytes and is passed by value.
+//!
+//! # The `std` feature
+//!
+//! The crate links `core` only. The default feature `std` adds the
+//! implementations for `String`, `TryReserveError`, `SystemTimeError`,
+//! `std::io::ErrorKind` and `std::io::Error`, and the items `IoFailure`,
+//! `io_error` and `io_error_kind_name`. Only this crate can implement its
+//! trait for those types, which is why the feature exists. It changes no
+//! other item. The crate has this one feature on purpose: a build with
+//! `alloc` and no `std` does not get the implementations for `String` and
+//! `TryReserveError`, and reports such a value through its own field.
 
 #![forbid(unsafe_code)]
+#![no_std]
+
+#[cfg(feature = "std")]
+extern crate std;
 
 mod control;
 mod convert;
+#[cfg(feature = "std")]
+mod host;
+#[cfg(feature = "std")]
 mod io;
+mod macros;
+mod standard;
 pub use control::{ControlledVisitor, Flow, Inspection, inspect};
-pub use io::{IoFailure, io_error};
 
-/// Implement the standard error source chain from single-field enum variants
-/// or a native-cause accessor (`error_sources!(Type, native accessor)`). Other
-/// enum variants have no underlying error. The original cause is borrowed
-/// without rendering, cloning or type erasure beyond the Error trait.
-/// Named fields and nested variants use `patterns Pattern => cause` arms.
-#[macro_export]
-macro_rules! error_sources {
-    ($kind:ty, patterns $($pattern:pat => $cause:expr),+ $(,)?) => {
-        impl ::core::error::Error for $kind {
-            fn source(&self) -> Option<&(dyn ::core::error::Error + 'static)> {
-                match self {
-                    $($pattern => Some($cause),)+
-                    _ => None,
-                }
-            }
-        }
-    };
-    ($kind:ty, native $method:ident) => {
-        impl ::core::error::Error for $kind {
-            fn source(&self) -> Option<&(dyn ::core::error::Error + 'static)> {
-                self.$method()
-                    .map(|cause| cause as &dyn ::core::error::Error)
-            }
-        }
-    };
-    ($kind:ty, $($variant:ident),+ $(,)?) => {
-        impl ::core::error::Error for $kind {
-            fn source(&self) -> Option<&(dyn ::core::error::Error + 'static)> {
-                match self {
-                    $(Self::$variant(cause) => Some(cause),)+
-                    _ => None,
-                }
-            }
-        }
-    };
-}
+/// Compiles the examples of the README as documentation tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+#[cfg(feature = "std")]
+pub use io::{IoFailure, io_error, io_error_kind_name};
 
 /// An error, or a structured compound value carried by an error.
 ///
@@ -67,191 +71,31 @@ macro_rules! error_sources {
 /// categories and the original `native_discriminant` for every category.
 /// That native discriminant is compiler-specific, not a persistent error code;
 /// hidden or future categories have an absent name and retain their exact value.
+///
+/// Write the implementation with [`error_visit!`](crate::error_visit), which
+/// refuses to compile when a variant or field is left out.
 pub trait StructuredError {
     /// Report this value's variant and fields without rendering it to text.
     /// Borrowed payloads remain valid for the original value's lifetime.
+    ///
+    /// An implementation calls `variant` once, then one event for each field
+    /// in a fixed order, and closes every list and record it opens. It may
+    /// return early once [`ErrorVisitor::is_stopped`] is true. It allocates
+    /// nothing and does not panic. The implementation for
+    /// [`Infallible`](core::convert::Infallible) is the exception: no such
+    /// value exists, and it panics if it is ever reached.
     fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>);
 }
 
 /// An original error whose typed fields survive shared or boxed type erasure.
 /// Standard error upcasting preserves downcasting and the source chain, while
 /// structured upcasting preserves borrowed fields without rendering a message.
-pub trait NativeError: std::error::Error + StructuredError + Send + Sync {}
-impl<T: std::error::Error + StructuredError + Send + Sync> NativeError for T {}
-
-impl StructuredError for core::convert::Infallible {
-    fn visit<'error>(&'error self, _visitor: &mut dyn ErrorVisitor<'error>) {
-        // Generic query errors can name Infallible without ever carrying one.
-        // Do not dereference an uninhabited reference to implement that bound.
-        unreachable!("an Infallible error has no value to inspect")
-    }
-}
-
-impl StructuredError for core::fmt::Error {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        visitor.variant("std-format");
-    }
-}
-
-impl StructuredError for std::collections::TryReserveError {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        // The stable API exposes no kind or allocator layout fields. Producers
-        // retain this original source and report their requested size alongside it.
-        visitor.variant("std-try-reserve");
-    }
-}
-
-impl StructuredError for core::num::TryFromIntError {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        // The standard error has no payload; the native producer retains the
-        // source value and destination limit alongside this original cause.
-        visitor.variant("integer-conversion-range");
-    }
-}
-
-impl StructuredError for core::num::IntErrorKind {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        let name = match self {
-            Self::Empty => Some("empty"),
-            Self::InvalidDigit => Some("invalid-digit"),
-            Self::PosOverflow => Some("positive-overflow"),
-            Self::NegOverflow => Some("negative-overflow"),
-            Self::Zero => Some("zero"),
-            _ => None,
-        };
-        visitor.variant("std-integer-kind");
-        visitor.value(
-            Some("name"),
-            name.map_or(ErrorValue::Absent, ErrorValue::Code),
-        );
-        // As for ErrorKind, retain unlisted external unit categories without
-        // formatting them or confusing them with a known category.
-        visitor.value(
-            Some("native_discriminant"),
-            ErrorValue::Unsigned(*self as u128),
-        );
-    }
-}
-
-impl StructuredError for core::num::ParseIntError {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        visitor.variant("std-integer-parse");
-        visitor.value(Some("kind"), ErrorValue::Cause(self.kind()));
-    }
-}
-
-impl StructuredError for core::num::ParseFloatError {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        // The standard error exposes no kind; its identity is the variant.
-        visitor.variant("std-float-parse");
-    }
-}
-
-impl StructuredError for core::str::ParseBoolError {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        visitor.variant("std-bool-parse");
-    }
-}
-
-impl StructuredError for core::str::Utf8Error {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        visitor.variant("std-utf8");
-        visitor.value(
-            Some("valid_up_to"),
-            ErrorValue::ByteCount(self.valid_up_to() as u128),
-        );
-        visitor.value(
-            Some("error_len"),
-            self.error_len()
-                .map_or(ErrorValue::Absent, |len| ErrorValue::ByteCount(len as u128)),
-        );
-    }
-}
-
-impl StructuredError for std::time::SystemTimeError {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        visitor.variant("std-system-time");
-        let duration = self.duration();
-        visitor.value(
-            Some("seconds"),
-            ErrorValue::Unsigned(u128::from(duration.as_secs())),
-        );
-        visitor.value(
-            Some("nanoseconds"),
-            ErrorValue::Unsigned(u128::from(duration.subsec_nanos())),
-        );
-    }
-}
-
-/// Portable name of an original I/O kind, when the standard category is known.
-/// Unknown categories retain their native discriminant through structured inspection.
-#[must_use]
-pub fn io_error_kind_name(kind: std::io::ErrorKind) -> Option<&'static str> {
-    match kind {
-        std::io::ErrorKind::NotFound => Some("not-found"),
-        std::io::ErrorKind::PermissionDenied => Some("permission-denied"),
-        std::io::ErrorKind::ConnectionRefused => Some("connection-refused"),
-        std::io::ErrorKind::ConnectionReset => Some("connection-reset"),
-        std::io::ErrorKind::HostUnreachable => Some("host-unreachable"),
-        std::io::ErrorKind::NetworkUnreachable => Some("network-unreachable"),
-        std::io::ErrorKind::ConnectionAborted => Some("connection-aborted"),
-        std::io::ErrorKind::NotConnected => Some("not-connected"),
-        std::io::ErrorKind::AddrInUse => Some("address-in-use"),
-        std::io::ErrorKind::AddrNotAvailable => Some("address-not-available"),
-        std::io::ErrorKind::NetworkDown => Some("network-down"),
-        std::io::ErrorKind::BrokenPipe => Some("broken-pipe"),
-        std::io::ErrorKind::AlreadyExists => Some("already-exists"),
-        std::io::ErrorKind::WouldBlock => Some("would-block"),
-        std::io::ErrorKind::NotADirectory => Some("not-a-directory"),
-        std::io::ErrorKind::IsADirectory => Some("is-a-directory"),
-        std::io::ErrorKind::DirectoryNotEmpty => Some("directory-not-empty"),
-        std::io::ErrorKind::ReadOnlyFilesystem => Some("read-only-filesystem"),
-        std::io::ErrorKind::StaleNetworkFileHandle => Some("stale-network-file-handle"),
-        std::io::ErrorKind::InvalidInput => Some("invalid-input"),
-        std::io::ErrorKind::InvalidData => Some("invalid-data"),
-        std::io::ErrorKind::TimedOut => Some("timed-out"),
-        std::io::ErrorKind::WriteZero => Some("write-zero"),
-        std::io::ErrorKind::StorageFull => Some("storage-full"),
-        std::io::ErrorKind::NotSeekable => Some("not-seekable"),
-        std::io::ErrorKind::QuotaExceeded => Some("quota-exceeded"),
-        std::io::ErrorKind::FileTooLarge => Some("file-too-large"),
-        std::io::ErrorKind::ResourceBusy => Some("resource-busy"),
-        std::io::ErrorKind::ExecutableFileBusy => Some("executable-file-busy"),
-        std::io::ErrorKind::Deadlock => Some("deadlock"),
-        std::io::ErrorKind::CrossesDevices => Some("crosses-devices"),
-        std::io::ErrorKind::TooManyLinks => Some("too-many-links"),
-        std::io::ErrorKind::InvalidFilename => Some("invalid-filename"),
-        std::io::ErrorKind::ArgumentListTooLong => Some("argument-list-too-long"),
-        std::io::ErrorKind::Interrupted => Some("interrupted"),
-        std::io::ErrorKind::Unsupported => Some("unsupported"),
-        std::io::ErrorKind::UnexpectedEof => Some("unexpected-eof"),
-        std::io::ErrorKind::OutOfMemory => Some("out-of-memory"),
-        std::io::ErrorKind::Other => Some("other"),
-        _ => None,
-    }
-}
-
-impl StructuredError for std::io::ErrorKind {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        // Public stable categories have portable names. The standard library
-        // also produces hidden categories and may add further ones. Retain
-        // their actual unit discriminant rather than calling them Other or
-        // formatting them. This native value is not a persistent identity.
-        visitor.variant("std-io-kind");
-        visit_io_kind_fields(*self, visitor);
-    }
-}
-
-fn visit_io_kind_fields(kind: std::io::ErrorKind, visitor: &mut dyn ErrorVisitor<'_>) {
-    visitor.value(
-        Some("name"),
-        io_error_kind_name(kind).map_or(ErrorValue::Absent, ErrorValue::Code),
-    );
-    visitor.value(
-        Some("native_discriminant"),
-        ErrorValue::Unsigned(kind as u128),
-    );
-}
+///
+/// Every type that is an `Error`, a [`StructuredError`], `Send` and `Sync`
+/// has this trait; it is never implemented by hand. Holding one as
+/// `Box<dyn NativeError>` is the caller's allocation.
+pub trait NativeError: core::error::Error + StructuredError + Send + Sync {}
+impl<T: core::error::Error + StructuredError + Send + Sync> NativeError for T {}
 
 /// One field value. These primitive kinds form a closed interchange algebra.
 ///
@@ -259,6 +103,15 @@ fn visit_io_kind_fields(kind: std::io::ErrorKind, visitor: &mut dyn ErrorVisitor
 /// use the visitor's list events. New producer variants and fields therefore do
 /// not require a consumer wildcard or an enum mirror. Float bit patterns retain
 /// every value, including negative zero and NaN payloads, without formatting.
+///
+/// The enum is exhaustive on purpose. A consumer that must handle every
+/// kind, such as a serializer, matches without a wildcard, and the compiler
+/// then proves that no field can be dropped unseen. A further kind is
+/// therefore a breaking release of this crate.
+///
+/// A value is `Copy`, borrows its payload from the error for `'error` and
+/// owns nothing. Its `Debug` form names the type only, so that printing one
+/// never renders a payload or walks a cause.
 #[derive(Clone, Copy)]
 pub enum ErrorValue<'error> {
     /// An optional field is present in the schema but has no value.
@@ -315,7 +168,9 @@ pub trait ErrorVisitor<'error> {
     /// A named field or an unnamed list entry, preserving its primitive kind.
     fn value(&mut self, name: Option<&'static str>, value: ErrorValue<'error>);
 
-    /// Begin a named list field or an unnamed nested list entry.
+    /// Begin a named list field or an unnamed nested list entry. `length` is
+    /// the number of entries the list holds, whether or not the visit reads
+    /// them all.
     fn begin_list(&mut self, name: Option<&'static str>, length: usize);
 
     /// End the most recently begun list.
@@ -340,58 +195,15 @@ pub trait ErrorVisitor<'error> {
     }
 }
 
-impl StructuredError for () {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        visitor.variant("unit");
-    }
-}
-
-// Native views use these scalar counters as their original evidence. The
-// consumer sees the exact count rather than needing a wrapper or a downcast.
-macro_rules! unsigned_evidence {
-    ($($integer:ty => $widen:expr),* $(,)?) => {$ (
-        impl StructuredError for $integer {
-            fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-                visitor.variant("unsigned-evidence");
-                visitor.value(Some("value"), ErrorValue::Unsigned(($widen)(*self)));
-            }
-        }
-    )*};
-}
-unsigned_evidence!(u32 => u128::from, usize => |value: usize| value as u128);
-
-impl StructuredError for str {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        visitor.variant("text-value");
-        visitor.value(Some("text"), ErrorValue::Text(self));
-    }
-}
-
-impl StructuredError for String {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        self.as_str().visit(visitor);
-    }
-}
-
-impl<First: StructuredError, Second: StructuredError> StructuredError for (First, Second) {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        let (first, second) = self;
-        visitor.variant("pair");
-        visitor.value(Some("first"), ErrorValue::Record(first));
-        visitor.value(Some("second"), ErrorValue::Record(second));
-    }
-}
-
-impl<T: StructuredError + ?Sized> StructuredError for &T {
-    fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
-        T::visit(*self, visitor);
-    }
-}
-
 /// Emit a borrowed list without materializing or cloning its items.
 ///
 /// The iterator's exact length includes absent entries. A consumer receives an
 /// empty begin/end pair for an empty list, rather than losing the field.
+///
+/// The visitor is asked whether it has stopped before each entry is taken
+/// from the iterator. After a stop no further entry is computed and the list
+/// is left open, as [`ErrorVisitor::is_stopped`] allows. The function
+/// allocates nothing and panics only if the iterator does.
 pub fn visit_list<'error>(
     visitor: &mut dyn ErrorVisitor<'error>,
     name: Option<&'static str>,
@@ -407,147 +219,4 @@ pub fn visit_list<'error>(
         visitor.value(None, value);
     }
     visitor.end_list();
-}
-
-/// Implement an enum's borrowed visitor through exhaustive producer patterns.
-///
-/// Use inside its [`StructuredError`](crate::StructuredError) impl.
-/// Every variant and named/tuple field
-/// must be listed; the grammar supplies no wildcard or rest pattern. New fields
-/// or variants therefore require producer support at compilation, while a
-/// consumer continues to handle the fixed [`ErrorValue`](crate::ErrorValue)
-/// algebra. A field is
-/// `"name" => Kind(value)`, `"name" => Absent`, or `"name" => List(iterator)`.
-/// `Value(expression)` forwards an existing value, for example an optional
-/// cause mapped to either `Cause` or `Absent`.
-/// For a named struct, `@record self { all, physical, fields } => "code" { ... }`
-/// checks its complete shape while expressions use its existing semantic
-/// accessors. Encoded private fields need not be decoded a second time.
-///
-/// A producer cannot add a variant without exposing it:
-///
-/// ```compile_fail,E0004
-/// use thin_rust_error::StructuredError;
-/// pub enum Failure { Original, Added }
-/// impl StructuredError for Failure {
-///     thin_rust_error::error_visit! { Original => "original" {} }
-/// }
-/// ```
-///
-/// Nor can it add a named payload field without updating the visitor:
-///
-/// ```compile_fail
-/// use thin_rust_error::StructuredError;
-/// pub enum Failure { Refused { attempted: u128, limit: u128 } }
-/// impl StructuredError for Failure {
-///     thin_rust_error::error_visit! {
-///         Refused { attempted } => "refused" { "attempted" => Unsigned(*attempted) }
-///     }
-/// }
-/// ```
-///
-/// Structs must also account for every physical field:
-///
-/// ```compile_fail
-/// use thin_rust_error::StructuredError;
-/// pub struct Failure { attempted: u128, limit: u128 }
-/// impl StructuredError for Failure {
-///     thin_rust_error::error_visit! {
-///         @record self { attempted } => "refused" {
-///             "attempted" => Unsigned(self.attempted),
-///         }
-///     }
-/// }
-/// ```
-///
-/// Tuple owners likewise enumerate their complete physical shape:
-///
-/// ```compile_fail
-/// use thin_rust_error::StructuredError;
-/// pub struct Owner(u64, u64);
-/// impl StructuredError for Owner {
-///     thin_rust_error::error_visit! {
-///         @tuple self (value) => "owner" { "value" => Unsigned(u128::from(*value)) }
-///     }
-/// }
-/// ```
-#[macro_export]
-macro_rules! error_visit {
-    (
-        @tuple $this:ident ($($member:ident),* $(,)?) => $code:literal {
-            $($field:literal => $kind:ident $(($value:expr))?),* $(,)?
-        }
-    ) => {
-        fn visit<'error>(
-            &'error $this,
-            visitor: &mut dyn $crate::ErrorVisitor<'error>,
-        ) {
-            // Bind the complete shape, as for named records and enum variants.
-            let Self($($member),*) = $this;
-            visitor.variant($code);
-            $(
-                if visitor.is_stopped() {
-                    return;
-                }
-                $crate::error_visit!(@field visitor, $field, $kind $(($value))?);
-            )*
-        }
-    };
-    (
-        @record $this:ident { $($member:ident),* $(,)? } => $code:literal {
-            $($field:literal => $kind:ident $(($value:expr))?),* $(,)?
-        }
-    ) => {
-        fn visit<'error>(
-            &'error $this,
-            visitor: &mut dyn $crate::ErrorVisitor<'error>,
-        ) {
-            // Check the complete physical shape, while semantic accessors can
-            // decode private representations without duplicating their logic.
-            let Self { $($member: _),* } = $this;
-            visitor.variant($code);
-            $(
-                if visitor.is_stopped() {
-                    return;
-                }
-                $crate::error_visit!(@field visitor, $field, $kind $(($value))?);
-            )*
-        }
-    };
-    (
-        $(
-            $variant:ident
-            $({ $($named:ident),* $(,)? })?
-            $(($($tuple:ident),* $(,)?))?
-            => $code:literal {
-                $($field:literal => $kind:ident $(($value:expr))?),* $(,)?
-            }
-        ),* $(,)?
-    ) => {
-        fn visit<'error>(
-            &'error self,
-            visitor: &mut dyn $crate::ErrorVisitor<'error>,
-        ) {
-            match self {
-                $(Self::$variant $({ $($named),* })? $(($($tuple),*))? => {
-                    visitor.variant($code);
-                    $(
-                        if visitor.is_stopped() {
-                            return;
-                        }
-                        $crate::error_visit!(@field visitor, $field, $kind $(($value))?);
-                    )*
-                }),*
-            }
-        }
-    };
-    (@field $visitor:ident, $field:literal, List($value:expr)) => {
-        $crate::visit_list($visitor, Some($field), $value)
-    };
-    (@field $visitor:ident, $field:literal, Value($value:expr)) => {
-        $visitor.value(Some($field), $value)
-    };
-    (@field $visitor:ident, $field:literal, $kind:ident $(($value:expr))?) => {
-        $visitor.value(Some($field), $crate::ErrorValue::$kind $(($value))?)
-    };
 }
