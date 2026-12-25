@@ -1,0 +1,201 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The partial block of a Merkle–Damgård hash: its buffer, its padding and
+//! storage that is overwritten when it is no longer used.
+//!
+//! A hash function of this kind, such as SHA-1 or SHA-2 (FIPS 180-4 §5.1 and
+//! §6), runs a compression function over whole blocks. The message arrives in
+//! parts of any length, and its end is padded with the byte `0x80`, zeros and
+//! the encoded length of the message.
+//!
+//! | Operation | Items |
+//! |---|---|
+//! | keep the partial block of a stream | [`BlockBuffer`] |
+//! | pad a block that the caller holds | [`pad`], [`length_block`] |
+//! | hold message bytes and overwrite them on drop | [`SecretBytes`] |
+//!
+//! ```
+//! use thin_rust_block::BlockBuffer;
+//!
+//! let mut blocks = Vec::new();
+//! let mut buffer = BlockBuffer::<64>::new();
+//! buffer.absorb(b"abc", |whole| blocks.extend_from_slice(whole));
+//! assert!(blocks.is_empty());
+//! buffer.finish(&24_u64.to_be_bytes(), |whole| blocks.extend_from_slice(whole));
+//! assert_eq!(blocks.len(), 64);
+//! assert_eq!(blocks[..4], *b"abc\x80");
+//! assert_eq!(blocks[63], 24);
+//! ```
+//!
+//! The crate links `core` only, depends on nothing and allocates nothing. It
+//! computes no hash: the compression function and the encoding of the length
+//! belong to the caller.
+
+#![forbid(unsafe_code)]
+#![no_std]
+
+#[cfg(test)]
+extern crate std;
+
+mod secret;
+
+use core::fmt;
+
+pub use secret::SecretBytes;
+
+/// Pads the block that holds the last `filled` bytes of the message with the
+/// marker byte `0x80`, zeros and `length`, the encoded length of the message.
+///
+/// `true` when `length` does not fit behind the marker. The block then holds
+/// the message bytes, the marker and zeros, and the caller compresses it and
+/// puts `length` in a further block with [`length_block`].
+///
+/// # Panics
+///
+/// When `filled` is not less than the length of `block`, or `length` is longer
+/// than `block`.
+#[inline]
+pub fn pad(block: &mut [u8], filled: usize, length: &[u8]) -> bool {
+    debug_assert!(length.len() < block.len() && filled < block.len());
+    let length_start = block.len() - length.len();
+    block[filled] = 0x80;
+    if filled >= length_start {
+        block[filled + 1..].fill(0);
+        true
+    } else {
+        block[filled + 1..length_start].fill(0);
+        block[length_start..].copy_from_slice(length);
+        false
+    }
+}
+
+/// Fills a block that holds no message byte with zeros and, at its end,
+/// `length`, the encoded length of the message.
+///
+/// # Panics
+///
+/// When `length` is longer than `block`.
+#[inline]
+pub fn length_block(block: &mut [u8], length: &[u8]) {
+    let length_start = block.len() - length.len();
+    block[..length_start].fill(0);
+    block[length_start..].copy_from_slice(length);
+}
+
+/// The bytes of an incomplete block between two parts of a message. `N` is the
+/// length of a block in bytes and is not zero.
+///
+/// The buffer holds fewer than `N` bytes between two calls. Its storage is a
+/// [`SecretBytes`], so its bytes are overwritten once they are used and on
+/// drop. A clone holds a copy of the bytes under the same rule. No method
+/// allocates.
+#[derive(Clone)]
+pub struct BlockBuffer<const N: usize> {
+    bytes: SecretBytes<N>,
+    filled: usize,
+}
+
+impl<const N: usize> BlockBuffer<N> {
+    /// An empty buffer.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            bytes: SecretBytes::new(),
+            filled: 0,
+        }
+    }
+
+    /// Takes the next bytes of the message. Hands `blocks` every whole block
+    /// that they complete, in order, in slices whose length is a multiple of
+    /// `N`, and keeps the remainder. Whole blocks of `data` are handed over
+    /// where they lie.
+    ///
+    /// # Panics
+    ///
+    /// When `N` is zero, or when `blocks` panics.
+    #[inline]
+    pub fn absorb(&mut self, mut data: &[u8], mut blocks: impl FnMut(&[u8])) {
+        debug_assert!(self.filled < N);
+        if self.filled > 0 {
+            let take = (N - self.filled).min(data.len());
+            self.bytes[self.filled..self.filled + take].copy_from_slice(&data[..take]);
+            self.filled += take;
+            data = &data[take..];
+            if self.filled < N {
+                return;
+            }
+            blocks(&self.bytes[..]);
+            self.clear();
+        }
+        let whole = data.len() - data.len() % N;
+        if whole > 0 {
+            blocks(&data[..whole]);
+        }
+        let rest = &data[whole..];
+        self.bytes[..rest.len()].copy_from_slice(rest);
+        self.filled = rest.len();
+    }
+
+    /// Hands `blocks` the rest of the message with its padding ([`pad`]), in
+    /// one block or two calls of one block each, and empties the buffer.
+    ///
+    /// # Panics
+    ///
+    /// When `N` is zero, `length` is longer than `N`, or `blocks` panics.
+    #[inline]
+    pub fn finish(&mut self, length: &[u8], mut blocks: impl FnMut(&[u8])) {
+        if pad(&mut self.bytes[..], self.filled, length) {
+            blocks(&self.bytes[..]);
+            length_block(&mut self.bytes[..], length);
+        }
+        blocks(&self.bytes[..]);
+        self.clear();
+    }
+
+    /// Discards the bytes held and overwrites the whole storage, the bytes past
+    /// the filled part included.
+    pub fn clear(&mut self) {
+        self.bytes.clear();
+        self.filled = 0;
+    }
+}
+
+impl<const N: usize> Default for BlockBuffer<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Shows no byte of the message and not the count of bytes held.
+impl<const N: usize> fmt::Debug for BlockBuffer<N> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("BlockBuffer { .. }")
+    }
+}
+
+/// Compiles the examples of the README as documentation tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
+#[cfg(test)]
+mod tests {
+    use super::BlockBuffer;
+
+    /// The storage is zero once its bytes went to the compression function,
+    /// after a full block and after the padding.
+    #[test]
+    fn consumed_bytes_leave_the_whole_buffer_zero() {
+        let mut buffer = BlockBuffer::<64>::new();
+        buffer.absorb(&[0xa5; 60], |_| unreachable!("the block is partial"));
+        assert_eq!(&buffer.bytes[..60], &[0xa5; 60]);
+        let mut blocks = 0;
+        buffer.absorb(&[0x5a; 4], |_| blocks += 1);
+        assert_eq!((*buffer.bytes, buffer.filled), ([0; 64], 0));
+        buffer.absorb(&[0x7f; 63], |_| unreachable!("the block is partial"));
+        buffer.finish(&[0x33; 8], |_| blocks += 1);
+        assert_eq!((*buffer.bytes, buffer.filled), ([0; 64], 0));
+        assert_eq!(blocks, 3);
+    }
+}

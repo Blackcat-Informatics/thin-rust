@@ -69,7 +69,7 @@ jobs:
         run: |
           cargo +"$MSRV" test --locked --release --workspace
           cargo +"$MSRV" check --locked --release --workspace --lib --target wasm32-unknown-unknown
-          cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix --lib --no-default-features --target wasm32v1-none
+          cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix --lib --no-default-features --target wasm32v1-none
 
   arm:
     name: NEON kernels
@@ -80,12 +80,13 @@ jobs:
           persist-credentials: false
       - name: Compare the Arm kernels with the portable paths
         run: |
-          cargo test --locked --release -p thin-rust-hex -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate
-          cargo test --locked --release -p thin-rust-hex -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate --no-default-features
-          RUSTFLAGS='-C target-cpu=native' cargo test --locked --release -p thin-rust-sha2 -p thin-rust-crc32 --no-default-features
+          cargo test --locked --release -p thin-rust-hex -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate
+          cargo test --locked --release -p thin-rust-hex -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate --no-default-features
+          RUSTFLAGS='-C target-cpu=native' cargo test --locked --release -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 --no-default-features
       - name: Measure the Arm kernels against the portable paths
         run: |
           make bench CRATE=thin-rust-hex
+          make bench CRATE=thin-rust-sha1
           make bench CRATE=thin-rust-sha2
           make bench CRATE=thin-rust-crc32
           make bench CRATE=thin-rust-deflate

@@ -5,11 +5,11 @@
 
 use core::fmt;
 
+use thin_rust_block::{SecretBytes, length_block, pad};
+
 use crate::Sha256BatchBackend;
-use crate::block::{length_block, pad};
 use crate::kernel::Sha256Blocks;
 use crate::portable::IV256;
-use crate::secret::SecretBytes;
 
 pub(crate) const LANES: usize = 16;
 /// The room of one message with its padding, in bytes.

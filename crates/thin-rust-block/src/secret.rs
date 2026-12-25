@@ -3,23 +3,27 @@
 
 //! Storage for message bytes that is overwritten when it is no longer used.
 
+use core::fmt;
 use core::hint::black_box;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{Ordering, compiler_fence};
 
-/// An array of message bytes that is overwritten with zeros on drop.
+/// An array of message bytes that is overwritten with zeros on drop. It reads
+/// and writes as the array `[u8; N]`.
 ///
 /// The stores are observed and fenced, so the compiler keeps them. Copies
 /// that the compiler makes in registers or on the stack are out of reach. A
-/// clone is a second array with the same rule.
-pub(crate) struct SecretBytes<const N: usize> {
+/// clone is a second array with the same rule. No method allocates or panics.
+pub struct SecretBytes<const N: usize> {
     bytes: [u8; N],
     #[cfg(test)]
     on_drop: Option<fn(&[u8; N])>,
 }
 
 impl<const N: usize> SecretBytes<N> {
-    pub(crate) const fn new() -> Self {
+    /// An array of zeros.
+    #[must_use]
+    pub const fn new() -> Self {
         Self {
             bytes: [0; N],
             #[cfg(test)]
@@ -27,11 +31,24 @@ impl<const N: usize> SecretBytes<N> {
         }
     }
 
-    /// Overwrites every byte.
-    pub(crate) fn clear(&mut self) {
+    /// Overwrites every byte with zero.
+    pub fn clear(&mut self) {
         self.bytes.fill(0);
         black_box(&mut self.bytes);
         compiler_fence(Ordering::SeqCst);
+    }
+}
+
+impl<const N: usize> Default for SecretBytes<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Shows no byte.
+impl<const N: usize> fmt::Debug for SecretBytes<N> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretBytes { .. }")
     }
 }
 

@@ -18,6 +18,9 @@ categories = ["cryptography", "algorithms", "no-std", "no-std::no-alloc"]
 default = ["std"]
 std = []
 
+[dependencies]
+thin-rust-block.workspace = true
+
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
 
