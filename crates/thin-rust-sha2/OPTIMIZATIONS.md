@@ -160,17 +160,47 @@ percent in the `x86-64` build. In the `native` build SHA-512 is faster by 6 to
 
 ### 64-bit Arm
 
-No figure for 64-bit Arm is recorded, and none is claimed. The crate selects
-the SHA2 and SHA512 instructions where the processor has them. The CI job
-`NEON kernels` compares those paths with the portable one and times them on
-every change. This table is the place for its medians.
+The two unsafe calls that x86-64 and 64-bit Arm share also gain on Arm. These
+are medians in nanoseconds for one call, with the least and the greatest of 25
+batches in brackets.
 
-| Path | 64 bytes | 1 KiB | 1 MiB |
-| --- | --- | --- | --- |
-| SHA-256, `Aarch64Sha2` | not recorded | not recorded | not recorded |
-| SHA-256, portable | not recorded | not recorded | not recorded |
-| SHA-512, `Aarch64Sha512` | not recorded | not recorded | not recorded |
-| SHA-512, portable | not recorded | not recorded | not recorded |
+| Operation | 32 bytes | 64 bytes | 256 bytes | 1 KiB | 8 KiB | 1 MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| SHA-256, `Aarch64Sha2` | 45.1 (44.8 to 45.4) | 81.4 (81.3 to 81.6) | 193.8 (193.5 to 194.1) | 642.4 (642.1 to 642.9) | 4,834.2 (4,832.7 to 4,946.0) | 615,904.4 (614,540.4 to 618,198.5) |
+| SHA-256, portable | 214.0 (213.8 to 215.6) | 416.1 (415.4 to 417.3) | 1,016.4 (1,014.7 to 1,019.6) | 3,420.2 (3,417.7 to 3,424.9) | 25,788.4 (25,760.9 to 25,866.2) | 3,276,136.5 (3,271,508.5 to 3,280,980.5) |
+| `Sha256::digest` | 45.3 (45.2 to 45.4) | 82.3 (82.2 to 82.5) | 194.7 (194.4 to 194.9) | 644.0 (643.5 to 656.4) | 4,836.4 (4,834.3 to 4,843.5) | 614,926.4 (614,038.4 to 617,441.4) |
+| `Sha256`, one `update` | 54.5 (54.4 to 54.6) | 93.4 (93.3 to 93.6) | 207.3 (207.1 to 207.4) | 661.3 (661.0 to 662.5) | 4,853.3 (4,851.8 to 4,864.5) | 614,968.4 (614,278.4 to 617,101.4) |
+| SHA-512, `Aarch64Sha512` | 116.3 (116.0 to 116.4) | 116.7 (116.6 to 117.3) | 319.8 (319.6 to 328.2) | 929.3 (928.8 to 931.0) | 6,614.8 (6,611.6 to 6,619.7) | 833,916.5 (833,166.6 to 835,351.6) |
+| SHA-512, portable | 274.0 (273.7 to 274.6) | 274.1 (273.8 to 282.8) | 786.6 (785.9 to 788.3) | 2,328.4 (2,326.3 to 2,331.3) | 16,677.5 (16,663.2 to 16,710.8) | 2,105,705.5 (2,101,577.5 to 2,134,746.5) |
+| `Sha512::digest` | 117.6 (117.4 to 117.8) | 117.5 (117.3 to 117.7) | 319.7 (319.5 to 320.1) | 929.0 (928.5 to 931.8) | 6,615.1 (6,611.5 to 6,621.0) | 833,164.5 (832,523.5 to 836,587.6) |
+| `Sha512`, one `update` | 125.7 (125.5 to 128.5) | 128.8 (126.1 to 129.1) | 334.0 (333.7 to 335.7) | 945.2 (944.8 to 946.1) | 6,630.2 (6,626.1 to 6,641.2) | 833,645.6 (832,958.6 to 835,118.8) |
+
+The call in `sha256_detected` makes SHA-256 4.7 to 5.3 times as fast as the
+portable path, and the call in `sha512_detected` makes SHA-512 2.3 to 2.5
+times as fast. The batches of the two paths overlap at no length.
+
+A batch has no parallel path on this processor family. `finish_reset`
+therefore always takes `Serial`, whatever the number of messages, and that is
+the faster of the two paths in every column. These are the times to fill a
+batch with 1 to 16 messages of one length and empty it.
+
+| Message | Path | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 12 | 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 55 bytes | `Serial` | 85.3 (84.9 to 85.6) | 112.2 (111.4 to 112.9) | 150.3 (148.5 to 151.5) | 183.7 (182.3 to 184.5) | 218.2 (217.3 to 218.8) | 254.2 (252.2 to 260.4) | 292.5 (291.2 to 293.1) | 318.2 (316.4 to 319.4) | 452.5 (451.6 to 453.4) | 590.1 (588.3 to 591.8) |
+| 55 bytes | `Portable` | 244.7 (244.5 to 245.0) | 459.6 (459.2 to 463.1) | 675.0 (674.2 to 675.7) | 896.7 (895.8 to 897.8) | 1,114.0 (1,112.6 to 1,115.7) | 1,333.8 (1,332.5 to 1,335.8) | 1,548.3 (1,546.9 to 1,552.4) | 1,763.4 (1,761.9 to 1,770.1) | 2,623.2 (2,620.2 to 2,631.6) | 3,482.6 (3,479.6 to 3,494.4) |
+| 55 bytes | `finish_reset` | 94.3 (93.9 to 94.5) | 121.9 (121.5 to 122.4) | 162.8 (162.6 to 163.6) | 196.5 (195.7 to 197.1) | 232.4 (232.2 to 233.1) | 266.1 (265.4 to 267.0) | 305.0 (304.4 to 305.2) | 333.8 (333.1 to 334.7) | 465.5 (464.5 to 468.5) | 605.2 (604.4 to 605.9) |
+| 119 bytes | `Serial` | 124.3 (123.7 to 124.9) | 188.5 (188.1 to 189.5) | 254.8 (254.5 to 255.5) | 321.6 (320.9 to 321.9) | 391.6 (390.8 to 395.2) | 457.1 (456.5 to 457.7) | 521.7 (520.4 to 523.1) | 588.7 (588.1 to 589.5) | 845.0 (843.8 to 850.5) | 1,109.4 (1,106.0 to 1,111.5) |
+| 119 bytes | `Portable` | 446.1 (445.7 to 447.7) | 864.4 (863.7 to 867.1) | 1,283.0 (1,281.9 to 1,284.8) | 1,708.1 (1,706.6 to 1,709.5) | 2,130.9 (2,127.4 to 2,137.1) | 2,548.8 (2,546.5 to 2,553.4) | 2,965.5 (2,962.9 to 2,968.4) | 3,381.3 (3,379.1 to 3,384.6) | 5,047.8 (5,044.8 to 5,055.8) | 6,715.4 (6,710.7 to 6,724.9) |
+| 119 bytes | `finish_reset` | 132.9 (132.7 to 133.4) | 198.3 (198.1 to 198.5) | 265.2 (264.9 to 265.7) | 331.5 (331.0 to 333.1) | 401.6 (400.5 to 405.1) | 467.4 (466.6 to 468.6) | 533.2 (532.5 to 536.6) | 599.2 (598.2 to 599.7) | 856.5 (855.6 to 857.8) | 1,123.1 (1,122.5 to 1,123.9) |
+| 503 bytes | `Serial` | 355.3 (354.8 to 356.4) | 653.8 (653.3 to 655.0) | 952.1 (951.4 to 954.5) | 1,247.9 (1,246.8 to 1,259.7) | 1,550.2 (1,549.0 to 1,555.8) | 1,845.6 (1,844.7 to 1,847.6) | 2,142.9 (2,141.2 to 2,145.6) | 2,439.6 (2,438.0 to 2,444.0) | 3,620.7 (3,619.0 to 3,624.3) | 4,808.6 (4,806.3 to 4,817.3) |
+| 503 bytes | `Portable` | 1,666.8 (1,665.3 to 1,667.9) | 3,304.2 (3,301.6 to 3,308.5) | 4,937.2 (4,932.4 to 4,945.9) | 6,569.1 (6,563.7 to 6,577.9) | 8,203.5 (8,192.2 to 8,216.2) | 9,830.9 (9,825.9 to 9,842.7) | 11,457.8 (11,447.6 to 11,514.9) | 13,089.1 (13,078.9 to 13,103.0) | 19,613.4 (19,600.0 to 19,698.0) | 26,137.6 (26,125.4 to 26,161.9) |
+| 503 bytes | `finish_reset` | 364.4 (364.2 to 365.1) | 662.0 (661.5 to 662.5) | 959.7 (959.2 to 961.7) | 1,256.0 (1,255.4 to 1,257.2) | 1,558.9 (1,558.2 to 1,560.7) | 1,854.7 (1,853.4 to 1,855.9) | 2,151.8 (2,150.9 to 2,155.1) | 2,449.0 (2,448.1 to 2,459.7) | 3,629.7 (3,628.4 to 3,631.8) | 4,819.5 (4,817.2 to 4,822.8) |
+
+These figures come from a hosted GitHub Actions machine, the runner
+`ubuntu-24.04-arm` with the image `ubuntu24-arm64/20261213.212`, on one thread
+with rustc 1.103.0-nightly (33686a574) and the default build target. The log
+does not name the processor. The CI job `NEON kernels` compares the paths and
+times them again on every change.
 
 ### The SHA512 extension of x86-64
 
@@ -180,8 +210,8 @@ and the portable path otherwise.
 
 ### Machine and command
 
-The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3
-and rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the
+The machine for x86-64 and WebAssembly is an AMD Ryzen AI Max+ 395 with 93 GiB
+of memory, Linux 7.3 and rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the
 machine busy during the runs, which widens the spread. Compare the rows of
 one build with each other, not one build with the next. Repeat the
 measurement with the command below.
@@ -206,9 +236,9 @@ then times 25 batches. It prints each path that the machine can run.
 
 - `digest` and `digest_with_backend` give the same bytes. Name a path only to
   compare or time it: a named path does not follow the processor.
-- The order of the paths is fixed. On x86-64 it follows these measurements, and
-  another processor with the same features can rank them differently. On 64-bit
-  Arm no recorded measurement supports it.
+- The order of the paths is fixed and comes from these measurements on x86-64
+  and 64-bit Arm. Another processor with the same features can rank them
+  differently.
 - A batch copies each message into its lane. Without a parallel path that
   copy gains nothing over `Sha256::digest`.
 - A batch is as slow as its longest message, so keep messages of like length
