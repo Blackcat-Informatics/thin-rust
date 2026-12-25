@@ -69,7 +69,10 @@ DEV_TOOLS = {"thin-rust-alloc-probe"}
 # The one module of a shipped crate that may contain unsafe code, and only where
 # that is the optimal way to do the task and the base path, which WebAssembly
 # uses, does the same task without it. Every other shipped crate contains none.
-KERNELS = {"thin-rust-hex": "src/kernel.rs"}
+KERNELS = {
+    "thin-rust-hex": "src/kernel.rs",
+    "thin-rust-sha2": "src/kernel.rs",
+}
 
 
 FORBID = "#![forbid(unsafe_code)]"

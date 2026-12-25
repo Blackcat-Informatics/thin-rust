@@ -27,6 +27,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
+| Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 
 ## Crates
 
@@ -169,3 +170,36 @@ example. The others were not compiled or run for this guide.
 fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
+
+### `thin-rust-sha2`
+
+**What it is.** SHA-224, SHA-256, SHA-384 and SHA-512 for one slice, for a
+message in parts and, with SHA-256, for sixteen short messages together. A
+digest is an array of bytes.
+
+**Why use it.** It has no dependency, needs only `core` and allocates
+nothing. Processor instructions serve it where they exist, and the portable
+path gives the same digests everywhere. Every path answers to the published
+vectors of NIST.
+
+**Where it came from.** The SHA-2 module of PurRDF's `purrdf-hash`, which
+identifies the content of that workspace. The form without the standard
+library and the choice between a parallel and a serial batch were added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Choose the width from a field in a file: keep a `&mut dyn Digest` and read
+  the result from a buffer of `MAX_OUTPUT_LEN` bytes.
+- Check a download while it arrives: call `update` with each part and compare
+  the digest at the end. The caller supplies the parts.
+- Fingerprint every row of a table: fill a `Sha256Batch` with the fields of
+  each row as its parts, separated as the caller decides.
+- Resume from a common prefix: `clone` a hasher that has absorbed it.
+- Teach what a processor instruction gains: time one message on each path of
+  `Sha256Backend::all_available`.
+
+**Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
+back.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
