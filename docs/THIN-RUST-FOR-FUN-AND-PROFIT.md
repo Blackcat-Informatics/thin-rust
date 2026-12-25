@@ -30,6 +30,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
+| Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
 
 ## Crates
 
@@ -266,3 +267,34 @@ example. The others were not compiled or run for this guide.
 for a table that uses its high bits.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-fnv/OPTIMIZATIONS.md)
+
+### `thin-rust-mix`
+
+**What it is.** Functions from one 64-bit word to the next: the `SplitMix64`
+generator and its parts, numbers from −1 to below 1, and the linear
+congruential generator of MMIX.
+
+**Why use it.** Test data made from a seed is the same on every target, bit for
+bit, so a failure can be made again from one number. The state is a plain
+`u64`, every function runs at compile time, and the crate needs only `core`.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the tests, benchmarks and
+several indexes of that workspace draw from it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Give each worker its own part of one stream: add a multiple of
+  `GOLDEN_GAMMA` to the seed.
+- Place an item on a level or a shard by its index: `splitmix64_step` of the
+  index needs no state.
+- Spread keys that count up before a table takes their low bits: use
+  `splitmix64_finalize`.
+- Scatter the stars of a game map: draw positions with `signed_unit_next`, and
+  store the seed in place of the map.
+- Make old test data again that was made with Knuth's constants: `lcg64_next`
+  takes the increment.
+
+**Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)

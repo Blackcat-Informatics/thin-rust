@@ -18,6 +18,8 @@
   filters, for whole slices and streams under any seed.
 - Add `thin-rust-fnv`, the hash FNV-1a with 64 bits at run time and at compile
   time.
+- Add `thin-rust-mix`, integer mixers and repeatable streams of words and
+  numbers for test data.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It
   implements `Debug` for a type from the fields the caller lists and marks
   that others are left out. Callers of 0.1.0 need no change.
