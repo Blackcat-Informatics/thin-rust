@@ -118,6 +118,12 @@ const fn hash4(window: [u8; MIN_HASHED]) -> usize {
 
 const HASH_SIZE: usize = 1 << HASH_BITS;
 const WMASK: usize = WINDOW - 1;
+/// The stream position of the first window byte in a new encoder. It is more
+/// than a window, so 0, the value of an empty chain slot, is out of reach of
+/// every search.
+const FIRST_BASE: u32 = 2 * WINDOW as u32;
+/// The highest `base`: every position in the window buffer fits in a `u32`.
+const LAST_BASE: u32 = (u32::MAX - BUF_CAP as u32) & !(WMASK as u32);
 /// Tokens between block-split checks, and the most a block holds.
 const CHECK_INTERVAL: usize = 4096;
 const MAX_BLOCK_TOKENS: usize = 8 * CHECK_INTERVAL;
@@ -369,6 +375,11 @@ pub struct Deflater {
     pos: usize,
     /// Positions below this have been entered into the hash chains.
     inserted: usize,
+    /// The position that the chains give to window index 0, a multiple of
+    /// `WINDOW`. A slide raises it and leaves the chains alone.
+    base: u32,
+    /// The latest position of each hash, and before each position the one
+    /// with the same hash. A position more than a window back is no entry.
     head: Vec<u32>,
     prev: Vec<u32>,
     /// A match found at `pos − 1`, awaiting the lazy comparison at `pos`.
@@ -412,6 +423,7 @@ impl Deflater {
             end: 0,
             pos: 0,
             inserted: 0,
+            base: FIRST_BASE,
             head: if params.store_only {
                 Vec::new()
             } else {
@@ -588,7 +600,8 @@ impl Deflater {
             let run = (limit - q).min(WINDOW - slot);
             let links = &mut self.prev[slot..slot + run];
             let windows = self.win[q..q + run + MIN_HASHED - 1].array_windows();
-            for ((link, window), entry) in links.iter_mut().zip(windows).zip(q as u32 + 1..) {
+            for ((link, window), entry) in links.iter_mut().zip(windows).zip(self.base + q as u32..)
+            {
                 *link = mem::replace(&mut head[hash4(*window)], entry);
             }
             self.inserted = q + run;
@@ -600,7 +613,7 @@ impl Deflater {
     fn insert_one(&mut self, q: usize, h: usize) {
         debug_assert_eq!(q, self.inserted);
         self.prev[q & WMASK] = self.head[h];
-        self.head[h] = q as u32 + 1;
+        self.head[h] = self.base + q as u32;
         self.inserted = q + 1;
     }
 
@@ -617,11 +630,12 @@ impl Deflater {
             self.insert_through(p);
         }
         let h = hash4(window);
-        let mut candidate = self.head[h] as usize;
-        let oldest = p.saturating_sub(WINDOW);
+        let mut candidate = self.head[h];
+        let here = self.base + p as u32;
+        let oldest = here - WINDOW as u32;
         // Most positions in an incompressible stream have no live hash-chain
         // predecessor. Avoid setting up the bounded match walk for those bytes.
-        if candidate == 0 || candidate - 1 < oldest {
+        if candidate < oldest {
             if self.inserted == p {
                 self.insert_one(p, h);
             }
@@ -634,17 +648,15 @@ impl Deflater {
         let nice = (self.params.nice as usize).min(max);
         let mut best_len = (shorter_than_this as usize).max(MIN_MATCH);
         let mut best_dist = 0usize;
-        while candidate != 0 && chain > 0 {
-            let c = candidate - 1;
-            if c < oldest {
-                break;
-            }
-            if c >= p {
+        while candidate >= oldest && chain > 0 {
+            let slot = candidate as usize & WMASK;
+            if candidate >= here {
                 // `p` itself, entered earlier by a skipped lazy step.
-                candidate = self.prev[c & WMASK] as usize;
+                candidate = self.prev[slot];
                 chain -= 1;
                 continue;
             }
+            let c = (candidate - self.base) as usize;
             if best_len < max
                 && self.win[c + best_len] == self.win[p + best_len]
                 && self.win[c] == self.win[p]
@@ -658,7 +670,7 @@ impl Deflater {
                     }
                 }
             }
-            candidate = self.prev[c & WMASK] as usize;
+            candidate = self.prev[slot];
             chain -= 1;
         }
         // Enter `p` after the walk: during it, `prev[p & WMASK]` still links
@@ -674,7 +686,8 @@ impl Deflater {
     }
 
     /// Discard the older window: flush the block if its bytes would go, move
-    /// the newer half down, and rebase the chains.
+    /// the newer half down, and raise the position of the window. The chains
+    /// hold positions in the stream, so they stay as they are.
     fn slide(&mut self) {
         if self.block_start < WINDOW {
             self.flush_block(self.tokens.len(), false);
@@ -686,13 +699,21 @@ impl Deflater {
         self.covered -= WINDOW;
         self.seg_pos -= WINDOW;
         self.inserted = self.inserted.saturating_sub(WINDOW);
-        let shift = WINDOW as u32;
-        for slot in &mut self.head {
+        if self.base == LAST_BASE {
+            self.rebase();
+        }
+        self.base += WINDOW as u32;
+    }
+
+    /// Start the positions again from `FIRST_BASE`, once in almost 4 GiB of
+    /// input. An entry out of reach becomes one that is still out of reach.
+    #[cold]
+    fn rebase(&mut self) {
+        let shift = self.base - FIRST_BASE;
+        for slot in self.head.iter_mut().chain(&mut self.prev) {
             *slot = slot.saturating_sub(shift);
         }
-        for slot in &mut self.prev {
-            *slot = slot.saturating_sub(shift);
-        }
+        self.base = FIRST_BASE;
     }
 
     // --- Tokens and blocks -------------------------------------------------
@@ -930,4 +951,31 @@ pub fn compress(data: &[u8], level: Level) -> Vec<u8> {
     deflater.write(data, &mut out);
     deflater.finish(&mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The positions start again in the middle of a stream, and the stream is
+    /// the one of an encoder whose positions do not. The input repeats at
+    /// almost a whole window, so the chains matter across each slide.
+    #[test]
+    fn positions_start_again_without_a_change_of_the_stream() {
+        let input: Vec<u8> = (0..6 * WINDOW as u32)
+            .map(|i| ((i % 32_749).wrapping_mul(0x9E37_79B1) >> 27) as u8)
+            .collect();
+        for level in [1, 3, 6, 9] {
+            let level = Level::new(level).expect("a level");
+            for windows_left in 0..3 {
+                let mut encoder = Deflater::new(level);
+                encoder.base = LAST_BASE - windows_left * WINDOW as u32;
+                let mut out = Vec::new();
+                encoder.write(&input, &mut out);
+                encoder.finish(&mut out);
+                assert!(encoder.base < LAST_BASE / 2, "the positions started again");
+                assert_eq!(out, compress(&input, level));
+            }
+        }
+    }
 }

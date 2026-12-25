@@ -1099,6 +1099,10 @@ mod tests {
 
     /// The work that input can cause without output does not depend on time or
     /// on the machine: it is counted.
+    ///
+    /// The count leaves out the pass that makes pairs of literals. It runs once
+    /// in a block, and only after `PAIRS_AFTER` bytes of output of that block,
+    /// so a block without output never reaches it.
     #[test]
     fn empty_blocks_cause_bounded_work() {
         let fixed = [(0, 1), (1, 2), (0, 7)];
