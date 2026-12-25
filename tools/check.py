@@ -313,28 +313,50 @@ def check_lock(packages, lock):
         )
 
 
-def check_tool_imports(folder):
-    """Refuse an outside package in the imports of the repository tools."""
-    scripts = sorted(folder.glob("*.py"))
-    known = sys.stdlib_module_names | {path.stem for path in scripts} | APPROVED
-    for path in scripts:
-        for node in ast.walk(ast.parse(path.read_bytes())):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and not node.level:
-                names = [node.module]
-            for name in (name.partition(".")[0] for name in names):
-                require(
-                    name in known,
-                    f"{path}: outside package {name} is a tool dependency"
-                    " that APPROVED in tools/check.py does not name",
-                )
-    for path in sorted(folder.glob("*.mjs")):
-        source = path.read_text(encoding="utf-8")
-        for name in re.findall(r"""\b(?:from|import)\s*\(?\s*(?:"|')([^"']+)""", source):
+def check_manifests(paths):
+    """Refuse a manifest that the workspace checks would not read."""
+    for path in paths:
+        parts = path.parts
+        require(
+            path.name != "Cargo.toml"
+            or len(parts) == 1
+            or (len(parts) == 3 and parts[0] == "crates"),
+            f"{path}: a manifest belongs in the repository root or in a crate under crates/",
+        )
+
+
+def check_imports(paths):
+    """Refuse an outside package in the imports of the Python and JavaScript files.
+
+    A Python file may import the standard library and the files beside it, and a
+    JavaScript file the modules of Node.js and files by relative path. The check
+    reads the names that `import`, `from` and `require` are given as they stand.
+    A package loaded by a computed name, as with `importlib.import_module` or a
+    function of another name from `createRequire`, passes unseen.
+    """
+    beside = {}
+    for path in paths:
+        if path.suffix == ".py":
+            beside.setdefault(path.parent, set()).add(path.stem)
+    for path in paths:
+        names = []
+        if path.suffix == ".py":
+            for node in ast.walk(ast.parse(path.read_bytes())):
+                if isinstance(node, ast.Import):
+                    names += [alias.name.partition(".")[0] for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and not node.level:
+                    names.append(node.module.partition(".")[0])
+            known = sys.stdlib_module_names | beside[path.parent]
+            names = [name for name in names if name not in known]
+        elif path.suffix in (".js", ".mjs", ".cjs"):
+            names = re.findall(
+                r"""\b(?:from|import|require)\s*\(?\s*(?:"|'|`)([^"'`]+)""",
+                path.read_text(encoding="utf-8"),
+            )
+            names = [name for name in names if not name.startswith(("node:", "./", "../"))]
+        for name in names:
             require(
-                name.startswith(("node:", "./")) or name in APPROVED,
+                name in APPROVED,
                 f"{path}: outside package {name} is a tool dependency"
                 " that APPROVED in tools/check.py does not name",
             )
@@ -447,7 +469,10 @@ def workspace():
     check_unsafe(packages)
     check_dev_tool_edges(packages)
     check_lock(packages, tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8")))
-    check_tool_imports(Path("tools"))
+    files = git_files("ls-files", "--cached", "--others", "--exclude-standard")
+    files = [path for path in files if path.is_file()]
+    check_manifests(files)
+    check_imports(files)
     return packages
 
 

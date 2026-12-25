@@ -27,7 +27,10 @@ terms, tool versions and check commands.
   normal dependencies, build dependencies and procedural macros of a crate,
   without exception. A test, a benchmark or a repository tool may use an
   outside package only once `APPROVED` in [the policy check](tools/check.py)
-  names it.
+  names it. The check reads the static imports of every Python and
+  JavaScript file. It cannot see a package that a script loads by a computed
+  name, as with `importlib.import_module` or `createRequire`, so load none
+  that way.
 - Preserve Rust 1.98 compatibility and support `wasm32-unknown-unknown`.
   Keep host resources explicit, return typed errors and test resource
   boundaries.

@@ -327,27 +327,48 @@ class OutsidePackages(unittest.TestCase):
         with self.approve("outside"):
             check.check_lock(members, {"package": [own, outside]})
 
-    def test_a_repository_tool_needs_approval_for_an_outside_import(self):
+    def test_a_script_anywhere_needs_approval_for_an_outside_import(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            (folder / "own.py").write_text("import json, os.path\nfrom . import own\n")
-            (folder / "run.mjs").write_text('import { a } from "node:fs/promises";\n')
-            check.check_tool_imports(folder)
+
+            def write(file, source):
+                path = folder / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(source)
+                return path
+
+            clean = [
+                write("tools/own.py", "import json, os.path\nfrom . import own\n"),
+                write("tools/run.mjs", 'import { a } from "node:fs/promises";\n'),
+                write("docs/a.js", 'const a = require("node:fs"), b = require("../b.js");\n'),
+            ]
+            check.check_imports(clean)
             for file, source in (
-                ("bad.py", "import own\ndef f():\n    import outside.part\n"),
-                ("bad.py", "from outside.part import a\n"),
-                ("bad.mjs", 'import a from "outside";\n'),
-                ("bad.mjs", 'const a = await import("outside");\n'),
+                ("tools/bad.py", "import own\ndef f():\n    import outside.part\n"),
+                ("tools/bad.py", "from outside.part import a\n"),
+                ("tools/deep/bad.py", "import outside\n"),
+                ("docs/bad.py", "import outside\n"),
+                ("tools/bad.mjs", 'import a from "outside";\n'),
+                ("tools/bad.mjs", 'const a = await import("outside");\n'),
+                ("crates/a/bad.js", "const a = require('outside');\n"),
+                ("bad.cjs", "const a = require(`outside`);\n"),
             ):
-                bad = folder / file
-                bad.write_text(source)
+                bad = [*clean, write(file, source)]
                 reason = f"{file}: outside package outside is a tool dependency"
-                with self.subTest(source=source):
+                with self.subTest(file=file, source=source):
                     with self.assertRaisesRegex(SystemExit, reason):
-                        check.check_tool_imports(folder)
+                        check.check_imports(bad)
                     with self.approve("outside"):
-                        check.check_tool_imports(folder)
-                bad.unlink()
+                        check.check_imports(bad)
+            # A script imports the files beside it alone.
+            with self.assertRaisesRegex(SystemExit, "outside package own"):
+                check.check_imports([*clean, write("docs/other.py", "import own\n")])
+
+    def test_a_manifest_belongs_in_the_root_or_in_a_crate(self):
+        check.check_manifests([Path("Cargo.toml"), Path("crates/a/Cargo.toml"), Path("tools/a.py")])
+        for stray in ("tools/Cargo.toml", "crates/Cargo.toml", "crates/a/fuzz/Cargo.toml"):
+            with self.subTest(stray=stray), self.assertRaisesRegex(SystemExit, f"^{stray}: "):
+                check.check_manifests([Path(stray)])
 
 
 if __name__ == "__main__":
