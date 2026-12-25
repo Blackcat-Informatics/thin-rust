@@ -27,3 +27,10 @@ dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
 ]
+
+[[package]]
+name = "thin-rust-sha2"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+]

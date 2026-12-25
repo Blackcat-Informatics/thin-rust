@@ -12,6 +12,8 @@
   hosts and WebAssembly. Include Windows path tests for the argument parser.
 - Add `thin-rust-hex`, a strict hexadecimal codec that also builds without the
   standard library.
+- Add `thin-rust-sha2`, the hash functions SHA-224, SHA-256, SHA-384 and
+  SHA-512 for whole messages, streams and batches of short messages.
 - Allow unsafe code in one declared and checked kernel module of a shipped
   crate, where it is the optimal form and the base path, which WebAssembly
   uses, does the same task without it.

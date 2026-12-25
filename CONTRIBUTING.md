@@ -56,7 +56,8 @@ missing imports, traps and nonzero status.
 
 Keep the library free of unsafe code. The one exception is code that the
 [kernel rule](GOALS.md#maximal-performance) allows. Name the
-kernel module in `KERNELS` in the [policy check](tools/check.py), which
+kernel module in `KERNELS` in the [policy check](tools/check.py), with the
+condition of the targets on which it holds unsafe code. The policy check
 then checks the crate against that rule and runs its portable example in
 a WebAssembly build with vector instructions as well.
 

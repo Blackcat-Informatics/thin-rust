@@ -141,11 +141,21 @@ class UnsafePolicy(unittest.TestCase):
         "}\n"
     )
 
-    def accelerated(self, lib=LIBRARY, kernel=KERNEL, safe="fn f() {}\n", main=check.FORBID):
+    WASM_FREE = 'not(target_family = "wasm")'
+    X86_OR_ARM = 'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))'
+
+    def accelerated(
+        self,
+        lib=LIBRARY,
+        kernel=KERNEL,
+        safe="fn f() {}\n",
+        main=check.FORBID,
+        condition=WASM_FREE,
+    ):
         package = self.package(lib=lib, main=main)
         (self.root / "kernel.rs").write_text(kernel)
         (self.root / "safe.rs").write_text(safe)
-        with patch.dict(check.KERNELS, {"thin-rust-a": "kernel.rs"}, clear=True):
+        with patch.dict(check.KERNELS, {"thin-rust-a": ("kernel.rs", condition)}, clear=True):
             check.check_unsafe({"thin-rust-a": package})
 
     def test_a_declared_kernel_may_hold_proved_unsafe_blocks(self):
@@ -165,9 +175,9 @@ class UnsafePolicy(unittest.TestCase):
             ("main.rs: start this", {"main": check.DENY}),
             ("mod kernel alone", {"lib": library.replace("mod kernel", "mod other")}),
             ("mod kernel alone", {"lib": library.replace("expect", "allow")}),
-            ("free of unsafe code", {"lib": library.replace('"wasm"', '"unix"')}),
+            ("other target free", {"lib": library.replace('"wasm"', '"unix"')}),
             (
-                "free of unsafe code",
+                "other target free",
                 {"lib": library.replace('"wasm"', '"unix"') + '// not(target_family = "wasm")\n'},
             ),
             ("change the unsafe_code lint", {"safe": "#[expect(unsafe_code)]\nfn f() {}\n"}),
@@ -190,6 +200,60 @@ class UnsafePolicy(unittest.TestCase):
                     self.assertRaisesRegex(SystemExit, "does not read"),
                 ):
                     self.accelerated(**{file: source})
+
+    def test_the_library_states_the_condition_of_its_kernel(self):
+        formatted = (
+            'any(\n        target_arch = "x86_64",\n'
+            '        all(target_arch = "aarch64", target_endian = "little"),\n    )'
+        )
+        own = self.LIBRARY.replace(self.WASM_FREE, formatted)
+        self.accelerated(lib=own, condition=self.X86_OR_ARM)
+        for lib, condition in (
+            (own, self.WASM_FREE),
+            (self.LIBRARY, self.X86_OR_ARM),
+            (own.replace("x86_64", "x86"), self.X86_OR_ARM),
+            (own.replace("x86_64", "x86 _64"), self.X86_OR_ARM),
+            (own.replace("any(", "any(unix, "), self.X86_OR_ARM),
+            (own.replace("any(", "any(/* all */"), self.X86_OR_ARM),
+        ):
+            with self.subTest(lib=lib), self.assertRaisesRegex(SystemExit, "every other target free"):
+                self.accelerated(lib=lib, condition=condition)
+
+    def test_no_kernel_condition_admits_webassembly(self):
+        for condition in (
+            self.WASM_FREE,
+            self.X86_OR_ARM,
+            'all(unix, not(any(target_family = "wasm", target_os = "none")))',
+        ):
+            with self.subTest(condition=condition):
+                self.assertTrue(check.excludes_wasm(condition))
+        for condition in (
+            "unix",
+            "all()",
+            'target_family = "wasm"',
+            'target_arch = "wasm32"',
+            'not(target_arch = "wasm32")',
+            'not(target_family = "unix")',
+            'not(all(target_family = "wasm", target_os = "none"))',
+            'any(target_arch = "x86_64", target_endian = "little")',
+            'not(target_arch = "x86_64")',
+            r'target_arch = "\x77asm32"',
+            r'target_arch = "\u{77}asm32"',
+            'target_arch = r"wasm32"',
+            'any(target_arch = "x86_64", target_arch = r"wasm32")',
+            'target_arch = "x86_64" unix',
+            'any(target_arch = "x86_64" target_arch = "x86")',
+            'version(target_arch = "x86_64")',
+            'any(target_arch = "x86_64"',
+            "",
+        ):
+            kernels = {"thin-rust-a": ("kernel.rs", condition)}
+            with (
+                self.subTest(condition=condition),
+                patch.dict(check.KERNELS, kernels, clear=True),
+                self.assertRaisesRegex(SystemExit, "may include WebAssembly"),
+            ):
+                check.check_kernel_list({"thin-rust-a": {}})
 
     def test_a_safety_comment_states_a_proof(self):
         for proof in ("// SAFETY:", "// SAFETY: ", "// SAFETY:  \n// "):
@@ -224,6 +288,108 @@ class UnsafePolicy(unittest.TestCase):
         for kind in (None, "build"):
             with self.subTest(kind=kind), self.assertRaisesRegex(SystemExit, "development tool"):
                 check.check_dev_tool_edges(uses(kind))
+
+
+class OutsidePackages(unittest.TestCase):
+    def edge(self, kind, **change):
+        dep = {"name": "outside", "kind": kind, "source": "registry"} | change
+        packages = {"thin-rust-a": {"dependencies": [dep]}, "thin-rust-b": {"dependencies": []}}
+        check.check_outside_edges(packages, {Path("/crates/b")})
+
+    def approve(self, name):
+        return patch.object(check, "APPROVED", frozenset({name}))
+
+    def test_a_member_is_no_outside_package(self):
+        member = {"name": "thin-rust-b", "source": None, "path": "/crates/b"}
+        for kind in (None, "build", "dev"):
+            self.edge(kind, **member)
+            for change in ({"path": "/other/b"}, {"path": None}, {"source": "registry"}):
+                with self.subTest(kind=kind, change=change), self.assertRaises(SystemExit):
+                    self.edge(kind, **member | change)
+
+    def test_a_normal_or_build_edge_has_no_exception(self):
+        for kind, word in ((None, "normal"), ("build", "build")):
+            reason = f"thin-rust-a: outside package outside is a {word} dependency"
+            with self.subTest(kind=kind), self.assertRaisesRegex(SystemExit, reason):
+                self.edge(kind)
+            with self.approve("outside"), self.assertRaisesRegex(SystemExit, reason):
+                self.edge(kind)
+
+    def test_a_development_edge_needs_approval_by_name(self):
+        reason = "thin-rust-a: outside package outside is a development dependency"
+        with self.assertRaisesRegex(SystemExit, reason):
+            self.edge("dev")
+        with self.approve("other"), self.assertRaisesRegex(SystemExit, reason):
+            self.edge("dev")
+        with self.approve("outside"):
+            self.edge("dev")
+
+    def test_the_lock_file_names_members_and_approved_packages_alone(self):
+        members = {"thin-rust-a": {}}
+        own = {"name": "thin-rust-a", "version": "0.1.0"}
+        check.check_lock(members, {"version": 4, "package": [own]})
+        outside = {"name": "outside", "version": "1.2.3", "source": "registry"}
+        for package in (outside, own | {"source": "registry"}):
+            reason = f"Cargo.lock: outside package {package['name']} {package['version']}"
+            with self.subTest(package=package), self.assertRaisesRegex(SystemExit, reason):
+                check.check_lock(members, {"package": [own, package]})
+        with self.approve("outside"):
+            check.check_lock(members, {"package": [own, outside]})
+
+    def test_a_script_anywhere_needs_approval_for_an_outside_import(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+
+            def write(file, source):
+                path = folder / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(source)
+                return path
+
+            clean = [
+                write("tools/own.py", "import json, os.path\nfrom . import own\n"),
+                write("tools/run.mjs", 'import { a } from "node:fs/promises";\n'),
+                write("docs/a.js", 'const a = require("node:fs"), b = require("../b.js");\n'),
+                write("docs/b.js", '// import a from "outside";\nconst a = "http://a/*"; /* b */\n'),
+                write("tools/build", "#!/bin/sh\nimport outside\n"),
+                write("tools/words", "import outside\n"),
+            ]
+            check.check_imports(clean)
+            for file, source in (
+                ("tools/bad.py", "import own\ndef f():\n    import outside.part\n"),
+                ("tools/bad.py", "from outside.part import a\n"),
+                ("tools/deep/bad.py", "import outside\n"),
+                ("docs/bad.py", "import outside\n"),
+                ("tools/bad.mjs", 'import a from "outside";\n'),
+                ("tools/bad.mjs", 'const a = await import("outside");\n'),
+                ("crates/a/bad.js", "const a = require('outside');\n"),
+                ("bad.cjs", "const a = require(`outside`);\n"),
+                ("bad.js", 'const a = require(/* a */ "outside");\n'),
+                ("bad.mjs", 'import a from /* a */ "outside";\n'),
+                ("bad.mjs", 'import a from // a\n  "outside";\n'),
+                ("bad.mjs", 'const u = "http://a/*"; import a from "outside"; /* b */\n'),
+                ("tools/gen", "#!/usr/bin/env python3\nimport outside\n"),
+                ("tools/serve", '#!/usr/bin/env node\nrequire("outside");\n'),
+                ("tools/bad.pyw", "import outside\n"),
+                ("docs/bad.ts", 'import type { A } from "outside";\n'),
+                ("docs/bad.mts", 'import a = require("outside");\n'),
+            ):
+                bad = [*clean, write(file, source)]
+                reason = f"{file}: outside package outside is a tool dependency"
+                with self.subTest(file=file, source=source):
+                    with self.assertRaisesRegex(SystemExit, reason):
+                        check.check_imports(bad)
+                    with self.approve("outside"):
+                        check.check_imports(bad)
+            # A script imports the files beside it alone.
+            with self.assertRaisesRegex(SystemExit, "outside package own"):
+                check.check_imports([*clean, write("docs/other.py", "import own\n")])
+
+    def test_a_manifest_belongs_in_the_root_or_in_a_crate(self):
+        check.check_manifests([Path("Cargo.toml"), Path("crates/a/Cargo.toml"), Path("tools/a.py")])
+        for stray in ("tools/Cargo.toml", "crates/Cargo.toml", "crates/a/fuzz/Cargo.toml"):
+            with self.subTest(stray=stray), self.assertRaisesRegex(SystemExit, f"^{stray}: "):
+                check.check_manifests([Path(stray)])
 
 
 if __name__ == "__main__":

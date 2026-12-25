@@ -47,16 +47,17 @@ reference refuses when the consumer depends on no `thin-rust-*` package.
 
 Seal the registry packages when running the check. State the complete
 feature set of each sealed package as the consumer enables it. A crate
-without features takes an empty set. `thin-rust-error` and `thin-rust-hex`
-have the default feature `std`. A consumer that builds without the standard
-library states an empty set for them.
+without features takes an empty set. `thin-rust-error`, `thin-rust-hex` and
+`thin-rust-sha2` have the default feature `std`. A consumer that builds
+without the standard library states an empty set for them.
 
 ```sh
 cargo raf-census check \
   --seal-registry 'thin-rust-*' \
   --registry-features thin-rust-error=default,std \
   --registry-features thin-rust-args= \
-  --registry-features thin-rust-hex=default,std
+  --registry-features thin-rust-hex=default,std \
+  --registry-features thin-rust-sha2=default,std
 ```
 
 The command reads each archive from Cargo's registry cache and compares
@@ -72,6 +73,7 @@ the first ones for each thin-rust crate.
 | `thin-rust-error` | `anyhow`, `eyre`, `miette`, `snafu`, `thiserror` |
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
+| `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
 
 ### Ban local alternatives
 
