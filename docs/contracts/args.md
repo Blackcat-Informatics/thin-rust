@@ -53,7 +53,8 @@ invalid input without returning a partly successful invocation.
 
 Declare `parcel` version `1.0.0` with subcommand `pack`. Its options in
 order are flag `-q` or `--quiet`, repeatable `--tag TEXT` and singleton
-`--mode MODE` with choices `fast` and `small`. It accepts zero or more
+`--mode MODE` with choices `fast` and `small`. A short name is one letter
+and takes its value from the next token. It accepts zero or more
 native `PATH` values. Accept help and version requests as separate actions.
 The following rows show tokens after the program name.
 
@@ -63,33 +64,71 @@ The following rows show tokens after the program name.
 | `pack -q --tag=a --tag b --mode=small file` | Set quiet, return tags `a` then `b`, mode `small` and path `file`. |
 | `pack --tag= --tag=x=y` | Return the empty string and `x=y`. |
 | `pack -- -q --mode=x --` | Return three literal paths, preserving order. |
-| `pack --mode` | `missing_value` at index 1 for `--mode`. |
-| `pack --tag -- file` | `missing_value` at index 1 before interpreting the terminator. |
-| `pack --mode --quiet` | `missing_value` at index 1 before setting the flag. |
+| `pack --mode` | `usage-missing-value` at index 1 for `--mode`. |
+| `pack --tag -- file` | `usage-missing-value` at index 1 before interpreting the terminator. |
+| `pack --mode --quiet` | `usage-missing-value` at index 1 before setting the flag. |
 | `pack --tag=--quiet --tag -` | Return tags `--quiet` and `-`. Leave quiet unset. |
-| `pack --mode invalid` | `invalid_choice` at index 2, the separate value token. |
-| `pack --mode=faster` | `invalid_choice` at index 1 with choices `fast` then `small`. |
-| `pack -q --quiet` | `duplicate_option` at index 2 with first index 1. |
-| `pack --qui` | `unknown_option` at index 1. Do not accept an abbreviation. |
-| `packs` | `unknown_command` at index 0. |
+| `pack --mode invalid` | `usage-invalid-value` at index 2, the separate value token. |
+| `pack --mode=faster` | `usage-invalid-value` at index 1 with choices `fast` then `small`. |
+| `pack -q --quiet` | `usage-repeated` at index 2 with first index 1. |
+| `pack --qui` | `usage-unknown-argument` at index 1. Do not accept an abbreviation. |
+| `packs` | `usage-unknown-subcommand` at index 0. |
+| `-- pack` | `usage-unknown-argument` at index 1. A token after `--` names no subcommand. |
 | `--version` | Version action with the bytes of `parcel 1.0.0` followed by one LF. |
 | `pack --help` | Help action with the usage and options below, including the final LF. |
 
 ```text
-Usage: parcel pack [OPTIONS] [PATH...]
+Usage: parcel pack [OPTIONS] [PATH]...
+
+Arguments:
+  [PATH]...
 
 Options:
   -q, --quiet
-      --tag TEXT
-      --mode MODE  [fast, small]
-      --help
+
+      --tag <TEXT>
+
+      --mode <MODE>
+          allowed: fast, small
+  -h, --help
+          Show this help text
+  -V, --version
+          Print the program version
 ```
+
+The `[PATH]...` line ends with two spaces, and each empty line under an
+option holds ten spaces: the place of help text the acceptance command
+does not declare.
+
+A refusal has code `usage`. Its `kind` record carries one of the codes
+above, and its `index` and `command` fields carry the argument position
+and the command path. The crate README lists every code with its fields.
+
+Declare a faulty command and request help. Each of these is refused with
+`usage-declaration` before any argument is read: a long name, a short name
+or an identifier declared twice, the short names `h` and `V`, a short
+name that is not one ASCII letter, the long names `help` and `version`, a
+long name that starts with a hyphen, a global argument below the root
+command, an option without a long name, a positional with an option name,
+a repeating positional that is not last, a subcommand whose name is
+empty, starts with a hyphen or holds a space, and a relation that names
+no declared argument.
+
+Give a root command and its subcommand each an argument with the same
+identifier, and require the subcommand's. Supplying only the root's is
+refused with `usage-missing-required`.
+
+Request `help pack bogus`. The refusal is `usage-unknown-subcommand` at
+index 2.
 
 ## Target boundaries
 
 - On Unix, pass the byte sequence `61 ff 62` as a path after `pack --`.
   Recover the same bytes. At a text-only value, return a typed encoding
-  error with its original argument index.
+  error with its original argument index, for a separate value and for
+  one attached with `=`. Refuse an undeclared option token that is not
+  UTF-8 as `usage-unknown-argument`, and refuse `--out` followed by such
+  a token as `usage-missing-value`.
 - On Windows, construct a path from UTF-16 units `0061 d800 0062`. Parse
   it after `pack --` and compare the returned wide units exactly. Also
   exercise a path containing spaces and a leading hyphen and the refusal

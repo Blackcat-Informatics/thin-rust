@@ -200,6 +200,10 @@ def workspace():
                 and dep["req"] != "*",
                 f"{name}: use a versioned workspace dependency for {dep['name']}",
             )
+            require(
+                not dep["req"].startswith("="),
+                f"{name}: require the lowest compatible version of {dep['name']}, not an exact one",
+            )
     check_unsafe(packages)
     check_dev_tool_edges(packages)
     if packages:

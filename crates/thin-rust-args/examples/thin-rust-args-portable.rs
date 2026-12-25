@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Parse a repeated option and literal operands, then observe a typed refusal.
+
+#![forbid(unsafe_code)]
+
+use std::ffi::OsString;
+
+use thin_rust_args::{Arg, Kind, Meta, Outcome, Spec, UsageKind, ValueChoice, parse_spec};
+
+#[derive(Clone, Copy)]
+enum Order {
+    Rising,
+    Falling,
+}
+
+impl ValueChoice for Order {
+    const NAMES: &'static [&'static str] = &["rising", "falling"];
+
+    fn from_choice(raw: &str) -> Option<Self> {
+        let position = Self::NAMES.iter().position(|name| *name == raw)?;
+        [Self::Rising, Self::Falling].get(position).copied()
+    }
+}
+
+fn tokens(line: &[&str]) -> Vec<OsString> {
+    line.iter().map(OsString::from).collect()
+}
+
+fn main() {
+    let meta = Meta {
+        name: "arrange",
+        version: "0.1.0",
+        about: "Arrange lines by key.",
+    };
+    let declaration = Spec {
+        args: vec![
+            Arg::new("key", Kind::Multiple, "FIELD", "A field to compare.").long("key"),
+            Arg::new("order", Kind::Value, "ORDER", "The direction.")
+                .long("order")
+                .short('o')
+                .choice::<Order>(),
+            Arg::new("file", Kind::Positional, "FILE", "An input.")
+                .binary()
+                .many(),
+        ],
+        groups: Vec::new(),
+        subcommands: None,
+    };
+
+    let line = tokens(&["--key=a", "--key", "b", "-o", "falling", "--", "-o", "--"]);
+    let Ok(parsed) = parse_spec(&line, &meta, &declaration) else {
+        unreachable!("the line is accepted")
+    };
+    let found = &parsed.matches;
+    assert_eq!(
+        found.strings("key"),
+        Ok(vec!["a".to_owned(), "b".to_owned()])
+    );
+    assert!(matches!(
+        found.choice::<Order>("order"),
+        Ok(Some(Order::Falling))
+    ));
+    assert_eq!(found.paths("file").len(), 2);
+
+    let line = tokens(&["--key", "a", "--order=sideways"]);
+    let Err(Outcome::Usage(refusal)) = parse_spec(&line, &meta, &declaration) else {
+        unreachable!("an undeclared order is refused")
+    };
+    assert_eq!(refusal.index, Some(2));
+    assert!(matches!(
+        &refusal.kind,
+        UsageKind::InvalidValue { legal, .. } if legal == &["rising", "falling"]
+    ));
+}

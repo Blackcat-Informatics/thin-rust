@@ -25,6 +25,7 @@ error protocol in a firmware log, the same digest in a build script.
 | --- | --- |
 | Prove that an operation allocates nothing, or stays under a memory budget | [`thin-rust-alloc-probe`](#thin-rust-alloc-probe) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
+| Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 
 ## Crates
 
@@ -100,3 +101,35 @@ portable example. The others were not compiled or run for this guide.
 allocates nothing.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-error/OPTIMIZATIONS.md)
+
+### `thin-rust-args`
+
+**What it is.** A command-line parser driven by one declaration. The
+declaration gives the parse, the help text, the version line and the usage
+refusals. It takes the arguments as a slice and touches nothing else.
+
+**Why use it.** The command tree is data, so help and refusals cannot
+drift from what the parser accepts. A refusal is a typed value with its
+fields, which a caller can render, translate or test. The crate brings one
+dependency and no procedural macro.
+
+**Where it came from.** PurRDF's `purrdf-args`, which parses the `purrdf`
+command tree.
+
+**Alternative uses.** The first was compiled and run as the crate's
+portable example. The others were not compiled or run for this guide.
+
+- Parse arguments that never came from a process: build the `OsString`
+  slice in memory and call `parse_spec`, as a WebAssembly module or a test
+  does.
+- Parse the commands of a chat bot, a shell inside an application or a
+  configuration line. The caller splits the line into tokens.
+- Generate documentation for a command tree by walking a `Spec` and its
+  `Variant`s.
+- Check a command-line interface in a test by comparing `Outcome::Help`
+  text and `UsageKind` values, with no process started.
+
+**Pairs with.** `thin-rust-error`, whose visitor reads the fields of a
+refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-args/OPTIMIZATIONS.md)
