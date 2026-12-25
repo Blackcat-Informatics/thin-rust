@@ -29,6 +29,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 | Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
+| Compress data, or decompress a gzip file under a limit | [`thin-rust-deflate`](#thin-rust-deflate) |
 
 ## Crates
 
@@ -236,3 +237,37 @@ example. The others were not compiled or run for this guide.
 value as text.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-crc32/OPTIMIZATIONS.md)
+
+### `thin-rust-deflate`
+
+**What it is.** DEFLATE and gzip in both directions, for a whole slice or a
+stream in parts. The zlib container is not part of it.
+
+**Why use it.** It contains no unsafe code, needs no outside package and
+holds a fixed amount of memory for a stream of any length. A limit stops data
+that expands without end, a refusal names its offset, and the encoder gives
+the same bytes on every machine.
+
+**Where it came from.** PurRDF's `purrdf-deflate`, which reads and writes
+the compressed graph files of that workspace. The offset of every refusal, the
+form without the standard library and the safe forms of its copy and hash loops
+were added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Read a compressed upload in a browser as it arrives: give each part to
+  `GzipDecoder::feed` and stop at the limit.
+- Compare two texts by how well one helps to compress the other: take the
+  lengths of `deflate::compress` for each and for both together.
+- Keep one compressed file for one content: the bytes hold no time and no
+  host, so equal input gives equal files.
+- Send a live log over a compressed channel: call `GzipWriter::flush` after
+  each record. The caller supplies the channel.
+- Front-code a sorted word list: `common_prefix_len` gives the part that a
+  word shares with the one before it.
+
+**Pairs with.** `thin-rust-crc32`, which checks each gzip member, and
+`thin-rust-error`, whose visitor reads the code and the fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-deflate/OPTIMIZATIONS.md)

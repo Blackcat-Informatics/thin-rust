@@ -1,0 +1,55 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Pack a message, read it back in small pieces under a limit, and find where a
+//! damaged copy goes wrong.
+
+#![forbid(unsafe_code)]
+
+use thin_rust_deflate::{
+    Error, ErrorKind, GzipDecoder, Level, Status, common_prefix_len, deflate, gzip, inflate,
+};
+
+/// The decoded bytes, taken in chunks of `chunk` and given in pieces of 64.
+fn unpack(framed: &[u8], chunk: usize, limit: u64) -> Result<Vec<u8>, Error> {
+    let mut decoder = GzipDecoder::new();
+    decoder.set_limit(limit);
+    let (mut out, mut room) = (Vec::new(), [0; 64]);
+    for mut input in framed.chunks(chunk) {
+        loop {
+            let progress = decoder.feed(input, &mut room)?;
+            out.extend_from_slice(&room[..progress.written]);
+            input = &input[progress.consumed..];
+            if progress.status == Status::NeedsInput {
+                break;
+            }
+        }
+    }
+    decoder.finish()?;
+    Ok(out)
+}
+
+fn main() {
+    let message = b"the same words, the same words, the same words\n".repeat(200);
+    let length = message.len() as u64;
+    for level in (0..=9).filter_map(Level::new) {
+        let framed = gzip::compress(&message, level);
+        for chunk in [1, 13, 4096] {
+            assert_eq!(unpack(&framed, chunk, length).as_ref(), Ok(&message));
+        }
+        let refused = unpack(&framed, 13, length - 1).map_err(|error| error.kind());
+        let limit = length - 1;
+        assert_eq!(refused, Err(ErrorKind::LimitExceeded { limit }));
+
+        let raw = deflate::compress(&message, level);
+        assert_eq!(inflate::decompress(&raw).as_ref(), Ok(&message));
+    }
+
+    let mut damaged = gzip::compress(&message, Level::DEFAULT);
+    let trailer = damaged.len() - 8;
+    damaged[trailer] ^= 1;
+    let found = unpack(&damaged, 4096, length).map_err(|error| error.offset());
+    assert_eq!(found, Err(trailer as u64));
+
+    assert_eq!(common_prefix_len(b"prefix", b"preface"), 4);
+}

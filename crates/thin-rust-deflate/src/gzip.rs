@@ -1,0 +1,593 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The gzip container (RFC 1952) around DEFLATE streams.
+//!
+//! A gzip file is a series of members with nothing before, between or after
+//! them (§2.2). The decoder decodes every member and checks its trailer: the
+//! CRC-32, and `ISIZE` modulo 2^32, so a member above 4 GiB decodes. It skips
+//! the optional header fields `FEXTRA`, `FNAME` and `FCOMMENT`, checks
+//! `FHCRC`, and refuses a compression method other than 8 and the reserved
+//! flags (§2.3.1.2).
+//!
+//! The encoder writes one member with `FLG` 0, `MTIME` 0, `XFL` 0 and `OS` 255
+//! (unknown), so its bytes carry no time and no host.
+
+use core::fmt;
+
+use alloc::vec::Vec;
+
+use thin_rust_crc32::Crc32;
+
+use crate::deflate::{Deflater, Level};
+use crate::error::{Error, ErrorKind};
+use crate::inflate::{Inflater, Progress, Sink, SliceSink, Status, VecSink};
+
+/// A destination that adds the bytes it took to a checksum.
+struct CheckedSink<'a, S> {
+    output: &'a mut S,
+    crc: &'a mut Crc32,
+}
+
+impl<S: Sink> Sink for CheckedSink<'_, S> {
+    fn put(&mut self, bytes: &[u8]) -> usize {
+        let n = self.output.put(bytes);
+        self.crc.update(&bytes[..n]);
+        n
+    }
+
+    fn written(&self) -> usize {
+        self.output.written()
+    }
+}
+
+const ID1: u8 = 0x1f;
+const ID2: u8 = 0x8b;
+const CM_DEFLATE: u8 = 8;
+const FHCRC: u8 = 1 << 1;
+const FEXTRA: u8 = 1 << 2;
+const FNAME: u8 = 1 << 3;
+const FCOMMENT: u8 = 1 << 4;
+const FRESERVED: u8 = 0xE0;
+
+/// The header the encoder writes: ID1 ID2 CM FLG MTIME(4) XFL OS.
+pub(crate) const HEADER: [u8; 10] = [ID1, ID2, CM_DEFLATE, 0, 0, 0, 0, 0, 0, 255];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// The fixed ten bytes; `have` gathered so far.
+    Fixed {
+        have: usize,
+    },
+    ExtraLength {
+        have: usize,
+    },
+    Extra {
+        remaining: u16,
+    },
+    Name,
+    Comment,
+    HeaderCrc {
+        have: usize,
+    },
+    Body,
+    Trailer {
+        have: usize,
+    },
+    /// After a whole member: the input may end here, or another member begin.
+    Boundary,
+}
+
+/// A gzip decoder that takes its input in chunks of any size.
+///
+/// Call [`feed`](Self::feed) or [`feed_to_vec`](Self::feed_to_vec) with each
+/// chunk, and [`finish`](Self::finish) when the input has ended. Decoded bytes
+/// arrive before the checksum of their member is known, so trust them only
+/// once `finish` has succeeded.
+///
+/// The decoder keeps its buffers from one member to the next. An error stays:
+/// every later call returns it again.
+///
+/// ```
+/// use thin_rust_deflate::{Error, GzipDecoder, Level, gzip};
+///
+/// let framed = [gzip::compress(b"one, ", Level::DEFAULT), gzip::compress(b"two", Level::NONE)];
+/// let mut decoder = GzipDecoder::new();
+/// decoder.set_limit(1000);
+/// let mut out = Vec::new();
+/// for chunk in framed.concat().chunks(5) {
+///     decoder.feed_to_vec(chunk, &mut out)?;
+/// }
+/// decoder.finish()?;
+/// assert_eq!((out.as_slice(), decoder.members()), (b"one, two".as_slice(), 2));
+/// # Ok::<(), Error>(())
+/// ```
+pub struct GzipDecoder {
+    stage: Stage,
+    flags: u8,
+    fixed: [u8; 10],
+    small: [u8; 8],
+    header_crc: Crc32,
+    crc: Crc32,
+    inflater: Inflater,
+    /// Members completed.
+    members: u64,
+    /// Output of the member in progress.
+    member_out: u64,
+    /// Output of all completed members.
+    completed_out: u64,
+    /// Input bytes consumed so far, for error offsets.
+    total_in: u64,
+    /// Offset of the first byte of the member in progress.
+    member_start: u64,
+    /// Offset of the first byte of its DEFLATE stream.
+    body_start: u64,
+    limit: u64,
+    error: Option<Error>,
+}
+
+impl fmt::Debug for GzipDecoder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GzipDecoder")
+            .field("stage", &self.stage)
+            .field("members", &self.members)
+            .field("total_out", &self.total_out())
+            .finish_non_exhaustive()
+    }
+}
+
+/// [`GzipDecoder::new`].
+impl Default for GzipDecoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GzipDecoder {
+    /// A decoder at the start of the input, without a limit. It allocates the
+    /// window of an [`Inflater`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            stage: Stage::Fixed { have: 0 },
+            flags: 0,
+            fixed: [0; 10],
+            small: [0; 8],
+            header_crc: Crc32::new(),
+            crc: Crc32::new(),
+            inflater: Inflater::new(),
+            members: 0,
+            member_out: 0,
+            completed_out: 0,
+            total_in: 0,
+            member_start: 0,
+            body_start: 0,
+            limit: u64::MAX,
+            error: None,
+        }
+    }
+
+    /// Refuses input that decodes to more than `limit` bytes over all members,
+    /// with [`ErrorKind::LimitExceeded`]. Input of exactly `limit` bytes is
+    /// accepted. Set it before the first input: it takes effect at the next
+    /// member.
+    pub const fn set_limit(&mut self, limit: u64) {
+        self.limit = limit;
+    }
+
+    /// The number of members decoded and checked.
+    #[must_use]
+    pub const fn members(&self) -> u64 {
+        self.members
+    }
+
+    /// The number of bytes decoded over all members.
+    #[must_use]
+    pub const fn total_out(&self) -> u64 {
+        self.completed_out + self.member_out
+    }
+
+    /// Decodes from `input` to the front of `output`.
+    ///
+    /// It returns [`Status::NeedsInput`] when it took all input and gave all
+    /// output, and [`Status::OutputFull`] when bytes wait for more room. It
+    /// never returns [`Status::StreamEnd`], because another member can follow.
+    ///
+    /// # Errors
+    ///
+    /// The first refusal in the input, except [`ErrorKind::Truncated`] and
+    /// [`ErrorKind::Empty`], which [`finish`](Self::finish) returns. Bytes
+    /// written to `output` in that call are not reported.
+    pub fn feed(&mut self, input: &[u8], output: &mut [u8]) -> Result<Progress, Error> {
+        self.feed_sink(
+            input,
+            &mut SliceSink {
+                out: output,
+                written: 0,
+            },
+        )
+    }
+
+    /// Decodes all of `input` and appends the output to `output`. It always
+    /// returns [`Status::NeedsInput`]. Bytes that were appended before an error
+    /// stay there.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`feed`](Self::feed).
+    pub fn feed_to_vec(&mut self, input: &[u8], output: &mut Vec<u8>) -> Result<Progress, Error> {
+        self.feed_sink(
+            input,
+            &mut VecSink {
+                out: output,
+                written: 0,
+            },
+        )
+    }
+
+    fn feed_sink<S: Sink>(&mut self, input: &[u8], output: &mut S) -> Result<Progress, Error> {
+        if let Some(error) = self.error {
+            return Err(error);
+        }
+        let result = self.run(input, output);
+        self.error = result.err();
+        result
+    }
+
+    /// Checks that the input can end here: after a whole member.
+    ///
+    /// # Errors
+    ///
+    /// The error of an earlier call, [`ErrorKind::Empty`] when there was no
+    /// input, and [`ErrorKind::Truncated`] inside a member.
+    pub fn finish(&self) -> Result<(), Error> {
+        if let Some(error) = self.error {
+            return Err(error);
+        }
+        let kind = match self.stage {
+            Stage::Boundary => return Ok(()),
+            Stage::Fixed { have: 0 } if self.members == 0 => ErrorKind::Empty,
+            _ => ErrorKind::Truncated,
+        };
+        Err(Error::new(kind, self.total_in))
+    }
+
+    #[expect(clippy::too_many_lines, reason = "one arm for each stage")]
+    fn run<S: Sink>(&mut self, input: &[u8], output: &mut S) -> Result<Progress, Error> {
+        let mut ip = 0;
+        let mut written = 0;
+        loop {
+            match self.stage {
+                Stage::Body => {
+                    let progress = self
+                        .inflater
+                        .feed_sink(
+                            &input[ip..],
+                            &mut CheckedSink {
+                                output,
+                                crc: &mut self.crc,
+                            },
+                        )
+                        .map_err(|error| {
+                            // The inflater knows the room this member has and
+                            // counts from the start of its body.
+                            let kind = match error.kind() {
+                                ErrorKind::LimitExceeded { .. } => {
+                                    ErrorKind::LimitExceeded { limit: self.limit }
+                                }
+                                other => other,
+                            };
+                            Error::new(kind, self.body_start + error.offset())
+                        })?;
+                    self.member_out += progress.written as u64;
+                    written += progress.written;
+                    ip += progress.consumed;
+                    self.total_in += progress.consumed as u64;
+                    match progress.status {
+                        Status::StreamEnd => {
+                            // Up to seven trailer bytes were already consumed
+                            // into the inflater's bit buffer.
+                            let tail = self.inflater.trailing_bytes();
+                            self.small[..tail.len()].copy_from_slice(tail);
+                            self.stage = Stage::Trailer { have: tail.len() };
+                        }
+                        status => {
+                            return Ok(Progress {
+                                consumed: ip,
+                                written,
+                                status,
+                            });
+                        }
+                    }
+                }
+                Stage::Trailer { have } => {
+                    let n = (8 - have).min(input.len() - ip);
+                    self.small[have..have + n].copy_from_slice(&input[ip..ip + n]);
+                    ip += n;
+                    self.total_in += n as u64;
+                    if have + n < 8 {
+                        self.stage = Stage::Trailer { have: have + n };
+                        return Ok(need_input(ip, written));
+                    }
+                    self.end_member()?;
+                }
+                _ if ip == input.len() => return Ok(need_input(ip, written)),
+                Stage::Boundary => {
+                    self.member_start = self.total_in;
+                    self.stage = Stage::Fixed { have: 0 };
+                }
+                Stage::Fixed { have } => {
+                    let byte = input[ip];
+                    ip += 1;
+                    self.total_in += 1;
+                    self.fixed[have] = byte;
+                    let bad_magic = match have {
+                        0 => byte != ID1,
+                        1 => byte != ID2,
+                        _ => false,
+                    };
+                    if bad_magic {
+                        let kind = if self.members == 0 {
+                            ErrorKind::NotGzip
+                        } else {
+                            ErrorKind::TrailingGarbage
+                        };
+                        return Err(Error::new(kind, self.member_start));
+                    }
+                    if have == 2 && byte != CM_DEFLATE {
+                        return Err(self.refused(ErrorKind::UnsupportedMethod { method: byte }, 1));
+                    }
+                    if have == 3 && byte & FRESERVED != 0 {
+                        return Err(self.refused(ErrorKind::ReservedFlags { flags: byte }, 1));
+                    }
+                    if have < 9 {
+                        self.stage = Stage::Fixed { have: have + 1 };
+                        continue;
+                    }
+                    self.flags = self.fixed[3];
+                    self.header_crc.reset();
+                    self.header_crc.update(&self.fixed);
+                    self.stage = self.after(FEXTRA - 1);
+                }
+                Stage::ExtraLength { have } => {
+                    self.small[have] = input[ip];
+                    self.header_crc.update(&input[ip..=ip]);
+                    ip += 1;
+                    self.total_in += 1;
+                    if have == 0 {
+                        self.stage = Stage::ExtraLength { have: 1 };
+                    } else {
+                        let remaining = u16::from_le_bytes([self.small[0], self.small[1]]);
+                        self.stage = if remaining == 0 {
+                            self.after(FEXTRA)
+                        } else {
+                            Stage::Extra { remaining }
+                        };
+                    }
+                }
+                Stage::Extra { remaining } => {
+                    let n = usize::from(remaining).min(input.len() - ip);
+                    self.header_crc.update(&input[ip..ip + n]);
+                    ip += n;
+                    self.total_in += n as u64;
+                    let left = remaining - n as u16;
+                    self.stage = if left == 0 {
+                        self.after(FEXTRA)
+                    } else {
+                        Stage::Extra { remaining: left }
+                    };
+                }
+                Stage::Name | Stage::Comment => {
+                    let rest = &input[ip..];
+                    let (n, ended) = rest
+                        .iter()
+                        .position(|&b| b == 0)
+                        .map_or((rest.len(), false), |z| (z + 1, true));
+                    self.header_crc.update(&rest[..n]);
+                    ip += n;
+                    self.total_in += n as u64;
+                    if ended {
+                        self.stage = self.after(if self.stage == Stage::Name {
+                            FNAME
+                        } else {
+                            FCOMMENT
+                        });
+                    }
+                }
+                Stage::HeaderCrc { have } => {
+                    self.small[have] = input[ip];
+                    ip += 1;
+                    self.total_in += 1;
+                    if have == 0 {
+                        self.stage = Stage::HeaderCrc { have: 1 };
+                    } else {
+                        let stored = u16::from_le_bytes([self.small[0], self.small[1]]);
+                        let computed = (self.header_crc.finalize() & 0xFFFF) as u16;
+                        if stored != computed {
+                            let kind = ErrorKind::HeaderCrcMismatch { stored, computed };
+                            return Err(self.refused(kind, 2));
+                        }
+                        self.begin_body();
+                    }
+                }
+            }
+        }
+    }
+
+    /// A refusal of the field in the last `back` bytes consumed.
+    const fn refused(&self, kind: ErrorKind, back: u64) -> Error {
+        Error::new(kind, self.total_in - back)
+    }
+
+    /// The header stage after the optional field `done` (or after the fixed
+    /// header when `done` is below `FEXTRA`).
+    fn after(&mut self, done: u8) -> Stage {
+        let flags = self.flags;
+        if done < FEXTRA && flags & FEXTRA != 0 {
+            return Stage::ExtraLength { have: 0 };
+        }
+        if done < FNAME && flags & FNAME != 0 {
+            return Stage::Name;
+        }
+        if done < FCOMMENT && flags & FCOMMENT != 0 {
+            return Stage::Comment;
+        }
+        if flags & FHCRC != 0 {
+            return Stage::HeaderCrc { have: 0 };
+        }
+        self.begin_body();
+        self.stage
+    }
+
+    fn begin_body(&mut self) {
+        self.inflater.reset();
+        self.inflater
+            .set_limit(self.limit.saturating_sub(self.completed_out));
+        self.crc.reset();
+        self.member_out = 0;
+        self.body_start = self.total_in;
+        self.stage = Stage::Body;
+    }
+
+    fn end_member(&mut self) -> Result<(), Error> {
+        let [c0, c1, c2, c3, s0, s1, s2, s3] = self.small;
+        let stored_crc = u32::from_le_bytes([c0, c1, c2, c3]);
+        let stored_size = u32::from_le_bytes([s0, s1, s2, s3]);
+        let computed_crc = self.crc.finalize();
+        let computed_size = self.member_out as u32;
+        if stored_crc != computed_crc {
+            let kind = ErrorKind::CrcMismatch {
+                member: self.members,
+                stored: stored_crc,
+                computed: computed_crc,
+            };
+            return Err(self.refused(kind, 8));
+        }
+        if stored_size != computed_size {
+            let kind = ErrorKind::SizeMismatch {
+                member: self.members,
+                stored: stored_size,
+                computed: computed_size,
+            };
+            return Err(self.refused(kind, 4));
+        }
+        self.members += 1;
+        self.completed_out += self.member_out;
+        self.member_out = 0;
+        self.stage = Stage::Boundary;
+        Ok(())
+    }
+}
+
+/// All input taken, all output given.
+const fn need_input(consumed: usize, written: usize) -> Progress {
+    Progress {
+        consumed,
+        written,
+        status: Status::NeedsInput,
+    }
+}
+
+/// Input encoded before the output it gave is passed on.
+pub(crate) const WRITE_CHUNK: usize = 16 * 1024;
+
+/// The decoded bytes of every member of a gzip file, without a limit.
+///
+/// # Errors
+///
+/// The first refusal in `data`.
+pub fn decompress(data: &[u8]) -> Result<Vec<u8>, Error> {
+    decompress_with_limit(data, u64::MAX)
+}
+
+/// The decoded bytes of every member of a gzip file, if they are at most
+/// `limit`.
+///
+/// The result begins with room for as many bytes as `data` has, up to `limit`
+/// and 64 MiB, and grows as needed.
+///
+/// # Errors
+///
+/// The first refusal in `data`, or [`ErrorKind::LimitExceeded`] at the first
+/// byte past the limit.
+pub fn decompress_with_limit(data: &[u8], limit: u64) -> Result<Vec<u8>, Error> {
+    let mut decoder = GzipDecoder::new();
+    decoder.set_limit(limit);
+    // Incompressible members need about their input size. Multiplying that
+    // estimate retains unused memory without avoiding growth for highly
+    // compressed members. Respect a caller's smaller output limit as well.
+    let capacity = data
+        .len()
+        .min(1 << 26)
+        .min(usize::try_from(limit).unwrap_or(usize::MAX));
+    let mut out = Vec::with_capacity(capacity);
+    decoder.feed_to_vec(data, &mut out)?;
+    decoder.finish()?;
+    Ok(out)
+}
+
+/// `data` as one gzip member at `level`.
+///
+/// It allocates the result, which grows as needed, and the buffers of a
+/// [`Deflater`] while it runs.
+#[must_use]
+pub fn compress(data: &[u8], level: Level) -> Vec<u8> {
+    // A compressible large input must not reserve half its uncompressed size.
+    // Start with at most one output chunk plus framing slack; Vec growth
+    // remains amortized for incompressible streams.
+    let capacity = (data.len() / 2 + 64).min(64 * 1024 + 64);
+    let mut out = Vec::with_capacity(capacity);
+    out.extend_from_slice(&HEADER);
+    let mut deflater = Deflater::new(level);
+    let mut crc = Crc32::new();
+    // The complete input is already available: write into the result buffer
+    // directly, without the fallible writer adapter's pending-output buffer.
+    // Bounded chunks retain the streaming encoder's working-memory bound.
+    for chunk in data.chunks(WRITE_CHUNK) {
+        deflater.write(chunk, &mut out);
+        crc.update(chunk);
+    }
+    deflater.finish(&mut out);
+    out.extend_from_slice(&crc.finalize().to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use super::{GzipDecoder, HEADER, compress};
+    use crate::{ErrorKind, Level};
+
+    /// A member that passes 4 GiB, with its first bytes taken as given: the
+    /// trailer holds the size modulo 2^32.
+    #[test]
+    fn the_size_of_a_member_wraps_at_four_gibibytes() {
+        let member = compress(b"ab", Level::NONE);
+        let (body, size) = member.split_at(member.len() - 4);
+        assert_eq!(size, [2, 0, 0, 0]);
+        for (size, accepted) in [([1, 0, 0, 0], true), ([2, 0, 0, 0], false)] {
+            let mut decoder = GzipDecoder::new();
+            let mut out = Vec::new();
+            assert!(decoder.feed_to_vec(&HEADER, &mut out).is_ok());
+            decoder.member_out = (1 << 32) - 1;
+            assert!(decoder.feed_to_vec(&body[HEADER.len()..], &mut out).is_ok());
+            let result = decoder.feed_to_vec(&size, &mut out);
+            if accepted {
+                assert!(result.is_ok());
+                assert_eq!(
+                    (decoder.finish(), decoder.total_out()),
+                    (Ok(()), (1 << 32) + 1)
+                );
+            } else {
+                let size = ErrorKind::SizeMismatch {
+                    member: 0,
+                    stored: 2,
+                    computed: 1,
+                };
+                assert_eq!(result.map_err(|error| error.kind()), Err(size));
+            }
+        }
+    }
+}

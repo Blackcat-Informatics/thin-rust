@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "thin-rust-deflate"
+description = "DEFLATE (RFC 1951) and gzip (RFC 1952): a push-based decoder with typed refusals and an output limit, and a deterministic encoder"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["deflate", "gzip", "inflate", "compression", "no-std"]
+categories = ["compression", "encoding", "no-std"]
+
+[features]
+default = ["std"]
+std = ["thin-rust-crc32/std", "thin-rust-error/std"]
+
+[dependencies]
+thin-rust-crc32.workspace = true
+thin-rust-error.workspace = true
+
+[dev-dependencies]
+thin-rust-alloc-probe.workspace = true
+
+[[bench]]
+name = "thin-rust-deflate-baseline"
+harness = false
+required-features = ["std"]
+
+[lints]
+workspace = true
