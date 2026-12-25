@@ -100,11 +100,7 @@ struct Payload {
 struct NativeIoCause {
     cause: Box<dyn NativeError>,
 }
-impl fmt::Debug for NativeIoCause {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("NativeIoCause").finish_non_exhaustive()
-    }
-}
+crate::debug_non_exhaustive!(NativeIoCause {});
 
 impl StructuredError for NativeIoCause {
     crate::error_visit! {
