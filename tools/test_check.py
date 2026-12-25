@@ -6,6 +6,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import check
 
@@ -78,12 +79,13 @@ class UnsafePolicy(unittest.TestCase):
         for name, source in sources.items():
             path = self.root / f"{name}.rs"
             path.write_text(source)
-            targets.append({"src_path": str(path)})
-        return {"targets": targets, "dependencies": []}
+            targets.append({"src_path": str(path), "kind": [name]})
+        manifest = str(self.root / "Cargo.toml")
+        return {"targets": targets, "dependencies": [], "manifest_path": manifest}
 
     def test_first_item_after_comments_must_forbid_unsafe_code(self):
         forbid = check.FORBID
-        self.assertTrue(check.forbids_unsafe(f"// SPDX\n\n//! Docs.\n/* note */\n{forbid}\n"))
+        self.assertTrue(check.starts_with(f"// SPDX\n\n//! Docs.\n/* note */\n{forbid}\n", forbid))
         for source in (
             "",
             "//! Docs.\nfn main() {}\n",
@@ -92,7 +94,7 @@ class UnsafePolicy(unittest.TestCase):
             f"#![expect(unsafe_code)]\n{forbid}\n",
         ):
             with self.subTest(source=source):
-                self.assertFalse(check.forbids_unsafe(source))
+                self.assertFalse(check.starts_with(source, forbid))
 
     def test_every_target_of_a_shipped_crate_is_checked(self):
         clean = f"{check.FORBID}\n"
@@ -104,6 +106,114 @@ class UnsafePolicy(unittest.TestCase):
                 seeded = self.package(lib=clean, **{target: "fn main() { unsafe {} }\n"})
                 with self.assertRaisesRegex(SystemExit, f"{target}.rs"):
                     check.check_unsafe({"thin-rust-a": seeded})
+
+    def test_a_crate_without_a_kernel_holds_no_unsafe_code_in_any_source(self):
+        crate = {"thin-rust-a": self.package(lib=f"{check.FORBID}\nmod macros;\n")}
+        other = self.root / "macros.rs"
+        other.write_text('// unsafe {}\nconst A: &str = "unsafe {}";\n')
+        check.check_unsafe(crate)
+        other.write_text("#[macro_export]\nmacro_rules! go { () => { unsafe {} } }\n")
+        with self.assertRaisesRegex(SystemExit, "macros.rs: thin-rust-a has no kernel"):
+            check.check_unsafe(crate)
+
+    def test_a_nested_block_comment_fails(self):
+        # Rust reads the attribute as part of the outer comment.
+        hidden = f"/* /* */ {check.FORBID} */\nfn main() {{}}\n"
+        plain = f"{check.FORBID}\n"
+        for sources in ({"lib": hidden}, {"lib": plain, "other": f"{plain}/* a /* b */ */\n"}):
+            with self.subTest(sources=sources), self.assertRaisesRegex(SystemExit, "inside another"):
+                check.check_unsafe({"thin-rust-a": self.package(**sources)})
+        for change in ({"safe": "/* /* */ */\n"}, {"kernel": f"/*/* */*/\n{self.KERNEL}"}):
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, "inside another"):
+                self.accelerated(**change)
+
+    LIBRARY = (
+        f"{check.DENY}\nmod safe;\n"
+        '#[cfg_attr(\n    not(target_family = "wasm"),\n'
+        '    expect(unsafe_code, reason = "speed")\n)]\nmod kernel;\n'
+    )
+    KERNEL = (
+        "// unsafe fn in a comment\n"
+        "fn go(x: &str) {\n"
+        "    // SAFETY: the caller has checked it,\n"
+        "    // twice.\n"
+        "    unsafe { run(\"unsafe fn\", '\"') }\n"
+        "}\n"
+    )
+
+    def accelerated(self, lib=LIBRARY, kernel=KERNEL, safe="fn f() {}\n", main=check.FORBID):
+        package = self.package(lib=lib, main=main)
+        (self.root / "kernel.rs").write_text(kernel)
+        (self.root / "safe.rs").write_text(safe)
+        with patch.dict(check.KERNELS, {"thin-rust-a": "kernel.rs"}, clear=True):
+            check.check_unsafe({"thin-rust-a": package})
+
+    def test_a_declared_kernel_may_hold_proved_unsafe_blocks(self):
+        self.accelerated()
+
+    def test_unsafe_code_outside_the_rule_fails(self):
+        proof = "    // SAFETY: the caller has checked it,\n    // twice.\n"
+        library, kernel = self.LIBRARY, self.KERNEL
+        for reason, change in (
+            ("in a // SAFETY: comment", {"kernel": kernel.replace(proof, "")}),
+            ("in a // SAFETY: comment", {"kernel": kernel.replace(proof, proof + "\n")}),
+            ("unsafe blocks only", {"kernel": f"{proof}unsafe fn f() {{}}\n"}),
+            ("unsafe blocks only", {"kernel": f"{proof}unsafe impl Send for A {{}}\n"}),
+            ("belongs in kernel.rs", {"safe": f"fn f() {{\n{proof}    unsafe {{}}\n}}\n"}),
+            ("belongs in kernel.rs", {"lib": f"{library}unsafe fn f() {{}}\n"}),
+            ("lib.rs: start this", {"lib": library.replace("deny", "warn")}),
+            ("main.rs: start this", {"main": check.DENY}),
+            ("mod kernel alone", {"lib": library.replace("mod kernel", "mod other")}),
+            ("mod kernel alone", {"lib": library.replace("expect", "allow")}),
+            ("free of unsafe code", {"lib": library.replace('"wasm"', '"unix"')}),
+            (
+                "free of unsafe code",
+                {"lib": library.replace('"wasm"', '"unix"') + '// not(target_family = "wasm")\n'},
+            ),
+            ("change the unsafe_code lint", {"safe": "#[expect(unsafe_code)]\nfn f() {}\n"}),
+            ("change the unsafe_code lint", {"kernel": "#![allow(unsafe_code)]\n"}),
+        ):
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, reason):
+                self.accelerated(**change)
+
+    def test_a_kernel_crate_pulls_in_no_unread_file(self):
+        self.accelerated(safe='const A: &str = include_str!("a.txt"); // include!\n')
+        for source in (
+            'include!("a.txt");\n',
+            "use core::include as pull;\n",
+            '#[path = "a.txt"]\nmod a;\n',
+            '#[cfg_attr(all(), path = "a.txt")]\nmod a;\n',
+        ):
+            for file in ("safe", "kernel"):
+                with (
+                    self.subTest(source=source, file=file),
+                    self.assertRaisesRegex(SystemExit, "does not read"),
+                ):
+                    self.accelerated(**{file: source})
+
+    def test_a_safety_comment_states_a_proof(self):
+        for proof in ("// SAFETY:", "// SAFETY: ", "// SAFETY:  \n// "):
+            kernel = f"fn go() {{\n{proof}\nunsafe {{ run() }}\n}}\n"
+            with self.subTest(proof=proof), self.assertRaisesRegex(SystemExit, "// SAFETY: comment"):
+                self.accelerated(kernel=kernel)
+
+    def test_only_a_line_feed_ends_a_line(self):
+        # A separator that Rust reads as part of a comment must not shift the
+        # lines and place a distant proof above the block.
+        for separator in ("\u2028", "\x0c", "\x85"):
+            kernel = f"// a{separator}// SAFETY: far away\nfn go() {{\n    unsafe {{ run() }}\n}}\n"
+            with (
+                self.subTest(separator=separator),
+                self.assertRaisesRegex(SystemExit, "// SAFETY: comment"),
+            ):
+                self.accelerated(kernel=kernel)
+
+    def test_a_kernel_needs_its_crate_and_its_file(self):
+        with self.assertRaisesRegex(SystemExit, "unknown crate"):
+            check.check_kernel_list({})
+        package = self.package(lib=self.LIBRARY)
+        with self.assertRaisesRegex(SystemExit, "missing kernel module"):
+            check.check_unsafe({"thin-rust-hex": package})
 
     def test_development_tool_is_a_dev_dependency_only(self):
         def uses(kind):

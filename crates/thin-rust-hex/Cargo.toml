@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "thin-rust-hex"
+description = "Strict hexadecimal (base16) reading and rendering: caller-buffer paths that allocate nothing, typed refusals with offsets, a digit reader and a 32-byte digest value"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["hex", "base16", "encoding", "no-std", "no-alloc"]
+categories = ["encoding", "no-std", "no-std::no-alloc"]
+
+[features]
+default = ["std"]
+std = ["thin-rust-error/std"]
+
+[dependencies]
+thin-rust-error.workspace = true
+
+[dev-dependencies]
+thin-rust-alloc-probe.workspace = true
+
+[[test]]
+name = "owned"
+required-features = ["std"]
+
+[[bench]]
+name = "thin-rust-hex-baseline"
+harness = false
+required-features = ["std"]
+
+[lints]
+workspace = true

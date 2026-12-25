@@ -54,6 +54,12 @@ same example runs on a native host and as a freestanding WebAssembly
 executable. The Node.js runner calls the exported `main` and fails on
 missing imports, traps and nonzero status.
 
+Keep the library free of unsafe code. The one exception is code that the
+[kernel rule](GOALS.md#maximal-performance) allows. Name the
+kernel module in `KERNELS` in the [policy check](tools/check.py), which
+then checks the crate against that rule and runs its portable example in
+a WebAssembly build with vector instructions as well.
+
 For `thin-rust-args`, exercise the Windows cases in
 `tests/windows_paths.rs`. CI runs that target on Windows whenever the
 package exists. Follow the [measurement guide](docs/measurements.md)
@@ -70,3 +76,12 @@ build the book when changing documentation.
 Use a short descriptive commit subject. Explain the behavior, compatibility
 impact, dependency costs and provenance in the pull request. Link related
 issues there. List the checks run and any outstanding verification.
+
+## Contributor License Agreement
+
+Contributions are accepted under the Blackcat Informatics® Inc. Individual
+Contributor License Agreement:
+https://gist.github.com/paudley/9dc0e45e79ad668b4c74b6c55a93e710
+
+CLA Assistant asks for your signature on your first pull request. One
+signature covers every Blackcat Informatics® repository that refers to it.

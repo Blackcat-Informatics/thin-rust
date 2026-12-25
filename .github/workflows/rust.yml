@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+# Policy: ci 1
 
 name: Rust
 
@@ -11,6 +12,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -64,7 +69,21 @@ jobs:
         run: |
           cargo +"$MSRV" test --locked --release --workspace
           cargo +"$MSRV" check --locked --release --workspace --lib --target wasm32-unknown-unknown
-          cargo +"$MSRV" check --locked --release -p thin-rust-error --lib --no-default-features --target wasm32v1-none
+          cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex --lib --no-default-features --target wasm32v1-none
+
+  arm:
+    name: NEON kernels
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the NEON kernels with the portable paths
+        run: |
+          cargo test --locked --release -p thin-rust-hex
+          cargo test --locked --release -p thin-rust-hex --no-default-features
+      - name: Measure the NEON kernels against the portable paths
+        run: make bench CRATE=thin-rust-hex
 
   windows:
     runs-on: windows-2025

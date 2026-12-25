@@ -66,26 +66,141 @@ def staged():
 DEV_TOOLS = {"thin-rust-alloc-probe"}
 
 
+# The one module of a shipped crate that may contain unsafe code, and only where
+# that is the optimal way to do the task and the base path, which WebAssembly
+# uses, does the same task without it. Every other shipped crate contains none.
+KERNELS = {"thin-rust-hex": "src/kernel.rs"}
+
+
 FORBID = "#![forbid(unsafe_code)]"
+DENY = "#![deny(unsafe_code)]"
+WASM_FREE = 'not(target_family = "wasm")'
 COMMENTS = re.compile(r"(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
 
 
-def forbids_unsafe(source):
-    """Accept a crate root whose first item after comments forbids unsafe code."""
-    return source[COMMENTS.match(source).end() :].startswith(FORBID)
+# Comments, raw strings, strings and characters, none of which holds code.
+OPAQUE = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|\b[bc]?r(#*)".*?"\1|"(?:\\.|[^"\\])*"|'(?:\\[^\n]+?|[^'\\\n])'""",
+    re.DOTALL,
+)
+
+
+def starts_with(source, attribute):
+    """Accept a crate root whose first item after comments is the attribute."""
+    return source[COMMENTS.match(source).end() :].startswith(attribute)
+
+
+# Attributes and macros that make another file part of the crate. The word alone
+# also finds the macro where an import renames it.
+OUTSIDE = re.compile(r"\binclude\b|#\s*!?\s*\[\s*(?:path\b|cfg_attr\b[^\]]*\bpath\s*=)")
+
+
+def code_only(path, source):
+    """Blank what is not code and keep every line where it is.
+
+    Rust nests block comments and the patterns here do not, so a comment that
+    opens another is refused.
+    """
+    for match in OPAQUE.finditer(source):
+        require(
+            not (match[0].startswith("/*") and "/*" in match[0][2:]),
+            f"{path}:{source.count(chr(10), 0, match.start()) + 1}:"
+            " do not open a block comment inside another",
+        )
+    return OPAQUE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), source)
+
+
+def check_kernel(path, source, code):
+    """Accept unsafe blocks alone, each directly below its safety comment."""
+    lines = source.split("\n")
+    for match in re.finditer(r"\bunsafe\b", code):
+        row = code.count("\n", 0, match.start())
+        require(
+            code[match.end() :].lstrip().startswith("{"),
+            f"{path}:{row + 1}: use unsafe blocks only",
+        )
+        above = row
+        while above and lines[above - 1].lstrip().startswith("//"):
+            above -= 1
+        require(
+            any(re.match(r"\s*// SAFETY: +\S", line) for line in lines[above:row]),
+            f"{path}:{row + 1}: prove the unsafe block in a // SAFETY: comment above it",
+        )
 
 
 def check_unsafe(packages):
-    """Check every target root, including build scripts, tests and examples."""
+    """Keep unsafe code out of every shipped source but a declared kernel."""
     for name, pkg in packages.items():
         if name in DEV_TOOLS:
             continue
+        kernel = KERNELS.get(name)
+        library = None
         for target in pkg["targets"]:
             path = Path(target["src_path"])
+            attribute = FORBID
+            if kernel and "lib" in target["kind"]:
+                library, attribute = path, DENY
+            source = path.read_text(encoding="utf-8")
+            code_only(path, source)
             require(
-                forbids_unsafe(path.read_text(encoding="utf-8")),
-                f"{path}: start each target of a shipped crate with {FORBID}",
+                starts_with(source, attribute),
+                f"{path}: start this target of a shipped crate with {attribute}",
             )
+        root = Path(pkg["manifest_path"]).parent
+        if not kernel:
+            for path in sorted(root.rglob("*.rs")):
+                code = code_only(path, path.read_text(encoding="utf-8"))
+                require(
+                    not re.search(r"\bunsafe\b", code),
+                    f"{path}: {name} has no kernel module and may hold no unsafe code",
+                )
+            continue
+        module = root / kernel
+        require(module.is_file(), f"{module}: missing kernel module")
+        allowance = re.compile(
+            r"#\[cfg_attr\(\s*(not\(\s*target_family\s*=\s*\))\s*,\s*expect\(\s*unsafe_code\s*,"
+            r"\s*reason\s*=[\s,]*\)\s*,?\s*\)\]\s*mod\s+"
+            + re.escape(module.stem)
+            + r"\s*;"
+        )
+        for path in sorted(root.rglob("*.rs")):
+            source = path.read_text(encoding="utf-8")
+            code = code_only(path, source)
+            require(
+                not OUTSIDE.search(code),
+                f"{path}: declare each module in its default file; include! and"
+                " #[path] pull in a file that this check does not read",
+            )
+            if path == module:
+                check_kernel(path, source, code)
+            else:
+                require(
+                    not re.search(r"\bunsafe\b", code),
+                    f"{path}: unsafe code belongs in {kernel}",
+                )
+            if path == library:
+                require(
+                    len(found := list(allowance.finditer(code))) == 1,
+                    f"{path}: expect unsafe_code with a reason on mod {module.stem} alone,"
+                    " outside WebAssembly",
+                )
+                require(
+                    source[slice(*found[0].span(1))] == WASM_FREE,
+                    f"{path}: keep the WebAssembly build free of unsafe code with {WASM_FREE}",
+                )
+                code = allowance.sub("", code)
+            for attribute in (FORBID, DENY):
+                code = code.replace(attribute, "", 1)
+            require(
+                not re.search(r"\bunsafe_code\b", code),
+                f"{path}: only {library} may change the unsafe_code lint, for {kernel}",
+            )
+
+
+def check_kernel_list(packages):
+    """Refuse a kernel declared for a crate that does not exist."""
+    unknown = sorted(KERNELS.keys() - packages.keys())
+    require(not unknown, f"tools/check.py: kernel of an unknown crate: {unknown}")
 
 
 def check_dev_tool_edges(packages):
@@ -204,6 +319,7 @@ def workspace():
                 not dep["req"].startswith("="),
                 f"{name}: require the lowest compatible version of {dep['name']}, not an exact one",
             )
+    check_kernel_list(packages)
     check_unsafe(packages)
     check_dev_tool_edges(packages)
     if packages:
