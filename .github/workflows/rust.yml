@@ -57,13 +57,14 @@ jobs:
           persist-credentials: false
       - name: Validate the manifest on the minimum compiler
         run: |
-          rustup toolchain install "$MSRV" --profile minimal --target wasm32-unknown-unknown
+          rustup toolchain install "$MSRV" --profile minimal --target wasm32-unknown-unknown --target wasm32v1-none
           cargo +"$MSRV" metadata --locked --format-version 1 --no-deps
       - name: Test native libraries and check WebAssembly on the minimum compiler
         if: hashFiles('crates/*/Cargo.toml') != ''
         run: |
           cargo +"$MSRV" test --locked --release --workspace
           cargo +"$MSRV" check --locked --release --workspace --lib --target wasm32-unknown-unknown
+          cargo +"$MSRV" check --locked --release -p thin-rust-error --lib --no-default-features --target wasm32v1-none
 
   windows:
     runs-on: windows-2025

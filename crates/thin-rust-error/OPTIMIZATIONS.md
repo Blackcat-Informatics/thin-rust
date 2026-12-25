@@ -15,6 +15,19 @@ producer makes and the work a visitor does with them.
   walk it, so an unread cause costs one call.
 - `IoFailure` renders the message of a structured cause on the first call
   to `message` and never during inspection. Cloning it copies one pointer.
+- Making an error, converting it with `variant_from!`, reading its source
+  and visiting it allocate nothing.
+
+## Allocations
+
+Only the `std` items allocate, and each allocation has one reason.
+
+| Call | Allocations | Reason |
+| --- | --- | --- |
+| `io_error` | 3 | One box holds the cause behind its erased type, so that one concrete type finds it again. `std::io::Error::new` makes the other two for any custom payload. |
+| `IoFailure::from` | 1, and the message text of an opaque error | The payload that every clone shares. An opaque error has no fields, so its message is kept once. |
+| First `IoFailure::message` on a structured cause | The rendered text | Presentation is rendered on request and kept. |
+| A conversion named in `variant_from!` with `as` or `via` | What the named function allocates | The caller chose it. |
 
 ## Opt-in
 

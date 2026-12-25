@@ -55,7 +55,13 @@ impl<'error> ErrorVisitor<'error> for Capture<'error> {
 
 enum NoFormat {
     Cause,
-    Refused { limit: u128 },
+    #[cfg_attr(
+        not(feature = "std"),
+        expect(dead_code, reason = "only the I/O cases build this variant")
+    )]
+    Refused {
+        limit: u128,
+    },
 }
 
 impl core::fmt::Debug for NoFormat {
@@ -288,6 +294,7 @@ fn generic_capture_preserves_wide_values_lists_and_unformatted_causes() {
     }
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn standard_io_categories_retain_native_identity_without_formatting_or_allocation() {
     let kinds = [
@@ -326,6 +333,7 @@ fn standard_io_categories_retain_native_identity_without_formatting_or_allocatio
     );
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn io_failures_keep_native_metadata_and_the_original_shared_cause() {
     use std::sync::{
@@ -396,6 +404,7 @@ fn io_failures_keep_native_metadata_and_the_original_shared_cause() {
     assert_eq!(native.message(), native.original().to_string());
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn typed_io_bridges_keep_their_native_cause_without_rendering() {
     use thin_rust_error::IoFailure;

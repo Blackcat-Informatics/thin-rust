@@ -12,8 +12,8 @@ for. Every crate under `crates/` has exactly one entry under
 thin-rust is a family of small Rust libraries for native hosts and
 WebAssembly. Each crate does one job, depends only on the Rust toolchain
 libraries and the thin-rust crates its work requires, and behaves the same
-for every caller because it has no Cargo features. Files, clocks, entropy
-and threads stay with the host.
+for every caller: a Cargo feature at most adds the items that need the
+standard library. Files, clocks, entropy and threads stay with the host.
 
 The crates began inside larger projects. The interesting uses are often
 the ones those projects never had: the same parser in a browser, the same

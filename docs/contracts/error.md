@@ -58,6 +58,10 @@ failure. A producer serves both without change.
 - Inspection neither renders a diagnostic nor allocates, clones, performs
   I/O or panics on valid inputs. Visiting a record takes work proportional
   to the fields visited. Leave traversal of a cause chain to the caller.
+- The crate links `core` only. Its default feature `std` adds the
+  implementations for standard-library types and the I/O items, and
+  changes no other item. Build the library without the feature for a
+  target that has no standard library, and run the tests in both forms.
 - A conversion macro evaluates its input once. Conversion preserves the
   source and its type when the destination has a cause. No conversion
   implicitly flattens the cause into text.

@@ -109,6 +109,9 @@ unrelated applications can use them directly.
 Each published crate delivers its full declared behavior. Express meaningful
 choices through explicit inputs, profiles and limits. Keep semantics
 independent of Cargo features, installed software and the host processor.
+A crate may have one feature, `std`, that adds the items and
+implementations only the standard library can supply. It changes no item
+of the form without it.
 
 Missing requirements stop the build or operation with an actionable
 diagnosis. Return typed errors with the relevant position, limit and cause.
