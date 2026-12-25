@@ -10,3 +10,5 @@
 - Define the first two library contracts, compatibility policy and measurements.
 - Check source inventories on contribution and run library examples on native
   hosts and WebAssembly. Include Windows path tests for the argument parser.
+- Compare a released crate with the archive that crates.io serves, and let a
+  repeated release pass over an upload that crates.io already accepted.

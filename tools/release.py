@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Qualify one workspace library and its registry archive. Never upload files."""
+"""Qualify one workspace library and compare its archive with crates.io. Never upload files."""
 
 import argparse
 import hashlib
@@ -10,7 +10,10 @@ import os
 import re
 import subprocess
 import tarfile
+import time
 import tomllib
+import urllib.error
+import urllib.request
 from pathlib import Path, PurePosixPath
 
 from check import workspace
@@ -140,6 +143,49 @@ def verify_archive(archive, packages, name, files, dependencies):
         spdx(path, data, DOCS if path.endswith(".md") else CODE)
 
 
+def fetch(url):
+    """Return what the registry answers, or nothing for a crate it does not know.
+
+    Any other failure stops the run, so an outage never reads as an absent version.
+    """
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "release-check"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        require(error.code == 404, f"{url} returned {error.code}")
+        return b""
+
+
+def pending(name, version, archive, get=fetch):
+    """Return whether crates.io lacks the version.
+
+    A version it holds must be the built archive, so a repeated run passes
+    over it and a released version never stands for other contents.
+    """
+    index = get(f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}")
+    entries = map(json.loads, index.splitlines())
+    entry = next((entry for entry in entries if entry["vers"] == version), None)
+    if entry is None:
+        return True
+    require(not entry["yanked"], f"{name} {version} is yanked")
+    require(
+        entry["cksum"] == hashlib.sha256(archive.read_bytes()).hexdigest(),
+        f"crates.io serves another archive as {name} {version}",
+    )
+    return False
+
+
+def verify_served(name, version, archive, get=fetch, attempts=40, pause=15):
+    """Wait until crates.io serves the version with the digest that was built."""
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(pause)
+        if not pending(name, version, archive, get):
+            return
+    raise SystemExit(f"crates.io still lacks {name} {version}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--crate", required=True)
@@ -149,7 +195,14 @@ def main():
     parser.add_argument(
         "--archive", type=Path, help="check a packaged crate against its inventory"
     )
+    parser.add_argument(
+        "--registry",
+        choices=("pending", "verify"),
+        help="with --archive, print whether crates.io lacks the version, or wait"
+        " until it serves the archive",
+    )
     args = parser.parse_args()
+    require(args.archive or not args.registry, "--registry needs --archive")
     packages = workspace()
     stem = identity(packages, args.crate, args.publish)
     files, dependencies = inventory(
@@ -157,6 +210,12 @@ def main():
     )
     if args.archive:
         verify_archive(args.archive, packages, args.crate, files, dependencies)
+    version = packages[args.crate]["version"]
+    if args.registry == "pending":
+        print("true" if pending(args.crate, version, args.archive) else "false")
+        return
+    if args.registry == "verify":
+        verify_served(args.crate, version, args.archive)
     print(stem)
 
 

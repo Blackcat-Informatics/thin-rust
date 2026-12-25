@@ -10,12 +10,13 @@ import os
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
 from check import staged_sources
 from provenance import CODE, TEXTS, inventory
-from release import identity, verify_archive
+from release import fetch, identity, pending, verify_archive, verify_served
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -94,6 +95,59 @@ class ReleaseChecks(unittest.TestCase):
             self.assertRaisesRegex(SystemExit, "publication requires"),
         ):
             identity(self.packages, self.name, True)
+
+    def registry(self, *entries):
+        """Answer as the crates.io index does, one version on each line."""
+        lines = [json.dumps({"yanked": False} | entry) for entry in entries]
+
+        def get(url):
+            self.assertEqual(url, "https://index.crates.io/th/in/thin-rust-sample")
+            return "\n".join(lines).encode()
+
+        return get
+
+    def test_a_repeated_release_passes_over_the_accepted_archive_only(self):
+        self.archive.write_bytes(b"built")
+        built = {"vers": "1.0.0", "cksum": hashlib.sha256(b"built").hexdigest()}
+        earlier = {"vers": "0.9.0", "cksum": "0" * 64}
+
+        def lacks(*entries):
+            return pending(self.name, "1.0.0", self.archive, self.registry(*entries))
+
+        self.assertTrue(lacks())
+        self.assertTrue(lacks(earlier))
+        self.assertFalse(lacks(earlier, built))
+        with self.assertRaisesRegex(SystemExit, "serves another archive"):
+            lacks(built | {"cksum": "0" * 64})
+        with self.assertRaisesRegex(SystemExit, "yanked"):
+            lacks(built | {"yanked": True})
+
+    def test_an_upload_is_verified_once_the_registry_serves_it(self):
+        self.archive.write_bytes(b"built")
+        built = {"vers": "1.0.0", "cksum": hashlib.sha256(b"built").hexdigest()}
+        answers = iter([self.registry(), self.registry(built)])
+
+        def later(url):
+            return next(answers)(url)
+
+        verify_served(self.name, "1.0.0", self.archive, later, attempts=2, pause=0)
+        with self.assertRaisesRegex(SystemExit, "still lacks"):
+            verify_served(
+                self.name, "1.0.0", self.archive, self.registry(), attempts=2, pause=0
+            )
+        other = self.registry(built | {"cksum": "0" * 64})
+        with self.assertRaisesRegex(SystemExit, "serves another archive"):
+            verify_served(self.name, "1.0.0", self.archive, other, pause=0)
+
+    def test_only_an_unknown_crate_reads_as_absent(self):
+        def answer(code):
+            error = urllib.error.HTTPError("url", code, "", {}, None)
+            return patch("urllib.request.urlopen", side_effect=error)
+
+        with answer(404):
+            self.assertEqual(fetch("https://index.crates.io/th/in/x"), b"")
+        with answer(503), self.assertRaisesRegex(SystemExit, "returned 503"):
+            fetch("https://index.crates.io/th/in/x")
 
     def test_missing_origin(self):
         del self.review["origin"]

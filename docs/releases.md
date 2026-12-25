@@ -93,10 +93,25 @@ gh workflow run release.yml --ref "$CRATE-v$VERSION" -f crate="$CRATE" -f publis
 
 Choose `rust` for crates.io or `github` for GitHub Releases alone. With
 `all`, crates.io runs first. The registry job compares the rebuilt archive
-with the attested bytes before requesting short-lived credentials. Approve
-each publication in the protected environment. If only GitHub publication
-remains, rerun that failed job or select `github`. Never move a published
-tag or replace an existing version.
+with the attested bytes, then asks crates.io for the version. It requests
+short-lived credentials and uploads only when crates.io lacks the version.
+Where crates.io already holds it, the job passes over the upload if the
+served digest is that of the built archive and fails if it differs. The
+job ends once crates.io serves the built archive. The same comparison runs
+by hand against a packaged crate.
+
+```sh
+python3 -B tools/release.py --crate "$CRATE" --archive "target/package/$stem.crate" --registry verify
+```
+
+A GitHub release is immutable once published, so one call creates it with
+every file. The job then downloads the files and compares them with the
+attested ones. A repeated run only compares.
+
+Approve each publication in the protected environment. If a job fails after
+an upload, mend the cause and rerun the failed jobs of the same run. If only
+GitHub publication remains, select `github`. Never move a published tag or
+replace an existing version.
 
 ## Verify a download
 
