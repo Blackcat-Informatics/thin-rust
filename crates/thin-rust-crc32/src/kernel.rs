@@ -53,16 +53,13 @@ pub(crate) fn updater(backend: Crc32Backend) -> Option<Crc32Update> {
         Crc32Backend::Aarch64Crc32 => {
             has!(is_aarch64_feature_detected: "crc").then_some(detected as Crc32Update)
         }
-        #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
-        Crc32Backend::Aarch64Pmull => has!(is_aarch64_feature_detected: "neon" "aes" "crc")
-            .then_some(wide_detected as Crc32Update),
         // A path of another target.
         _ => None,
     }
 }
 
 /// The safe entry to the kernel of this processor family that needs the fewest
-/// features.
+/// features, on 64-bit Arm the only one.
 #[cfg(any(
     target_arch = "x86_64",
     all(target_arch = "aarch64", target_endian = "little")
@@ -80,23 +77,14 @@ fn detected(register: u32, data: &[u8]) -> u32 {
     unsafe { kernel(register, data) }
 }
 
-/// The safe entry to the kernel that needs more: the one on 512-bit vectors on
-/// x86-64, the folding one on 64-bit Arm.
-#[cfg(any(
-    target_arch = "x86_64",
-    all(target_arch = "aarch64", target_endian = "little")
-))]
+/// The safe entry to the x86-64 kernel on 512-bit vectors.
+#[cfg(target_arch = "x86_64")]
 fn wide_detected(register: u32, data: &[u8]) -> u32 {
-    #[cfg(target_arch = "aarch64")]
-    use aarch64::fold_kernel as kernel;
-    #[cfg(target_arch = "x86_64")]
-    use x86_64::wide_kernel as kernel;
-
     // SAFETY: the kernel needs only the processor features it is compiled
     // for. This function escapes only through `updater`, which hands it out
     // once `has!` has established them: `avx512f`, `vpclmulqdq`, `pclmulqdq`
-    // and `sse4.1` on x86-64, `neon`, `aes` and `crc` on 64-bit Arm.
-    unsafe { kernel(register, data) }
+    // and `sse4.1`.
+    unsafe { x86_64::wide_kernel(register, data) }
 }
 
 /// `pclmulqdq` and `vpclmulqdq` folding.
@@ -110,8 +98,7 @@ mod x86_64 {
         _mm512_set_epi64, _mm512_ternarylogic_epi64, _mm512_xor_si512, _mm512_zextsi128_si512,
     };
 
-    use crate::fold::reduction::{DIVISOR, QUOTIENT, TO_64, TO_96};
-    use crate::fold::{BY_128, BY_512, BY_2048};
+    use crate::fold::{BY_128, BY_512, BY_2048, DIVISOR, QUOTIENT, TO_64, TO_96};
     use crate::portable;
 
     /// Sixteen bytes as a vector, byte `i` in lane `i`.
@@ -326,15 +313,10 @@ mod x86_64 {
     }
 }
 
-/// The `crc32` instructions, alone or behind `pmull` folding.
+/// The `crc32` instructions.
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
 mod aarch64 {
-    use core::arch::aarch64::{
-        __crc32b, __crc32d, __crc32h, __crc32w, uint64x2_t, vdupq_n_u64, veorq_u64, vgetq_lane_u64,
-        vmull_p64, vreinterpretq_u64_p128, vsetq_lane_u64,
-    };
-
-    use crate::fold::{BY_128, BY_512};
+    use core::arch::aarch64::{__crc32b, __crc32d, __crc32h, __crc32w};
 
     /// The `crc32` instructions implement exactly this polynomial, reflected, on
     /// a raw register: eight bytes, little-endian, in each `crc32x`.
@@ -357,62 +339,5 @@ mod aarch64 {
             register = __crc32b(register, byte);
         }
         register
-    }
-
-    /// Sixteen bytes as a vector, byte `i` in lane `i`.
-    #[inline]
-    #[target_feature(enable = "neon")]
-    fn load(bytes: &[u8; 16]) -> uint64x2_t {
-        let (halves, _) = bytes.as_chunks::<8>();
-        vsetq_lane_u64::<1>(
-            u64::from_le_bytes(halves[1]),
-            vdupq_n_u64(u64::from_le_bytes(halves[0])),
-        )
-    }
-
-    /// `acc` folded forward by the distance `k` encodes and added to `next`.
-    #[inline]
-    #[target_feature(enable = "neon,aes")]
-    fn fold(acc: uint64x2_t, k: [u64; 2], next: uint64x2_t) -> uint64x2_t {
-        let low = vmull_p64(vgetq_lane_u64::<0>(acc), k[0]);
-        let high = vmull_p64(vgetq_lane_u64::<1>(acc), k[1]);
-        let folded = veorq_u64(vreinterpretq_u64_p128(low), vreinterpretq_u64_p128(high));
-        veorq_u64(folded, next)
-    }
-
-    /// The folding of the x86-64 kernel, 64 bytes at a time. The 128-bit
-    /// accumulator `F` is finished by two `crc32x` from a zero register, which
-    /// compute `F·x^32 mod P`. An input below 64 bytes goes to [`crc_kernel`].
-    #[target_feature(enable = "neon,aes,crc")]
-    pub(super) fn fold_kernel(register: u32, data: &[u8]) -> u32 {
-        let (chunks, tail) = data.as_chunks::<16>();
-        let Some((first, mut rest)) = chunks.split_first_chunk::<4>() else {
-            return crc_kernel(register, data);
-        };
-        let start = vsetq_lane_u64::<0>(u64::from(register), vdupq_n_u64(0));
-        let mut acc = [
-            veorq_u64(load(&first[0]), start),
-            load(&first[1]),
-            load(&first[2]),
-            load(&first[3]),
-        ];
-        while let Some((group, after)) = rest.split_first_chunk::<4>() {
-            for (lane, chunk) in acc.iter_mut().zip(group) {
-                *lane = fold(*lane, BY_512, load(chunk));
-            }
-            rest = after;
-        }
-        let mut single = acc[0];
-        for lane in &acc[1..] {
-            single = fold(single, BY_128, *lane);
-        }
-        for chunk in rest {
-            single = fold(single, BY_128, load(chunk));
-        }
-        let reduced = __crc32d(
-            __crc32d(0, vgetq_lane_u64::<0>(single)),
-            vgetq_lane_u64::<1>(single),
-        );
-        crc_kernel(reduced, tail)
     }
 }

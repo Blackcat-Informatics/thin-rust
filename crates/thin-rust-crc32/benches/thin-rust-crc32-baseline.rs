@@ -5,9 +5,7 @@
 //!
 //! Prints a Markdown table with a row for each operation and a column for each
 //! input length. A cell holds the median nanoseconds of one call, with the
-//! least and the greatest of the batches in brackets. The row `fastest path`
-//! names the path with the least median at each length. The order of
-//! [`Crc32Backend::ALL`] follows from it.
+//! least and the greatest of the batches in brackets.
 
 #![forbid(unsafe_code)]
 
@@ -46,8 +44,8 @@ const LENGTHS: [usize; 22] = [
     1 << 20,
 ];
 
-/// One cell: how long `operation` takes over `data`, and the median alone.
-fn cell(data: &[u8], operation: &dyn Fn(&[u8]) -> u32) -> (f64, String) {
+/// One cell: how long `operation` takes over `data`.
+fn cell(data: &[u8], operation: &dyn Fn(&[u8]) -> u32) -> String {
     let batch = |calls: u32| {
         let start = Instant::now();
         for _ in 0..calls {
@@ -64,19 +62,13 @@ fn cell(data: &[u8], operation: &dyn Fn(&[u8]) -> u32) -> (f64, String) {
         .collect();
     each.sort_by(f64::total_cmp);
     let (median, least, greatest) = (each[BATCHES / 2], each[0], each[BATCHES - 1]);
-    (median, format!("{median:.1} ({least:.1} to {greatest:.1})"))
+    format!("{median:.1} ({least:.1} to {greatest:.1})")
 }
 
-/// Prints one row and returns its medians.
-fn row(
-    name: &str,
-    input: &[u8],
-    operation: &dyn Fn(&[u8]) -> u32,
-) -> io::Result<[f64; LENGTHS.len()]> {
+/// Prints one row.
+fn row(name: &str, input: &[u8], operation: &dyn Fn(&[u8]) -> u32) -> io::Result<()> {
     let cells = LENGTHS.map(|len| cell(&input[..len], operation));
-    let texts: Vec<&str> = cells.iter().map(|(_, text)| text.as_str()).collect();
-    writeln!(io::stdout(), "| {name} | {} |", texts.join(" | "))?;
-    Ok(cells.map(|(median, _)| median))
+    writeln!(io::stdout(), "| {name} | {} |", cells.join(" | "))
 }
 
 fn main() -> io::Result<()> {
@@ -84,24 +76,15 @@ fn main() -> io::Result<()> {
     let lengths = LENGTHS.map(|len| format!(" {len} bytes |")).concat();
     writeln!(io::stdout(), "| Operation |{lengths}")?;
     writeln!(io::stdout(), "| --- |{}", " --- |".repeat(LENGTHS.len()))?;
-    let mut fastest = [(f64::INFINITY, ""); LENGTHS.len()];
     for path in Crc32Backend::all_available() {
-        let medians = row(path.name(), &input, &|data| {
+        row(path.name(), &input, &|data| {
             path.checksum(data).unwrap_or_default()
         })?;
-        for (best, median) in fastest.iter_mut().zip(medians) {
-            if median < best.0 {
-                *best = (median, path.name());
-            }
-        }
     }
-    let names = fastest.map(|(_, name)| name).join(" | ");
-    writeln!(io::stdout(), "| fastest path | {names} |")?;
     row("checksum", &input, &Crc32::checksum)?;
     row("one update", &input, &|data| {
         let mut crc = Crc32::new();
         crc.update(data);
         crc.finalize()
-    })?;
-    Ok(())
+    })
 }

@@ -68,10 +68,7 @@ extern crate std;
 
 mod backend;
 mod crc;
-#[cfg(any(
-    target_arch = "x86_64",
-    all(target_arch = "aarch64", target_endian = "little")
-))]
+#[cfg(target_arch = "x86_64")]
 mod fold;
 #[cfg_attr(
     any(

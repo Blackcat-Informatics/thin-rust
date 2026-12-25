@@ -51,47 +51,39 @@ const fn forward(distance: u32) -> [u64; 2] {
 }
 
 /// Folds forward over 256 bytes.
-#[cfg(target_arch = "x86_64")]
 pub(crate) const BY_2048: [u64; 2] = forward(2048);
 /// Folds forward over 64 bytes.
 pub(crate) const BY_512: [u64; 2] = forward(512);
 /// Folds forward over 16 bytes.
 pub(crate) const BY_128: [u64; 2] = forward(128);
 
-/// The constants that bring a 128-bit accumulator down to the register. 64-bit
-/// Arm does that with its `crc32` instructions.
-#[cfg(target_arch = "x86_64")]
-pub(crate) mod reduction {
-    use super::{POLYNOMIAL, frame64, x_pow_mod};
+/// Reduces the accumulator times `x^32` to 96 bits: `x^95 mod P`.
+pub(crate) const TO_96: u64 = frame64(x_pow_mod(95));
+/// Reduces 96 bits to 64: `x^63 mod P`.
+pub(crate) const TO_64: u64 = frame64(x_pow_mod(63));
+/// Barrett's `floor(x^64 / P)`.
+pub(crate) const QUOTIENT: u64 = frame64(barrett_quotient());
+/// `P` itself, with its `x^32` term.
+pub(crate) const DIVISOR: u64 = frame64(POLYNOMIAL);
 
-    /// Reduces the accumulator times `x^32` to 96 bits: `x^95 mod P`.
-    pub(crate) const TO_96: u64 = frame64(x_pow_mod(95));
-    /// Reduces 96 bits to 64: `x^63 mod P`.
-    pub(crate) const TO_64: u64 = frame64(x_pow_mod(63));
-    /// Barrett's `floor(x^64 / P)`.
-    pub(crate) const QUOTIENT: u64 = frame64(barrett_quotient());
-    /// `P` itself, with its `x^32` term.
-    pub(crate) const DIVISOR: u64 = frame64(POLYNOMIAL);
-
-    /// `floor(x^64 / P)` by long division, bit `d` = `x^d` (degree 32).
-    pub(super) const fn barrett_quotient() -> u64 {
-        let mut remainder: u128 = 1 << 64;
-        let mut quotient: u64 = 0;
-        let mut bit = 64;
-        while bit >= 32 {
-            if remainder & (1 << bit) != 0 {
-                quotient |= 1 << (bit - 32);
-                remainder ^= (POLYNOMIAL as u128) << (bit - 32);
-            }
-            bit -= 1;
+/// `floor(x^64 / P)` by long division, bit `d` = `x^d` (degree 32).
+const fn barrett_quotient() -> u64 {
+    let mut remainder: u128 = 1 << 64;
+    let mut quotient: u64 = 0;
+    let mut bit = 64;
+    while bit >= 32 {
+        if remainder & (1 << bit) != 0 {
+            quotient |= 1 << (bit - 32);
+            remainder ^= (POLYNOMIAL as u128) << (bit - 32);
         }
-        quotient
+        bit -= 1;
     }
+    quotient
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{POLYNOMIAL, x_pow_mod};
+    use super::{POLYNOMIAL, barrett_quotient, x_pow_mod};
 
     /// Polynomial product over GF(2), bit `d` = `x^d`.
     fn multiply(a: u64, b: u64) -> u128 {
@@ -100,11 +92,10 @@ mod tests {
             .fold(0u128, |product, bit| product ^ (u128::from(a) << bit))
     }
 
-    #[cfg(target_arch = "x86_64")]
     #[test]
     fn barrett_quotient_divides_x64() {
         // x^64 = q·P + r with deg r < 32.
-        let quotient = super::reduction::barrett_quotient();
+        let quotient = barrett_quotient();
         let remainder = (1u128 << 64) ^ multiply(quotient, POLYNOMIAL);
         assert!(remainder < 1 << 32);
     }

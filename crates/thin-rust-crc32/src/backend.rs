@@ -41,11 +41,6 @@ pub enum Crc32Backend {
     /// The Armv8 `crc32` instructions, eight bytes in each, little-endian 64-bit
     /// Arm with `crc`.
     Aarch64Crc32,
-    /// `pmull` folding of 64 bytes at a time, finished by the `crc32`
-    /// instructions, little-endian 64-bit Arm with `aes` and `crc`. Such a
-    /// processor also has [`Aarch64Crc32`](Self::Aarch64Crc32), which comes
-    /// first, so this path runs only by name.
-    Aarch64Pmull,
     /// Sixteen lookup tables; always available.
     Portable,
 }
@@ -57,7 +52,6 @@ impl Crc32Backend {
         Self::X86Avx512Vpclmulqdq,
         Self::X86Pclmulqdq,
         Self::Aarch64Crc32,
-        Self::Aarch64Pmull,
         Self::Portable,
     ];
 
@@ -102,7 +96,6 @@ impl Crc32Backend {
             Self::X86Avx512Vpclmulqdq => "x86-avx512-vpclmulqdq",
             Self::X86Pclmulqdq => "x86-pclmulqdq",
             Self::Aarch64Crc32 => "aarch64-crc32",
-            Self::Aarch64Pmull => "aarch64-pmull",
             Self::Portable => "portable",
         }
     }

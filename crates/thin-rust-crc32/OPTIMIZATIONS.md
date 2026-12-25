@@ -130,23 +130,49 @@ The instructions of `simd128` change nothing beyond the spread.
 
 ### 64-bit Arm
 
-No measurement of the Arm paths is recorded, so nothing is claimed for them, and
-the order of the two hardware paths is not measured. The CI job `NEON kernels`
-compares both with the portable path and times them. Its table ends with the
-fastest path at each length, which decides the order: `Aarch64Pmull` is selected
-from the length at which it is faster than `Aarch64Crc32`, and a path that is
-the fastest at no length is not kept.
+These are medians in nanoseconds for one call, with the least and the greatest
+of 25 batches in brackets, in a release build for the default
+`aarch64-unknown-linux-gnu` target. They come from one hosted run of the CI job
+`NEON kernels` on the runner label `ubuntu-24.04-arm`, image
+`ubuntu24-arm64/20261213.212`. No second run confirms them.
 
-| Operation | 15 bytes | 63 bytes | 64 bytes | 256 bytes | 8 KiB | 1 MiB |
-| --- | --- | --- | --- | --- | --- | --- |
-| `Aarch64Crc32` | not measured | not measured | not measured | not measured | not measured | not measured |
-| `Aarch64Pmull` | not measured | not measured | not measured | not measured | not measured | not measured |
-| `Portable` | not measured | not measured | not measured | not measured | not measured | not measured |
+| Bytes | `Aarch64Crc32` | `Portable` | `Crc32::checksum` | `Crc32`, one `update` |
+| --- | --- | --- | --- | --- |
+| 1 | 3.3 (3.3 to 3.4) | 3.8 (3.8 to 3.8) | 3.5 (3.5 to 3.5) | 3.5 (3.5 to 3.6) |
+| 7 | 3.8 (3.8 to 3.9) | 6.6 (6.6 to 6.6) | 3.5 (3.5 to 3.5) | 3.2 (3.0 to 3.2) |
+| 8 | 3.5 (3.5 to 3.6) | 5.4 (5.4 to 5.4) | 3.5 (3.5 to 3.5) | 2.8 (2.8 to 2.8) |
+| 9 | 3.5 (3.5 to 3.5) | 6.2 (6.2 to 6.3) | 3.5 (3.5 to 3.5) | 2.7 (2.7 to 2.7) |
+| 15 | 4.1 (4.1 to 4.2) | 9.7 (9.7 to 9.8) | 3.6 (3.6 to 3.7) | 3.2 (3.2 to 3.6) |
+| 16 | 4.0 (4.0 to 4.1) | 7.8 (7.8 to 7.9) | 3.8 (3.8 to 3.8) | 3.2 (3.1 to 3.2) |
+| 17 | 3.8 (3.8 to 4.0) | 8.3 (8.3 to 8.4) | 3.8 (3.8 to 3.8) | 3.0 (3.0 to 3.1) |
+| 31 | 4.7 (4.7 to 4.8) | 16.1 (16.1 to 16.2) | 4.1 (4.1 to 4.2) | 3.8 (3.8 to 3.9) |
+| 32 | 4.6 (4.5 to 4.7) | 12.8 (12.7 to 12.9) | 4.7 (4.7 to 4.7) | 3.8 (3.8 to 3.9) |
+| 33 | 4.5 (4.5 to 4.5) | 13.3 (13.2 to 13.3) | 4.7 (4.7 to 4.7) | 3.6 (3.6 to 3.7) |
+| 48 | 5.2 (5.1 to 5.3) | 17.7 (17.6 to 17.8) | 5.3 (5.3 to 5.3) | 4.5 (4.4 to 4.5) |
+| 63 | 6.0 (6.0 to 6.0) | 27.2 (27.1 to 27.3) | 5.5 (5.5 to 5.5) | 5.1 (5.0 to 5.1) |
+| 64 | 5.9 (5.9 to 5.9) | 22.5 (22.4 to 22.6) | 5.9 (5.9 to 5.9) | 5.1 (5.1 to 5.1) |
+| 65 | 5.8 (5.8 to 5.8) | 23.0 (22.9 to 23.2) | 5.9 (5.9 to 5.9) | 5.0 (5.0 to 5.0) |
+| 127 | 8.8 (8.7 to 8.8) | 46.9 (46.7 to 47.7) | 8.3 (8.3 to 8.3) | 7.9 (7.9 to 7.9) |
+| 128 | 8.7 (8.7 to 8.7) | 41.5 (41.2 to 41.7) | 8.4 (8.4 to 8.4) | 7.8 (7.8 to 7.9) |
+| 255 | 13.9 (13.8 to 13.9) | 84.1 (83.8 to 84.3) | 14.1 (13.9 to 14.3) | 13.6 (13.5 to 13.6) |
+| 256 | 13.8 (13.7 to 13.8) | 78.6 (78.1 to 79.2) | 13.6 (13.5 to 13.7) | 13.1 (13.1 to 13.2) |
+| 257 | 13.7 (13.7 to 13.7) | 79.3 (78.7 to 79.7) | 13.6 (13.6 to 13.7) | 13.2 (13.1 to 13.2) |
+| 1 KiB | 42.2 (42.0 to 42.3) | 303 (301 to 307) | 42.3 (42.3 to 42.8) | 41.6 (41.6 to 41.8) |
+| 8 KiB | 312 (311 to 312) | 2,401 (2,392 to 2,411) | 311 (311 to 314) | 310 (310 to 311) |
+| 1 MiB | 41,246 (40,503 to 41,432) | 308,746 (307,515 to 309,831) | 40,698 (40,555 to 41,244) | 40,947 (40,803 to 41,391) |
+
+The unsafe call into the `crc32` kernel makes a checksum 3.8 times as fast as
+the tables at 64 bytes and 7.7 times at 8 KiB.
+
+The crate has this one hardware path for Arm. Folding with `pmull`, 64 bytes
+at a time, takes longer in the same run at every length of the table: 7.9 ns at
+64 bytes, 383 ns at 8 KiB and 49,744 ns at 1 MiB.
 
 ### Machine and command
 
-The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3
-and rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the
+The machine of the x86-64 and WebAssembly tables is an AMD Ryzen AI Max+ 395
+with 93 GiB of memory, Linux 7.3 and rustc 1.103.0-nightly (47a8f579a), one
+thread. Other work kept the
 machine busy during the runs, which widens the spread. Compare the rows of
 one build with each other, not one build with the next. Repeat the
 measurement with the command below.
@@ -156,8 +182,7 @@ make bench CRATE=thin-rust-crc32
 ```
 
 The benchmark warms up, doubles the calls in a batch until it takes 4 ms and
-then times 25 batches. It prints each path that the machine can run, and the
-fastest one at each length.
+then times 25 batches. It prints each path that the machine can run.
 
 ## Minimum memory
 
