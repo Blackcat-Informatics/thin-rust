@@ -22,7 +22,9 @@ terms, tool versions and check commands.
   when a consumer adopts a crate.
 - Add a crate under `crates/` with its first working operation and caller.
   Inherit package metadata and lints. Declare versions for internal
-  dependencies once in `[workspace.dependencies]`.
+  dependencies once in `[workspace.dependencies]`. A crate that needs a later
+  addition of another states a higher requirement of its own, never a lower
+  one.
 - Depend only on the Rust toolchain libraries and thin-rust crates in the
   normal dependencies, build dependencies and procedural macros of a crate,
   without exception. A test, a benchmark or a repository tool may use an
