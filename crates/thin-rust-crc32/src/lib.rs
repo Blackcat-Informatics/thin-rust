@@ -74,7 +74,10 @@ mod crc;
 ))]
 mod fold;
 #[cfg_attr(
-    not(target_family = "wasm"),
+    any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_endian = "little")
+    ),
     expect(
         unsafe_code,
         reason = "the optimal form beside a safe base path: each block carries its proof"

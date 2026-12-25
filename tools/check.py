@@ -4,10 +4,12 @@
 """Check repository licensing and the resolved Cargo workspace."""
 
 import argparse
+import ast
 import hashlib
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import tomllib
 from collections import Counter
@@ -69,15 +71,23 @@ DEV_TOOLS = {"thin-rust-alloc-probe"}
 # The one module of a shipped crate that may contain unsafe code, and only where
 # that is the optimal way to do the task and the base path, which WebAssembly
 # uses, does the same task without it. Every other shipped crate contains none.
+# Beside the module stands the condition of the targets on which it holds unsafe
+# code, as the library root states it. No condition admits WebAssembly.
 KERNELS = {
-    "thin-rust-crc32": "src/kernel.rs",
-    "thin-rust-hex": "src/kernel.rs",
+    "thin-rust-crc32": (
+        "src/kernel.rs",
+        'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
+    ),
+    "thin-rust-hex": ("src/kernel.rs", 'not(target_family = "wasm")'),
+    "thin-rust-sha2": (
+        "src/kernel.rs",
+        'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
+    ),
 }
 
 
 FORBID = "#![forbid(unsafe_code)]"
 DENY = "#![deny(unsafe_code)]"
-WASM_FREE = 'not(target_family = "wasm")'
 COMMENTS = re.compile(r"(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
 
 
@@ -86,6 +96,67 @@ OPAQUE = re.compile(
     r"""//[^\n]*|/\*.*?\*/|\b[bc]?r(#*)".*?"\1|"(?:\\.|[^"\\])*"|'(?:\\[^\n]+?|[^'\\\n])'""",
     re.DOTALL,
 )
+
+
+def tokens(condition):
+    """Split a cfg condition, so that its layout does not count.
+
+    A trailing comma of a list is layout. Every other byte is part of a token.
+    """
+    found = re.findall(r'"[^"]*"|\w+|[^\w\s]', condition)
+    return [
+        token
+        for token, after in zip(found, [*found[1:], ""])
+        if (token, after) != (",", ")")
+    ]
+
+
+def excludes_wasm(condition):
+    """Tell whether a cfg condition is certain to be false on WebAssembly.
+
+    Rust decodes a string and this reads its text, so a value is a plain string
+    of lowercase letters, digits and underscores. A condition with another value,
+    or with anything else that this does not read, is not certain.
+    """
+    rest = tokens(condition)
+
+    def take(pattern):
+        if not rest or not re.fullmatch(pattern, rest[0]):
+            raise ValueError(condition)
+        return rest.pop(0)
+
+    def read():
+        """Tell whether the next part is certain to be false, and to be true."""
+        name = take(r"[a-z_][a-z0-9_]*")
+        if rest[:1] == ["="]:
+            take("=")
+            value = take(r'"[a-z0-9_]+"')
+            family = name == "target_family" and value == '"wasm"'
+            arch = name == "target_arch" and not value.startswith('"wasm')
+            return arch, family
+        if rest[:1] != ["("]:
+            return False, False
+        take(r"\(")
+        parts = []
+        while rest[:1] != [")"]:
+            if parts:
+                take(",")
+            parts.append(read())
+        take(r"\)")
+        never, always = zip(*parts) if parts else ((), ())
+        if name == "not" and len(parts) == 1:
+            return always[0], never[0]
+        if name == "all":
+            return any(never), all(always)
+        if name == "any":
+            return all(never), any(always)
+        raise ValueError(condition)
+
+    try:
+        never, _ = read()
+    except ValueError:
+        return False
+    return never and not rest
 
 
 def starts_with(source, attribute):
@@ -136,7 +207,7 @@ def check_unsafe(packages):
     for name, pkg in packages.items():
         if name in DEV_TOOLS:
             continue
-        kernel = KERNELS.get(name)
+        kernel, condition = KERNELS.get(name, (None, None))
         library = None
         for target in pkg["targets"]:
             path = Path(target["src_path"])
@@ -161,7 +232,7 @@ def check_unsafe(packages):
         module = root / kernel
         require(module.is_file(), f"{module}: missing kernel module")
         allowance = re.compile(
-            r"#\[cfg_attr\(\s*(not\(\s*target_family\s*=\s*\))\s*,\s*expect\(\s*unsafe_code\s*,"
+            r"#\[cfg_attr\(\s*([^\[\]]*?)\s*,\s*expect\(\s*unsafe_code\s*,"
             r"\s*reason\s*=[\s,]*\)\s*,?\s*\)\]\s*mod\s+"
             + re.escape(module.stem)
             + r"\s*;"
@@ -185,11 +256,11 @@ def check_unsafe(packages):
                 require(
                     len(found := list(allowance.finditer(code))) == 1,
                     f"{path}: expect unsafe_code with a reason on mod {module.stem} alone,"
-                    " outside WebAssembly",
+                    f" under {condition}",
                 )
                 require(
-                    source[slice(*found[0].span(1))] == WASM_FREE,
-                    f"{path}: keep the WebAssembly build free of unsafe code with {WASM_FREE}",
+                    tokens(source[slice(*found[0].span(1))]) == tokens(condition),
+                    f"{path}: keep every other target free of unsafe code with {condition}",
                 )
                 code = allowance.sub("", code)
             for attribute in (FORBID, DENY):
@@ -201,9 +272,14 @@ def check_unsafe(packages):
 
 
 def check_kernel_list(packages):
-    """Refuse a kernel declared for a crate that does not exist."""
+    """Refuse a kernel of an unknown crate or one that WebAssembly would have."""
     unknown = sorted(KERNELS.keys() - packages.keys())
     require(not unknown, f"tools/check.py: kernel of an unknown crate: {unknown}")
+    for name, (_, condition) in KERNELS.items():
+        require(
+            excludes_wasm(condition),
+            f"tools/check.py: the kernel condition of {name} may include WebAssembly: {condition}",
+        )
 
 
 def check_dev_tool_edges(packages):
@@ -213,6 +289,130 @@ def check_dev_tool_edges(packages):
             require(
                 dep["kind"] == "dev" or dep["name"] not in DEV_TOOLS,
                 f"{name}: {dep['name']} is a development tool; use a dev-dependency",
+            )
+
+
+# The outside packages that tests, benchmarks and repository tools may use, each
+# approved by name. An approval covers one package and none of its dependencies.
+APPROVED = frozenset()
+
+
+def check_outside_edges(packages, folders):
+    """Refuse an outside package in every declared dependency of every crate.
+
+    Each member is published, so its normal and build dependencies, which hold
+    the procedural macros, are other members without exception.
+    """
+    for name, pkg in packages.items():
+        for dep in pkg["dependencies"]:
+            if (
+                dep.get("path")
+                and Path(dep["path"]) in folders
+                and dep["name"] in packages
+                and dep["source"] is None
+            ):
+                continue
+            kind = {None: "normal", "dev": "development"}.get(dep["kind"], dep["kind"])
+            require(
+                kind == "development",
+                f"{name}: outside package {dep['name']} is a {kind} dependency;"
+                " a published crate depends on thin-rust crates alone",
+            )
+            require(
+                dep["name"] in APPROVED,
+                f"{name}: outside package {dep['name']} is a {kind} dependency"
+                " that APPROVED in tools/check.py does not name",
+            )
+
+
+def check_lock(packages, lock):
+    """Refuse an outside package that reaches the lock file by any way."""
+    for package in lock.get("package", []):
+        name = package["name"]
+        require(
+            (name in packages and "source" not in package) or name in APPROVED,
+            f"Cargo.lock: outside package {name} {package['version']} is locked,"
+            " and APPROVED in tools/check.py does not name it",
+        )
+
+
+def check_manifests(paths):
+    """Refuse a manifest that the workspace checks would not read."""
+    for path in paths:
+        parts = path.parts
+        require(
+            path.name != "Cargo.toml"
+            or len(parts) == 1
+            or (len(parts) == 3 and parts[0] == "crates"),
+            f"{path}: a manifest belongs in the repository root or in a crate under crates/",
+        )
+
+
+PYTHON = (".py", ".pyw")
+JAVASCRIPT = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
+# A string, which may hold the start of a comment, or a comment.
+SCRIPT_TEXT = re.compile(
+    r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|//[^\n]*|/\*.*?\*/""",
+    re.DOTALL,
+)
+
+
+def script_kind(path):
+    """Give the suffixes of the language of a script, or none.
+
+    A file without a suffix states its language in its first line.
+    """
+    if path.suffix:
+        return next((kind for kind in (PYTHON, JAVASCRIPT) if path.suffix in kind), None)
+    with path.open("rb") as file:
+        first = file.readline(256)
+    if first.startswith(b"#!"):
+        if re.search(rb"\b(?:python|pypy|uv\b)", first):
+            return PYTHON
+        if re.search(rb"\b(?:node|deno|bun)\b", first):
+            return JAVASCRIPT
+    return None
+
+
+def check_imports(paths):
+    """Refuse an outside package in the imports of the Python and JavaScript files.
+
+    TypeScript counts as JavaScript. A Python file may import the standard
+    library and the files beside it, and a JavaScript file the modules of Node.js
+    and files by relative path. The check reads the names that `import`, `from`
+    and `require` are given as they stand. A package loaded by a computed name,
+    as with `importlib.import_module` or a function of another name from
+    `createRequire`, passes unseen.
+    """
+    beside = {}
+    for path in paths:
+        if path.suffix == ".py":
+            beside.setdefault(path.parent, set()).add(path.stem)
+    for path in paths:
+        names = []
+        kind = script_kind(path)
+        if kind == PYTHON:
+            for node in ast.walk(ast.parse(path.read_bytes())):
+                if isinstance(node, ast.Import):
+                    names += [alias.name.partition(".")[0] for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and not node.level:
+                    names.append(node.module.partition(".")[0])
+            known = sys.stdlib_module_names | beside.get(path.parent, set())
+            names = [name for name in names if name not in known]
+        elif kind == JAVASCRIPT:
+            source = SCRIPT_TEXT.sub(
+                lambda match: " " if match[0].startswith("/") else match[0],
+                path.read_text(encoding="utf-8"),
+            )
+            names = re.findall(
+                r"""\b(?:from|import|require)\s*\(?\s*(?:"|'|`)([^"'`]+)""", source
+            )
+            names = [name for name in names if not name.startswith(("node:", "./", "../"))]
+        for name in names:
+            require(
+                name in APPROVED,
+                f"{path}: outside package {name} is a tool dependency"
+                " that APPROVED in tools/check.py does not name",
             )
 
 
@@ -280,10 +480,11 @@ def workspace():
         manifest["lints"]["rust"].get("unsafe_code") == "deny",
         "Cargo.toml: deny unsafe_code in the workspace lints",
     )
-    command = ["cargo", "metadata", "--locked", "--format-version", "1"]
-    metadata = json.loads(subprocess.check_output([*command, "--no-deps"]))
+    command = ["cargo", "metadata", "--locked", "--format-version", "1", "--no-deps"]
+    metadata = json.loads(subprocess.check_output(command))
     packages = {p["name"]: p for p in metadata["packages"]}
     folders = {Path(p["manifest_path"]).parent for p in packages.values()}
+    check_outside_edges(packages, folders)
     for file in Path("crates").rglob("Cargo.toml"):
         require(file.resolve().parent in folders, f"{file}: missing workspace member")
     for name, pkg in packages.items():
@@ -311,11 +512,7 @@ def workspace():
         )
         for dep in pkg["dependencies"]:
             require(
-                dep.get("path")
-                and Path(dep["path"]) in folders
-                and dep["name"] in packages
-                and dep["source"] is None
-                and dep["req"] != "*",
+                dep["req"] != "*",
                 f"{name}: use a versioned workspace dependency for {dep['name']}",
             )
             require(
@@ -325,16 +522,11 @@ def workspace():
     check_kernel_list(packages)
     check_unsafe(packages)
     check_dev_tool_edges(packages)
-    if packages:
-        graph = json.loads(subprocess.check_output(command))
-        members = set(graph["workspace_members"])
-        for node in graph["resolve"]["nodes"]:
-            if node["id"] in members:
-                for edge in node["deps"]:
-                    require(
-                        edge["pkg"] in members,
-                        f"external dependency: {edge['pkg']}",
-                    )
+    check_lock(packages, tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8")))
+    files = git_files("ls-files", "--cached", "--others", "--exclude-standard")
+    files = [path for path in files if path.is_file()]
+    check_manifests(files)
+    check_imports(files)
     return packages
 
 

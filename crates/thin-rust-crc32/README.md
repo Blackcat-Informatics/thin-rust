@@ -92,5 +92,6 @@ adds no item and changes no result. The crate reads no environment variable.
 One private module, `src/kernel.rs`, contains the processor instructions and
 the only unsafe code: two calls into functions that are compiled for a
 processor feature. Each has its proof beside it. The portable path is built on
-every target, and the tests compare each other path with it. A WebAssembly
-build contains no unsafe code.
+every target, and the tests compare each other path with it. A build for
+WebAssembly, or for any target other than x86-64 and little-endian 64-bit Arm,
+contains no unsafe code.
