@@ -72,7 +72,8 @@ pub(crate) fn encode_bytes<const UPPER: bool>(input: &[u8], output: &mut [u8]) {
 ///
 /// Selection asks for each path of this target in turn. Without the `std`
 /// feature, and for wasm, the answer is a constant of the build. With it, the
-/// answer is one relaxed load of what the standard library detected.
+/// answer for each path asked is one relaxed load of what the standard
+/// library detected.
 fn encode_long(input: &[u8], output: &mut [u8], upper: bool) {
     let encode = kernel::encoder(HexBackend::selected()).unwrap_or(encode_portable);
     encode(input, output, upper);

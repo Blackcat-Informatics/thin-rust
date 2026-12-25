@@ -14,7 +14,9 @@ use crate::kernel;
 ///
 /// The enum names every path of every target, so that a caller's code
 /// compiles everywhere. A path another processor needs is not
-/// [available](Self::is_available). No method allocates or panics.
+/// [available](Self::is_available). A later version may name a further path,
+/// so a `match` outside this crate needs a wildcard arm. No method allocates
+/// or panics.
 ///
 /// ```
 /// use thin_rust_hex::HexBackend;
@@ -25,10 +27,13 @@ use crate::kernel;
 /// assert!(HexBackend::selected().is_available());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum HexBackend {
     /// The compare-select loop, which the compiler packs on every vector
     /// target; always available.
     Portable,
+    /// AVX2 `vpshufb` nibble lookup, x86-64 with `avx2`.
+    X86Avx2,
     /// SSSE3 `pshufb` nibble lookup, x86-64 with `ssse3`.
     X86Ssse3,
     /// NEON `tbl` nibble lookup, little-endian 64-bit Arm with `neon`.
@@ -38,9 +43,11 @@ pub enum HexBackend {
 }
 
 impl HexBackend {
-    /// Every path, available or not, in order of preference; the last is
-    /// available on every build and processor.
+    /// Every path, available or not, in order of preference: the vector
+    /// paths, the one with wider vectors first, then the portable path, which
+    /// every build and processor can run.
     pub const ALL: &'static [Self] = &[
+        Self::X86Avx2,
         Self::X86Ssse3,
         Self::Aarch64Neon,
         Self::Wasm32Simd128,
@@ -49,6 +56,11 @@ impl HexBackend {
 
     /// The path the crate runs for long inputs on this build and processor:
     /// the first available path of [`ALL`](Self::ALL).
+    ///
+    /// On x86-64 that is [`X86Avx2`](Self::X86Avx2) wherever `avx2` is
+    /// available. A build target that enables `avx2` therefore never selects
+    /// [`X86Ssse3`](Self::X86Ssse3), which gains nothing certain over the
+    /// portable loop once the compiler packs that loop into AVX2 vectors.
     #[must_use]
     pub fn selected() -> Self {
         Self::all_available().next().unwrap_or(Self::Portable)
@@ -77,6 +89,7 @@ impl HexBackend {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Portable => "portable",
+            Self::X86Avx2 => "x86-avx2",
             Self::X86Ssse3 => "x86-ssse3",
             Self::Aarch64Neon => "aarch64-neon",
             Self::Wasm32Simd128 => "wasm32-simd128",

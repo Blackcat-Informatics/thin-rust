@@ -24,15 +24,40 @@ use crate::encode::{encode_bytes, encode_portable};
 /// exactly twice as long: uppercase when the flag is set, lowercase otherwise.
 pub(crate) type HexEncode = fn(&[u8], &mut [u8], bool);
 
+/// Whether this processor has a feature: as the named macro of the standard
+/// library detects it with the `std` feature, as the build target states
+/// without it.
+#[cfg(any(
+    target_arch = "x86_64",
+    all(target_arch = "aarch64", target_endian = "little")
+))]
+macro_rules! has {
+    ($detected:ident, $feature:tt) => {{
+        #[cfg(feature = "std")]
+        let has = std::arch::$detected!($feature);
+        #[cfg(not(feature = "std"))]
+        let has = cfg!(target_feature = $feature);
+        has
+    }};
+}
+
 /// The encoder of `backend`, if this build and processor can run it.
 #[inline]
 pub(crate) fn encoder(backend: HexBackend) -> Option<HexEncode> {
     match backend {
         HexBackend::Portable => Some(encode_portable),
         #[cfg(target_arch = "x86_64")]
-        HexBackend::X86Ssse3 => x86_64::is_available().then_some(run_detected as HexEncode),
+        HexBackend::X86Avx2 => {
+            has!(is_x86_feature_detected, "avx2").then_some(run_detected::<true> as HexEncode)
+        }
+        #[cfg(target_arch = "x86_64")]
+        HexBackend::X86Ssse3 => {
+            has!(is_x86_feature_detected, "ssse3").then_some(run_detected::<false> as HexEncode)
+        }
         #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
-        HexBackend::Aarch64Neon => aarch64::is_available().then_some(run_detected as HexEncode),
+        HexBackend::Aarch64Neon => {
+            has!(is_aarch64_feature_detected, "neon").then_some(run_detected::<false> as HexEncode)
+        }
         #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
         HexBackend::Wasm32Simd128 => Some(wasm32::hex_encode),
         // A path of another target.
@@ -40,22 +65,31 @@ pub(crate) fn encoder(backend: HexBackend) -> Option<HexEncode> {
     }
 }
 
-/// The safe entry to the kernel of this processor family.
+/// The safe entry to the kernels of this processor family: the AVX2 one on
+/// x86-64 when `WIDE`, the one with 16-byte vectors otherwise.
 #[cfg(any(
     target_arch = "x86_64",
     all(target_arch = "aarch64", target_endian = "little")
 ))]
-fn run_detected(input: &[u8], output: &mut [u8], upper: bool) {
+fn run_detected<const WIDE: bool>(input: &[u8], output: &mut [u8], upper: bool) {
     #[cfg(target_arch = "aarch64")]
     use aarch64::hex_kernel;
     #[cfg(target_arch = "x86_64")]
     use x86_64::hex_kernel;
 
-    // SAFETY: this function escapes only through `encoder`, which hands it out
-    // once `is_available` of the same architecture has established the one
-    // feature the kernel is compiled for beyond the baseline: `ssse3` on
-    // x86-64 and `neon` on 64-bit Arm.
-    unsafe { hex_kernel(input, output, upper) }
+    // SAFETY: a kernel needs only the processor feature it is compiled for.
+    // This function escapes only through `encoder`, which hands out each form
+    // once `has!` has established the feature of the kernel that form runs:
+    // `avx2` for `x86_64::wide_kernel`, which is the form with `WIDE`,
+    // `ssse3` for `x86_64::hex_kernel` and `neon` for `aarch64::hex_kernel`,
+    // which are the forms without it.
+    unsafe {
+        #[cfg(target_arch = "x86_64")]
+        if WIDE {
+            return x86_64::wide_kernel(input, output, upper);
+        }
+        hex_kernel(input, output, upper);
+    }
 }
 
 /// Writes the base16 rendering of `input` into `output` through the encoder's
@@ -78,9 +112,9 @@ pub(crate) fn encode_text<'o, const UPPER: bool>(input: &[u8], output: &'o mut [
     // be exactly two per input byte), and every path it runs writes only
     // digits of the two sixteen-digit base16 alphabets: the compare-select
     // loop computes `n + b'0'` plus 0, 39 or 7 for a nibble `n < 16`, and the
-    // SSSE3, NEON and `simd128` kernels look each nibble, masked to `0..16`,
-    // up in a sixteen-byte alphabet table. Those bytes are ASCII, and ASCII is
-    // UTF-8.
+    // AVX2, SSSE3, NEON and `simd128` kernels look each nibble, masked to
+    // `0..16`, up in a sixteen-byte alphabet table. Those bytes are ASCII, and
+    // ASCII is UTF-8.
     unsafe { core::str::from_utf8_unchecked(output) }
 }
 
@@ -110,29 +144,18 @@ const fn alphabet(upper: bool) -> &'static [u8; 16] {
     }
 }
 
-/// SSSE3 `pshufb`.
+/// AVX2 and SSSE3 `pshufb`.
 #[cfg(target_arch = "x86_64")]
 mod x86_64 {
     use core::arch::x86_64::{
-        __m128i, _mm_and_si128, _mm_cvtsi128_si64, _mm_set_epi64x, _mm_set1_epi8, _mm_shuffle_epi8,
-        _mm_srli_epi16, _mm_unpackhi_epi8, _mm_unpackhi_epi64, _mm_unpacklo_epi8,
+        __m128i, __m256i, _mm_and_si128, _mm_cvtsi128_si64, _mm_set_epi64x, _mm_set1_epi8,
+        _mm_shuffle_epi8, _mm_srli_epi16, _mm_unpackhi_epi8, _mm_unpackhi_epi64, _mm_unpacklo_epi8,
+        _mm256_and_si256, _mm256_broadcastsi128_si256, _mm256_castsi256_si128,
+        _mm256_extracti128_si256, _mm256_set_m128i, _mm256_set1_epi8, _mm256_shuffle_epi8,
+        _mm256_srli_epi16, _mm256_unpackhi_epi8, _mm256_unpacklo_epi8,
     };
 
     use super::{alphabet, encode_portable};
-
-    /// Whether this processor has `ssse3`: as detected with the
-    /// `std` feature, as the build target states without it.
-    #[inline]
-    pub(super) fn is_available() -> bool {
-        #[cfg(feature = "std")]
-        {
-            std::is_x86_feature_detected!("ssse3")
-        }
-        #[cfg(not(feature = "std"))]
-        {
-            cfg!(target_feature = "ssse3")
-        }
-    }
 
     /// Sixteen bytes as a vector, byte `i` in lane `i`.
     #[inline]
@@ -181,6 +204,42 @@ mod x86_64 {
         let done = chunks.len() * 16;
         encode_portable(tail, &mut output[2 * done..], upper);
     }
+
+    /// Thirty-two bytes as a vector, byte `i` in lane `i`.
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    fn load_wide(bytes: &[u8; 32]) -> __m256i {
+        let (halves, _) = bytes.as_chunks::<16>();
+        _mm256_set_m128i(load(&halves[1]), load(&halves[0]))
+    }
+
+    /// The step of [`hex_kernel`] on thirty-two input bytes. An interleave
+    /// works within each half of a vector, so the four halves are stored in
+    /// the order of the input. The tail after the last whole step is encoded
+    /// by [`hex_kernel`].
+    #[target_feature(enable = "avx2")]
+    pub(super) fn wide_kernel(input: &[u8], output: &mut [u8], upper: bool) {
+        let digits = _mm256_broadcastsi128_si256(load(alphabet(upper)));
+        let low_nibble = _mm256_set1_epi8(0x0f);
+        let (chunks, tail) = input.as_chunks::<32>();
+        let (pairs, _) = output.as_chunks_mut::<64>();
+        for (chunk, pair) in chunks.iter().zip(pairs.iter_mut()) {
+            let bytes = load_wide(chunk);
+            let high = _mm256_and_si256(_mm256_srli_epi16::<4>(bytes), low_nibble);
+            let low = _mm256_and_si256(bytes, low_nibble);
+            let high = _mm256_shuffle_epi8(digits, high);
+            let low = _mm256_shuffle_epi8(digits, low);
+            let outer = _mm256_unpacklo_epi8(high, low);
+            let inner = _mm256_unpackhi_epi8(high, low);
+            let (quarters, _) = pair.as_chunks_mut::<16>();
+            store(&mut quarters[0], _mm256_castsi256_si128(outer));
+            store(&mut quarters[1], _mm256_castsi256_si128(inner));
+            store(&mut quarters[2], _mm256_extracti128_si256::<1>(outer));
+            store(&mut quarters[3], _mm256_extracti128_si256::<1>(inner));
+        }
+        let done = chunks.len() * 32;
+        hex_kernel(tail, &mut output[2 * done..], upper);
+    }
 }
 
 /// NEON `tbl`.
@@ -193,21 +252,6 @@ mod aarch64 {
     };
 
     use super::{alphabet, encode_portable};
-
-    /// Whether this processor has NEON (the baseline of 64-bit Arm, absent
-    /// only on soft-float targets): as detected with the `std` feature, as the
-    /// build target states without it.
-    #[inline]
-    pub(super) fn is_available() -> bool {
-        #[cfg(feature = "std")]
-        {
-            std::arch::is_aarch64_feature_detected!("neon")
-        }
-        #[cfg(not(feature = "std"))]
-        {
-            cfg!(target_feature = "neon")
-        }
-    }
 
     /// Sixteen bytes as a vector, byte `i` in lane `i`.
     #[inline]

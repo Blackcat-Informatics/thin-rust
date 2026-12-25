@@ -434,16 +434,16 @@ fn a_path_refuses_an_output_of_another_size() {
 #[test]
 fn every_path_matches_the_portable_one() {
     const LONGEST: usize = 257;
-    let source = sample(LONGEST + 16, 5);
-    let mut buffer = [0; 2 * LONGEST + 16];
+    let source = sample(LONGEST + 32, 5);
+    let mut buffer = [0; 2 * LONGEST + 32];
     for backend in HexBackend::all_available() {
         for encode in [HexBackend::encode, HexBackend::encode_upper] {
             for len in 0..=LONGEST {
-                for from in 0..16 {
+                for from in 0..32 {
                     let data = &source[from..from + len];
                     let mut expected = vec![0; 2 * len];
                     assert_eq!(encode(HexBackend::Portable, data, &mut expected), Some(()));
-                    for to in [from, (from + 5) % 16] {
+                    for to in [from, (from + 5) % 32] {
                         buffer.fill(0);
                         let end = to + 2 * len;
                         assert_eq!(encode(backend, data, &mut buffer[to..end]), Some(()));
@@ -466,7 +466,7 @@ fn every_path_matches_the_portable_one() {
 #[test]
 fn every_path_matches_the_portable_one_for_every_byte_in_every_lane() {
     for backend in HexBackend::all_available() {
-        for first in 0..16_u8 {
+        for first in 0..32_u8 {
             let data: Vec<u8> = (0..=u8::MAX).map(|step| first.wrapping_add(step)).collect();
             for upper in [false, true] {
                 let expected = on(HexBackend::Portable, &data, upper);
@@ -477,15 +477,24 @@ fn every_path_matches_the_portable_one_for_every_byte_in_every_lane() {
     }
 }
 
-/// The first path that this build and processor can run is the selected one.
+/// The widest vector path that this build and processor can run is the
+/// selected one, and the portable path where there is none.
 #[test]
 fn a_vector_path_is_selected_where_one_can_run() {
     let expected = if cfg!(target_arch = "x86_64") {
         #[cfg(all(target_arch = "x86_64", feature = "std"))]
-        let detected = std::is_x86_feature_detected!("ssse3");
+        let (avx2, ssse3) = (
+            std::is_x86_feature_detected!("avx2"),
+            std::is_x86_feature_detected!("ssse3"),
+        );
         #[cfg(not(all(target_arch = "x86_64", feature = "std")))]
-        let detected = cfg!(target_feature = "ssse3");
-        if detected {
+        let (avx2, ssse3) = (
+            cfg!(target_feature = "avx2"),
+            cfg!(target_feature = "ssse3"),
+        );
+        if avx2 {
+            HexBackend::X86Avx2
+        } else if ssse3 {
             HexBackend::X86Ssse3
         } else {
             HexBackend::Portable

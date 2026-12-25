@@ -78,9 +78,9 @@
 //! * up to [`SHORT_MAX`] bytes (every SHA-1, SHA-256 and BLAKE3 digest), the
 //!   loop runs inline at the call site with no selection and no indirect
 //!   call;
-//! * longer inputs run [`HexBackend::selected`]: SSSE3 `pshufb` on x86-64,
-//!   NEON `tbl` on 64-bit Arm and wasm `i8x16.swizzle` in a `simd128` build.
-//!   The tail of each kernel is the portable loop.
+//! * longer inputs run [`HexBackend::selected`]: AVX2 or else SSSE3 `pshufb`
+//!   on x86-64, NEON `tbl` on 64-bit Arm and wasm `i8x16.swizzle` in a
+//!   `simd128` build. The tail of each kernel is the portable loop.
 //!
 //! Readers classify up to 16 digits at a time using unsigned range tests.
 //! The either-case readers fold `A`–`F` onto `a`–`f` with `b | 0x20`

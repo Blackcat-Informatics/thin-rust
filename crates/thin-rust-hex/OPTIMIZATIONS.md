@@ -11,9 +11,10 @@ items.
 
 - An input of up to 32 bytes, the length of a SHA-256 digest, renders in a
   loop that is inlined at the call site.
-- A longer input renders 16 bytes at a time on the first path the processor
-  has. The standard library detects the features once, and each later call
-  reads its stored answer.
+- A longer input renders 32 bytes at a time with AVX2, or 16 at a time with
+  SSSE3, NEON or `simd128`, on the first path the processor has. The
+  standard library detects the features once, and each later call reads its
+  stored answer.
 - The portable loop has no branch and no table, so the compiler packs it
   into the vector instructions of the build target.
 - A read checks all digits before it writes or allocates. A refusal on the
@@ -29,7 +30,8 @@ items.
 - Build WebAssembly with `-C target-feature=+simd128` for hosts that have
   vector instructions. WebAssembly has no detection at run time.
 - Without the `std` feature, state the processor features in the build
-  target. x86-64 enables SSSE3 from `x86-64-v2` on.
+  target. x86-64 enables SSSE3 from `x86-64-v2` on and AVX2 from
+  `x86-64-v3` on.
 
 ## Maximum throughput
 
@@ -39,27 +41,41 @@ greatest of 25 batches in brackets. The build is release for the default
 
 | Operation | 32 bytes | 256 bytes | 4096 bytes | 1 MiB |
 | --- | --- | --- | --- | --- |
-| Portable path | 9.9 (5.6 to 11.0) | 52 (49 to 65) | 661 (561 to 766) | 142,336 (136,872 to 185,338) |
-| SSSE3 path | 8.1 (7.7 to 11.7) | 26 (25 to 32) | 298 (223 to 365) | 69,488 (56,414 to 90,643) |
-| `encode_to_slice` | 7.8 (7.4 to 11.3) | 25 (24 to 46) | 341 (234 to 593) | 78,465 (56,557 to 96,179) |
-| The same, then a UTF-8 check | 16.7 (16.1 to 17.5) | 52 (37 to 64) | 749 (438 to 970) | 163,783 (105,160 to 259,464) |
-| `encode` | 16.0 (10.8 to 22.5) | 39 (27 to 49) | 387 (285 to 486) | 113,166 (86,892 to 146,464) |
-| `encode_into` a new string | 30.1 (21.8 to 35.1) | 63 (55 to 82) | 534 (419 to 821) | 177,641 (106,778 to 262,779) |
-| `decode_to_slice` | 16.1 (10.1 to 19.3) | 87 (74 to 97) | 1,285 (983 to 1,781) | 313,751 (265,012 to 384,750) |
-| `decode` | 26.6 (21.0 to 30.9) | 98 (60 to 112) | 1,221 (992 to 1,524) | 347,249 (290,033 to 411,121) |
+| Portable path | 7.9 (5.6 to 11.0) | 52 (45 to 56) | 655 (546 to 827) | 177,921 (137,514 to 205,666) |
+| SSSE3 path | 5.7 (4.4 to 9.8) | 26 (14 to 27) | 323 (225 to 356) | 77,340 (56,033 to 82,245) |
+| AVX2 path | 9.0 (8.2 to 9.9) | 17 (12 to 18) | 143 (107 to 162) | 44,727 (40,958 to 46,572) |
+| `encode_to_slice` | 7.8 (5.1 to 9.2) | 20 (14 to 22) | 123 (103 to 168) | 45,218 (42,716 to 47,127) |
+| The same, then a UTF-8 check | 18.1 (9.5 to 18.8) | 45 (24 to 47) | 440 (312 to 587) | 121,657 (93,764 to 142,745) |
+| `encode` | 20.1 (11.1 to 20.9) | 32 (30 to 34) | 246 (192 to 268) | 74,433 (67,511 to 78,947) |
+| `encode_into` a new string | 32.3 (26.0 to 34.5) | 57 (32 to 63) | 626 (374 to 678) | 139,103 (100,857 to 163,742) |
+| `decode_to_slice` | 14.4 (13.8 to 16.3) | 68 (58 to 95) | 1,308 (1,110 to 1,365) | 315,064 (254,491 to 334,237) |
+| `decode` | 26.4 (24.7 to 29.0) | 86 (59 to 102) | 1,316 (1,247 to 1,437) | 332,335 (242,617 to 342,508) |
 
-They show the gain of each unsafe block. The SSSE3 path takes about half
-the time of the portable one from 256 bytes on. A form of `encode_to_slice`
-without unsafe code checks the digits as UTF-8 and takes about twice the
-time. A form of `encode` without unsafe code is `encode_into` a new string,
-which takes 1.4 to 1.9 times as long.
+They show the gain of each unsafe block. From 256 bytes on, the SSSE3 path
+takes about half the time of the portable one, and the AVX2 path a third to
+a fifth. A form of `encode_to_slice` without unsafe code checks the digits as
+UTF-8 and takes 2.2 to 3.6 times as long. A form of `encode` without unsafe
+code is `encode_into` a new string, which takes 1.6 to 2.5 times as long.
 
-A build for a newer processor narrows the gap, because the compiler packs
-the portable loop into wider vectors. At 4096 bytes the portable path takes
-223 ns and the SSSE3 path 252 ns with `x86-64-v3`, a difference below the
-spread. With AVX-512, from `target-cpu=native` on this machine, they take
-88 ns and 136 ns, so `HexBackend::Portable` is the faster choice there for
-inputs from 4096 bytes up to the size of the caches.
+A build for a newer processor packs the portable loop into wider vectors.
+These are the medians in nanoseconds for each path in such builds on the
+same machine. `native` is the build for its own processor.
+
+| `target-cpu` | Input | Portable | SSSE3 | AVX2 |
+| --- | --- | --- | --- | --- |
+| `x86-64-v3` | 256 bytes | 22 | 24 | 20 |
+| `x86-64-v3` | 4096 bytes | 236 | 218 | 152 |
+| `x86-64-v3` | 1 MiB | 60,154 | 60,178 | 43,156 |
+| `x86-64-v4` | 256 bytes | 23 | 24 | 20 |
+| `x86-64-v4` | 4096 bytes | 245 | 200 | 118 |
+| `x86-64-v4` | 1 MiB | 56,644 | 60,109 | 41,952 |
+| `native` | 256 bytes | 11 | 20 | 16 |
+| `native` | 4096 bytes | 123 | 167 | 113 |
+| `native` | 1 MiB | 44,254 | 44,963 | 45,021 |
+
+In these builds the SSSE3 path has no certain gain over the portable loop.
+They never select it, because each enables AVX2 and the AVX2 path comes
+first. That path leads in the first two builds.
 
 In a WebAssembly build with `simd128`, run by Node.js 27, the
 `i8x16.swizzle` path takes 298 ns for 4096 bytes and the portable path of
@@ -96,8 +112,11 @@ then times 25 batches. It prints each path that the machine can run.
   buffer of half the length of the text at hand, call `decode_to_slice`
   alone.
 - A read makes two passes, so that a refusal leaves the output untouched.
-- The paths are chosen by the processor and not by the build, so a build
-  for AVX-512 still selects SSSE3 for long inputs. Name
-  `HexBackend::Portable` to avoid it.
+- Selection takes the widest vector path that the processor has. A build
+  tuned for a processor with 512-bit vectors is the exception to its gain:
+  the portable path is 5 ns faster there at 256 bytes, and the two are equal
+  within the spread from 4096 bytes on. The build target's features do not
+  tell that processor from `x86-64-v4`, where the AVX2 path takes half the
+  time at 4096 bytes.
 - The vector paths add one unsafe call, and text without a UTF-8 check two
   unsafe blocks. All three are in `src/kernel.rs`.

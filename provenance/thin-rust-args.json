@@ -21,5 +21,7 @@
     "tests/windows_paths.rs": "0bfcf9051c7f6db124de71894f799eb109a00edb76b585e1a44fbf6067ec3850"
   },
   "generated": {},
-  "dependencies": {}
+  "dependencies": {
+    "thin-rust-error": "7799c10efcbe003c7270d5bafcec00140090c136519ce1c25c8d79551200ff11"
+  }
 }

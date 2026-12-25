@@ -91,9 +91,10 @@ changes no other item and no result.
 - An owned result is one allocation of its exact size. A refused text
   allocates nothing.
 - An input of up to 32 bytes renders inline. A longer one runs on the first
-  path the processor has: SSSE3 on x86-64, NEON on 64-bit Arm, `simd128` in
-  a WebAssembly build that enables it, or portable code. `HexBackend` names
-  the paths and forces one.
+  path the processor has: AVX2 and then SSSE3 on x86-64, NEON on 64-bit Arm,
+  `simd128` in a WebAssembly build that enables it, or portable code.
+  `HexBackend` names the paths and forces one. It can gain paths, so a `match`
+  on it needs a wildcard arm.
 - The crate reads no environment variable, and does not promise constant
   time.
 
