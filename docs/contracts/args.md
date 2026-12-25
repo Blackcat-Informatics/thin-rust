@@ -89,11 +89,11 @@ Options:
       --tag <TEXT>
 
       --mode <MODE>
-          [possible values: fast, small]
+          allowed: fast, small
   -h, --help
-          Print help
+          Show this help text
   -V, --version
-          Print version
+          Print the program version
 ```
 
 The `[PATH]...` line ends with two spaces, and each empty line under an
@@ -106,16 +106,28 @@ and the command path. The crate README lists every code with its fields.
 
 Declare a faulty command and request help. Each of these is refused with
 `usage-declaration` before any argument is read: a long name, a short name
-or an identifier declared twice, the short names `h` and `V`, the long
-names `help` and `version`, an option without a long name, a positional
-with an option name, a repeating positional that is not last and a
-relation that names no declared argument.
+or an identifier declared twice, the short names `h` and `V`, a short
+name that is not one ASCII letter, the long names `help` and `version`, a
+long name that starts with a hyphen, a global argument below the root
+command, an option without a long name, a positional with an option name,
+a repeating positional that is not last, a subcommand with an empty name
+and a relation that names no declared argument.
+
+Give a root command and its subcommand each an argument with the same
+identifier, and require the subcommand's. Supplying only the root's is
+refused with `usage-missing-required`.
+
+Request `help pack bogus`. The refusal is `usage-unknown-subcommand` at
+index 2.
 
 ## Target boundaries
 
 - On Unix, pass the byte sequence `61 ff 62` as a path after `pack --`.
   Recover the same bytes. At a text-only value, return a typed encoding
-  error with its original argument index.
+  error with its original argument index, for a separate value and for
+  one attached with `=`. Refuse an undeclared option token that is not
+  UTF-8 as `usage-unknown-argument`, and refuse `--out` followed by such
+  a token as `usage-missing-value`.
 - On Windows, construct a path from UTF-16 units `0061 d800 0062`. Parse
   it after `pack --` and compare the returned wide units exactly. Also
   exercise a path containing spaces and a leading hyphen and the refusal

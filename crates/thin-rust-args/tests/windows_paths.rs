@@ -40,3 +40,15 @@ fn a_text_value_refuses_an_unpaired_surrogate() {
     assert!(matches!(refusal.kind, UsageKind::InvalidUtf8 { .. }));
     assert_eq!(refusal.index, Some(2));
 }
+
+#[test]
+fn an_attached_text_value_refuses_an_unpaired_surrogate() {
+    let mut units: Vec<u16> = "--tag=a".encode_utf16().collect();
+    units.push(0xd800);
+    let line = ["pack".into(), OsString::from_wide(&units)];
+    let Err(Outcome::Usage(refusal)) = parse_spec(&line, &META, &spec()) else {
+        panic!("a text value refuses an unpaired surrogate");
+    };
+    assert!(matches!(refusal.kind, UsageKind::InvalidUtf8 { .. }));
+    assert_eq!(refusal.index, Some(1));
+}

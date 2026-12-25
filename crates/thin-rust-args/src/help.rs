@@ -138,7 +138,7 @@ pub(crate) fn help_text(
         push_command(
             &mut out,
             help_name,
-            "Print this message or the help of the given subcommand(s)",
+            "Show help for this command or a named subcommand",
             width,
         );
     }
@@ -165,11 +165,11 @@ pub(crate) fn help_text(
         .collect();
     push_entries(&mut out, &options, verbose, None);
     let print_help = if has_full && !verbose {
-        "Print help (see more with '--help')"
+        "Show the short help text. Use --help for the full text"
     } else if verbose {
-        "Print help (see a summary with '-h')"
+        "Show the full help text. Use -h for the short text"
     } else {
-        "Print help"
+        "Show this help text"
     };
     if verbose && !options.is_empty() {
         out.push('\n');
@@ -178,7 +178,7 @@ pub(crate) fn help_text(
     if verbose {
         out.push('\n');
     }
-    out.extend(["  -V, --version\n", INDENT, "Print version\n"]);
+    out.extend(["  -V, --version\n", INDENT, "Print the program version\n"]);
     out
 }
 
@@ -212,12 +212,12 @@ fn option_name(arg: &Arg) -> String {
 fn notes(arg: &Arg, with_choices: bool) -> Vec<String> {
     let mut notes = Vec::new();
     if let Some(default) = arg.default {
-        notes.push(format!("[default: {default}]"));
+        notes.push(format!("[used when not given: {default}]"));
     }
     let possible = (arg.possible)();
     if with_choices && !possible.is_empty() {
         let names: Vec<&str> = possible.iter().map(|(name, _)| *name).collect();
-        notes.push(format!("[possible values: {}]", names.join(", ")));
+        notes.push(format!("allowed: {}", names.join(", ")));
     }
     notes
 }
@@ -269,7 +269,7 @@ fn push_verbose(out: &mut String, name: &str, arg: &Arg) {
         if !body.is_empty() {
             out.push('\n');
         }
-        out.extend([INDENT, "Possible values:\n"]);
+        out.extend([INDENT, "Accepted values:\n"]);
         let width = possible
             .iter()
             .map(|(name, _)| name.len())

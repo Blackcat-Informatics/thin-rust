@@ -44,7 +44,7 @@ pub trait ValueChoice: Sized + Copy {
 ///
 /// Returns the list of legal names when `raw` is neither a canonical name nor an alias.
 pub(crate) fn choice_value<T: ValueChoice>(raw: &str) -> Result<T, String> {
-    T::from_choice(raw).ok_or_else(|| format!("[possible values: {}]", T::NAMES.join(", ")))
+    T::from_choice(raw).ok_or_else(|| format!("allowed: {}", T::NAMES.join(", ")))
 }
 
 /// The parse-time check of a choice argument.
@@ -72,6 +72,7 @@ where
 /// One supplied occurrence of an argument. `value` is `None` for a bare optional-value
 /// argument, a switch, or an occurrence with no value.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Occurrence {
     /// The identifier of the argument this occurrence belongs to.
     pub id: &'static str,
@@ -109,7 +110,8 @@ impl Matches {
         &self.occurrences
     }
 
-    /// Whether the argument `id` was supplied at all.
+    /// Whether the argument `id` has a value: one written on the command line or its
+    /// declared default. An identifier the command does not declare gives `false`.
     #[must_use]
     pub fn flag(&self, id: &str) -> bool {
         self.occurrences
@@ -271,8 +273,11 @@ impl Matches {
         parse: fn(&str) -> Result<T, String>,
     ) -> Result<T, ArgError> {
         let text: &str = Self::text(value, id)?;
-        parse(text)
-            .map_err(|message| ArgError(format!("invalid value '{text}' for '{id}': {message}")))
+        parse(text).map_err(|message| {
+            ArgError(format!(
+                "the value '{text}' for {id} was refused: {message}"
+            ))
+        })
     }
 }
 

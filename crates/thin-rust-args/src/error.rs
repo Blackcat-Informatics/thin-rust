@@ -10,10 +10,11 @@ use std::fmt;
 
 /// Why a command line was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UsageKind {
     /// An option or stray argument the command does not declare.
     UnknownArgument {
-        /// The argument as written, without any `=VALUE`.
+        /// The token as written. A long option is given without its `=VALUE`.
         argument: String,
     },
     /// A word in subcommand position that names no subcommand.
@@ -84,7 +85,8 @@ pub enum UsageKind {
         /// The legal subcommand names.
         subcommands: Vec<String>,
     },
-    /// A declaration that disagrees with the struct it builds; it names no usage line.
+    /// A declaration that [`Spec::validate`](crate::Spec::validate) refuses, or one that
+    /// disagrees with the struct it builds. It names no usage line.
     Declaration {
         /// What disagreed.
         message: String,
@@ -93,6 +95,7 @@ pub enum UsageKind {
 
 /// A refused command line: the reason and the usage line of the command that refused it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct UsageError {
     /// The reason.
     pub kind: UsageKind,
@@ -112,7 +115,7 @@ fn write_legal(f: &mut fmt::Formatter<'_>, legal: &[String]) -> fmt::Result {
     if legal.is_empty() {
         Ok(())
     } else {
-        write!(f, "\n  [possible values: {}]", legal.join(", "))
+        write!(f, "\n  allowed: {}", legal.join(", "))
     }
 }
 
@@ -134,54 +137,57 @@ impl fmt::Display for UsageKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownArgument { argument } => {
-                write!(f, "unexpected argument '{argument}' found")
+                write!(f, "unknown argument '{argument}'")
             }
-            Self::UnknownSubcommand { name } => write!(f, "unrecognized subcommand '{name}'"),
+            Self::UnknownSubcommand { name } => write!(f, "no subcommand is named '{name}'"),
             Self::MissingValue { option, legal } => {
-                write!(
-                    f,
-                    "a value is required for '{option}' but none was supplied"
-                )?;
+                write!(f, "no value was given for {option}")?;
                 write_legal(f, legal)
             }
             Self::UnexpectedValue { option, value } => write!(
                 f,
-                "unexpected value '{value}' for '{option}' found; no more were expected"
+                "the option {option} takes no value, but '{value}' was given"
             ),
-            Self::InvalidUtf8 { option } => write!(f, "invalid UTF-8 value for '{option}'"),
+            Self::InvalidUtf8 { option } => {
+                write!(f, "the value for {option} is not valid UTF-8 text")
+            }
             Self::InvalidValue {
                 option,
                 value,
                 reason,
                 legal,
             } => {
-                write!(f, "invalid value '{value}' for '{option}'")?;
                 if legal.is_empty() {
-                    write!(f, ": {reason}")
+                    write!(f, "the value '{value}' for {option} was refused: {reason}")
                 } else {
+                    write!(
+                        f,
+                        "the value '{value}' for {option} is not one of the accepted values"
+                    )?;
                     write_legal(f, legal)
                 }
             }
             Self::Repeated { option, .. } => {
-                write!(f, "the argument '{option}' cannot be used multiple times")
+                write!(f, "the option {option} may be given only once")
             }
             Self::Requires { option, needs } => {
-                write!(f, "the argument '{option}' requires '{needs}'")
+                write!(f, "the option {option} needs {needs} to be given too")
             }
             Self::Conflicts { option, other } => {
-                write!(f, "the argument '{option}' cannot be used with '{other}'")
+                write!(
+                    f,
+                    "the options {option} and {other} cannot be used together"
+                )
             }
-            Self::MissingRequired { options } => write!(
-                f,
-                "the following required arguments were not provided:\n  {}",
-                options.join("\n  ")
-            ),
+            Self::MissingRequired { options } => {
+                write!(f, "missing required arguments:\n  {}", options.join("\n  "))
+            }
             Self::MissingSubcommand {
                 command,
                 subcommands,
             } => write!(
                 f,
-                "'{command}' requires a subcommand but one was not provided\n  [subcommands: {}]",
+                "expected the name of a subcommand after {command}\n  valid subcommand names: {}",
                 subcommands.join(", ")
             ),
             Self::Declaration { message } => f.write_str(message),
@@ -197,11 +203,11 @@ impl fmt::Display for UsageError {
         } else if self.kind.shows_usage() {
             write!(
                 f,
-                "\n{}\n\nFor more information, try '--help'.\n",
+                "\n{}\n\nThe option --help shows the full description.\n",
                 self.usage
             )
         } else {
-            write!(f, "\nFor more information, try '--help'.\n")
+            write!(f, "\nThe option --help shows the full description.\n")
         }
     }
 }

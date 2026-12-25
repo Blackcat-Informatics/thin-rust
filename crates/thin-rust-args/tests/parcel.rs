@@ -10,7 +10,9 @@ mod parcel_spec;
 use std::ffi::OsString;
 
 use parcel_spec::{META, Mode, spec};
-use thin_rust_args::{Arg, Kind, Outcome, Parsed, Spec, UsageError, UsageKind, parse_spec};
+use thin_rust_args::{
+    Arg, Kind, Outcome, Parsed, Spec, UsageError, UsageKind, Variant, parse_spec,
+};
 
 fn run(tokens: &[&str]) -> Result<Parsed, Outcome> {
     let tokens: Vec<OsString> = tokens.iter().map(OsString::from).collect();
@@ -119,6 +121,26 @@ fn a_refused_value_points_at_the_token_that_holds_it() {
 }
 
 #[test]
+fn a_help_request_for_an_unknown_command_points_at_its_name() {
+    let refusal = refusal(&["help", "pack", "bogus"]).expect("a refusal");
+    assert_eq!(refusal.index, Some(2));
+    assert!(matches!(
+        refusal.kind,
+        UsageKind::UnknownSubcommand { ref name } if name == "bogus"
+    ));
+}
+
+#[test]
+fn a_refusal_renders_what_was_wrong_and_what_is_accepted() {
+    let refusal = refusal(&["pack", "--mode", "invalid"]).expect("a refusal");
+    assert_eq!(
+        refusal.to_string(),
+        "error: the value 'invalid' for --mode <MODE> is not one of the accepted values\n  \
+         allowed: fast, small\n\nThe option --help shows the full description.\n"
+    );
+}
+
+#[test]
 fn a_repeated_singleton_names_both_positions() {
     let refusal = refusal(&["pack", "-q", "--quiet"]).expect("a refusal");
     assert_eq!(refusal.index, Some(2));
@@ -158,11 +180,11 @@ Options:
       --tag <TEXT>
           
       --mode <MODE>
-          [possible values: fast, small]
+          allowed: fast, small
   -h, --help
-          Print help
+          Show this help text
   -V, --version
-          Print version
+          Print the program version
 ";
 
 #[test]
@@ -196,6 +218,44 @@ fn a_unix_path_keeps_its_bytes_and_a_text_value_refuses_them() {
     assert_eq!(refusal.index, Some(2));
 }
 
+#[cfg(unix)]
+#[test]
+fn an_option_token_that_is_not_utf8_is_never_taken_as_a_path() {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
+    let token = |bytes: &[u8]| OsString::from_vec(bytes.to_vec());
+    let kind_of = |line: &[OsString], declaration: &Spec| {
+        let Err(Outcome::Usage(refusal)) = parse_spec(line, &META, declaration) else {
+            panic!("the line must be refused");
+        };
+        (refusal.kind, refusal.index)
+    };
+
+    let attached = ["pack".into(), token(b"--tag=a\xffb")];
+    let (kind, index) = kind_of(&attached, &spec());
+    assert!(matches!(kind, UsageKind::InvalidUtf8 { .. }));
+    assert_eq!(index, Some(1));
+
+    let unknown = ["pack".into(), token(b"--nope\xff")];
+    let (kind, index) = kind_of(&unknown, &spec());
+    assert!(matches!(kind, UsageKind::UnknownArgument { .. }));
+    assert_eq!(index, Some(1));
+
+    let declaration = flat(vec![
+        option("out", "out").binary(),
+        Arg::new("path", Kind::Positional, "PATH", "").binary(),
+    ]);
+    let line = [token(b"--out=a\xffb")];
+    let parsed = parse_spec(&line, &META, &declaration).expect("a binary value takes any bytes");
+    let out = parsed.matches.paths("out");
+    assert_eq!(out[0].as_os_str().as_bytes(), [0x61, 0xff, 0x62]);
+    assert_eq!(parsed.matches.paths("path").len(), 0);
+
+    let (kind, index) = kind_of(&["--out".into(), token(b"--quiet\xff")], &declaration);
+    assert!(matches!(kind, UsageKind::MissingValue { .. }));
+    assert_eq!(index, Some(0));
+}
+
 fn option(id: &'static str, long: &'static str) -> Arg {
     Arg::new(id, Kind::Value, "VALUE", "").long(long)
 }
@@ -206,6 +266,34 @@ fn flat(args: Vec<Arg>) -> Spec {
         groups: Vec::new(),
         subcommands: None,
     }
+}
+
+/// A root command with the one subcommand `name`, which declares `args`.
+fn nested(name: &'static str, args: Vec<Arg>) -> Spec {
+    Spec {
+        args: Vec::new(),
+        groups: Vec::new(),
+        subcommands: Some(vec![Variant {
+            name,
+            summary: "",
+            details: "",
+            spec: flat(args),
+        }]),
+    }
+}
+
+#[test]
+fn equal_identifiers_in_two_commands_do_not_stand_in_for_each_other() {
+    let mut declaration = nested("x", vec![option("p", "path").required()]);
+    declaration.args.push(option("p", "profile").global());
+    assert!(declaration.validate().is_ok());
+    let line = ["--profile".into(), "1".into(), "x".into()];
+    let Err(Outcome::Usage(refusal)) = parse_spec(&line, &META, &declaration) else {
+        panic!("the required option of the subcommand is missing");
+    };
+    assert!(matches!(refusal.kind, UsageKind::MissingRequired { .. }));
+    let line = ["x".into(), "--path".into(), "a".into()];
+    assert!(parse_spec(&line, &META, &declaration).is_ok());
 }
 
 #[test]
@@ -227,6 +315,11 @@ fn a_faulty_declaration_is_refused_before_any_argument_is_read() {
             Arg::new("b", Kind::Positional, "B", ""),
         ]),
         flat(vec![option("a", "one").requires(&["absent"])]),
+        flat(vec![option("a", "-one")]),
+        flat(vec![option("a", "one").short('7')]),
+        nested("m", vec![option("a", "one").global()]),
+        nested("", Vec::new()),
+        nested("-m", Vec::new()),
     ];
     for (position, declaration) in faulty.iter().enumerate() {
         // Even a help request does not reach a faulty declaration.

@@ -14,6 +14,9 @@ declaration model.
   refusal and the parsed tree.
 - Parsing reads no environment and no file, so its cost does not depend on
   the host.
+- `parse_spec` checks the whole declaration on every call, before the
+  first token. The check visits each argument once and compares it with
+  the earlier arguments of its command.
 
 ## Opt-in
 

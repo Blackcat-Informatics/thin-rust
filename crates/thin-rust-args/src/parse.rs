@@ -10,7 +10,7 @@
 //! (`requires`, `conflicts`, required and grouped arguments), and the declared defaults
 //! fill what was not supplied. Help and version requests end the walk at once.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 use crate::error::{UsageError, UsageKind};
 use crate::help;
@@ -159,17 +159,19 @@ impl<'a> Walk<'a> {
 
     /// The `--help` text of the command `names` selects below the current one, as the
     /// `help` subcommand prints it.
-    fn help_for(&self, names: &[&OsString]) -> Result<String, Outcome> {
+    /// `first` is the position of `names[0]` on the command line.
+    fn help_for(&mut self, names: &[OsString], first: usize) -> Result<String, Outcome> {
         let mut path = self.path();
         let mut text = self.leaf().text;
-        let mut spec: &Spec = self.leaf().spec;
-        for name in names {
+        let mut spec: &'a Spec = self.leaf().spec;
+        for (offset, name) in names.iter().enumerate() {
             let found = spec.subcommands.as_ref().and_then(|variants| {
                 variants
                     .iter()
                     .find(|variant| name.to_str() == Some(variant.name))
             });
             let Some(variant) = found else {
+                self.at = Some(first + offset);
                 return Err(self.usage(UsageKind::UnknownSubcommand { name: lossy(name) }));
             };
             path.extend([" ", variant.name]);
@@ -224,7 +226,11 @@ impl<'a> Walk<'a> {
                 continue;
             }
             let Some(text) = token.to_str() else {
-                self.positional(token, false)?;
+                if is_flag_like(token) {
+                    self.opaque(token, tokens, &mut index)?;
+                } else {
+                    self.positional(token, false)?;
+                }
                 continue;
             };
             match text {
@@ -232,8 +238,7 @@ impl<'a> Walk<'a> {
                 "-h" => return Err(Outcome::Help(self.help_text(false))),
                 "--help" => return Err(Outcome::Help(self.help_text(true))),
                 "help" if self.names_help() => {
-                    let rest: Vec<&OsString> = tokens[index..].iter().collect();
-                    return Err(Outcome::Help(self.help_for(&rest)?));
+                    return Err(Outcome::Help(self.help_for(&tokens[index..], index)?));
                 }
                 "-V" | "--version" => return Err(Outcome::Version(self.version_text())),
                 _ if text.starts_with("--") => self.long(text, tokens, &mut index)?,
@@ -268,7 +273,34 @@ impl<'a> Walk<'a> {
                 argument: name.to_owned(),
             }));
         };
-        self.take(arg, owner, inline, tokens, index)
+        self.take(arg, owner, inline.map(OsStr::new), tokens, index)
+    }
+
+    /// Reads an option token that is not UTF-8. Only `--name=VALUE` with such a value
+    /// can name a declared option, since every declared name is UTF-8.
+    fn opaque(
+        &mut self,
+        token: &OsStr,
+        tokens: &[OsString],
+        index: &mut usize,
+    ) -> Result<(), Outcome> {
+        let bytes = token.as_encoded_bytes();
+        let split = bytes.iter().position(|byte| *byte == b'=');
+        let name = split.and_then(|at| core::str::from_utf8(&bytes[..at]).ok());
+        let found = name
+            .and_then(|name| name.strip_prefix("--"))
+            .and_then(|bare| self.find(|arg| arg.long == Some(bare)));
+        let Some((owner, arg)) = found else {
+            return Err(self.usage(UsageKind::UnknownArgument {
+                argument: name.map_or_else(|| lossy(token), str::to_owned),
+            }));
+        };
+        let Some(value) = after_equals(token) else {
+            return Err(self.usage(UsageKind::UnknownArgument {
+                argument: lossy(token),
+            }));
+        };
+        self.take(arg, owner, Some(&value), tokens, index)
     }
 
     /// Reads one short option, `-x`. A value comes from the next token.
@@ -291,7 +323,7 @@ impl<'a> Walk<'a> {
         &mut self,
         arg: &Arg,
         owner: usize,
-        inline: Option<&str>,
+        inline: Option<&OsStr>,
         tokens: &[OsString],
         index: &mut usize,
     ) -> Result<(), Outcome> {
@@ -301,7 +333,7 @@ impl<'a> Walk<'a> {
                 if let Some(value) = inline {
                     return Err(self.usage(UsageKind::UnexpectedValue {
                         option: arg.display(),
-                        value: value.to_owned(),
+                        value: lossy(value),
                     }));
                 }
                 self.store(arg, owner, None, named)
@@ -478,10 +510,10 @@ impl<'a> Walk<'a> {
                 subcommands,
             }));
         }
-        let present: Vec<&str> = self
+        let present: Vec<(usize, &str)> = self
             .occurrences
             .iter()
-            .map(|(_, occurrence)| occurrence.id)
+            .map(|(owner, occurrence)| (*owner, occurrence.id))
             .collect();
         if let Err(kind) = validate(&self.frames, &present) {
             return Err(self.usage(kind));
@@ -539,76 +571,115 @@ fn legal_names(arg: &Arg) -> Vec<String> {
         .collect()
 }
 
-fn is_flag_like(token: &OsString) -> bool {
-    token
-        .to_str()
-        .is_some_and(|text| text.starts_with('-') && text.len() > 1)
+/// The part of `token` after its first `=`, in the native encoding. `None` when there is
+/// no `=`, or on a platform that gives no safe way to split a native string.
+#[cfg(unix)]
+fn after_equals(token: &OsStr) -> Option<OsString> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let bytes = token.as_bytes();
+    let at = bytes.iter().position(|byte| *byte == b'=')?;
+    Some(OsStr::from_bytes(&bytes[at + 1..]).to_owned())
 }
 
-/// Checks the relations among the supplied arguments, returning the first refusal.
-fn validate(frames: &[Frame<'_>], present: &[&str]) -> Result<(), UsageKind> {
-    let display_of = |id: &str| {
-        frames
-            .iter()
-            .flat_map(|frame| frame.spec.args.iter())
-            .find(|arg| arg.id == id)
+#[cfg(windows)]
+fn after_equals(token: &OsStr) -> Option<OsString> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+
+    let units: Vec<u16> = token.encode_wide().collect();
+    let at = units.iter().position(|unit| *unit == u16::from(b'='))?;
+    Some(OsString::from_wide(&units[at + 1..]))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn after_equals(_: &OsStr) -> Option<OsString> {
+    None
+}
+
+/// Whether `token` is written as an option: a hyphen and at least one more byte.
+fn is_flag_like(token: &OsStr) -> bool {
+    let bytes = token.as_encoded_bytes();
+    bytes.len() > 1 && bytes[0] == b'-'
+}
+
+/// The depth of the command that declares `id`, as a relation written at `depth` names
+/// it: that command itself, or else the first command from the root that declares it.
+fn declared_at(frames: &[Frame<'_>], depth: usize, id: &str) -> Option<usize> {
+    let declares = |frame: &Frame<'_>| frame.spec.args.iter().any(|arg| arg.id == id);
+    if frames.get(depth).is_some_and(declares) {
+        return Some(depth);
+    }
+    frames.iter().position(declares)
+}
+
+/// Checks the relations among the supplied arguments, returning the first refusal. An
+/// identifier belongs to the command that declares it, so equal identifiers in two
+/// commands on the path stay apart.
+fn validate(frames: &[Frame<'_>], present: &[(usize, &str)]) -> Result<(), UsageKind> {
+    let supplied = |depth: usize, id: &str| {
+        declared_at(frames, depth, id).is_some_and(|owner| present.contains(&(owner, id)))
+    };
+    let display_of = |depth: usize, id: &str| {
+        declared_at(frames, depth, id)
+            .and_then(|owner| frames[owner].spec.args.iter().find(|arg| arg.id == id))
             .map_or_else(|| id.to_owned(), Arg::display)
     };
-    for frame in frames {
+    for (depth, frame) in frames.iter().enumerate() {
         for arg in &frame.spec.args {
-            if !present.contains(&arg.id) {
+            if !present.contains(&(depth, arg.id)) {
                 continue;
             }
             for conflicting in arg.conflicts {
-                if present.contains(conflicting) {
+                if supplied(depth, conflicting) {
                     return Err(UsageKind::Conflicts {
                         option: arg.display(),
-                        other: display_of(conflicting),
+                        other: display_of(depth, conflicting),
                     });
                 }
             }
         }
         for group in &frame.spec.groups {
-            let mut supplied = group.ids.iter().filter(|id| present.contains(id));
-            if let (Some(first), Some(second)) = (supplied.next(), supplied.next()) {
+            let mut members = group.ids.iter().filter(|id| supplied(depth, id));
+            if let (Some(first), Some(second)) = (members.next(), members.next()) {
                 return Err(UsageKind::Conflicts {
-                    option: display_of(first),
-                    other: display_of(second),
+                    option: display_of(depth, first),
+                    other: display_of(depth, second),
                 });
             }
         }
     }
-    for frame in frames {
+    for (depth, frame) in frames.iter().enumerate() {
         for arg in &frame.spec.args {
-            if !present.contains(&arg.id) {
+            if !present.contains(&(depth, arg.id)) {
                 continue;
             }
             for required in arg.requires {
-                if !present.contains(required) {
+                if !supplied(depth, required) {
                     return Err(UsageKind::Requires {
                         option: arg.display(),
-                        needs: display_of(required),
+                        needs: display_of(depth, required),
                     });
                 }
             }
         }
     }
     let mut missing = Vec::new();
-    for frame in frames {
+    for (depth, frame) in frames.iter().enumerate() {
         for arg in &frame.spec.args {
             let needed = arg.required
                 || arg
                     .required_unless
-                    .is_some_and(|other| !present.contains(&other));
-            if needed && !present.contains(&arg.id) {
+                    .is_some_and(|other| !supplied(depth, other));
+            if needed && !present.contains(&(depth, arg.id)) {
                 missing.push(arg.display());
             }
         }
     }
-    for frame in frames {
+    for (depth, frame) in frames.iter().enumerate() {
         for group in &frame.spec.groups {
-            if group.required && !group.ids.iter().any(|id| present.contains(id)) {
-                let choices: Vec<String> = group.ids.iter().map(|id| display_of(id)).collect();
+            if group.required && !group.ids.iter().any(|id| supplied(depth, id)) {
+                let choices: Vec<String> =
+                    group.ids.iter().map(|id| display_of(depth, id)).collect();
                 missing.push(format!("<{}>", choices.join("|")));
             }
         }

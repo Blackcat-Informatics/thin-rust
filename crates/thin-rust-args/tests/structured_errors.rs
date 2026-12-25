@@ -122,3 +122,54 @@ fn a_repetition_reports_the_first_position() {
     assert_eq!(kind.code, "usage-repeated");
     assert!(matches!(kind.field("first"), ErrorValue::Unsigned(0)));
 }
+
+/// Each refusal reports the stable code of its kind.
+#[test]
+fn each_refusal_kind_reports_its_code() {
+    let refuses = |_: &str| Err(String::from("refused"));
+    let checked = Spec {
+        args: vec![
+            Arg::new("mode", Kind::Value, "MODE", "")
+                .long("mode")
+                .checked(refuses),
+        ],
+        groups: Vec::new(),
+        subcommands: None,
+    };
+    let commands = Spec {
+        args: Vec::new(),
+        groups: Vec::new(),
+        subcommands: Some(Vec::new()),
+    };
+    let faulty = Spec {
+        args: vec![Arg::new("mode", Kind::Value, "MODE", "")],
+        groups: Vec::new(),
+        subcommands: None,
+    };
+    let cases = [
+        (&checked, "--mode=x", "usage-invalid-value"),
+        (&commands, "absent", "usage-unknown-subcommand"),
+        (&faulty, "--mode=x", "usage-declaration"),
+    ];
+    for (declaration, token, code) in cases {
+        let Err(Outcome::Usage(refusal)) = parse_spec(&[token.into()], &META, declaration) else {
+            panic!("{token} must be refused");
+        };
+        let kind = Capture::read(&*refusal).child("kind");
+        assert_eq!(kind.map(|kind| kind.code), Some(code));
+    }
+}
+
+/// A text value that is not UTF-8 reports its own code.
+#[cfg(unix)]
+#[test]
+fn a_value_that_is_not_utf8_reports_its_code() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let line = ["--mode".into(), OsString::from_vec(vec![0xff])];
+    let Err(Outcome::Usage(refusal)) = parse_spec(&line, &META, &spec()) else {
+        panic!("a text value refuses bytes that are not UTF-8");
+    };
+    let kind = Capture::read(&*refusal).child("kind");
+    assert_eq!(kind.map(|kind| kind.code), Some("usage-invalid-utf8"));
+}

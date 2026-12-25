@@ -13,8 +13,8 @@ repository = "https://github.com/Blackcat-Informatics/thin-rust"
 publish = ["crates-io"]
 
 [workspace.dependencies]
-thin-rust-alloc-probe = { path = "crates/thin-rust-alloc-probe", version = "=0.1.0" }
-thin-rust-error = { path = "crates/thin-rust-error", version = "=0.1.0" }
+thin-rust-alloc-probe = { path = "crates/thin-rust-alloc-probe", version = "0.1.0" }
+thin-rust-error = { path = "crates/thin-rust-error", version = "0.1.0" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

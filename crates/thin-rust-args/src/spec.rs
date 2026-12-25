@@ -235,12 +235,16 @@ impl Arg {
             return Some(format!("option '{id}' is marked as a repeating positional"));
         }
         if let Some(long) = self.long
-            && (long == "help" || long == "version" || long.is_empty() || long.contains('='))
+            && (long == "help"
+                || long == "version"
+                || long.is_empty()
+                || long.starts_with('-')
+                || long.contains(|letter: char| letter == '=' || letter.is_whitespace()))
         {
             return Some(format!("option '{id}' has the unusable name '--{long}'"));
         }
         if let Some(short) = self.short
-            && (short == 'h' || short == 'V' || !short.is_ascii_alphanumeric())
+            && (short == 'h' || short == 'V' || !short.is_ascii_alphabetic())
         {
             return Some(format!("option '{id}' has the unusable name '-{short}'"));
         }
@@ -274,15 +278,17 @@ impl Spec {
     ///
     /// # Errors
     ///
-    /// Returns the first fault: an identifier, long name or short name declared twice in
-    /// one command or against a global argument, a name reserved for help and version, a
-    /// positional with an option name, an option without a long name, a repeating
-    /// positional that is not last, a subcommand named twice, or a relation that names
-    /// no declared argument.
+    /// Returns the first fault: an identifier declared twice in one command, a long or
+    /// short name declared twice in one command or against a global argument of the
+    /// root, a name reserved for help and version or one that cannot be typed, a short
+    /// name that is not one ASCII letter, a global argument below the root, a positional
+    /// with an option name, an option without a long name, a repeating positional that
+    /// is not last, a subcommand named twice or with a name that cannot select it, or a
+    /// relation that names no declared argument.
     pub fn validate(&self) -> Result<(), ArgError> {
         let mut known = Vec::new();
         self.collect_ids(&mut known);
-        self.validate_under(&[], &known).map_err(ArgError)
+        self.validate_under(None, &known).map_err(ArgError)
     }
 
     fn collect_ids(&self, known: &mut Vec<&'static str>) {
@@ -292,10 +298,22 @@ impl Spec {
         }
     }
 
-    fn validate_under(&self, globals: &[&Arg], known: &[&'static str]) -> Result<(), String> {
+    /// `inherited` holds the root's global arguments, or `None` at the root itself.
+    fn validate_under(
+        &self,
+        inherited: Option<&[&Arg]>,
+        known: &[&'static str],
+    ) -> Result<(), String> {
+        let globals = inherited.unwrap_or_default();
         for (position, arg) in self.args.iter().enumerate() {
             if let Some(fault) = arg.fault() {
                 return Err(fault);
+            }
+            if arg.global && inherited.is_some() {
+                return Err(format!(
+                    "argument '{}' is global below the root command",
+                    arg.id
+                ));
             }
             let earlier = &self.args[..position];
             if earlier.iter().any(|other| other.id == arg.id) {
@@ -338,19 +356,27 @@ impl Spec {
         let Some(variants) = &self.subcommands else {
             return Ok(());
         };
-        let inherited: Vec<&Arg> = if globals.is_empty() {
-            self.args.iter().filter(|arg| arg.global).collect()
-        } else {
-            globals.to_vec()
-        };
+        let inherited: Vec<&Arg> = inherited.map_or_else(
+            || self.args.iter().filter(|arg| arg.global).collect(),
+            <[&Arg]>::to_vec,
+        );
         for (position, variant) in variants.iter().enumerate() {
+            if variant.name.is_empty()
+                || variant.name.starts_with('-')
+                || variant.name.contains(char::is_whitespace)
+            {
+                return Err(format!(
+                    "subcommand '{}' has an unusable name",
+                    variant.name
+                ));
+            }
             if variants[..position]
                 .iter()
                 .any(|other| other.name == variant.name)
             {
                 return Err(format!("subcommand '{}' is declared twice", variant.name));
             }
-            variant.spec.validate_under(&inherited, known)?;
+            variant.spec.validate_under(Some(&inherited), known)?;
         }
         Ok(())
     }
@@ -450,8 +476,11 @@ impl Parsed {
     /// the spec declares subcommands, so this reports a declaration that disagrees with
     /// the struct it builds.
     pub fn subcommand(&self) -> Result<&Self, ArgError> {
-        self.sub
-            .as_deref()
-            .ok_or_else(|| ArgError(format!("'{}' requires a subcommand", self.name)))
+        self.sub.as_deref().ok_or_else(|| {
+            ArgError(format!(
+                "expected the name of a subcommand after {}",
+                self.name
+            ))
+        })
     }
 }

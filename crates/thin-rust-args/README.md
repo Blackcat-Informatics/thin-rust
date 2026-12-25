@@ -51,16 +51,27 @@ values of a closed set.
 - `--` ends option recognition. Every later token is a positional value.
 - A value is text unless its argument is declared `binary`, which keeps
   the native encoding of a path.
+- A token that starts with a hyphen is an option even when it is not
+  UTF-8. `--name=VALUE` keeps the native encoding of the value on Unix and
+  Windows. Any other such token is refused as an unknown argument.
+- A relation names an argument of the same command, or else of the first
+  command from the root that declares that identifier. Equal identifiers
+  in two commands stay apart.
 - `--help`, `-h`, `--version` and `-V` end the walk as `Outcome::Help` and
-  `Outcome::Version`. A command with subcommands also accepts `help`.
+  `Outcome::Version`. A command with subcommands also accepts `help`, and
+  given no argument at all it ends as `Outcome::HelpRequired` with its
+  help text and exit status 2.
 
 After `--` no token names a subcommand.
 
 The declaration is checked before any argument is read. `Spec::validate`
 refuses a name declared twice, a name reserved for help and version, a
+long name that starts with a hyphen or holds a space or `=`, a short name
+that is not one ASCII letter, a global argument below the root command, a
 positional with an option name, an option without a long name, a repeating
-positional that is not last and a relation that names no declared
-argument. `parse_spec` returns that refusal as `UsageKind::Declaration`.
+positional that is not last, a subcommand whose name is empty, starts with
+a hyphen or holds a space, and a relation that names no declared argument.
+`parse_spec` returns that refusal as `UsageKind::Declaration`.
 
 ## Outcomes
 
