@@ -146,10 +146,15 @@ every file. The job then downloads the files and compares them with the
 attested ones. A repeated run only compares. It fails if the release is a
 draft, which an interrupted call can leave: delete the draft and rerun the job.
 
-Approve each publication in the protected environment. If a job fails after
-an upload, mend the cause and rerun the failed jobs of the same run. If only
-GitHub publication remains, select `github`. Never move a published tag or
-replace an existing version.
+A release asks for one approval, in the protected environment `release`.
+With `all` or `rust`, the `crates-io` job asks before the upload. With
+`all`, the `github` job runs only after `crates-io` succeeds and does not
+ask again, so a rejected approval publishes nothing on either side. With
+`github`, the `github` job asks.
+
+If a job fails after an upload, mend the cause and rerun the failed jobs of
+the same run. If only GitHub publication remains, select `github`. Never move
+a published tag or replace an existing version.
 
 ## Verify a download
 
