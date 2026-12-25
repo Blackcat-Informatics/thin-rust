@@ -62,8 +62,10 @@ stream. The `Digest` trait gives the streaming calls through a
 `Sha256Batch` takes sixteen messages of up to 503 bytes each, in parts if the
 caller has them that way. `push` refuses a message with a `PushError` and
 keeps what it has. `Full` asks the caller to empty the batch first, and
-`TooLong` to hash that message alone. `Sha256Batch::is_parallel` says whether
-the processor gains from a batch.
+`TooLong` to hash that message alone. The error implements
+`core::error::Error`. It does not implement the structured error contract of
+`thin-rust-error`, because this crate has no dependency.
+`Sha256Batch::is_parallel` says whether the processor gains from a batch.
 
 The crate hashes the bytes it is given and adds no prefix, length or label.
 Hashing cannot fail. The two sizes shortened from

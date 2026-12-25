@@ -237,6 +237,15 @@ class UnsafePolicy(unittest.TestCase):
             'not(all(target_family = "wasm", target_os = "none"))',
             'any(target_arch = "x86_64", target_endian = "little")',
             'not(target_arch = "x86_64")',
+            r'target_arch = "\x77asm32"',
+            r'target_arch = "\u{77}asm32"',
+            'target_arch = r"wasm32"',
+            'any(target_arch = "x86_64", target_arch = r"wasm32")',
+            'target_arch = "x86_64" unix',
+            'any(target_arch = "x86_64" target_arch = "x86")',
+            'version(target_arch = "x86_64")',
+            'any(target_arch = "x86_64"',
+            "",
         ):
             kernels = {"thin-rust-a": ("kernel.rs", condition)}
             with (
@@ -341,6 +350,9 @@ class OutsidePackages(unittest.TestCase):
                 write("tools/own.py", "import json, os.path\nfrom . import own\n"),
                 write("tools/run.mjs", 'import { a } from "node:fs/promises";\n'),
                 write("docs/a.js", 'const a = require("node:fs"), b = require("../b.js");\n'),
+                write("docs/b.js", '// import a from "outside";\nconst a = "http://a/*"; /* b */\n'),
+                write("tools/build", "#!/bin/sh\nimport outside\n"),
+                write("tools/words", "import outside\n"),
             ]
             check.check_imports(clean)
             for file, source in (
@@ -352,6 +364,15 @@ class OutsidePackages(unittest.TestCase):
                 ("tools/bad.mjs", 'const a = await import("outside");\n'),
                 ("crates/a/bad.js", "const a = require('outside');\n"),
                 ("bad.cjs", "const a = require(`outside`);\n"),
+                ("bad.js", 'const a = require(/* a */ "outside");\n'),
+                ("bad.mjs", 'import a from /* a */ "outside";\n'),
+                ("bad.mjs", 'import a from // a\n  "outside";\n'),
+                ("bad.mjs", 'const u = "http://a/*"; import a from "outside"; /* b */\n'),
+                ("tools/gen", "#!/usr/bin/env python3\nimport outside\n"),
+                ("tools/serve", '#!/usr/bin/env node\nrequire("outside");\n'),
+                ("tools/bad.pyw", "import outside\n"),
+                ("docs/bad.ts", 'import type { A } from "outside";\n'),
+                ("docs/bad.mts", 'import a = require("outside");\n'),
             ):
                 bad = [*clean, write(file, source)]
                 reason = f"{file}: outside package outside is a tool dependency"

@@ -295,8 +295,9 @@ mod x86_64 {
                             .wrapping_add($sum.cast_unsigned());
                         $d = $d.wrapping_add(first);
                         // Added from the left, these three sums lead the
-                        // compiler to pack the rounds into vectors for a
-                        // processor with wide ones, at twice the time.
+                        // compiler to pack the rounds into vectors in a build
+                        // for a processor with wide ones. OPTIMIZATIONS.md has
+                        // the cost.
                         let second = low.wrapping_add($b ^ (($a ^ $b) & ($b ^ $c)));
                         $h = first.wrapping_add(second);
                     };

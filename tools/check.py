@@ -108,22 +108,37 @@ def tokens(condition):
 
 
 def excludes_wasm(condition):
-    """Tell whether a cfg condition is certain to be false on WebAssembly."""
+    """Tell whether a cfg condition is certain to be false on WebAssembly.
 
-    def read(rest):
-        name = rest.pop(0)
+    Rust decodes a string and this reads its text, so a value is a plain string
+    of lowercase letters, digits and underscores. A condition with another value,
+    or with anything else that this does not read, is not certain.
+    """
+    rest = tokens(condition)
+
+    def take(pattern):
+        if not rest or not re.fullmatch(pattern, rest[0]):
+            raise ValueError(condition)
+        return rest.pop(0)
+
+    def read():
+        """Tell whether the next part is certain to be false, and to be true."""
+        name = take(r"[a-z_][a-z0-9_]*")
         if rest[:1] == ["="]:
-            value = rest[1]
-            del rest[:2]
-            wasm = value == '"wasm"' if name == "target_family" else value.startswith('"wasm')
-            # Certain to be false there, and certain to be true there.
-            return name == "target_arch" and not wasm, name == "target_family" and wasm
+            take("=")
+            value = take(r'"[a-z0-9_]+"')
+            family = name == "target_family" and value == '"wasm"'
+            arch = name == "target_arch" and not value.startswith('"wasm')
+            return arch, family
         if rest[:1] != ["("]:
             return False, False
+        take(r"\(")
         parts = []
-        while rest.pop(0) != ")":
-            if rest[0] != ")":
-                parts.append(read(rest))
+        while rest[:1] != [")"]:
+            if parts:
+                take(",")
+            parts.append(read())
+        take(r"\)")
         never, always = zip(*parts) if parts else ((), ())
         if name == "not" and len(parts) == 1:
             return always[0], never[0]
@@ -131,9 +146,13 @@ def excludes_wasm(condition):
             return any(never), all(always)
         if name == "any":
             return all(never), any(always)
-        return False, False
+        raise ValueError(condition)
 
-    return read(tokens(condition))[0]
+    try:
+        never, _ = read()
+    except ValueError:
+        return False
+    return never and not rest
 
 
 def starts_with(source, attribute):
@@ -325,14 +344,41 @@ def check_manifests(paths):
         )
 
 
+PYTHON = (".py", ".pyw")
+JAVASCRIPT = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
+# A string, which may hold the start of a comment, or a comment.
+SCRIPT_TEXT = re.compile(
+    r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|//[^\n]*|/\*.*?\*/""",
+    re.DOTALL,
+)
+
+
+def script_kind(path):
+    """Give the suffixes of the language of a script, or none.
+
+    A file without a suffix states its language in its first line.
+    """
+    if path.suffix:
+        return next((kind for kind in (PYTHON, JAVASCRIPT) if path.suffix in kind), None)
+    with path.open("rb") as file:
+        first = file.readline(256)
+    if first.startswith(b"#!"):
+        if re.search(rb"\b(?:python|pypy|uv\b)", first):
+            return PYTHON
+        if re.search(rb"\b(?:node|deno|bun)\b", first):
+            return JAVASCRIPT
+    return None
+
+
 def check_imports(paths):
     """Refuse an outside package in the imports of the Python and JavaScript files.
 
-    A Python file may import the standard library and the files beside it, and a
-    JavaScript file the modules of Node.js and files by relative path. The check
-    reads the names that `import`, `from` and `require` are given as they stand.
-    A package loaded by a computed name, as with `importlib.import_module` or a
-    function of another name from `createRequire`, passes unseen.
+    TypeScript counts as JavaScript. A Python file may import the standard
+    library and the files beside it, and a JavaScript file the modules of Node.js
+    and files by relative path. The check reads the names that `import`, `from`
+    and `require` are given as they stand. A package loaded by a computed name,
+    as with `importlib.import_module` or a function of another name from
+    `createRequire`, passes unseen.
     """
     beside = {}
     for path in paths:
@@ -340,18 +386,22 @@ def check_imports(paths):
             beside.setdefault(path.parent, set()).add(path.stem)
     for path in paths:
         names = []
-        if path.suffix == ".py":
+        kind = script_kind(path)
+        if kind == PYTHON:
             for node in ast.walk(ast.parse(path.read_bytes())):
                 if isinstance(node, ast.Import):
                     names += [alias.name.partition(".")[0] for alias in node.names]
                 elif isinstance(node, ast.ImportFrom) and not node.level:
                     names.append(node.module.partition(".")[0])
-            known = sys.stdlib_module_names | beside[path.parent]
+            known = sys.stdlib_module_names | beside.get(path.parent, set())
             names = [name for name in names if name not in known]
-        elif path.suffix in (".js", ".mjs", ".cjs"):
-            names = re.findall(
-                r"""\b(?:from|import|require)\s*\(?\s*(?:"|'|`)([^"'`]+)""",
+        elif kind == JAVASCRIPT:
+            source = SCRIPT_TEXT.sub(
+                lambda match: " " if match[0].startswith("/") else match[0],
                 path.read_text(encoding="utf-8"),
+            )
+            names = re.findall(
+                r"""\b(?:from|import|require)\s*\(?\s*(?:"|'|`)([^"'`]+)""", source
             )
             names = [name for name in names if not name.startswith(("node:", "./", "../"))]
         for name in names:

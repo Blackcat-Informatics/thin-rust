@@ -190,7 +190,9 @@ pub(crate) fn one_by_one(compress: Sha256Blocks, lanes: &Lanes, blocks: &[u8; LA
 
 /// Why [`Sha256Batch::push`] refused a message.
 ///
-/// Making and showing a refusal allocates nothing.
+/// It implements [`core::error::Error`] and not the structured error contract
+/// of `thin-rust-error`, because this crate has no dependency. Its fields are
+/// public. Making and showing a refusal allocates nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PushError {

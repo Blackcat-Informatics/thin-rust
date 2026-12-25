@@ -158,6 +158,12 @@ The paths on processor instructions are as fast as their source within one
 percent in the `x86-64` build. In the `native` build SHA-512 is faster by 6 to
 8 percent. The portable paths are faster in both.
 
+The rounds of the AVX-512 kernel for SHA-512 add their last sums in a fixed
+grouping. With the same sums added from the left, the compiler packs the rounds
+into vectors in the `native` build. On 1 MiB that form took 2.3 to 2.5 times
+the time of the source kernel. In the `x86-64` build the two groupings are
+equal within the spread.
+
 ### 64-bit Arm
 
 The two unsafe calls that x86-64 and 64-bit Arm share also gain on Arm. These
