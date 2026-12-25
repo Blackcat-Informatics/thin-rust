@@ -30,6 +30,9 @@ error protocol in a firmware log, the same digest in a build script.
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 | Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
 | Compress data, or decompress a gzip file under a limit | [`thin-rust-deflate`](#thin-rust-deflate) |
+| Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
+| Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
+| Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
 
 ## Crates
 
@@ -271,3 +274,95 @@ example. The others were not compiled or run for this guide.
 `thin-rust-error`, whose visitor reads the code and the fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-deflate/OPTIMIZATIONS.md)
+
+### `thin-rust-xxh64`
+
+**What it is.** The hash function `XXH64` for one slice and for bytes in
+parts, under any seed. The result is one 64-bit word.
+
+**Why use it.** Zstandard frames and Parquet Bloom filters fix this function,
+so a reader of either format needs exactly it. The crate has no dependency,
+needs only `core`, allocates nothing and answers as the reference library
+does. It reads long inputs at more than ten bytes a nanosecond on the measured
+machine.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the Zstandard codec and
+the Parquet reader of that workspace share it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Find damage in a file or a message that no one had reason to forge: store
+  `hash` behind the bytes and compare on reading.
+- Ask for the hash of every prefix of a log while it grows: `finish` leaves an
+  `Xxh64` as it was.
+- Build a Bloom filter or a sketch: call `hash` with one seed for each function
+  it needs.
+- Skip work on unchanged input: keep the hash of the last input of a build
+  step. The caller accepts the small chance of an equal hash.
+
+**Pairs with.** `thin-rust-sha2`, for bytes that someone may have changed on
+purpose.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-xxh64/OPTIMIZATIONS.md)
+
+### `thin-rust-fnv`
+
+**What it is.** The hash FNV-1a with 64 bits: one function for a slice of
+bytes, and one that goes on from any state. Both run at compile time.
+
+**Why use it.** A name in the source becomes a constant, and the same name read
+at run time gives the same number on every target. The state is a plain `u64`,
+so there is no type to carry. The crate has no dependency and needs only
+`core`.
+
+**Where it came from.** PurRDF's `purrdf-hash`, which names test runs, schema
+fragments and loss records with it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Dispatch on a word with a `match` over hashes from constants. Compare the
+  word itself in the arm.
+- Derive a seed for each test from its name: pass `fnv1a64` of the name to a
+  generator, so that adding a test changes no other one.
+- Compare the output of two builds: `fold` each line with a separator, and
+  print one number.
+- Number the events of a device without a table of texts: send `fnv1a64` of the
+  text, and look it up in the source of the build.
+
+**Pairs with.** `thin-rust-mix`, whose `splitmix64_finalize` spreads the result
+for a table that uses its high bits.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-fnv/OPTIMIZATIONS.md)
+
+### `thin-rust-mix`
+
+**What it is.** Functions from one 64-bit word to the next: the `SplitMix64`
+generator and its parts, numbers from −1 to below 1, and the linear
+congruential generator of MMIX.
+
+**Why use it.** Test data made from a seed is the same on every target, bit for
+bit, so a failure can be made again from one number. The state is a plain
+`u64`, every function runs at compile time, and the crate needs only `core`.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the tests, benchmarks and
+several indexes of that workspace draw from it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Give each worker its own part of one stream: add a multiple of
+  `GOLDEN_GAMMA` to the seed.
+- Place an item on a level or a shard by its index: `splitmix64_step` of the
+  index needs no state.
+- Spread keys that count up before a table takes their low bits: use
+  `splitmix64_finalize`.
+- Scatter the stars of a game map: draw positions with `signed_unit_next`, and
+  store the seed in place of the map.
+- Make old test data again that was made with Knuth's constants: `lcg64_next`
+  takes the increment.
+
+**Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)

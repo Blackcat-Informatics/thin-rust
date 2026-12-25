@@ -60,7 +60,10 @@ cargo raf-census check \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-sha2=default,std \
   --registry-features thin-rust-crc32=default,std \
-  --registry-features thin-rust-deflate=default,std
+  --registry-features thin-rust-deflate=default,std \
+  --registry-features thin-rust-xxh64= \
+  --registry-features thin-rust-fnv= \
+  --registry-features thin-rust-mix=
 ```
 
 The command reads each archive from Cargo's registry cache and compares
@@ -69,7 +72,7 @@ it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
 ### Ban competing crates
 
 Deny the packages that do the same job in `deny.toml`. The table lists
-the first ones for each thin-rust crate.
+the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
 
 | thin-rust crate | Denied packages |
 | --- | --- |
@@ -79,6 +82,8 @@ the first ones for each thin-rust crate.
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
 | `thin-rust-crc32` | `crc`, `crc-catalog`, `crc-fast`, `crc32fast` |
 | `thin-rust-deflate` | `flate2`, `libdeflater`, `libz-sys`, `miniz_oxide`, `zlib-rs`, `zune-inflate` |
+| `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |
+| `thin-rust-fnv` | `fnv`, `fnv_rs`, `const-fnv1a-hash` |
 
 ### Ban local alternatives
 

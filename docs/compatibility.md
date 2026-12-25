@@ -9,12 +9,13 @@ documented behavior a caller can rely on for a given package version.
 | Change | Version decision |
 | --- | --- |
 | Fix a defect within the documented contract | Patch release |
-| Add behavior without breaking existing callers | Minor release |
+| Add behavior without breaking existing callers | Minor release at or above 1.0. Patch release in the 0.x series, where Cargo treats a new minor version as incompatible and two crates on different minor versions would not share one type. |
 | Break a public contract at or above 1.0 | Major release |
 | Break a public contract in the 0.x series | Advance the minor version and reset the patch level. Do not promise compatible upgrades between 0.0.x releases. |
 
 Apply the [Cargo compatibility rules](https://doc.rust-lang.org/cargo/reference/semver.html).
-Before 1.0, reserve patch releases for compatible corrections. Explain
+Before 1.0, a patch release carries compatible corrections and additions,
+and a new minor version marks a break. Explain
 breaking changes and their migration in the changelog before publication.
 
 ## What callers can rely on
