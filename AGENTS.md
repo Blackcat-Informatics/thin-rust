@@ -31,7 +31,7 @@ terms, tool versions and check commands.
   JavaScript file. It cannot see a package that a script loads by a computed
   name, as with `importlib.import_module` or `createRequire`, so load none
   that way.
-- Preserve Rust 1.98 compatibility and support `wasm32-unknown-unknown`.
+- Preserve Rust 1.101.0 compatibility and support `wasm32-unknown-unknown`.
   Keep host resources explicit, return typed errors and test resource
   boundaries.
 - Keep unsafe code under the [kernel rule](GOALS.md#maximal-performance).

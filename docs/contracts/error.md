@@ -16,7 +16,7 @@ the [move procedure](../../PLAN.md#move-code-with-a-verified-origin). Record
 the donor revision, paths and origin review in the
 [contribution inventory](../../PROVENANCE.md#library-contributions).
 The external reference is the public
-[Rust 1.98 Error contract](https://doc.rust-lang.org/1.98.0/core/error/trait.Error.html),
+[Rust 1.101.0 Error contract](https://doc.rust-lang.org/1.101.0/core/error/trait.Error.html),
 in particular the lifetime and meaning of `source`. No text, tests or data
 from the Rust documentation ship in the crate. The examples below are
 original acceptance cases. The codes belong to the example producer.

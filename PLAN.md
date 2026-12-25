@@ -106,7 +106,7 @@ Use a Cargo workspace with individually published `thin-rust-*` packages.
 Create each package with its first working public operation and consumer.
 Check registry names before committing a public package name.
 
-- Use Rust edition 2024 and an initial minimum stable version of 1.98.
+- Use Rust edition 2024 and a minimum stable version of 1.101.0.
   Build each library for native targets and `wasm32-unknown-unknown`.
   Verify any advertised `no_std` contract without linking `std`.
 - Check the [dependency rules](GOALS.md#thin-by-construction) on every

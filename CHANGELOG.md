@@ -32,3 +32,6 @@
   uses, does the same task without it.
 - Compare a released crate with the archive that crates.io serves, and let a
   repeated release pass over an upload that crates.io already accepted.
+- Raise the minimum supported Rust version of every crate to 1.101.0. Each
+  crate takes it with its next release. Published versions keep the minimum
+  that they declare.
