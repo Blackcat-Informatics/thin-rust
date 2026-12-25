@@ -66,6 +66,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-testkit"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-error",
+ "thin-rust-fnv",
+ "thin-rust-hex",
+ "thin-rust-mix",
+ "thin-rust-sha2",
+]
+
+[[package]]
 name = "thin-rust-xxh64"
 version = "0.1.0"
 dependencies = [

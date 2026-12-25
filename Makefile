@@ -52,6 +52,7 @@ clippy:
 wasm:
 	RUSTFLAGS='-D warnings' cargo check --locked --workspace --lib --release --target wasm32-unknown-unknown
 	RUSTFLAGS='-D warnings' python3 -B tools/portable.py
+	RUSTFLAGS='-D warnings' python3 -B tools/testkit.py
 
 test:
 	RUSTFLAGS='-D warnings' cargo test --locked --workspace --release

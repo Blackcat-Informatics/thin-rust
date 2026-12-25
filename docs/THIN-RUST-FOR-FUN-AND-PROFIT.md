@@ -33,6 +33,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
+| Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
 
@@ -366,3 +367,37 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)
+
+### `thin-rust-testkit`
+
+**What it is.** The test support of a crate in one development dependency:
+property tests with shrinking, a runner for test programs without libtest, a
+benchmark timer, golden files, scratch directories, frozen answers, seeded
+streams, an exact rational oracle and a sweep over Unicode scalars.
+
+**Why use it.** The development dependencies of a small crate are often its
+largest tree. This one names only thin-rust crates. Its suites also run on
+`wasm32-unknown-unknown`, with a JavaScript file as the host and no package.
+
+**Where it came from.** PurRDF's `purrdf-testkit`, where the suites of that
+workspace use it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Replace an implementation and prove that no answer changed: write the old
+  answers with `vectors::Recorder`, delete the old code and check the new one
+  with `VectorFile::replay`.
+- Grade the numeric answers of an exercise: `exact::Rational::to_f64` gives the
+  one correct rounding.
+- Find the edit that breaks a game rule: describe the moves with
+  `prop::state_machine`, and read the shortest sequence that fails.
+- Show that a plug-in for a browser reads no clock: run it inside
+  `harness::without_host_clock_or_entropy` in Node.js.
+- Test a program against each file of a directory: make one `harness::Trial`
+  for each file, and select them by name on the command line.
+
+**Pairs with.** `thin-rust-alloc-probe`, whose whole-process window needs the
+serial form of `harness_main!`.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-testkit/OPTIMIZATIONS.md)
