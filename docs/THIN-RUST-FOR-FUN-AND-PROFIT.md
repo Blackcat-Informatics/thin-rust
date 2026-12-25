@@ -28,6 +28,8 @@ error protocol in a firmware log, the same digest in a build script.
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
+| Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
+| Compress data, or decompress a gzip file under a limit | [`thin-rust-deflate`](#thin-rust-deflate) |
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
@@ -206,6 +208,72 @@ example. The others were not compiled or run for this guide.
 back.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
+
+### `thin-rust-crc32`
+
+**What it is.** CRC-32/ISO-HDLC, the checksum of gzip, zip and PNG, for one
+slice or a message in parts.
+
+**Why use it.** It has no dependency, needs only `core`, allocates nothing
+and cannot fail. Processor instructions serve long inputs, and the portable
+path gives the same value everywhere.
+
+**Where it came from.** The checksum module of PurRDF's `purrdf-hash`, which
+checks the gzip data of that workspace. The path on 512-bit vectors and the
+form without the standard library were added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Guard a message on a serial line: append the value of `Crc32::checksum`
+  and compare it on arrival. The caller supplies the framing.
+- Write a PNG file: call `update` with the type and then the data of each
+  chunk, and store the value with the high byte first.
+- Find the first damaged record of a log: keep one `Crc32` over the file and
+  call `finalize` after each record, which leaves the state in place.
+- Skip an unchanged block when copying a disk image. A caller that must not
+  trust the data compares the bytes or uses a cryptographic digest.
+- Teach what a processor instruction gains: time one input on each path of
+  `Crc32Backend::all_available`.
+
+**Pairs with.** `thin-rust-hex`, whose `Lower` renders the four bytes of a
+value as text.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-crc32/OPTIMIZATIONS.md)
+
+### `thin-rust-deflate`
+
+**What it is.** DEFLATE and gzip in both directions, for a whole slice or a
+stream in parts. The zlib container is not part of it.
+
+**Why use it.** It contains no unsafe code, needs no outside package and
+holds a fixed amount of memory for a stream of any length. A limit stops data
+that expands without end, a refusal names its offset, and the encoder gives
+the same bytes on every machine.
+
+**Where it came from.** PurRDF's `purrdf-deflate`, which reads and writes
+the compressed graph files of that workspace. The offset of every refusal, the
+form without the standard library and the safe forms of its copy and hash loops
+were added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Read a compressed upload in a browser as it arrives: give each part to
+  `GzipDecoder::feed` and stop at the limit.
+- Compare two texts by how well one helps to compress the other: take the
+  lengths of `deflate::compress` for each and for both together.
+- Keep one compressed file for one content: the bytes hold no time and no
+  host, so equal input gives equal files.
+- Send a live log over a compressed channel: call `GzipWriter::flush` after
+  each record. The caller supplies the channel.
+- Front-code a sorted word list: `common_prefix_len` gives the part that a
+  word shares with the one before it.
+
+**Pairs with.** `thin-rust-crc32`, which checks each gzip member, and
+`thin-rust-error`, whose visitor reads the code and the fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-deflate/OPTIMIZATIONS.md)
 
 ### `thin-rust-xxh64`
 
