@@ -26,6 +26,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Prove that an operation allocates nothing, or stays under a memory budget | [`thin-rust-alloc-probe`](#thin-rust-alloc-probe) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
+| Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 
 ## Crates
 
@@ -133,3 +134,38 @@ portable example. The others were not compiled or run for this guide.
 refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-args/OPTIMIZATIONS.md)
+
+### `thin-rust-hex`
+
+**What it is.** A strict hexadecimal codec. It renders bytes as lowercase
+or uppercase digits, reads either case or canonical lowercase alone, reads
+single digits and holds a 32-byte digest as a value.
+
+**Why use it.** Rendering and reading in a caller's buffer allocate nothing
+and need only `core`. A refusal names the offset of the fault, and a refused
+read leaves the output untouched. Vector instructions serve long inputs, and
+the portable path gives the same bytes everywhere.
+
+**Where it came from.** The hexadecimal module of PurRDF's `purrdf-hash`,
+which renders and reads the content addresses of that workspace. The form
+without the standard library and the offset of every refusal were added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Print a digest on a device without an allocator: wrap it in `Digest32` or
+  `Lower` and write it to any `core::fmt::Write`. The caller supplies the
+  writer.
+- Write percent escapes and `\u` escapes: `Upper` renders the digits, and
+  `nibble` and `parse_u32` read them back.
+- Keep one spelling for each key: read it with `decode_canonical_to_slice`,
+  so that an uppercase copy of the same identity is refused.
+- Point at the fault in a pasted key: use `HexError::offset` to place a
+  marker under the text.
+- Teach what a vector instruction gains: time one input on each path of
+  `HexBackend::all_available`.
+
+**Pairs with.** `thin-rust-error`, whose visitor reads the code and the
+fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)

@@ -54,6 +54,12 @@ same example runs on a native host and as a freestanding WebAssembly
 executable. The Node.js runner calls the exported `main` and fails on
 missing imports, traps and nonzero status.
 
+Keep the library free of unsafe code. Hardware acceleration is the one
+exception, under the [kernel rule](GOALS.md#maximal-performance). Name the
+kernel module in `KERNELS` in the [policy check](tools/check.py), which
+then checks the crate against that rule and runs its portable example in
+a WebAssembly build with vector instructions as well.
+
 For `thin-rust-args`, exercise the Windows cases in
 `tests/windows_paths.rs`. CI runs that target on Windows whenever the
 package exists. Follow the [measurement guide](docs/measurements.md)

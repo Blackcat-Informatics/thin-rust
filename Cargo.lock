@@ -19,3 +19,11 @@ version = "0.1.0"
 dependencies = [
  "thin-rust-alloc-probe",
 ]
+
+[[package]]
+name = "thin-rust-hex"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+]

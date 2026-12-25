@@ -25,9 +25,13 @@ terms, tool versions and check commands.
   dependencies once in `[workspace.dependencies]`.
 - Preserve Rust 1.98 compatibility and support `wasm32-unknown-unknown`.
   Keep host resources explicit, return typed errors and test resource
-  boundaries. A shipped library starts with `#![forbid(unsafe_code)]`.
-  Only a development tool named in [the policy check](tools/check.py)
-  may contain unsafe code, and only as a development dependency.
+  boundaries.
+- Keep unsafe code under the [kernel rule](GOALS.md#maximal-performance).
+  Every target of a shipped crate starts with `#![forbid(unsafe_code)]`.
+  The library root of a crate with a kernel module named in
+  [the policy check](tools/check.py) starts with `#![deny(unsafe_code)]`
+  and expects unsafe code on that module alone. A development tool named
+  there may contain unsafe code and is only a development dependency.
 - Follow the [license terms](LICENSING.md) and maintain
   [provenance](PROVENANCE.md). The [release guide](docs/releases.md)
   governs artifact checks and publication.

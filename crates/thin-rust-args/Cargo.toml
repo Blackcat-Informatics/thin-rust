@@ -15,7 +15,7 @@ keywords = ["command-line", "arguments", "parser", "cli"]
 categories = ["command-line-interface"]
 
 [dependencies]
-thin-rust-error.workspace = true
+thin-rust-error = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

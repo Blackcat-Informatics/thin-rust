@@ -36,3 +36,4 @@ the guides and the table together.
 | [`thin-rust-alloc-probe`](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) | Open a per-thread window in tests and a whole-process window around parallel work. |
 | [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. |
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Build one `Spec` and pass it to `parse_spec` for every command line. |
+| [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Render and read in a buffer you own with `encode_to_slice` and `decode_to_slice`. |

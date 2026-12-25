@@ -73,6 +73,7 @@ manual publication and verification.
 | Clean room | Separation between studying existing behavior, writing an independent implementation and comparing results. It applies to a part with a doubtful origin |
 | Development tool | A thin-rust crate used only as a development dependency, such as the allocation probe. It may contain unsafe code at a documented boundary |
 | Donor | The repository that held a moved part before it came to thin-rust |
+| Kernel module | The one module of a shipped crate that may contain unsafe code, for [hardware acceleration](GOALS.md#maximal-performance) beside a portable path |
 | Census | The duplicate-code detector that checks the helper ledger, records production Clippy evidence and fails a second copy of a thin-rust body in a consumer |
 | MSRV | Minimum supported Rust version |
 | Provenance inventory | A reviewed record of the origins, rights and file digests for one crate version |

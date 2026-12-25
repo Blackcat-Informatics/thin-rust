@@ -6,6 +6,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import check
 
@@ -78,12 +79,13 @@ class UnsafePolicy(unittest.TestCase):
         for name, source in sources.items():
             path = self.root / f"{name}.rs"
             path.write_text(source)
-            targets.append({"src_path": str(path)})
-        return {"targets": targets, "dependencies": []}
+            targets.append({"src_path": str(path), "kind": [name]})
+        manifest = str(self.root / "Cargo.toml")
+        return {"targets": targets, "dependencies": [], "manifest_path": manifest}
 
     def test_first_item_after_comments_must_forbid_unsafe_code(self):
         forbid = check.FORBID
-        self.assertTrue(check.forbids_unsafe(f"// SPDX\n\n//! Docs.\n/* note */\n{forbid}\n"))
+        self.assertTrue(check.starts_with(f"// SPDX\n\n//! Docs.\n/* note */\n{forbid}\n", forbid))
         for source in (
             "",
             "//! Docs.\nfn main() {}\n",
@@ -92,7 +94,7 @@ class UnsafePolicy(unittest.TestCase):
             f"#![expect(unsafe_code)]\n{forbid}\n",
         ):
             with self.subTest(source=source):
-                self.assertFalse(check.forbids_unsafe(source))
+                self.assertFalse(check.starts_with(source, forbid))
 
     def test_every_target_of_a_shipped_crate_is_checked(self):
         clean = f"{check.FORBID}\n"
@@ -104,6 +106,56 @@ class UnsafePolicy(unittest.TestCase):
                 seeded = self.package(lib=clean, **{target: "fn main() { unsafe {} }\n"})
                 with self.assertRaisesRegex(SystemExit, f"{target}.rs"):
                     check.check_unsafe({"thin-rust-a": seeded})
+
+    LIBRARY = (
+        f"{check.DENY}\nmod safe;\n"
+        '#[expect(\n    unsafe_code,\n    reason = "speed"\n)]\nmod kernel;\n'
+    )
+    KERNEL = (
+        "// unsafe fn in a comment\n"
+        "fn go(x: &str) {\n"
+        "    // SAFETY: the caller has checked it,\n"
+        "    // twice.\n"
+        "    unsafe { run(\"unsafe fn\", '\"') }\n"
+        "}\n"
+    )
+
+    def accelerated(self, lib=LIBRARY, kernel=KERNEL, safe="fn f() {}\n", main=check.FORBID):
+        package = self.package(lib=lib, main=main)
+        (self.root / "kernel.rs").write_text(kernel)
+        (self.root / "safe.rs").write_text(safe)
+        with patch.dict(check.KERNELS, {"thin-rust-a": "kernel.rs"}, clear=True):
+            check.check_unsafe({"thin-rust-a": package})
+
+    def test_a_declared_kernel_may_hold_proved_unsafe_blocks(self):
+        self.accelerated()
+
+    def test_unsafe_code_outside_the_rule_fails(self):
+        proof = "    // SAFETY: the caller has checked it,\n    // twice.\n"
+        library, kernel = self.LIBRARY, self.KERNEL
+        for reason, change in (
+            ("in a // SAFETY: comment", {"kernel": kernel.replace(proof, "")}),
+            ("in a // SAFETY: comment", {"kernel": kernel.replace(proof, proof + "\n")}),
+            ("unsafe blocks only", {"kernel": f"{proof}unsafe fn f() {{}}\n"}),
+            ("unsafe blocks only", {"kernel": f"{proof}unsafe impl Send for A {{}}\n"}),
+            ("belongs in kernel.rs", {"safe": f"fn f() {{\n{proof}    unsafe {{}}\n}}\n"}),
+            ("belongs in kernel.rs", {"lib": f"{library}unsafe fn f() {{}}\n"}),
+            ("lib.rs: start this", {"lib": library.replace("deny", "warn")}),
+            ("main.rs: start this", {"main": check.DENY}),
+            ("mod kernel alone", {"lib": library.replace("mod kernel", "mod other")}),
+            ("mod kernel alone", {"lib": library.replace("expect", "allow")}),
+            ("change the unsafe_code lint", {"safe": "#[expect(unsafe_code)]\nfn f() {}\n"}),
+            ("change the unsafe_code lint", {"kernel": "#![allow(unsafe_code)]\n"}),
+        ):
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, reason):
+                self.accelerated(**change)
+
+    def test_a_kernel_needs_its_crate_and_its_file(self):
+        with self.assertRaisesRegex(SystemExit, "unknown crate"):
+            check.check_kernel_list({})
+        package = self.package(lib=self.LIBRARY)
+        with self.assertRaisesRegex(SystemExit, "missing kernel module"):
+            check.check_unsafe({"thin-rust-hex": package})
 
     def test_development_tool_is_a_dev_dependency_only(self):
         def uses(kind):

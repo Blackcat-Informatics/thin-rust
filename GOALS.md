@@ -147,11 +147,24 @@ Measure the complete operation as well as its hot loops. Report throughput,
 latency, work and memory under reproducible conditions.
 
 Use a safe portable implementation to define the result. Add specialized
-kernels when measurement shows a gain in the calling operation. A shipped
-library contains no unsafe code. A development tool, such as the
-allocation probe, may contain it at a documented boundary and never enters
-a production build. Prove that every execution path preserves the same
-outputs, errors and bounds.
+kernels when measurement shows a gain in the calling operation. Prove that
+every execution path preserves the same outputs, errors and bounds.
+
+A shipped crate may contain unsafe code only for hardware acceleration and
+only under this rule:
+
+- One named kernel module holds all of it. Everything outside that module
+  is safe.
+- Each unsafe block has a comment directly above it that proves it sound.
+  Use a safe operation wherever one gives the same machine code.
+- The portable path is always built and is sufficient by itself.
+- Tests compare each fast path with the portable path on every class of
+  input.
+- The crate's `OPTIMIZATIONS.md` records the measured gain. Without a gain
+  the unsafe code goes.
+
+A development tool, such as the allocation probe, may contain unsafe code
+at a documented boundary and never enters a production build.
 
 ### Maximal portability
 
