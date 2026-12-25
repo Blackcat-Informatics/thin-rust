@@ -47,9 +47,10 @@ reference refuses when the consumer depends on no `thin-rust-*` package.
 
 Seal the registry packages when running the check. State the complete
 feature set of each sealed package as the consumer enables it. A crate
-without features takes an empty set. `thin-rust-error`, `thin-rust-hex` and
-`thin-rust-sha2` have the default feature `std`. A consumer that builds
-without the standard library states an empty set for them.
+without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
+`thin-rust-sha2`, `thin-rust-crc32` and `thin-rust-deflate` have the default
+feature `std`. A consumer that builds without the standard library states an
+empty set for them.
 
 ```sh
 cargo raf-census check \
@@ -58,6 +59,8 @@ cargo raf-census check \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-sha2=default,std \
+  --registry-features thin-rust-crc32=default,std \
+  --registry-features thin-rust-deflate=default,std \
   --registry-features thin-rust-xxh64= \
   --registry-features thin-rust-fnv= \
   --registry-features thin-rust-mix=
@@ -77,6 +80,8 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
+| `thin-rust-crc32` | `crc`, `crc-catalog`, `crc-fast`, `crc32fast` |
+| `thin-rust-deflate` | `flate2`, `libdeflater`, `libz-sys`, `miniz_oxide`, `zlib-rs`, `zune-inflate` |
 | `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |
 | `thin-rust-fnv` | `fnv`, `fnv_rs`, `const-fnv1a-hash` |
 
