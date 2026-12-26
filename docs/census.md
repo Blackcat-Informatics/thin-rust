@@ -18,7 +18,10 @@ development dependencies.
 A `distinct` record in `helpers-ledger.ttl` accepts one exact set of equal
 bodies, with its reason. It is the right answer for inherent one-line methods
 on unrelated types in independent crates, where a shared crate would add a
-dependency for one line. A body that does more has one home.
+dependency for one line. It also covers a body that only composes inherent
+methods of its own type, on unrelated types, where one home would need a
+public trait that no caller uses for dispatch. A body that does more has one
+home.
 
 `make census` also compares the workspace with each donor listed in
 `census-donors.toml`. A donor table is named after the donor's checkout

@@ -23,8 +23,8 @@ for the items.
 ## Maximum throughput
 
 The crate has no throughput figure of its own: every operation is a copy or a
-fill of at most one block. `thin-rust-sha1` and `thin-rust-sha2` measure the
-complete hash functions that call it.
+fill of at most one block. `thin-rust-sha1`, `thin-rust-sha2` and
+`thin-rust-sha3` measure the complete hash functions that call it.
 
 ## Minimum memory
 

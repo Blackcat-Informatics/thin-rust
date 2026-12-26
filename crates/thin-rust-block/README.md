@@ -39,7 +39,7 @@ assert_eq!(blocks[56..], 24_u64.to_be_bytes());
 | Item | Contract |
 | --- | --- |
 | `BlockBuffer<N>` | `absorb` hands over whole blocks of `N` bytes and keeps the rest; `finish` hands over the padded end; `clear` discards. |
-| `absorb_within`, `block_mut` | The same buffer for a block length given as a value, at most `N`: `absorb_within` hands over whole blocks of that length, and `block_mut` gives the caller the last one to pad. |
+| `absorb_within`, `block_mut` | The same buffer for a block length given as a value, at most `N`: `absorb_within` hands over whole blocks of that length, and `block_mut` gives the caller the last one to pad. Both require `len` above the count of bytes held. |
 | `pad` | Writes the marker `0x80`, zeros and the length behind the message bytes of a block, and answers whether the length needs a further block. |
 | `length_block` | Writes a block of zeros with the length at its end. |
 | `SecretArray<T, N>` | An array of `N` elements that is overwritten with `T::default()`, zero for an integer, on drop. |

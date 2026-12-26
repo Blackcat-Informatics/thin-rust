@@ -39,22 +39,22 @@ PurRDF and "here" this crate.
 
 | Workload | `x86-64` there | `x86-64` here | `native` there | `native` here | WebAssembly there | WebAssembly here |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Sha3_256`, 32 bytes | 530 | 550 | 540 | 530 | 565 | 561 |
-| `Sha3_256`, 136 bytes | 1,064 | 1,078 | 848 | 852 | 965 | 1,001 |
-| `Sha3_256`, 1 KiB | 3,965 | 4,009 | 3,234 | 3,295 | 4,273 | 4,200 |
-| `Sha3_256`, 1 MiB | 3,921,762 | 3,939,792 | 3,097,757 | 3,113,057 | 4,344,030 | 4,195,145 |
-| `Sha3_512`, 64 bytes | 590 | 580 | 456 | 453 | 574 | 570 |
-| `Sha3_512`, 1 MiB | 7,556,114 | 7,533,135 | 5,929,553 | 5,911,284 | 7,363,570 | 7,325,991 |
-| `Sha3_256`, 8 KiB in updates of 1 byte | 79,320 | 78,048 | 60,314 | 65,144 | 86,958 | 86,366 |
-| `Sha3_256`, 8 KiB in updates of 8 bytes | 37,475 | 37,037 | 30,334 | 30,861 | 43,372 | 41,934 |
-| `Sha3_256`, 8 KiB in updates of 17 bytes | 33,980 | 34,578 | 29,240 | 29,415 | 40,844 | 41,134 |
-| `Sha3_256`, 8 KiB in updates of 64 bytes | 33,418 | 33,786 | 26,712 | 26,695 | 40,318 | 40,149 |
-| `Shake128`, 34 bytes in and 840 out by 168 | 2,576 | 2,549 | 2,160 | 2,169 | 3,276 | 3,315 |
-| `Shake256`, 3,072 bytes out by 1 | 27,419 | 24,558 | 23,943 | 23,922 | 35,196 | 34,661 |
-| `Shake128`, 3,072 bytes out by 3 | 17,342 | 16,049 | 14,164 | 14,207 | 20,165 | 20,428 |
-| `Shake256`, 3,072 bytes out by 8 | 13,576 | 13,338 | 11,069 | 10,968 | 16,099 | 16,430 |
-| `Shake256`, 3,072 bytes out at once | 11,743 | 11,652 | 9,605 | 9,524 | 13,387 | 13,616 |
-| `Shake256`, 128 bytes in and out | 564 | 570 | 353 | 349 | 701 | 684 |
+| `Sha3_256`, 32 bytes | 530 | 540 | 440 | 450 | 639 | 628 |
+| `Sha3_256`, 136 bytes | 1,046 | 1,040 | 850 | 850 | 1,271 | 1,213 |
+| `Sha3_256`, 1 KiB | 4,086 | 4,083 | 3,128 | 3,096 | 4,454 | 4,552 |
+| `Sha3_256`, 1 MiB | 3,800,154 | 3,762,775 | 3,293,809 | 3,295,589 | 4,295,429 | 4,205,941 |
+| `Sha3_512`, 64 bytes | 539 | 539 | 441 | 422 | 643 | 622 |
+| `Sha3_512`, 1 MiB | 6,991,546 | 7,090,513 | 6,115,693 | 6,059,084 | 8,078,364 | 7,849,810 |
+| `Sha3_256`, 8 KiB in updates of 1 byte | 74,050 | 69,227 | 58,472 | 57,162 | 111,783 | 106,794 |
+| `Sha3_256`, 8 KiB in updates of 8 bytes | 36,174 | 35,420 | 30,441 | 30,184 | 43,954 | 45,362 |
+| `Sha3_256`, 8 KiB in updates of 17 bytes | 34,552 | 34,129 | 28,896 | 28,365 | 39,408 | 41,009 |
+| `Sha3_256`, 8 KiB in updates of 64 bytes | 32,796 | 32,873 | 25,498 | 25,041 | 35,506 | 35,593 |
+| `Shake128`, 34 bytes in and 840 out by 168 | 2,632 | 2,602 | 2,219 | 2,184 | 3,031 | 3,029 |
+| `Shake256`, 3,072 bytes out by 1 | 27,769 | 26,413 | 23,600 | 23,062 | 32,142 | 31,073 |
+| `Shake128`, 3,072 bytes out by 3 | 15,844 | 16,415 | 12,747 | 12,557 | 20,034 | 20,048 |
+| `Shake256`, 3,072 bytes out by 8 | 13,129 | 13,162 | 10,627 | 10,454 | 14,524 | 14,658 |
+| `Shake256`, 3,072 bytes out at once | 11,221 | 11,264 | 9,388 | 9,281 | 12,892 | 13,065 |
+| `Shake256`, 128 bytes in and out | 540 | 524 | 428 | 431 | 646 | 642 |
 
 The next table gives the time and the retired instructions here divided by
 those there, so a figure below 1 is less here. A time ratio is the median over
@@ -62,33 +62,32 @@ the pairs, and each of its cells has two runs.
 
 | Workload | `x86-64` time | `native` time | WebAssembly time | `x86-64` instructions | `native` instructions | WebAssembly instructions |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Sha3_256`, 32 bytes | 1.00, 1.02 | 0.93, 0.96 | 1.01, 1.00 | 0.997 | 0.991 | 1.004 |
-| `Sha3_256`, 136 bytes | 1.00, 1.01 | 0.97, 1.01 | 1.00, 1.02 | 0.998 | 0.995 | 1.002 |
-| `Sha3_256`, 1 KiB | 1.00, 1.00 | 0.99, 1.01 | 0.99, 1.01 | 1.000 | 0.998 | 1.000 |
-| `Sha3_256`, 1 MiB | 1.00, 1.01 | 1.00, 1.00 | 0.99, 0.99 | 1.001 | 1.000 | 1.000 |
-| `Sha3_512`, 64 bytes | 0.98, 0.99 | 1.00, 0.98 | 0.97, 0.98 | 0.993 | 0.987 | 1.000 |
-| `Sha3_512`, 1 MiB | 1.00, 0.99 | 1.00, 1.00 | 0.98, 0.99 | 1.000 | 1.000 | 1.000 |
-| `Sha3_256`, 8 KiB in updates of 1 byte | 0.98, 0.98 | 1.05, 1.08 | 1.01, 0.99 | 0.980 | 0.988 | 0.964 |
-| `Sha3_256`, 8 KiB in updates of 8 bytes | 0.99, 0.99 | 1.01, 1.02 | 1.02, 1.01 | 0.995 | 0.997 | 0.991 |
-| `Sha3_256`, 8 KiB in updates of 17 bytes | 1.00, 1.02 | 1.02, 1.01 | 1.02, 1.00 | 0.998 | 0.998 | 0.997 |
-| `Sha3_256`, 8 KiB in updates of 64 bytes | 1.01, 1.01 | 1.03, 1.00 | 0.99, 1.01 | 0.999 | 0.999 | 1.002 |
-| `Shake128`, 34 bytes in and 840 out by 168 | 0.99, 0.99 | 0.99, 1.01 | 0.97, 1.00 | 0.998 | 0.997 | 1.001 |
-| `Shake256`, 3,072 bytes out by 1 | 0.92, 0.90 | 0.99, 1.00 | 1.00, 1.00 | 1.000 | 1.000 | 1.000 |
-| `Shake128`, 3,072 bytes out by 3 | 0.93, 0.93 | 1.02, 1.00 | 1.00, 1.00 | 1.000 | 0.993 | 1.000 |
-| `Shake256`, 3,072 bytes out by 8 | 0.98, 0.98 | 1.00, 0.99 | 1.02, 1.00 | 0.999 | 0.999 | 1.000 |
-| `Shake256`, 3,072 bytes out at once | 1.00, 1.00 | 1.00, 1.00 | 0.99, 1.01 | 0.999 | 0.999 | 1.000 |
-| `Shake256`, 128 bytes in and out | 0.98, 1.01 | 0.98, 0.97 | 0.99, 0.97 | 0.992 | 0.992 | 0.996 |
+| `Sha3_256`, 32 bytes | 1.02, 1.05 | 1.05, 1.02 | 0.98, 0.98 | 0.997 | 0.991 | 1.004 |
+| `Sha3_256`, 136 bytes | 1.01, 1.01 | 1.00, 1.00 | 0.99, 0.98 | 0.998 | 0.995 | 1.002 |
+| `Sha3_256`, 1 KiB | 1.00, 1.00 | 1.00, 1.00 | 0.98, 0.99 | 1.000 | 0.998 | 1.000 |
+| `Sha3_256`, 1 MiB | 0.99, 0.99 | 0.99, 0.98 | 1.00, 1.00 | 1.001 | 1.000 | 1.000 |
+| `Sha3_512`, 64 bytes | 0.99, 0.99 | 0.97, 0.96 | 1.00, 0.96 | 0.993 | 0.987 | 1.000 |
+| `Sha3_512`, 1 MiB | 1.00, 0.98 | 1.00, 1.00 | 1.02, 1.01 | 1.000 | 1.000 | 1.000 |
+| `Sha3_256`, 8 KiB in updates of 1 byte | 0.94, 0.95 | 1.00, 0.99 | 1.01, 1.01 | 0.940 | 0.942 | 0.946 |
+| `Sha3_256`, 8 KiB in updates of 8 bytes | 0.99, 0.98 | 1.00, 0.99 | 1.03, 1.02 | 0.987 | 0.984 | 0.985 |
+| `Sha3_256`, 8 KiB in updates of 17 bytes | 1.00, 0.99 | 0.99, 0.99 | 1.01, 1.02 | 0.994 | 0.992 | 0.994 |
+| `Sha3_256`, 8 KiB in updates of 64 bytes | 1.00, 1.00 | 0.99, 1.00 | 1.00, 1.00 | 0.998 | 0.997 | 1.001 |
+| `Shake128`, 34 bytes in and 840 out by 168 | 1.00, 0.99 | 1.05, 0.99 | 1.01, 0.98 | 0.998 | 0.998 | 1.001 |
+| `Shake256`, 3,072 bytes out by 1 | 0.94, 0.94 | 0.98, 0.99 | 0.99, 0.99 | 1.000 | 1.000 | 1.000 |
+| `Shake128`, 3,072 bytes out by 3 | 1.04, 1.04 | 0.99, 0.99 | 1.01, 1.00 | 1.000 | 0.993 | 1.000 |
+| `Shake256`, 3,072 bytes out by 8 | 0.99, 1.00 | 0.99, 0.97 | 0.99, 1.00 | 0.999 | 0.999 | 1.000 |
+| `Shake256`, 3,072 bytes out at once | 1.01, 1.01 | 1.00, 1.00 | 1.00, 1.00 | 0.999 | 0.999 | 1.000 |
+| `Shake256`, 128 bytes in and out | 0.99, 0.98 | 1.04, 0.99 | 0.98, 0.98 | 0.992 | 0.991 | 0.996 |
 
 The native builds retire no more instructions here than there on any workload,
 within 0.1%. The WebAssembly build retires at most 0.4% more, on a 32-byte
 digest, and no more than 0.2% more on any other workload. A time ratio above 1
-in a native column therefore comes with no added instructions. The two
-permutations have the same mix of instructions and start at different offsets
-from a 64-byte boundary, and on this machine the times do not resolve a
-difference of a few percent. The greatest is that of 1-byte updates in the
-`native` build, 1.05 and 1.08, where the build retires 1.2% fewer instructions.
-A `native` build with every function on a 64-byte boundary gave 0.97, 0.98 and
-0.98 for that workload in three runs.
+in a native column therefore comes with no added instructions. Code placement
+and load are likely causes, which is not proved. In three further `native`
+runs, a 32-byte digest gave 1.02 to 1.06, and 1.00 to 1.03 in a build with
+every function on a 64-byte boundary. `Shake128` with 34 bytes in gave 0.99 to
+1.04, and 0.98 to 1.00 in that build. On this machine the times do not resolve
+a difference of a few percent.
 
 The instructions are those of `perf stat`. A WebAssembly count is that of
 Node.js with the code compiled once by the optimizing compiler on one thread,
@@ -99,7 +98,7 @@ taken as the difference between a run and a run with half as many calls.
 The machine is an AMD Ryzen AI Max+ 395 with 32 threads and 93 GiB of memory,
 Linux 7.3, rustc 1.103.0-nightly (47a8f579a) and Node.js 27 for WebAssembly.
 The times in the first table are those of the second run. Other work loaded the
-machine heavily, with a load average from 43 to 47, so the times are higher
+machine heavily, with a load average from 43 to 49, so the times are higher
 and more scattered than on a quiet machine. The builds are release with thin
 link-time optimization and one code generation unit. The native forms set
 `-C target-cpu=x86-64` and `-C target-cpu=native`.

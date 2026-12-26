@@ -140,7 +140,7 @@ impl<const N: usize> BlockBuffer<N> {
     /// or more, or when `blocks` panics.
     #[inline]
     pub fn absorb_within(&mut self, len: usize, mut data: &[u8], mut blocks: impl FnMut(&[u8])) {
-        debug_assert!(self.filled < len);
+        self.check_block(len);
         if self.filled > 0 {
             let take = (len - self.filled).min(data.len());
             self.bytes[self.filled..self.filled + take].copy_from_slice(&data[..take]);
@@ -167,10 +167,23 @@ impl<const N: usize> BlockBuffer<N> {
     ///
     /// # Panics
     ///
-    /// When `len` is longer than `N`.
+    /// When `len` is zero or longer than `N`, or when the buffer holds `len`
+    /// bytes or more.
     #[inline]
     pub fn block_mut(&mut self, len: usize) -> (&mut [u8], usize) {
+        self.check_block(len);
         (&mut self.bytes[..len], self.filled)
+    }
+
+    /// Refuses a block length that the storage or the bytes held do not fit.
+    #[inline]
+    fn check_block(&self, len: usize) {
+        assert!(len <= N, "the block is longer than the buffer");
+        // No count is below zero, so a length of zero fails here too.
+        assert!(
+            self.filled < len,
+            "the block has no room behind the bytes held"
+        );
     }
 
     /// Hands `blocks` the rest of the message with its padding ([`pad`]), in
@@ -248,6 +261,35 @@ mod tests {
         assert_eq!(handed, [std::vec![1, 2, 3, 4], std::vec![5, 6, 7, 8]]);
         let (block, filled) = buffer.block_mut(4);
         assert_eq!((&*block, filled), (&[9, 10, 0, 0][..], 2));
+    }
+
+    #[test]
+    #[should_panic(expected = "longer than the buffer")]
+    fn absorbing_refuses_a_block_longer_than_the_buffer() {
+        BlockBuffer::<16>::new().absorb_within(17, &[1], |_| {});
+    }
+
+    /// Without the refusal the bytes held past the shorter block would be lost.
+    #[test]
+    #[should_panic(expected = "no room behind the bytes held")]
+    fn absorbing_refuses_a_block_that_the_bytes_held_fill() {
+        let mut buffer = BlockBuffer::<16>::new();
+        buffer.absorb_within(16, &[1; 8], |_| {});
+        buffer.absorb_within(8, &[2], |_| {});
+    }
+
+    #[test]
+    #[should_panic(expected = "no room behind the bytes held")]
+    fn a_block_to_pad_has_room_behind_the_bytes_held() {
+        let mut buffer = BlockBuffer::<16>::new();
+        buffer.absorb_within(16, &[1; 8], |_| {});
+        let _ = buffer.block_mut(8);
+    }
+
+    #[test]
+    #[should_panic(expected = "no room behind the bytes held")]
+    fn a_block_to_pad_is_not_empty() {
+        let _ = BlockBuffer::<16>::new().block_mut(0);
     }
 
     /// The longest length field fills a whole block, behind the block of the

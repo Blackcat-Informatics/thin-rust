@@ -146,7 +146,7 @@ impl<const SECURITY: usize> fmt::Debug for ShakeReader<SECURITY> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Shake, ShakeReader};
+    use super::Shake;
 
     /// The absorbing state is zero once the reader has its copy, and the
     /// reader and its clone give the same stream.
@@ -169,11 +169,17 @@ mod tests {
         }
     }
 
-    /// Each type that holds a state overwrites it when it is dropped. The
-    /// overwrite itself is tested in `thin-rust-block`.
+    /// Each field that holds message bytes or state overwrites itself when it
+    /// is dropped, also in a value that was never finalized. A hasher holds
+    /// the same sponge. The overwrite itself is tested in `thin-rust-block`.
     #[test]
-    fn a_sponge_and_a_reader_have_guarded_storage() {
-        assert!(core::mem::needs_drop::<Shake<128>>());
-        assert!(core::mem::needs_drop::<ShakeReader<128>>());
+    fn each_field_of_a_sponge_and_a_reader_is_guarded() {
+        fn guarded<T>(_: &T) -> bool {
+            core::mem::needs_drop::<T>()
+        }
+        let sponge = Shake::<128>::new();
+        assert!(guarded(&sponge.sponge.lanes));
+        assert!(guarded(&sponge.sponge.buffer));
+        assert!(guarded(&sponge.finalize().state));
     }
 }

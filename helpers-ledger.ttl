@@ -1,5 +1,5 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/6a4779679eb4ebfdd5407206e3dba1067c882c7dcf96b8bc04a84b4f10d80efb>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/47232f076174911bff592c5c514bcd6df926b35b327fcd70cf4f22f976289613>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
@@ -19,4 +19,4 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/6a4779679eb4eb
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#kind> "body" .
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha1::hasher::Sha1::digest" .
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha3::sha3::Sha3::digest" .
-<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#reason> "The one-shot function of each of two independent hash crates: it makes its own hasher, gives it the slice and finishes it. The types are unrelated, and a shared home would add a trait and a dependency to both for those three calls." .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#reason> "Each body only composes the inherent new, update and finalize of its own type, and the two types are unrelated. One home would need a public trait shared by their crates, which no caller uses for dispatch." .

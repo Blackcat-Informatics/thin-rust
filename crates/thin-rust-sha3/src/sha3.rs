@@ -108,7 +108,7 @@ impl<const OUT: usize> fmt::Debug for Sha3<OUT> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Sha3, Sha3_256};
+    use super::Sha3_256;
 
     #[test]
     fn finalization_clears_the_state() {
@@ -119,10 +119,5 @@ mod tests {
         let (block, filled) = hasher.sponge.buffer.block_mut(Sha3_256::BLOCK_LEN);
         assert!(filled == 0 && block.iter().all(|&byte| byte == 0));
         assert_eq!(digest, Sha3_256::digest(&[0xa5; 137]));
-    }
-
-    #[test]
-    fn a_hasher_has_guarded_storage() {
-        assert!(core::mem::needs_drop::<Sha3<64>>());
     }
 }
