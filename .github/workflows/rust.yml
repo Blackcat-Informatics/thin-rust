@@ -150,7 +150,7 @@ jobs:
         run: |
           cargo +"$MSRV" test --locked --release --workspace
           cargo +"$MSRV" check --locked --release --workspace --lib --target wasm32-unknown-unknown
-          cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-sha3 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix --lib --no-default-features --target wasm32v1-none
+          cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-sha3 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix --lib --no-default-features --target wasm32v1-none
       - name: Save the build cache
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -181,9 +181,9 @@ jobs:
           restore-keys: build-arm-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
       - name: Compare the Arm kernels with the portable paths
         run: |
-          cargo test --locked --release -p thin-rust-hex -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate
-          cargo test --locked --release -p thin-rust-hex -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate --no-default-features
-          RUSTFLAGS='-C target-cpu=native' cargo test --locked --release -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 --no-default-features
+          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate
+          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate --no-default-features
+          RUSTFLAGS='-C target-cpu=native' cargo test --locked --release -p thin-rust-blake3 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 --no-default-features
       # Saved before the measurements, so no run compares itself with the record
       # that another machine left in the build directory.
       - name: Save the build cache
@@ -195,6 +195,7 @@ jobs:
       - name: Measure the Arm kernels against the portable paths
         run: |
           make bench CRATE=thin-rust-hex
+          make bench CRATE=thin-rust-blake3
           make bench CRATE=thin-rust-sha1
           make bench CRATE=thin-rust-sha2
           make bench CRATE=thin-rust-crc32

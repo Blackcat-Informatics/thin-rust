@@ -27,6 +27,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
+| Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names SHA-1 | [`thin-rust-sha1`](#thin-rust-sha1) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
@@ -179,6 +180,38 @@ example. The others were not compiled or run for this guide.
 fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
+
+### `thin-rust-blake3`
+
+**What it is.** BLAKE3: a hash, a keyed hash, a key derivation function and
+output of any length, for one slice, a message in parts, a batch of short
+messages or a tree over your own workers.
+
+**Why use it.** It depends on `thin-rust-error` alone, needs only `core`,
+allocates nothing and starts no thread. Long messages use the vectors of the
+processor, and the portable path gives the same bytes everywhere.
+
+**Where it came from.** The BLAKE3 module of PurRDF's `purrdf-hash`, which
+names the content and the records of that workspace.
+
+**Alternative uses.** The first three were compiled and run as the crate's
+portable example. The others were not compiled or run for this guide.
+
+- Name a blob in a content store by its `hash`. Many small blobs go through
+  one `hash_batch`.
+- Sign cookies with `keyed_hash` under a key from `derive_key`, one context
+  for each purpose. Compare the tag in constant time.
+- Hash a large file on several machines: each takes the
+  `subtree_chaining_value` of its piece, and one joins the values.
+- Fill a test file of any size with repeatable bytes: seek in an
+  `OutputReader` to the position you need.
+- Prove that one block belongs to a file: keep the chaining values beside its
+  path to the root and join them again.
+
+**Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
+back.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-blake3/OPTIMIZATIONS.md)
 
 ### `thin-rust-block`
 

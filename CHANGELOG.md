@@ -14,6 +14,9 @@
   standard library.
 - Add `thin-rust-sha2`, the hash functions SHA-224, SHA-256, SHA-384 and
   SHA-512 for whole messages, streams and batches of short messages.
+- Add `thin-rust-blake3`, the hash function BLAKE3 with its keyed, key
+  derivation and extended output modes, for whole messages, streams, batches
+  and trees over the caller's workers.
 - Add `thin-rust-sha3`, the hash functions SHA3-224, SHA3-256, SHA3-384 and
   SHA3-512 and the extendable-output functions `SHAKE128` and `SHAKE256`.
 - Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
