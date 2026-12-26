@@ -155,7 +155,10 @@ gh workflow run release.yml --ref "$CRATE-v$VERSION" -f crate="$CRATE" -f publis
 
 A publishing run without the digest stops before it packages. The archive
 records its commit, so a run on another commit than the rehearsed one builds
-another digest and stops before any upload or attestation.
+another digest and stops before any upload or attestation. The toolchain is
+not pinned to a date, so a later Cargo can also give the same commit another
+digest. The run stops then as well: rehearse the commit again and release
+with the new digest.
 
 Dispatch one release at a time and wait for its run to end. The workflow
 runs one release at a time and holds at most one more in its queue: a

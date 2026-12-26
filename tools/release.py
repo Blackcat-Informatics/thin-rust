@@ -107,10 +107,6 @@ def verify_rehearsed(archive, digest):
     The archive records its commit, so an equal digest also shows that the
     release runs on the rehearsed commit.
     """
-    require(
-        re.fullmatch(r"[0-9a-f]{64}", digest),
-        "the rehearsed digest is 64 lowercase hexadecimal digits",
-    )
     built = hashlib.sha256(archive.read_bytes()).hexdigest()
     require(
         built == digest,
@@ -300,7 +296,7 @@ def verify_served(name, version, archive, get=fetch, attempts=40, pause=15):
     raise failure
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--crate", required=True)
     parser.add_argument(
@@ -312,8 +308,8 @@ def main():
     parser.add_argument(
         "--rehearsed",
         metavar="DIGEST",
-        help="with --archive, require the SHA-256 digest that the rehearsal gave;"
-        " --publish needs it",
+        help="require the SHA-256 digest that the rehearsal gave for the archive;"
+        " --publish needs it, and --archive compares it",
     )
     parser.add_argument(
         "--registry",
@@ -327,11 +323,19 @@ def main():
         help="print the value of CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE for a Cargo"
         " command that starts now",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     require(args.archive or not args.registry, "--registry needs --archive")
     require(
-        args.rehearsed or not args.publish,
+        args.rehearsed is not None or not args.publish,
         "a publication needs --rehearsed, the archive digest of its rehearsal",
+    )
+    require(
+        args.rehearsed is None or args.archive or args.publish,
+        "--rehearsed needs --archive or --publish",
+    )
+    require(
+        args.rehearsed is None or re.fullmatch(r"[0-9a-f]{64}", args.rehearsed),
+        "the rehearsed digest is 64 lowercase hexadecimal digits",
     )
     packages = workspace()
     stem = identity(packages, args.crate, args.publish)
@@ -346,7 +350,7 @@ def main():
         return
     if args.archive:
         verify_archive(args.archive, packages, args.crate, files, dependencies)
-        if args.rehearsed:
+        if args.rehearsed is not None:
             verify_rehearsed(args.archive, args.rehearsed)
     version = packages[args.crate]["version"]
     if args.registry == "pending":
