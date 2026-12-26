@@ -3,6 +3,7 @@
 
 """Exercise the publication boundary with original, in-memory package data."""
 
+import contextlib
 import hashlib
 import http.client
 import io
@@ -163,6 +164,28 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "serves another archive"):
             verify_served(self.name, "1.0.0", self.archive, other, pause=0)
 
+    def test_a_failed_read_after_an_upload_counts_as_one_attempt(self):
+        self.archive.write_bytes(b"built")
+        built = {"vers": "1.0.0", "cksum": hashlib.sha256(b"built").hexdigest()}
+        served = self.registry(built)("https://index.crates.io/th/in/thin-rust-sample")
+        busy = urllib.error.HTTPError("url", 503, "busy", {}, None)
+
+        def wait(*answers):
+            answers = [io.BytesIO(a) if isinstance(a, bytes) else a for a in answers]
+            with (
+                patch("urllib.request.urlopen", side_effect=answers) as read,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                try:
+                    verify_served(self.name, "1.0.0", self.archive, attempts=3, pause=0)
+                finally:
+                    self.assertEqual(read.call_count, len(answers))
+
+        wait(busy, TimeoutError("timed out"), served)
+        wait(b"<html>busy</html>", served)
+        with self.assertRaisesRegex(SystemExit, "cannot read .*503"):
+            wait(b"", b"", busy)
+
     def test_only_an_unknown_crate_reads_as_absent(self):
         def answer(code):
             error = urllib.error.HTTPError("url", code, "", {}, None)
@@ -199,9 +222,10 @@ class ReleaseChecks(unittest.TestCase):
             ):
                 published(self.name, fetch)
 
-    def limit(self, dependencies, **versions):
+    def limit(self, dependencies, manifest=(), **versions):
         held = {"error": "0.1.0", "alloc-probe": "0.1.0"} | versions
         packages = {f"thin-rust-{key}": {"version": v} for key, v in held.items()}
+        packages[self.name] = {"dependencies": [{"name": dep} for dep in manifest]}
         return cutoff(self.name, packages, dependencies, INDEX.__getitem__)
 
     def test_the_cutoff_admits_the_newest_named_version_and_nothing_later(self):
@@ -214,6 +238,20 @@ class ReleaseChecks(unittest.TestCase):
             self.limit(both), datetime(2026, 12, 25, 2, 47, 33, tzinfo=UTC)
         )
         self.assertIsNone(self.limit({}))
+
+    def test_a_cutoff_needs_every_dependency_of_the_manifest_in_the_inventory(self):
+        manifest = ("thin-rust-alloc-probe", "thin-rust-error")
+        both = {"thin-rust-error": ERROR, "thin-rust-alloc-probe": PROBE}
+        self.assertIsNotNone(self.limit(both, manifest))
+        for dependencies, missing in (
+            ({}, "thin-rust-alloc-probe, thin-rust-error"),
+            ({"thin-rust-alloc-probe": PROBE}, "thin-rust-error"),
+        ):
+            with (
+                self.subTest(missing),
+                self.assertRaisesRegex(SystemExit, f"{self.name} lacks .*: {missing}$"),
+            ):
+                self.limit(dependencies, manifest)
 
     def test_cargo_reads_the_cutoff_as_an_age(self):
         limit = datetime(2026, 12, 25, 2, 47, 33, tzinfo=UTC)

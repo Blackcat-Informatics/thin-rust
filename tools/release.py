@@ -175,22 +175,27 @@ def fetch(url):
         return b""
 
 
+class Unreadable(SystemExit):
+    """A failed read of the index, which leaves every version unknown."""
+
+
 def published(name, get):
     """Return the index entry of each version of a crate that crates.io lists.
 
-    An answer that does not arrive whole or is no index stops the run.
+    An answer that does not arrive whole or is no index raises `Unreadable`,
+    which stops the run unless the caller reads again.
     """
     url = f"https://index.crates.io/{name[:2]}/{name[2:4]}/{name}"
     try:
         entries = [json.loads(line) for line in get(url).splitlines()]
         return {entry["vers"]: entry for entry in entries}
     except (OSError, http.client.HTTPException) as error:
-        raise SystemExit(
+        raise Unreadable(
             f"{name}: cannot read {url}: {error or type(error).__name__}; run again"
             " once crates.io answers"
         ) from error
     except (ValueError, KeyError, TypeError) as error:
-        raise SystemExit(
+        raise Unreadable(
             f"{name}: {url} did not answer with a crates.io index: {error!r}"
         ) from error
 
@@ -199,9 +204,16 @@ def cutoff(name, packages, dependencies, get=fetch):
     """Return the time just after the newest dependency version was published.
 
     Cargo then resolves the archive as if no later version existed. The versions
-    are those of the workspace, with the checksums of the inventory. A crate
-    without dependencies has no cutoff.
+    are those of the workspace, with the checksums of the inventory, which must
+    name every dependency of the manifest. A crate without dependencies has no
+    cutoff.
     """
+    direct = {dep["name"] for dep in packages[name]["dependencies"]}
+    missing = sorted(direct - dependencies.keys())
+    require(
+        not missing,
+        f"the inventory of {name} lacks dependencies of its manifest: {', '.join(missing)}",
+    )
     times = []
     for dep, checksum in dependencies.items():
         require(dep in packages, f"{dep}: the inventory of {name} names no library")
@@ -253,13 +265,21 @@ def pending(name, version, archive, get=fetch):
 
 
 def verify_served(name, version, archive, get=fetch, attempts=40, pause=15):
-    """Wait until crates.io serves the version with the digest that was built."""
+    """Wait until crates.io serves the version with the digest that was built.
+
+    A failed read counts as one attempt, because the upload has succeeded.
+    """
     for attempt in range(attempts):
         if attempt:
             time.sleep(pause)
-        if not pending(name, version, archive, get):
-            return
-    raise SystemExit(f"crates.io still lacks {name} {version}")
+        try:
+            if not pending(name, version, archive, get):
+                return
+            failure = SystemExit(f"crates.io still lacks {name} {version}")
+        except Unreadable as error:
+            print(f"attempt {attempt + 1} of {attempts}: {error}", file=sys.stderr)
+            failure = error
+    raise failure
 
 
 def main():
