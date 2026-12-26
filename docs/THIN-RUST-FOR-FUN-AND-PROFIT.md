@@ -515,7 +515,8 @@ example. The others were not compiled or run for this guide.
   that refuses what does not fit.
 - Sign a request of a web service: frame the method, the path and the body into
   the signed bytes, behind a `Domain`. The caller supplies the signature.
-- Key a cache on several texts: frame them into `thin-rust-xxh64`. The caller
+- Key a cache on several texts: `frame_le_with` hands each framed text to the
+  `update` of a `thin-rust-xxh64` state. The caller supplies the texts and
   accepts the small chance of an equal hash.
 - Hash the text of a number without a string: `frame_le_display_with` takes the
   digits as they are rendered.
@@ -547,8 +548,9 @@ example. The others were not compiled or run for this guide.
   side and compare them. `subtract` leaves the digest of a single lost row.
 - Check a backup that is written by several workers: each keeps a sum of its
   part, and `combine` joins them in any order.
-- Check that a shuffle or a sort lost nothing: the sum before and after is the
-  same.
+- Check that a shuffle or a sort lost nothing: `insert` the digest of each
+  member into one `Multiset256` before and into another after, and compare the
+  two. The caller supplies the digests.
 - Give a build with many inputs one cache key: sort the digests of the inputs
   and hash the preimage of `sorted_preimage_with`.
 
