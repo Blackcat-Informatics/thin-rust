@@ -28,6 +28,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
+| Read or write a format that names MD5 | [`thin-rust-md5`](#thin-rust-md5) |
 | Read or write a format that names SHA-1 | [`thin-rust-sha1`](#thin-rust-sha1) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 | Hash bytes with SHA-3, or derive output of any length with SHAKE | [`thin-rust-sha3`](#thin-rust-sha3) |
@@ -192,7 +193,7 @@ contains no unsafe code. It leaves the compression function to the caller.
 
 **Where it came from.** The block buffer of PurRDF's `purrdf-hash`, which the
 hash functions of that workspace share. It moved here through
-`thin-rust-sha2` and serves the three SHA crates.
+`thin-rust-sha2` and serves the crates for MD5 and the SHA functions.
 
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
@@ -204,10 +205,41 @@ example. The others were not compiled or run for this guide.
 - Hold a short key for one operation in a `SecretBytes`, which is overwritten
   when it is dropped.
 
-**Pairs with.** `thin-rust-sha1`, `thin-rust-sha2` and `thin-rust-sha3`, which
-are built on it.
+**Pairs with.** `thin-rust-md5`, `thin-rust-sha1`, `thin-rust-sha2` and
+`thin-rust-sha3`, which are built on it.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-block/OPTIMIZATIONS.md)
+
+### `thin-rust-md5`
+
+**What it is.** MD5 for one slice or for a message in parts. A digest is an
+array of 16 bytes. MD5 is broken for security: two messages with one digest
+are made in seconds.
+
+**Why use it.** A format or protocol names MD5. The crate needs only `core`,
+depends on `thin-rust-block` alone, contains no unsafe code and allocates
+nothing. Every target runs the same code.
+
+**Where it came from.** The MD5 module of PurRDF's `purrdf-hash`, which
+serves the SPARQL `MD5()` function of that workspace.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Hash many records with one hasher: call `finalize_reset` after each.
+- Check a file against a list from `md5sum` for accidental damage: call
+  `update` with each part that you read. The caller supplies the parts and the
+  list.
+- Skip a repeated part among files that your own program writes: call
+  `Md5::digest` on each part. The caller supplies the parts and keeps the
+  digests already seen. A caller that must not trust the data uses
+  `thin-rust-sha2`.
+- Resume from a common prefix: `clone` a hasher that has absorbed it.
+
+**Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
+back.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-md5/OPTIMIZATIONS.md)
 
 ### `thin-rust-sha1`
 

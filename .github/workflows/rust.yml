@@ -150,7 +150,7 @@ jobs:
         run: |
           cargo +"$MSRV" test --locked --release --workspace
           cargo +"$MSRV" check --locked --release --workspace --lib --target wasm32-unknown-unknown
-          cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-sha3 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix -p thin-rust-frame -p thin-rust-multiset --lib --no-default-features --target wasm32v1-none
+          cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex -p thin-rust-block -p thin-rust-md5 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-sha3 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix -p thin-rust-frame -p thin-rust-multiset --lib --no-default-features --target wasm32v1-none
       - name: Save the build cache
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -68,6 +68,7 @@ cargo raf-census check \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-block= \
+  --registry-features thin-rust-md5= \
   --registry-features thin-rust-sha1=default,std \
   --registry-features thin-rust-sha2=default,std \
   --registry-features thin-rust-sha3= \
@@ -97,6 +98,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-block` | `block-buffer`, `block-padding` |
+| `thin-rust-md5` | `md5`, `md-5`, `md5-asm` |
 | `thin-rust-sha1` | `sha1`, `sha-1`, `sha1-asm`, `sha1_smol`, `sha1collisiondetection` |
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
 | `thin-rust-sha3` | `keccak`, `sha3`, `shake`, `tiny-keccak` |

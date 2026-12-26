@@ -67,6 +67,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-md5"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-block",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-mix"
 version = "0.1.0"
 dependencies = [
