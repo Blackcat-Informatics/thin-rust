@@ -118,9 +118,10 @@ no package or GitHub release.
 
 ## Configure publishing
 
-Create the GitHub environment `release`. Require approval, restrict
-deployments to protected tags matching `thin-rust-*-v*` and review the
-workflow at the tagged commit. Enable GitHub artifact attestations for
+Create the GitHub environment `release`. Restrict deployments to protected
+tags matching `thin-rust-*-v*` and review the workflow at the tagged commit.
+The environment asks for no approval: a dispatched release publishes once
+its checks pass, so the dispatch is the act that needs the authorization. Enable GitHub artifact attestations for
 the repository.
 
 Configure [crates.io trusted publishing](https://crates.io/docs/trusted-publishing)
@@ -147,8 +148,7 @@ gh workflow run release.yml --ref "$CRATE-v$VERSION" -f crate="$CRATE" -f publis
 
 Dispatch one release at a time and wait for its run to end. The workflow
 runs one release at a time and holds at most one more in its queue: a
-further dispatch cancels the run that is queued. A run that waits for
-approval counts as running until it is approved or rejected.
+further dispatch cancels the run that is queued.
 
 Choose `rust` for crates.io or `github` for GitHub Releases alone. With
 `all`, crates.io runs first. The registry job compares the rebuilt archive
@@ -168,11 +168,11 @@ every file. The job then downloads the files and compares them with the
 attested ones. A repeated run only compares. It fails if the release is a
 draft, which an interrupted call can leave: delete the draft and rerun the job.
 
-A release asks for one approval, in the protected environment `release`.
-With `all` or `rust`, the `crates-io` job asks before the upload. With
-`all`, the `github` job runs only after `crates-io` succeeds and does not
-ask again, so a rejected approval publishes nothing on either side. With
-`github`, the `github` job asks.
+A publishing job runs in the environment `release`, which admits only the
+protected release tags. With `all` or `rust`, the `crates-io` job enters it
+before the upload. With `all`, the `github` job runs only after `crates-io`
+succeeds, so a failed upload publishes nothing on GitHub. With `github`,
+the `github` job enters it.
 
 If a job fails after an upload, mend the cause and rerun the failed jobs of
 the same run. If only GitHub publication remains, select `github`. Never move
