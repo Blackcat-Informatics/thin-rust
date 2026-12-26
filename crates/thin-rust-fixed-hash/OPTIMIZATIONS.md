@@ -219,7 +219,8 @@ WebAssembly counts use the flags `--single-threaded --no-liftoff --no-wasm-tier-
 --no-wasm-dynamic-tiering`.
 
 The benchmark of the crate times it beside the default hasher. The second command times
-the tables.
+the tables, unless the build target states the AES instructions. The names of the rows
+state the form.
 
 ```sh
 make bench CRATE=thin-rust-fixed-hash
