@@ -90,7 +90,7 @@ impl OutputReader {
         }
         let (mut blocks, tail) = rest.as_chunks_mut::<BLOCK_LEN>();
         if let Some(lanes) = &self.kernel.lanes {
-            while blocks.len() >= 2 {
+            while blocks.len() >= lanes.cost.output {
                 let (now, later) = blocks.split_at_mut(blocks.len().min(lanes.width));
                 (lanes.expand)(&self.root, number, now);
                 number = number.wrapping_add(now.len() as u64);

@@ -127,7 +127,7 @@ macro_rules! four {
         }
 
         crate::lanes::finish_on_registers!($feature);
-        crate::lanes::lanes!($feature, 4);
+        crate::lanes::lanes!($feature, 4, 1536);
     };
 }
 
@@ -189,7 +189,7 @@ pub(crate) mod avx2 {
     use crate::portable::{Block, CHUNK_LEN};
     use crate::tree::{Mode, Node};
 
-    pub(crate) use eight::WIDTH;
+    pub(crate) use eight::{ALONE, WIDTH};
 
     #[target_feature(enable = "avx2")]
     pub(crate) fn tree(data: &[u8], counter: u64, mode: &Mode, top: Option<u32>) -> [u32; 16] {
@@ -362,7 +362,7 @@ mod eight {
     }
 
     crate::lanes::finish_on_registers!("avx2");
-    crate::lanes::lanes!("avx2", 8);
+    crate::lanes::lanes!("avx2", 8, 1536);
 }
 
 /// Sixteen lanes, and a row of each chunk for the trees of up to four.
@@ -370,7 +370,7 @@ pub(crate) mod avx512 {
     use super::{rows, sixteen};
     use crate::tree::Mode;
 
-    pub(crate) use sixteen::{WIDTH, expand, messages};
+    pub(crate) use sixteen::{ALONE, WIDTH, expand, messages};
 
     #[target_feature(enable = "avx512f")]
     pub(crate) fn tree(data: &[u8], counter: u64, mode: &Mode, top: Option<u32>) -> [u32; 16] {
@@ -534,7 +534,7 @@ mod sixteen {
         super::rows::finish([two(0), two(2)], count, mode, top)
     }
 
-    crate::lanes::lanes!("avx512f", 16);
+    crate::lanes::lanes!("avx512f", 16, 1280);
 }
 
 /// The words of a 512-bit vector.

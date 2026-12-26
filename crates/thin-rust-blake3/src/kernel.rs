@@ -44,6 +44,11 @@ pub(crate) struct Single {
 pub(crate) struct Lanes {
     /// The number of compressions side by side.
     pub(crate) width: usize,
+    /// The most bytes for which one compression after the other is faster than
+    /// a group of lanes that most of the chunks leave idle.
+    pub(crate) alone: usize,
+    /// What the lanes cost.
+    pub(crate) cost: Cost,
     /// The two chaining values below the top of the subtree over the bytes,
     /// more than one chunk and at most [`span`](Self::span). The number is that
     /// of the first chunk. With flags, the chaining value of the top itself,
@@ -55,7 +60,50 @@ pub(crate) struct Lanes {
     pub(crate) expand: fn(&Node, u64, &mut [Block]),
 }
 
+/// The measured costs of the lanes of a path. The unit is one block compressed
+/// alone.
+pub(crate) struct Cost {
+    /// The fewest blocks of output that gain.
+    pub(crate) output: usize,
+    /// The units for each block of the longest message of a group, times four.
+    pub(crate) block: usize,
+    /// The units for a message that has lanes to itself.
+    pub(crate) message: usize,
+}
+
+impl Cost {
+    /// Those of x86-64.
+    #[cfg(target_arch = "x86_64")]
+    const X86: Self = Self {
+        output: 2,
+        block: 7,
+        message: 24,
+    };
+
+    /// Those of 64-bit Arm.
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    const ARM: Self = Self {
+        output: 3,
+        block: 10,
+        message: 42,
+    };
+
+    /// Those of WebAssembly.
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    const SIMD128: Self = Self {
+        output: 2,
+        block: 9,
+        message: 37,
+    };
+}
+
 impl Lanes {
+    /// Whether the lanes take the subtree over `bytes` bytes and gain.
+    #[inline]
+    pub(crate) const fn take(&self, bytes: usize) -> bool {
+        bytes > self.alone && bytes <= self.span()
+    }
+
     /// The bytes of the longest subtree that `tree` takes.
     #[inline]
     pub(crate) const fn span(&self) -> usize {
@@ -119,9 +167,9 @@ pub(crate) fn kernel(backend: Blake3Backend) -> Option<&'static Kernel> {
     all(target_arch = "aarch64", target_endian = "little")
 ))]
 macro_rules! detected {
-    ($name:ident: $($lanes:ident)::+, $($single:ident)::+) => {
+    ($name:ident: $($lanes:ident)::+, $($single:ident)::+, $cost:ident) => {
         mod $name {
-            use super::{Block, Hash, Kernel, Lanes, Mode, Node};
+            use super::{Block, Cost, Hash, Kernel, Lanes, Mode, Node};
             use crate::$($lanes)::+ as lanes;
             use crate::$($single)::+ as single;
 
@@ -129,6 +177,8 @@ macro_rules! detected {
                 single: single::SINGLE,
                 lanes: Some(Lanes {
                     width: lanes::WIDTH,
+                    alone: lanes::ALONE,
+                    cost: Cost::$cost,
                     tree,
                     messages,
                     expand,
@@ -159,13 +209,13 @@ macro_rules! detected {
 }
 
 #[cfg(target_arch = "x86_64")]
-detected!(avx512: x86::avx512, kernel::x86_single);
+detected!(avx512: x86::avx512, kernel::x86_single, X86);
 #[cfg(target_arch = "x86_64")]
-detected!(avx2: x86::avx2, kernel::x86_single);
+detected!(avx2: x86::avx2, kernel::x86_single, X86);
 #[cfg(target_arch = "x86_64")]
-detected!(sse2: x86::sse2, kernel::x86_single);
+detected!(sse2: x86::sse2, kernel::x86_single, X86);
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
-detected!(neon: neon, kernel::neon_single);
+detected!(neon: neon, portable, ARM);
 
 /// The single compression of the x86-64 kernels: the portable one with the
 /// rotation as one instruction.
@@ -211,43 +261,14 @@ pub(crate) use portable::SINGLE as REGISTERS;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use x86_single::SINGLE as REGISTERS;
 
-/// The single compression on vectors, which only [`neon::KERNEL`] holds.
-#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
-mod neon_single {
-    use super::{Block, Single, Words};
-
-    pub(super) const SINGLE: Single = Single {
-        compress,
-        output,
-        absorb,
-    };
-
-    fn compress(cv: &Words, m: &[u32; 16], counter: u64, length: u32, flags: u32) -> Words {
-        // SAFETY: the function needs only `neon`. This wrapper escapes only
-        // through `neon::KERNEL`, which `super::kernel` hands out once `has!`
-        // has established that feature.
-        unsafe { crate::neon::compress(cv, m, counter, length, flags) }
-    }
-
-    fn output(cv: &Words, m: &[u32; 16], counter: u64, length: u32, flags: u32) -> [u32; 16] {
-        // SAFETY: as in `compress`: `neon` is established before
-        // `neon::KERNEL` is handed out, and the function needs nothing else.
-        unsafe { crate::neon::output(cv, m, counter, length, flags) }
-    }
-
-    fn absorb(cv: &mut Words, blocks: &[Block], counter: u64, flags: u32, start: u32) {
-        // SAFETY: as in `compress`: `neon` is established before
-        // `neon::KERNEL` is handed out, and the function needs nothing else.
-        unsafe { crate::neon::absorb(cv, blocks, counter, flags, start) }
-    }
-}
-
 /// WebAssembly states its features in the build, so these calls are safe.
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 static SIMD128: Kernel = Kernel {
     single: portable::SINGLE,
     lanes: Some(Lanes {
         width: crate::simd128::WIDTH,
+        alone: crate::simd128::ALONE,
+        cost: Cost::SIMD128,
         tree: crate::simd128::tree,
         messages: crate::simd128::messages,
         expand: crate::simd128::expand,

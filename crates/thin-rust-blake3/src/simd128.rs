@@ -109,4 +109,4 @@ fn load_block(blocks: &[&Block; 4]) -> [V; 16] {
 }
 
 crate::lanes::finish_on_registers!("simd128");
-crate::lanes::lanes!("simd128", 4);
+crate::lanes::lanes!("simd128", 4, 2240);

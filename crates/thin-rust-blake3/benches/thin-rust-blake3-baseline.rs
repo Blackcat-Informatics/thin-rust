@@ -9,6 +9,8 @@
 //! - `blake3/<path>/<bytes>` hashes at once, as do `blake3/hash/<bytes>` and
 //!   `blake3/keyed_hash/<bytes>`. `blake3/Hasher/<bytes>` and
 //!   `blake3/RecordHasher/<bytes>` take the message in one piece.
+//! - `streaming/<path>/<bytes>` makes a `Hasher` on that path, updates it once
+//!   and takes the digest.
 //! - `output/<path>/<bytes>` reads output from a finished hasher.
 //! - `batch-of-<count>/<path>/<bytes>` hashes that many messages of that length,
 //!   as does `batch-of-<count>/hash_batch/<bytes>`.
@@ -22,13 +24,20 @@ use thin_rust_testkit::bench::{
     Bench, BenchmarkGroup, BenchmarkId, Throughput, bench_group, bench_main, black_box,
 };
 
-const LENGTHS: [usize; 11] = [
+/// Those between one and four chunks, and past four, lie where a path changes
+/// from one compression at a time to its lanes.
+const LENGTHS: [usize; 16] = [
     64,
     256,
     1024,
     1025,
+    1536,
     2048,
+    2560,
+    2752,
+    3072,
     4096,
+    5120,
     8192,
     16_384,
     65_536,
@@ -81,10 +90,30 @@ fn messages(c: &mut Bench) {
     group.finish();
 }
 
+fn streaming(c: &mut Bench) {
+    let message = message(4096);
+    let mut group = group(c, "streaming");
+    for len in [64, 4096] {
+        let input = &message[..len];
+        group.throughput(Throughput::Bytes(len as u64));
+        for path in Blake3Backend::all_available() {
+            group.bench_with_input(BenchmarkId::new(path.name(), len), input, |b, input| {
+                b.iter(|| {
+                    let mut hasher: Option<Streaming<16384>> = path.streaming();
+                    hasher
+                        .as_mut()
+                        .map(|hasher| hasher.update(black_box(input)).finalize())
+                });
+            });
+        }
+    }
+    group.finish();
+}
+
 fn output(c: &mut Bench) {
     let mut out = vec![0; 1 << 20];
     let mut group = group(c, "output");
-    for len in [64, 128, 256, 1024, 65_536, 1 << 20] {
+    for len in [64, 128, 192, 256, 1024, 65_536, 1 << 20] {
         group.throughput(Throughput::Bytes(len as u64));
         for path in Blake3Backend::all_available() {
             let Some(mut hasher) = path.streaming::<1024>() else {
@@ -123,5 +152,5 @@ fn batches(c: &mut Bench) {
     }
 }
 
-bench_group!(benches, messages, output, batches);
+bench_group!(benches, messages, streaming, output, batches);
 bench_main!(benches);

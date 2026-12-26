@@ -13,6 +13,8 @@ publish.workspace = true
 readme = "README.md"
 keywords = ["blake3", "hash", "xof", "no-std", "no-alloc"]
 categories = ["cryptography", "algorithms", "no-std", "no-std::no-alloc"]
+# The official vectors are data under a license of their own, and these tests read them.
+exclude = ["tests/known_answers.rs", "tests/support/"]
 
 [features]
 default = ["std"]

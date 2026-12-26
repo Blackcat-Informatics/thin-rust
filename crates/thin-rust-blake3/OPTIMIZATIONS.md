@@ -10,16 +10,19 @@ See the [README](README.md) for the items.
 
 ## Automatic
 
-- From two chunks on, chunks run side by side: sixteen with AVX-512, eight with
-  AVX2, four with SSE2 or NEON. The standard library detects the features once,
-  and each later call reads its stored answer.
+- Chunks run side by side: sixteen with AVX-512, eight with AVX2, four with SSE2,
+  NEON or `simd128`. The standard library detects the features once, and each
+  later call reads its stored answer.
+- A group of lanes costs the same for one chunk as for all of them. The few
+  chunks of a short message, and of the end of a long one, therefore run one
+  after the other.
 - A tree of two to four chunks fills few lanes. AVX-512 then holds each chunk in
   a quarter of its vectors, and AVX2 uses 128-bit vectors.
-- A single compression runs on the general registers of x86-64 and of
-  WebAssembly. No vector form was faster there.
+- A single compression runs on the general registers of every target. No vector
+  form was faster on one.
 - Whole subtrees are read where they lie. A hasher copies only what is left
   after the last one.
-- Output of two blocks or more is computed side by side.
+- Output is computed side by side from two blocks on, and from three on Arm.
 - `hash_batch` weighs each group of messages. It runs them in lanes when that is
   faster, and one after the other otherwise.
 
@@ -48,39 +51,63 @@ These are medians in nanoseconds for one call, with the least and the greatest
 of 25 batches in brackets. The build is release for the default `x86-64`
 target, set with `RUSTFLAGS="-C target-cpu=x86-64"`.
 
-| Operation | 64 bytes | 1 KiB | 2 KiB | 4 KiB | 16 KiB | 64 KiB | 1 MiB | 16 MiB |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `X86Avx512` | 87 (58 to 114) | 958 (852 to 1,499) | 2,027 (1,954 to 2,218) | 2,169 (2,083 to 2,997) | 2,581 (2,521 to 2,947) | 9,030 (8,946 to 10,644) | 160,085 (146,680 to 190,995) | 3,573,390 (3,102,854 to 7,005,730) |
-| `X86Avx2` | 76 (55 to 123) | 1,113 (936 to 1,498) | 3,001 (2,920 to 3,583) | 3,171 (3,109 to 3,403) | 6,158 (5,958 to 6,753) | 23,288 (22,907 to 31,681) | 382,390 (366,490 to 437,253) | 7,485,281 (7,274,547 to 10,091,764) |
-| `X86Sse2` | 66 (56 to 123) | 1,140 (993 to 1,689) | 3,040 (2,961 to 4,574) | 3,170 (2,931 to 3,310) | 11,973 (11,464 to 13,796) | 46,253 (45,637 to 54,164) | 807,969 (741,272 to 929,069) | 13,665,799 (12,167,783 to 19,464,510) |
-| `Portable` | 67 (58 to 84) | 1,699 (1,127 to 1,980) | 3,169 (2,677 to 4,071) | 6,441 (5,677 to 8,154) | 23,827 (21,953 to 33,822) | 106,852 (90,271 to 131,949) | 1,431,451 (1,409,340 to 1,922,557) | 27,083,476 (22,903,009 to 38,070,863) |
-| `hash` | 71 (57 to 118) | 1,528 (1,407 to 2,106) | 2,012 (1,956 to 2,575) | 2,258 (2,096 to 2,789) | 2,615 (2,524 to 3,346) | 9,236 (8,948 to 10,927) | 152,529 (147,150 to 185,710) | 3,328,986 (2,860,829 to 5,088,211) |
-| `keyed_hash` | 65 (57 to 125) | 1,328 (1,264 to 1,573) | 2,055 (1,963 to 2,599) | 2,171 (2,091 to 3,375) | 2,635 (2,549 to 3,401) | 9,385 (8,957 to 11,028) | 149,712 (146,090 to 172,539) | 3,652,633 (2,997,152 to 8,254,953) |
-| `Hasher`, one `update` | 147 (124 to 229) | 1,712 (1,373 to 2,278) | 2,136 (2,071 to 2,401) | 2,281 (2,207 to 3,055) | 2,679 (2,640 to 3,951) | 9,840 (9,357 to 12,357) | 151,465 (146,760 to 167,060) | 4,466,304 (3,522,726 to 7,303,100) |
-| `RecordHasher`, one `update` | 100 (77 to 123) | 1,329 (1,295 to 1,893) | 2,045 (1,995 to 2,339) | 2,207 (2,128 to 2,436) | 3,904 (2,567 to 4,569) | 9,953 (9,354 to 11,410) | 155,297 (148,129 to 187,529) | 4,481,468 (3,363,732 to 7,985,986) |
+| Operation | 64 bytes | 1 KiB | 1,025 bytes | 2 KiB | 4 KiB | 16 KiB | 64 KiB | 1 MiB | 16 MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `X86Avx512` | 116 (80 to 131) | 2,044 (1,803 to 2,572) | 2,007 (1,458 to 3,835) | 2,059 (1,932 to 2,365) | 2,177 (2,122 to 2,658) | 2,725 (2,570 to 3,251) | 8,514 (7,362 to 11,010) | 146,912 (110,847 to 288,284) | 5,957,506 (4,623,464 to 7,391,959) |
+| `X86Avx2` | 104 (80 to 126) | 2,019 (1,898 to 2,174) | 2,265 (1,645 to 6,152) | 3,059 (2,977 to 3,540) | 3,225 (3,018 to 4,689) | 6,413 (6,260 to 6,601) | 18,365 (16,253 to 21,493) | 312,510 (280,652 to 408,475) | 10,640,193 (8,629,279 to 13,600,787) |
+| `X86Sse2` | 98 (82 to 119) | 1,431 (1,273 to 1,886) | 2,434 (2,227 to 3,271) | 2,985 (2,859 to 3,413) | 3,239 (3,041 to 3,476) | 14,024 (11,499 to 18,071) | 40,346 (36,655 to 65,492) | 588,118 (531,337 to 676,010) | 13,363,964 (11,398,439 to 29,533,908) |
+| `Portable` | 115 (84 to 139) | 2,023 (1,845 to 3,639) | 2,115 (1,518 to 2,895) | 3,406 (2,662 to 5,232) | 8,426 (7,580 to 10,727) | 30,986 (21,802 to 41,229) | 113,472 (71,744 to 144,598) | 1,202,571 (1,116,311 to 1,476,930) | 28,929,428 (17,272,277 to 47,639,548) |
+| `hash` | 82 (79 to 119) | 2,029 (1,255 to 2,913) | 2,238 (1,494 to 4,622) | 2,041 (1,949 to 2,415) | 2,161 (2,083 to 2,530) | 2,590 (2,509 to 2,845) | 8,110 (7,124 to 10,039) | 145,035 (136,336 to 256,664) | 5,243,099 (3,038,831 to 6,123,940) |
+| `keyed_hash` | 126 (81 to 147) | 2,329 (1,775 to 3,407) | 2,340 (1,601 to 2,936) | 2,023 (1,970 to 2,129) | 2,359 (2,122 to 3,097) | 2,596 (2,513 to 2,950) | 9,589 (8,379 to 15,373) | 135,927 (121,799 to 159,777) | 4,316,830 (3,510,936 to 5,659,516) |
+| `Hasher`, one `update` | 190 (187 to 282) | 1,786 (1,396 to 2,358) | 1,782 (1,545 to 2,773) | 2,193 (2,078 to 2,390) | 2,430 (2,286 to 3,600) | 2,905 (2,735 to 3,311) | 11,431 (7,562 to 18,616) | 182,830 (137,508 to 227,324) | 4,695,422 (4,207,053 to 6,421,566) |
+| `RecordHasher`, one `update` | 135 (105 to 241) | 1,615 (1,286 to 2,500) | 2,380 (1,703 to 2,549) | 2,035 (1,960 to 2,188) | 2,267 (2,139 to 3,320) | 2,265 (2,071 to 3,159) | 7,439 (7,088 to 8,140) | 168,879 (153,533 to 237,998) | 4,602,057 (3,102,636 to 5,132,589) |
 
 A build for a newer processor changes the code of each path. These are the
 medians of a build for the processor of the machine, `target-cpu=native`.
 
-| Path | 64 bytes | 1 KiB | 2 KiB | 4 KiB | 16 KiB | 64 KiB | 1 MiB | 16 MiB |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `X86Avx512` | 58 | 1,173 | 2,178 | 2,136 | 2,635 | 9,627 | 155,744 | 2,912,574 |
-| `X86Avx2` | 64 | 1,396 | 2,291 | 2,366 | 4,758 | 17,701 | 287,833 | 6,172,629 |
-| `X86Sse2` | 65 | 1,116 | 2,251 | 3,621 | 8,846 | 34,589 | 564,944 | 9,552,331 |
-| `Portable` | 69 | 1,132 | 3,574 | 6,055 | 28,749 | 101,423 | 1,500,834 | 28,334,491 |
+| Path | 64 bytes | 1 KiB | 1,025 bytes | 2 KiB | 4 KiB | 16 KiB | 64 KiB | 1 MiB | 16 MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `X86Avx512` | 76 | 1,270 | 1,536 | 1,948 | 1,924 | 2,715 | 12,775 | 171,876 | 7,258,159 |
+| `X86Avx2` | 84 | 1,272 | 1,457 | 1,851 | 2,082 | 4,937 | 18,399 | 296,189 | 10,165,654 |
+| `X86Sse2` | 92 | 1,326 | 1,647 | 1,991 | 1,998 | 9,106 | 34,947 | 564,797 | 10,451,444 |
+| `Portable` | 103 | 1,473 | 1,500 | 2,224 | 6,309 | 30,102 | 116,174 | 1,977,228 | 35,850,914 |
 
-The time of a kernel moves in steps. A message of 1,025 bytes costs AVX-512
+The time of a kernel moves in steps. A message of 1,281 bytes costs AVX-512
 about as much as one of 4 KiB.
+
+### Where the lanes start
+
+A group of lanes that is mostly idle takes longer than its chunks one after the
+other. These are the most bytes that a path hashes one chunk at a time, as a
+whole message or as the end of a long one:
+
+| Path | Bytes | A group costs as much as |
+| --- | --- | --- |
+| `X86Avx512` | 1,280 | 24 blocks alone |
+| `X86Avx2`, `X86Sse2` | 1,536 | 25 to 35 blocks alone |
+| `Wasm32Simd128` | 2,240 | 34 blocks alone |
+| `Aarch64Neon` | 2,688 | 40 blocks alone |
+
+Timed in alternating pairs against `Portable`, a message of 1,025 bytes takes
+0.97 to 1.00 of its time on every path of x86-64 and on WebAssembly. In lanes
+alone it took 1.16 to 1.86 times as long on x86-64 and 1.70 on WebAssembly.
+Against the source of the move, whose lanes take every message of more than one
+chunk, it takes 0.49 to 0.73. The ends of longer messages gain as well: 9 KiB
+takes `X86Avx2` 0.76 to 0.81 of the time of the source.
+
+The size is a compromise between builds. At 1,792 bytes the four lanes of the
+default build take 1.06 to 1.16 times as long as `Portable`, with quartiles from
+0.92 to 1.24, and those of the `native` build 0.80 to 0.94.
 
 The next table has output of any length, read from a finished hasher in the
 default build.
 
 | Path | 64 bytes | 128 bytes | 256 bytes | 1 KiB | 64 KiB | 1 MiB |
 | --- | --- | --- | --- | --- | --- | --- |
-| `X86Avx512` | 96 (82 to 150) | 148 (145 to 165) | 162 (151 to 191) | 287 (268 to 352) | 18,170 (17,056 to 23,326) | 303,271 (268,783 to 400,807) |
-| `X86Avx2` | 104 (81 to 132) | 177 (172 to 214) | 181 (177 to 219) | 404 (384 to 499) | 24,687 (24,122 to 28,444) | 435,678 (400,270 to 535,161) |
-| `X86Sse2` | 95 (82 to 123) | 183 (174 to 221) | 187 (178 to 213) | 783 (726 to 1,064) | 45,013 (44,036 to 55,759) | 737,206 (715,080 to 816,824) |
-| `Portable` | 108 (87 to 145) | 187 (167 to 267) | 382 (327 to 532) | 1,357 (1,270 to 1,924) | 85,724 (80,257 to 125,086) | 1,320,783 (1,282,946 to 1,492,801) |
+| `X86Avx512` | 134 (116 to 173) | 171 (155 to 247) | 188 (172 to 467) | 361 (292 to 675) | 22,755 (20,632 to 36,204) | 329,402 (275,089 to 425,912) |
+| `X86Avx2` | 129 (102 to 219) | 191 (180 to 338) | 193 (183 to 230) | 492 (413 to 1,089) | 28,009 (25,854 to 38,282) | 461,274 (433,207 to 860,076) |
+| `X86Sse2` | 117 (115 to 218) | 196 (187 to 292) | 185 (175 to 213) | 732 (713 to 827) | 48,707 (45,694 to 50,477) | 765,009 (731,474 to 860,189) |
+| `Portable` | 133 (111 to 257) | 259 (218 to 306) | 415 (318 to 542) | 1,663 (1,309 to 2,572) | 125,286 (102,190 to 140,371) | 2,152,268 (1,844,780 to 2,469,082) |
 
 ### Batches
 
@@ -89,59 +116,60 @@ that names a path runs every group in its lanes. `hash_batch` chooses.
 
 | Message | Path | 1 | 2 | 3 | 4 | 8 | 16 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 32 bytes | `X86Avx512` | 316 (256 to 349) | 203 (190 to 259) | 220 (179 to 280) | 330 (268 to 422) | 299 (279 to 428) | 344 (311 to 477) |
-| 32 bytes | `X86Avx2` | 236 (228 to 256) | 199 (171 to 287) | 205 (171 to 238) | 266 (247 to 299) | 277 (273 to 366) | 556 (539 to 735) |
-| 32 bytes | `X86Sse2` | 225 (219 to 294) | 205 (169 to 237) | 190 (173 to 268) | 245 (233 to 313) | 471 (450 to 589) | 929 (901 to 1,212) |
-| 32 bytes | `Portable` | 98 (89 to 140) | 144 (124 to 197) | 182 (179 to 278) | 338 (331 to 499) | 749 (653 to 1,853) | 1,961 (1,744 to 2,321) |
-| 32 bytes | `hash_batch` | 142 (96 to 184) | 141 (122 to 196) | 270 (197 to 302) | 281 (270 to 371) | 304 (291 to 419) | 330 (319 to 599) |
-| 200 bytes | `X86Avx512` | 692 (648 to 814) | 489 (446 to 639) | 689 (657 to 820) | 713 (657 to 805) | 735 (675 to 838) | 707 (699 to 809) |
-| 200 bytes | `X86Avx2` | 764 (751 to 915) | 653 (562 to 747) | 787 (756 to 1,062) | 773 (754 to 935) | 800 (783 to 970) | 1,629 (1,583 to 1,856) |
-| 200 bytes | `X86Sse2` | 781 (705 to 906) | 561 (488 to 642) | 793 (726 to 902) | 788 (747 to 882) | 1,526 (1,474 to 1,805) | 3,422 (2,902 to 4,763) |
-| 200 bytes | `Portable` | 362 (341 to 672) | 531 (482 to 745) | 1,044 (1,001 to 1,439) | 1,389 (1,332 to 2,023) | 3,009 (2,679 to 3,644) | 6,390 (5,306 to 9,645) |
-| 200 bytes | `hash_batch` | 374 (331 to 526) | 530 (468 to 612) | 675 (657 to 742) | 726 (660 to 792) | 803 (690 to 1,342) | 829 (713 to 1,225) |
-| 1,024 bytes | `X86Avx512` | 1,709 (1,579 to 2,134) | 1,680 (1,598 to 1,976) | 2,353 (2,218 to 2,587) | 2,511 (2,263 to 5,043) | 2,330 (2,231 to 2,732) | 2,416 (2,261 to 2,847) |
-| 1,024 bytes | `X86Avx2` | 2,339 (1,962 to 3,245) | 2,244 (2,065 to 2,398) | 2,981 (2,877 to 3,517) | 2,867 (2,828 to 2,982) | 2,931 (2,794 to 3,773) | 5,718 (5,505 to 14,736) |
-| 1,024 bytes | `X86Sse2` | 2,405 (1,998 to 3,773) | 2,235 (1,962 to 2,476) | 2,794 (2,715 to 3,294) | 2,932 (2,724 to 3,335) | 5,606 (5,429 to 11,066) | 10,965 (10,802 to 12,488) |
-| 1,024 bytes | `Portable` | 1,320 (896 to 2,097) | 2,159 (1,910 to 2,974) | 4,158 (3,907 to 5,448) | 5,678 (5,232 to 7,870) | 10,923 (10,366 to 14,871) | 21,339 (20,720 to 34,787) |
-| 1,024 bytes | `hash_batch` | 1,338 (972 to 1,506) | 1,742 (1,468 to 2,316) | 2,232 (2,211 to 2,818) | 2,342 (2,211 to 2,717) | 2,272 (2,234 to 2,980) | 2,323 (2,274 to 5,210) |
-| 4,096 bytes | `X86Avx512` | 7,030 (6,512 to 10,225) | 7,182 (5,863 to 8,604) | 9,090 (8,987 to 10,021) | 9,121 (8,897 to 15,155) | 9,295 (9,016 to 25,239) | 9,314 (9,218 to 11,165) |
-| 4,096 bytes | `X86Avx2` | 9,261 (8,393 to 11,484) | 8,582 (8,312 to 9,300) | 11,919 (11,710 to 12,748) | 11,943 (11,628 to 13,554) | 11,410 (11,266 to 12,458) | 23,749 (22,900 to 24,164) |
-| 4,096 bytes | `X86Sse2` | 8,874 (8,324 to 10,573) | 8,387 (8,081 to 9,517) | 11,393 (11,277 to 13,036) | 12,470 (11,609 to 15,536) | 23,807 (22,629 to 29,340) | 45,571 (45,143 to 59,045) |
-| 4,096 bytes | `Portable` | 4,691 (3,984 to 6,327) | 8,141 (7,621 to 13,533) | 17,086 (16,312 to 24,638) | 30,530 (21,657 to 35,768) | 49,490 (43,309 to 85,163) | 98,258 (86,710 to 144,262) |
-| 4,096 bytes | `hash_batch` | 1,717 (1,428 to 2,093) | 3,061 (2,762 to 3,477) | 6,378 (6,266 to 7,420) | 8,654 (8,399 to 9,677) | 9,167 (9,095 to 10,156) | 9,334 (9,209 to 11,287) |
+| 32 bytes | `X86Avx512` | 296 (254 to 569) | 324 (277 to 382) | 354 (297 to 536) | 322 (313 to 383) | 354 (330 to 400) | 295 (218 to 387) |
+| 32 bytes | `X86Avx2` | 269 (255 to 327) | 306 (265 to 356) | 295 (270 to 366) | 248 (239 to 287) | 307 (273 to 369) | 518 (412 to 727) |
+| 32 bytes | `X86Sse2` | 299 (261 to 406) | 317 (284 to 446) | 329 (299 to 474) | 287 (244 to 340) | 548 (457 to 675) | 827 (704 to 1,100) |
+| 32 bytes | `Portable` | 149 (94 to 255) | 258 (178 to 330) | 393 (276 to 497) | 354 (334 to 525) | 785 (660 to 1,000) | 1,282 (983 to 1,824) |
+| 32 bytes | `hash_batch` | 142 (107 to 170) | 305 (242 to 390) | 347 (312 to 512) | 331 (313 to 449) | 354 (328 to 407) | 312 (251 to 457) |
+| 200 bytes | `X86Avx512` | 686 (635 to 725) | 862 (726 to 1,016) | 744 (679 to 1,753) | 711 (690 to 796) | 738 (709 to 791) | 569 (530 to 809) |
+| 200 bytes | `X86Avx2` | 881 (810 to 1,313) | 941 (818 to 1,430) | 904 (872 to 1,611) | 806 (753 to 970) | 895 (844 to 998) | 1,321 (1,108 to 1,570) |
+| 200 bytes | `X86Sse2` | 914 (801 to 1,412) | 893 (782 to 1,303) | 885 (798 to 1,309) | 830 (729 to 986) | 1,649 (1,474 to 1,872) | 2,516 (2,299 to 3,535) |
+| 200 bytes | `Portable` | 521 (340 to 794) | 1,067 (744 to 1,889) | 1,639 (1,372 to 2,919) | 1,628 (1,365 to 2,458) | 3,485 (2,952 to 4,171) | 4,727 (4,113 to 5,898) |
+| 200 bytes | `hash_batch` | 562 (469 to 744) | 734 (707 to 1,018) | 747 (722 to 1,093) | 740 (698 to 1,061) | 777 (717 to 838) | 635 (572 to 731) |
+| 1,024 bytes | `X86Avx512` | 2,255 (2,191 to 3,252) | 2,461 (2,217 to 5,794) | 2,353 (2,242 to 3,293) | 2,285 (2,242 to 2,440) | 2,310 (2,237 to 2,436) | 1,900 (1,726 to 2,851) |
+| 1,024 bytes | `X86Avx2` | 2,994 (2,799 to 4,247) | 3,050 (2,914 to 5,841) | 2,960 (2,787 to 3,272) | 2,959 (2,866 to 3,451) | 2,936 (2,754 to 3,328) | 4,647 (4,208 to 6,220) |
+| 1,024 bytes | `X86Sse2` | 3,058 (2,856 to 3,769) | 2,918 (2,673 to 3,124) | 3,050 (2,843 to 3,849) | 2,864 (2,700 to 3,223) | 5,751 (5,458 to 6,495) | 9,077 (8,226 to 12,741) |
+| 1,024 bytes | `Portable` | 1,493 (1,298 to 1,915) | 2,860 (2,602 to 3,838) | 4,819 (3,981 to 7,446) | 5,911 (5,160 to 7,643) | 12,583 (10,438 to 15,981) | 17,959 (16,127 to 24,740) |
+| 1,024 bytes | `hash_batch` | 1,350 (1,265 to 2,015) | 2,334 (2,206 to 2,548) | 2,312 (2,188 to 2,784) | 2,348 (2,232 to 2,749) | 2,315 (1,510 to 2,582) | 1,952 (1,791 to 2,294) |
+| 4,096 bytes | `X86Avx512` | 8,989 (8,767 to 9,448) | 9,440 (9,211 to 12,564) | 9,262 (8,867 to 9,969) | 9,246 (9,059 to 10,139) | 7,539 (6,736 to 9,139) | 7,427 (7,108 to 10,067) |
+| 4,096 bytes | `X86Avx2` | 12,096 (11,894 to 12,972) | 12,483 (12,122 to 15,847) | 12,284 (11,826 to 13,262) | 12,335 (11,951 to 13,315) | 9,312 (8,673 to 12,543) | 19,713 (16,747 to 26,603) |
+| 4,096 bytes | `X86Sse2` | 11,903 (11,240 to 15,430) | 12,444 (11,940 to 15,793) | 11,976 (11,267 to 14,411) | 11,961 (11,235 to 14,040) | 19,204 (17,320 to 21,476) | 37,016 (34,123 to 49,173) |
+| 4,096 bytes | `Portable` | 5,711 (5,407 to 13,667) | 17,073 (15,795 to 21,502) | 18,933 (16,507 to 23,177) | 26,497 (21,822 to 32,718) | 37,470 (33,855 to 50,105) | 80,874 (66,982 to 96,659) |
+| 4,096 bytes | `hash_batch` | 2,137 (2,092 to 2,315) | 4,422 (4,295 to 6,002) | 6,396 (6,221 to 7,069) | 8,685 (8,289 to 10,690) | 7,461 (7,101 to 8,533) | 7,874 (7,209 to 10,529) |
 
 The same in the `native` build, medians alone.
 
 | Message | Path | 1 | 2 | 3 | 4 | 8 | 16 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 32 bytes | `X86Avx512` | 273 | 227 | 204 | 281 | 349 | 335 |
-| 32 bytes | `X86Avx2` | 204 | 146 | 154 | 213 | 245 | 540 |
-| 32 bytes | `X86Sse2` | 194 | 167 | 171 | 197 | 452 | 879 |
-| 32 bytes | `Portable` | 87 | 183 | 206 | 351 | 956 | 1,273 |
-| 32 bytes | `hash_batch` | 89 | 131 | 222 | 313 | 367 | 326 |
-| 200 bytes | `X86Avx512` | 677 | 515 | 579 | 748 | 808 | 709 |
-| 200 bytes | `X86Avx2` | 570 | 471 | 433 | 609 | 657 | 1,282 |
-| 200 bytes | `X86Sse2` | 629 | 442 | 474 | 616 | 1,225 | 2,442 |
-| 200 bytes | `Portable` | 359 | 741 | 1,058 | 1,569 | 3,832 | 7,014 |
-| 200 bytes | `hash_batch` | 354 | 515 | 734 | 763 | 734 | 868 |
-| 1,024 bytes | `X86Avx512` | 2,377 | 1,747 | 2,304 | 2,313 | 2,435 | 2,441 |
-| 1,024 bytes | `X86Avx2` | 2,107 | 1,489 | 2,757 | 2,094 | 2,216 | 4,640 |
-| 1,024 bytes | `X86Sse2` | 2,145 | 1,787 | 2,075 | 2,118 | 4,135 | 8,349 |
-| 1,024 bytes | `Portable` | 956 | 2,090 | 4,782 | 5,541 | 16,257 | 23,068 |
-| 1,024 bytes | `hash_batch` | 1,060 | 1,713 | 2,251 | 2,363 | 2,461 | 2,556 |
-| 4,096 bytes | `X86Avx512` | 7,336 | 7,760 | 9,535 | 9,579 | 9,938 | 9,662 |
-| 4,096 bytes | `X86Avx2` | 6,633 | 6,768 | 8,508 | 8,777 | 8,960 | 18,284 |
-| 4,096 bytes | `X86Sse2` | 6,439 | 6,231 | 8,598 | 8,947 | 17,746 | 34,625 |
-| 4,096 bytes | `Portable` | 4,710 | 7,834 | 18,983 | 22,494 | 57,716 | 99,188 |
-| 4,096 bytes | `hash_batch` | 1,695 | 3,395 | 6,529 | 8,653 | 10,219 | 10,515 |
+| 32 bytes | `X86Avx512` | 288 | 316 | 276 | 284 | 351 | 295 |
+| 32 bytes | `X86Avx2` | 212 | 226 | 210 | 203 | 291 | 493 |
+| 32 bytes | `X86Sse2` | 225 | 228 | 206 | 219 | 450 | 787 |
+| 32 bytes | `Portable` | 115 | 232 | 289 | 419 | 773 | 1,258 |
+| 32 bytes | `hash_batch` | 116 | 225 | 253 | 327 | 325 | 323 |
+| 200 bytes | `X86Avx512` | 722 | 863 | 642 | 730 | 738 | 837 |
+| 200 bytes | `X86Avx2` | 569 | 609 | 489 | 589 | 653 | 1,224 |
+| 200 bytes | `X86Sse2` | 602 | 611 | 501 | 587 | 1,175 | 2,410 |
+| 200 bytes | `Portable` | 484 | 983 | 1,073 | 1,855 | 2,921 | 6,751 |
+| 200 bytes | `hash_batch` | 457 | 757 | 619 | 749 | 728 | 711 |
+| 1,024 bytes | `X86Avx512` | 2,449 | 2,373 | 2,228 | 2,429 | 2,259 | 2,448 |
+| 1,024 bytes | `X86Avx2` | 2,108 | 2,117 | 1,544 | 2,189 | 2,147 | 4,268 |
+| 1,024 bytes | `X86Sse2` | 2,054 | 2,117 | 1,837 | 2,073 | 4,157 | 8,391 |
+| 1,024 bytes | `Portable` | 1,777 | 3,548 | 4,752 | 7,147 | 10,563 | 20,800 |
+| 1,024 bytes | `hash_batch` | 1,684 | 2,351 | 2,198 | 2,454 | 2,342 | 2,288 |
+| 4,096 bytes | `X86Avx512` | 9,789 | 8,759 | 8,723 | 9,733 | 9,163 | 9,426 |
+| 4,096 bytes | `X86Avx2` | 8,459 | 7,736 | 8,290 | 8,656 | 8,672 | 17,537 |
+| 4,096 bytes | `X86Sse2` | 8,769 | 7,464 | 7,882 | 8,950 | 16,826 | 33,779 |
+| 4,096 bytes | `Portable` | 7,686 | 12,665 | 20,120 | 31,407 | 45,382 | 117,625 |
+| 4,096 bytes | `hash_batch` | 2,323 | 3,856 | 6,084 | 9,012 | 9,601 | 9,990 |
 
 A group of messages costs the lanes as much as its longest message, however few
 there are. A message of more than one chunk also fills lanes alone. `hash_batch`
 therefore takes the lanes when four times the cost of the messages alone is at
-least seven times the blocks of the longest and four more. The cost alone is the
-number of blocks, or 24 for a message of more than one chunk. That gives lanes
-to three messages of one block, to two of four or sixteen blocks, and to five of
-4 KiB.
+least `B` times the blocks of the longest and four more. The cost alone is the
+number of blocks, or `M` for a message that is long enough for the lanes. `B` and
+`M` are 7 and 24 on x86-64, 9 and 37 on WebAssembly, and 10 and 42 on Arm. On
+x86-64 that gives lanes to three messages of one block, to two of four or sixteen
+blocks, and to five of 4 KiB. The other two take four, three and four.
 
 ### What each kernel gains
 
@@ -177,27 +205,27 @@ the module once without and once with `simd128`.
 
 | Operation | No `simd128`, `Portable` | With `simd128`, `Portable` | With `simd128`, `Wasm32Simd128` |
 | --- | --- | --- | --- |
-| `hash`, 64 bytes | 99 (92 to 119) | 92 (91 to 112) | 101 (73 to 123) |
-| `hash`, 1 KiB | 1,958 (1,646 to 2,482) | 1,936 (1,462 to 2,368) | 1,375 (1,030 to 1,920) |
-| `hash`, 2 KiB | 3,168 (2,975 to 3,659) | 3,942 (3,908 to 4,399) | 3,159 (2,612 to 4,536) |
-| `hash`, 3 KiB | 4,609 (4,489 to 5,516) | 4,706 (4,439 to 6,643) | 4,320 (2,320 to 4,632) |
-| `hash`, 4 KiB | 6,517 (6,033 to 7,883) | 6,317 (5,943 to 8,916) | 4,951 (4,412 to 5,193) |
-| `hash`, 16 KiB | 28,579 (24,623 to 48,713) | 25,533 (24,006 to 43,303) | 9,382 (9,167 to 10,801) |
-| `hash`, 64 KiB | 122,016 (99,073 to 165,190) | 123,349 (75,108 to 170,205) | 38,111 (36,534 to 42,599) |
-| `hash`, 1 MiB | 2,420,239 (1,596,693 to 4,410,881) | 1,358,738 (1,320,519 to 2,223,010) | 621,146 (569,937 to 965,094) |
-| Output, 64 bytes | 110 (102 to 197) | 118 (86 to 177) | 103 (74 to 171) |
-| Output, 1 KiB | 1,738 (1,548 to 2,434) | 1,553 (1,143 to 2,237) | 761 (556 to 993) |
-| Output, 64 KiB | 104,714 (98,050 to 138,451) | 81,703 (77,008 to 130,843) | 44,166 (39,242 to 62,667) |
-| 2 messages of 32 bytes | 196 (184 to 238) | 161 (147 to 201) | 287 (253 to 392) |
-| 4 messages of 32 bytes | 373 (362 to 435) | 395 (286 to 531) | 298 (264 to 353) |
-| 2 messages of 1,024 bytes | 3,351 (2,918 to 4,716) | 3,298 (2,221 to 5,160) | 2,719 (2,601 to 3,593) |
-| 4 messages of 1,024 bytes | 7,864 (5,824 to 10,955) | 4,266 (3,888 to 5,151) | 2,859 (2,476 to 6,414) |
-| 2 messages of 4,096 bytes | 16,115 (12,166 to 32,900) | 8,743 (8,163 to 10,408) | 12,331 (9,347 to 20,289) |
-| 4 messages of 4,096 bytes | 36,291 (26,973 to 38,849) | 18,674 (17,136 to 26,889) | 11,081 (10,722 to 13,672) |
+| `hash`, 64 bytes | 122 (121 to 574) | 95 (92 to 138) | 96 (93 to 126) |
+| `hash`, 1 KiB | 1,952 (1,928 to 3,183) | 1,508 (1,421 to 1,796) | 1,777 (1,440 to 2,600) |
+| `hash`, 2 KiB | 3,551 (3,056 to 5,116) | 3,976 (2,963 to 4,570) | 2,984 (2,960 to 4,673) |
+| `hash`, 3 KiB | 6,600 (4,898 to 7,358) | 4,541 (4,415 to 6,352) | 3,328 (3,308 to 3,717) |
+| `hash`, 4 KiB | 6,214 (6,138 to 10,719) | 5,979 (5,915 to 7,684) | 3,381 (3,346 to 3,881) |
+| `hash`, 16 KiB | 32,350 (24,716 to 37,028) | 24,708 (24,144 to 28,734) | 13,692 (13,357 to 15,419) |
+| `hash`, 64 KiB | 134,212 (130,355 to 164,027) | 97,772 (96,052 to 128,816) | 53,648 (52,807 to 70,283) |
+| `hash`, 1 MiB | 2,087,851 (1,586,107 to 2,889,761) | 1,586,967 (1,554,205 to 2,232,089) | 840,043 (825,360 to 924,031) |
+| Output, 64 bytes | 103 (103 to 111) | 105 (100 to 136) | 108 (102 to 143) |
+| Output, 1 KiB | 1,581 (1,562 to 2,295) | 2,071 (2,032 to 2,566) | 1,022 (774 to 1,081) |
+| Output, 64 KiB | 100,675 (99,364 to 160,891) | 131,134 (128,687 to 146,509) | 64,845 (63,983 to 91,800) |
+| 2 messages of 32 bytes | 191 (189 to 296) | 252 (249 to 320) | 312 (289 to 465) |
+| 4 messages of 32 bytes | 376 (371 to 495) | 498 (490 to 681) | 312 (296 to 439) |
+| 2 messages of 1,024 bytes | 2,958 (2,950 to 3,349) | 3,797 (3,742 to 4,690) | 3,287 (3,119 to 3,874) |
+| 4 messages of 1,024 bytes | 5,980 (5,880 to 9,469) | 7,146 (5,847 to 8,837) | 3,223 (3,138 to 3,527) |
+| 2 messages of 4,096 bytes | 12,292 (12,138 to 16,611) | 13,337 (11,864 to 23,886) | 13,334 (12,979 to 13,889) |
+| 4 messages of 4,096 bytes | 29,656 (24,217 to 40,564) | 29,417 (24,124 to 40,088) | 13,456 (13,110 to 16,129) |
 
-From 16 KiB on, `hash` with the kernel takes a third to a half of the time of the
-portable path. Two messages gain less or lose, because half of the lanes are
-idle.
+From 4 KiB on, `hash` with the kernel takes about half of the time of the portable
+path. Two messages in lanes gain nothing, because half of the lanes are idle, and
+`hash_batch` runs them one after the other.
 
 ### Against the source of the move
 
@@ -205,173 +233,252 @@ The source is the BLAKE3 module of PurRDF at revision
 `ab0828acfe6772b35b4b2999c49739ce26f8eefe`. One program links both and times
 them in 201 alternating pairs of batches, and in 1,001 for 16 MiB. This is the
 median over the pairs of the time here divided by the time there, with the
-quartiles in brackets, so less than one is faster here. The builds are release for `x86-64`, release for
-`native`, and `x86-64` with fat link-time optimization in one codegen unit. Each
-crate chooses its path, or runs the one that the row names.
+quartiles in brackets, so less than one is faster here. The builds are release
+for `x86-64`, release for `native`, and `x86-64` with fat link-time
+optimization in one codegen unit. Each crate chooses its path, or runs the one
+that the row names.
 
 | Operation | Bytes | `x86-64` | `native` | `x86-64`, fat LTO |
 | --- | --- | --- | --- | --- |
-| `hash` | 64 bytes | 0.47 (0.47 to 0.48) | 0.52 (0.51 to 0.58) | 0.48 (0.48 to 0.50) |
-| `hash` | 1 KiB | 0.49 (0.48 to 0.49) | 0.63 (0.59 to 0.77) | 0.49 (0.48 to 0.62) |
-| `hash` | 4 KiB | 0.99 (0.99 to 1.00) | 0.99 (0.99 to 1.00) | 1.00 (0.98 to 1.01) |
-| `hash` | 64 KiB | 0.96 (0.95 to 0.97) | 0.98 (0.97 to 0.99) | 0.96 (0.95 to 0.97) |
-| `hash` | 1 MiB | 0.98 (0.97 to 0.99) | 0.99 (0.98 to 1.00) | 0.97 (0.96 to 0.99) |
-| `hash` | 16 MiB | 0.79 (0.71 to 0.86) | 0.98 (0.94 to 1.00) | 0.92 (0.87 to 0.97) |
-| `keyed_hash` | 64 bytes | 0.50 (0.49 to 0.73) | 0.53 (0.52 to 0.58) | 0.50 (0.50 to 0.52) |
-| `keyed_hash` | 1 KiB | 0.49 (0.49 to 0.49) | 0.60 (0.59 to 0.79) | 0.51 (0.49 to 0.67) |
-| `keyed_hash` | 4 KiB | 1.00 (0.99 to 1.01) | 0.99 (0.98 to 0.99) | 1.00 (0.99 to 1.01) |
-| `keyed_hash` | 64 KiB | 0.96 (0.96 to 0.97) | 0.98 (0.97 to 0.99) | 0.96 (0.95 to 0.97) |
-| `keyed_hash` | 1 MiB | 0.98 (0.97 to 0.99) | 0.99 (0.98 to 1.00) | 0.98 (0.96 to 0.99) |
-| `keyed_hash` | 16 MiB | 0.83 (0.79 to 0.89) | 0.96 (0.91 to 1.01) | 0.95 (0.89 to 1.00) |
-| `Hasher`, parts of 8 KiB | 64 bytes | 1.02 (1.01 to 1.02) | 1.00 (0.97 to 1.02) | 1.08 (1.06 to 1.10) |
-| `Hasher`, parts of 8 KiB | 1 KiB | 1.00 (0.99 to 1.00) | 1.01 (1.00 to 1.03) | 1.01 (0.97 to 1.03) |
-| `Hasher`, parts of 8 KiB | 4 KiB | 0.99 (0.98 to 1.00) | 1.00 (0.99 to 1.01) | 1.01 (1.00 to 1.03) |
-| `Hasher`, parts of 8 KiB | 64 KiB | 0.97 (0.96 to 0.97) | 0.99 (0.98 to 0.99) | 0.98 (0.97 to 0.99) |
-| `Hasher`, parts of 8 KiB | 1 MiB | 0.99 (0.99 to 1.00) | 0.99 (0.99 to 1.00) | 1.00 (0.98 to 1.01) |
-| `Hasher`, parts of 8 KiB | 16 MiB | 1.03 (1.01 to 1.06) | 1.00 (0.96 to 1.04) | 0.99 (0.95 to 1.03) |
-| `RecordHasher` | 64 bytes | 1.02 (1.02 to 1.03) | 1.04 (1.00 to 1.09) | 1.07 (1.04 to 1.10) |
-| `RecordHasher` | 1 KiB | 0.61 (0.60 to 0.61) | 0.66 (0.62 to 0.76) | 0.61 (0.61 to 0.65) |
-| `RecordHasher` | 4 KiB | 1.00 (1.00 to 1.01) | 1.01 (1.00 to 1.01) | 1.01 (1.00 to 1.02) |
-| `RecordHasher` | 64 KiB | 0.96 (0.96 to 0.97) | 0.98 (0.98 to 0.99) | 0.96 (0.94 to 0.96) |
-| `RecordHasher` | 1 MiB | 0.97 (0.97 to 0.98) | 0.99 (0.98 to 1.00) | 0.97 (0.95 to 1.00) |
-| `RecordHasher` | 16 MiB | 0.88 (0.81 to 0.96) | 0.96 (0.90 to 1.01) | 0.91 (0.84 to 0.97) |
-| `hash_xof` of 3 bytes | 64 bytes | 0.97 (0.96 to 0.97) | 0.99 (0.97 to 1.00) | 0.98 (0.96 to 0.99) |
-| `hash_xof` of 3 bytes | 1 KiB | 0.23 (0.23 to 0.23) | 0.20 (0.18 to 0.20) | 0.23 (0.23 to 0.23) |
-| `hash_xof` of 3 bytes | 4 KiB | 0.23 (0.20 to 0.23) | 0.19 (0.19 to 0.20) | 0.22 (0.21 to 0.23) |
-| `hash_xof` of 3 bytes | 64 KiB | 0.23 (0.22 to 0.23) | 0.19 (0.18 to 0.19) | 0.22 (0.20 to 0.23) |
-| `hash_xof` of 3 bytes | 1 MiB | 0.23 (0.21 to 0.23) | 0.19 (0.19 to 0.19) | 0.23 (0.22 to 0.23) |
-| `hash_xof` of 3 bytes | 16 MiB | 0.34 (0.32 to 0.37) | 0.23 (0.23 to 0.23) | 0.32 (0.30 to 0.33) |
-| `X86Avx2` | 64 bytes | 0.52 (0.52 to 0.52) | 0.91 (0.76 to 1.00) | 0.53 (0.52 to 0.58) |
-| `X86Avx2` | 1 KiB | 0.48 (0.48 to 0.49) | 0.59 (0.59 to 0.77) | 0.49 (0.48 to 0.52) |
-| `X86Avx2` | 4 KiB | 0.93 (0.93 to 0.94) | 0.91 (0.90 to 0.92) | 0.93 (0.92 to 0.95) |
-| `X86Avx2` | 64 KiB | 0.95 (0.94 to 0.95) | 0.98 (0.97 to 0.98) | 0.95 (0.95 to 0.96) |
-| `X86Avx2` | 1 MiB | 1.06 (1.06 to 1.07) | 0.97 (0.96 to 0.97) | 0.94 (0.93 to 0.95) |
-| `X86Avx2` | 16 MiB | 0.89 (0.84 to 0.93) | 0.98 (0.96 to 1.00) | 0.94 (0.88 to 0.99) |
-| `X86Sse2` | 64 bytes | 0.41 (0.41 to 0.41) | 0.81 (0.70 to 0.93) | 0.41 (0.41 to 0.46) |
-| `X86Sse2` | 1 KiB | 0.43 (0.43 to 0.44) | 0.58 (0.57 to 0.74) | 0.43 (0.43 to 0.47) |
-| `X86Sse2` | 4 KiB | 0.93 (0.92 to 0.94) | 0.98 (0.97 to 0.99) | 0.93 (0.92 to 0.94) |
-| `X86Sse2` | 64 KiB | 0.97 (0.96 to 0.97) | 1.00 (1.00 to 1.00) | 0.96 (0.95 to 0.97) |
-| `X86Sse2` | 1 MiB | 0.97 (0.96 to 0.97) | 1.00 (1.00 to 1.00) | 0.96 (0.95 to 0.97) |
-| `X86Sse2` | 16 MiB | 0.97 (0.96 to 0.98) | 1.00 (0.99 to 1.01) | 0.96 (0.95 to 0.98) |
-| `Portable` | 64 bytes | 0.95 (0.95 to 0.96) | 0.99 (0.98 to 1.00) | 0.95 (0.94 to 0.98) |
-| `Portable` | 1 KiB | 1.02 (1.02 to 1.03) | 1.04 (1.03 to 1.06) | 1.02 (0.97 to 1.06) |
-| `Portable` | 4 KiB | 1.02 (1.00 to 1.04) | 1.05 (1.03 to 1.07) | 1.02 (0.98 to 1.05) |
-| `Portable` | 64 KiB | 1.02 (1.01 to 1.04) | 1.04 (1.04 to 1.06) | 1.02 (0.99 to 1.04) |
-| `Portable` | 1 MiB | 1.02 (1.01 to 1.02) | 1.05 (1.03 to 1.07) | 1.02 (1.00 to 1.03) |
-| `Portable` | 16 MiB | 1.02 (0.98 to 1.06) | 1.05 (1.01 to 1.10) | 1.02 (0.99 to 1.05) |
+| `hash` | 64 bytes | 0.48 (0.47 to 0.54) | 0.74 (0.71 to 0.76) | 0.56 (0.49 to 0.70) |
+| `hash` | 1 KiB | 0.67 (0.51 to 0.71) | 0.78 (0.75 to 0.81) | 0.70 (0.56 to 0.77) |
+| `hash` | 4 KiB | 1.00 (0.99 to 1.01) | 1.00 (0.99 to 1.01) | 1.01 (1.00 to 1.01) |
+| `hash` | 64 KiB | 0.96 (0.95 to 0.96) | 0.97 (0.96 to 0.99) | 0.96 (0.94 to 0.96) |
+| `hash` | 1 MiB | 0.98 (0.96 to 1.00) | 0.99 (0.97 to 1.00) | 0.98 (0.97 to 0.99) |
+| `hash` | 16 MiB | 0.99 (0.94 to 1.04) | 0.96 (0.87 to 1.02) | 0.97 (0.91 to 1.00) |
+| `keyed_hash` | 64 bytes | 0.50 (0.49 to 0.60) | 0.74 (0.67 to 0.78) | 0.74 (0.56 to 0.79) |
+| `keyed_hash` | 1 KiB | 0.65 (0.53 to 0.70) | 0.84 (0.79 to 0.87) | 0.69 (0.50 to 0.78) |
+| `keyed_hash` | 4 KiB | 1.00 (0.99 to 1.01) | 1.00 (0.99 to 1.01) | 1.01 (1.00 to 1.02) |
+| `keyed_hash` | 64 KiB | 0.96 (0.95 to 0.97) | 0.97 (0.96 to 0.99) | 0.95 (0.95 to 0.96) |
+| `keyed_hash` | 1 MiB | 0.98 (0.96 to 1.00) | 0.99 (0.98 to 1.00) | 0.98 (0.97 to 0.99) |
+| `keyed_hash` | 16 MiB | 0.98 (0.94 to 1.02) | 0.97 (0.89 to 1.04) | 0.96 (0.87 to 1.01) |
+| `Hasher`, parts of 8 KiB | 64 bytes | 1.02 (1.00 to 1.05) | 0.96 (0.95 to 0.99) | 1.14 (1.12 to 1.19) |
+| `Hasher`, parts of 8 KiB | 1 KiB | 1.00 (0.95 to 1.04) | 1.01 (0.98 to 1.03) | 1.01 (0.99 to 1.04) |
+| `Hasher`, parts of 8 KiB | 4 KiB | 1.01 (1.00 to 1.02) | 1.00 (0.99 to 1.01) | 1.02 (1.01 to 1.03) |
+| `Hasher`, parts of 8 KiB | 64 KiB | 0.98 (0.97 to 0.98) | 0.99 (0.98 to 0.99) | 0.98 (0.97 to 0.98) |
+| `Hasher`, parts of 8 KiB | 1 MiB | 1.00 (0.98 to 1.02) | 1.00 (0.99 to 1.01) | 1.01 (0.99 to 1.02) |
+| `Hasher`, parts of 8 KiB | 16 MiB | 1.01 (0.98 to 1.05) | 1.01 (0.96 to 1.06) | 1.00 (0.98 to 1.03) |
+| `RecordHasher` | 64 bytes | 1.03 (0.99 to 1.07) | 1.02 (0.98 to 1.05) | 1.02 (1.00 to 1.05) |
+| `RecordHasher` | 1 KiB | 0.68 (0.62 to 0.82) | 0.82 (0.66 to 0.86) | 0.93 (0.90 to 0.95) |
+| `RecordHasher` | 4 KiB | 1.01 (1.00 to 1.02) | 1.01 (1.00 to 1.02) | 1.01 (1.01 to 1.02) |
+| `RecordHasher` | 64 KiB | 0.96 (0.96 to 0.98) | 0.98 (0.98 to 0.99) | 0.96 (0.95 to 0.96) |
+| `RecordHasher` | 1 MiB | 0.98 (0.95 to 1.00) | 0.98 (0.97 to 1.00) | 0.97 (0.96 to 0.99) |
+| `RecordHasher` | 16 MiB | 0.99 (0.90 to 1.08) | 0.97 (0.86 to 1.04) | 0.93 (0.90 to 0.97) |
+| `hash_xof` of 3 bytes | 64 bytes | 0.97 (0.94 to 1.01) | 1.00 (0.94 to 1.04) | 0.98 (0.93 to 1.07) |
+| `hash_xof` of 3 bytes | 1 KiB | 0.23 (0.21 to 0.23) | 0.17 (0.17 to 0.18) | 0.21 (0.20 to 0.22) |
+| `hash_xof` of 3 bytes | 4 KiB | 0.21 (0.20 to 0.23) | 0.17 (0.16 to 0.17) | 0.20 (0.20 to 0.21) |
+| `hash_xof` of 3 bytes | 64 KiB | 0.22 (0.21 to 0.23) | 0.18 (0.17 to 0.19) | 0.21 (0.20 to 0.22) |
+| `hash_xof` of 3 bytes | 1 MiB | 0.27 (0.23 to 0.30) | 0.20 (0.19 to 0.23) | 0.26 (0.23 to 0.29) |
+| `hash_xof` of 3 bytes | 16 MiB | 0.33 (0.30 to 0.36) | 0.26 (0.24 to 0.29) | 0.38 (0.34 to 0.40) |
+| `X86Avx2` | 64 bytes | 0.56 (0.52 to 0.69) | 0.97 (0.92 to 1.02) | 0.83 (0.77 to 0.86) |
+| `X86Avx2` | 1 KiB | 0.50 (0.49 to 0.56) | 0.84 (0.78 to 0.86) | 0.78 (0.77 to 0.79) |
+| `X86Avx2` | 4 KiB | 0.94 (0.92 to 0.95) | 0.89 (0.87 to 0.91) | 0.89 (0.87 to 0.91) |
+| `X86Avx2` | 64 KiB | 0.95 (0.93 to 0.96) | 0.99 (0.98 to 1.00) | 0.95 (0.94 to 0.96) |
+| `X86Avx2` | 1 MiB | 0.93 (0.92 to 0.94) | 0.97 (0.96 to 0.97) | 0.93 (0.92 to 0.95) |
+| `X86Avx2` | 16 MiB | 0.94 (0.90 to 0.99) | 0.99 (0.89 to 1.07) | 0.90 (0.86 to 0.98) |
+| `X86Sse2` | 64 bytes | 0.43 (0.41 to 0.58) | 0.98 (0.90 to 1.02) | 0.67 (0.64 to 0.68) |
+| `X86Sse2` | 1 KiB | 0.58 (0.47 to 0.64) | 0.78 (0.75 to 0.79) | 0.69 (0.66 to 0.70) |
+| `X86Sse2` | 4 KiB | 0.94 (0.92 to 0.95) | 0.98 (0.97 to 0.99) | 0.93 (0.92 to 0.94) |
+| `X86Sse2` | 64 KiB | 0.97 (0.95 to 0.98) | 1.00 (0.99 to 1.00) | 0.94 (0.93 to 0.95) |
+| `X86Sse2` | 1 MiB | 0.95 (0.94 to 0.97) | 0.99 (0.99 to 1.00) | 0.94 (0.94 to 0.95) |
+| `X86Sse2` | 16 MiB | 0.95 (0.92 to 0.99) | 1.02 (0.97 to 1.06) | 0.95 (0.93 to 0.97) |
+| `Portable` | 64 bytes | 0.95 (0.92 to 1.00) | 1.00 (0.97 to 1.06) | 0.95 (0.94 to 0.96) |
+| `Portable` | 1 KiB | 1.01 (0.97 to 1.08) | 1.07 (1.04 to 1.09) | 1.00 (0.98 to 1.02) |
+| `Portable` | 4 KiB | 1.01 (0.94 to 1.09) | 1.06 (1.04 to 1.09) | 1.02 (0.98 to 1.04) |
+| `Portable` | 64 KiB | 1.01 (0.96 to 1.03) | 1.05 (0.99 to 1.09) | 1.00 (0.99 to 1.01) |
+| `Portable` | 1 MiB | 1.00 (0.94 to 1.07) | 1.06 (1.02 to 1.10) | 0.99 (0.98 to 1.01) |
+| `Portable` | 16 MiB | 1.01 (0.96 to 1.07) | 1.04 (0.96 to 1.11) | 1.00 (0.94 to 1.05) |
 
 A batch in the same three builds:
 
 | Operation | Bytes | `x86-64` | `native` | `x86-64`, fat LTO |
 | --- | --- | --- | --- | --- |
-| 1 message | 32 each | 0.30 (0.30 to 0.31) | 0.29 (0.28 to 0.32) | 0.29 (0.29 to 0.30) |
-| 1 message | 64 each | 0.30 (0.30 to 0.32) | 0.30 (0.29 to 0.32) | 0.29 (0.29 to 0.30) |
-| 1 message | 200 each | 0.61 (0.49 to 0.67) | 0.47 (0.47 to 0.48) | 0.49 (0.48 to 0.53) |
-| 1 message | 1,024 each | 0.56 (0.56 to 0.56) | 0.54 (0.53 to 0.54) | 0.57 (0.56 to 0.60) |
-| 1 message | 4,096 each | 0.22 (0.22 to 0.23) | 0.22 (0.21 to 0.22) | 0.23 (0.22 to 0.23) |
-| 2 messages | 32 each | 0.57 (0.56 to 0.65) | 0.53 (0.53 to 0.54) | 0.56 (0.55 to 0.56) |
-| 2 messages | 64 each | 0.56 (0.55 to 0.59) | 0.54 (0.54 to 0.61) | 0.55 (0.54 to 0.56) |
-| 2 messages | 200 each | 0.93 (0.92 to 0.94) | 0.93 (0.93 to 0.94) | 0.97 (0.95 to 0.98) |
-| 2 messages | 1,024 each | 0.95 (0.94 to 0.95) | 0.95 (0.94 to 0.95) | 0.96 (0.95 to 0.97) |
-| 2 messages | 4,096 each | 0.44 (0.44 to 0.45) | 0.43 (0.43 to 0.43) | 0.44 (0.44 to 0.45) |
-| 4 messages | 32 each | 0.86 (0.85 to 0.89) | 0.85 (0.84 to 0.85) | 0.95 (0.94 to 0.95) |
-| 4 messages | 64 each | 0.84 (0.84 to 0.86) | 0.84 (0.83 to 0.85) | 0.95 (0.93 to 0.95) |
-| 4 messages | 200 each | 0.90 (0.90 to 0.91) | 0.92 (0.91 to 0.92) | 0.97 (0.96 to 0.99) |
-| 4 messages | 1,024 each | 0.94 (0.93 to 0.94) | 0.94 (0.94 to 0.95) | 0.96 (0.95 to 0.98) |
-| 4 messages | 4,096 each | 0.87 (0.87 to 0.88) | 0.85 (0.85 to 0.86) | 0.88 (0.87 to 0.88) |
-| 8 messages | 32 each | 0.85 (0.85 to 0.86) | 0.87 (0.86 to 0.88) | 0.95 (0.94 to 0.95) |
-| 8 messages | 64 each | 0.85 (0.84 to 0.88) | 0.86 (0.85 to 0.87) | 0.95 (0.93 to 0.96) |
-| 8 messages | 200 each | 0.89 (0.88 to 0.91) | 0.92 (0.90 to 0.92) | 0.97 (0.95 to 0.99) |
-| 8 messages | 1,024 each | 0.93 (0.92 to 0.94) | 0.93 (0.92 to 0.93) | 0.94 (0.93 to 0.95) |
-| 8 messages | 4,096 each | 0.93 (0.92 to 0.94) | 0.94 (0.92 to 0.95) | 0.94 (0.93 to 0.94) |
-| 16 messages | 32 each | 0.97 (0.96 to 0.98) | 0.84 (0.82 to 0.87) | 0.91 (0.88 to 0.93) |
-| 16 messages | 64 each | 0.96 (0.96 to 0.97) | 0.83 (0.82 to 0.84) | 0.92 (0.91 to 0.93) |
-| 16 messages | 200 each | 0.94 (0.93 to 0.95) | 0.90 (0.89 to 0.91) | 0.96 (0.95 to 0.98) |
-| 16 messages | 1,024 each | 0.92 (0.91 to 0.93) | 0.91 (0.91 to 0.92) | 0.94 (0.92 to 0.95) |
-| 16 messages | 4,096 each | 0.93 (0.93 to 0.94) | 0.92 (0.91 to 0.94) | 0.93 (0.92 to 0.94) |
-| 64 messages | 32 each | 0.99 (0.96 to 1.01) | 0.85 (0.84 to 0.87) | 0.93 (0.91 to 0.95) |
-| 64 messages | 64 each | 1.00 (0.98 to 1.03) | 0.84 (0.83 to 0.85) | 0.92 (0.91 to 0.93) |
-| 64 messages | 200 each | 0.96 (0.95 to 0.97) | 0.91 (0.90 to 0.91) | 0.96 (0.94 to 0.99) |
-| 64 messages | 1,024 each | 0.93 (0.92 to 0.94) | 0.92 (0.91 to 0.92) | 0.93 (0.92 to 0.95) |
-| 64 messages | 4,096 each | 0.93 (0.93 to 0.94) | 0.92 (0.91 to 0.93) | 0.93 (0.92 to 0.94) |
+| 1 message | 32 each | 0.34 (0.30 to 0.37) | 0.29 (0.28 to 0.33) | 0.35 (0.30 to 0.37) |
+| 1 message | 64 each | 0.35 (0.33 to 0.37) | 0.30 (0.29 to 0.32) | 0.35 (0.33 to 0.37) |
+| 1 message | 200 each | 0.62 (0.59 to 0.65) | 0.48 (0.47 to 0.56) | 0.66 (0.65 to 0.67) |
+| 1 message | 1,024 each | 0.83 (0.76 to 0.89) | 0.77 (0.72 to 0.80) | 0.81 (0.81 to 0.82) |
+| 1 message | 4,096 each | 0.22 (0.20 to 0.23) | 0.21 (0.21 to 0.22) | 0.21 (0.21 to 0.22) |
+| 2 messages | 32 each | 0.64 (0.57 to 0.68) | 0.55 (0.54 to 0.62) | 0.66 (0.64 to 0.67) |
+| 2 messages | 64 each | 0.66 (0.61 to 0.71) | 0.56 (0.54 to 0.58) | 0.66 (0.62 to 0.68) |
+| 2 messages | 200 each | 0.90 (0.87 to 0.95) | 0.94 (0.92 to 0.95) | 0.95 (0.94 to 0.97) |
+| 2 messages | 1,024 each | 0.96 (0.94 to 0.97) | 0.98 (0.97 to 0.99) | 0.97 (0.96 to 0.98) |
+| 2 messages | 4,096 each | 0.40 (0.38 to 0.44) | 0.42 (0.41 to 0.43) | 0.42 (0.42 to 0.44) |
+| 4 messages | 32 each | 0.89 (0.86 to 0.95) | 1.01 (0.89 to 1.07) | 0.89 (0.87 to 0.96) |
+| 4 messages | 64 each | 0.88 (0.86 to 0.89) | 1.03 (0.92 to 1.07) | 0.89 (0.88 to 0.91) |
+| 4 messages | 200 each | 0.95 (0.92 to 0.98) | 0.93 (0.92 to 0.95) | 0.95 (0.93 to 0.97) |
+| 4 messages | 1,024 each | 0.95 (0.92 to 0.97) | 0.98 (0.96 to 1.00) | 0.96 (0.95 to 0.97) |
+| 4 messages | 4,096 each | 0.87 (0.80 to 0.88) | 0.84 (0.82 to 0.85) | 0.83 (0.82 to 0.84) |
+| 8 messages | 32 each | 0.85 (0.81 to 0.88) | 0.89 (0.85 to 1.04) | 0.95 (0.88 to 0.96) |
+| 8 messages | 64 each | 0.85 (0.79 to 0.88) | 1.04 (0.95 to 1.07) | 0.89 (0.86 to 0.94) |
+| 8 messages | 200 each | 0.93 (0.88 to 0.96) | 0.93 (0.92 to 0.96) | 0.94 (0.93 to 0.95) |
+| 8 messages | 1,024 each | 0.93 (0.88 to 0.97) | 0.96 (0.94 to 0.98) | 0.94 (0.93 to 0.95) |
+| 8 messages | 4,096 each | 0.93 (0.90 to 0.96) | 0.94 (0.93 to 0.96) | 0.93 (0.93 to 0.94) |
+| 16 messages | 32 each | 0.84 (0.77 to 0.89) | 1.00 (0.93 to 1.02) | 0.89 (0.86 to 0.94) |
+| 16 messages | 64 each | 0.84 (0.77 to 0.88) | 0.88 (0.83 to 1.00) | 0.88 (0.86 to 0.89) |
+| 16 messages | 200 each | 0.91 (0.87 to 0.94) | 0.94 (0.92 to 0.96) | 0.94 (0.93 to 0.96) |
+| 16 messages | 1,024 each | 0.93 (0.89 to 0.95) | 0.94 (0.92 to 0.96) | 0.93 (0.92 to 0.94) |
+| 16 messages | 4,096 each | 0.93 (0.89 to 0.95) | 0.94 (0.93 to 0.95) | 0.93 (0.92 to 0.94) |
+| 64 messages | 32 each | 0.87 (0.81 to 0.90) | 0.98 (0.85 to 1.01) | 0.87 (0.85 to 0.90) |
+| 64 messages | 64 each | 0.88 (0.79 to 0.92) | 0.99 (0.86 to 1.02) | 0.88 (0.87 to 0.90) |
+| 64 messages | 200 each | 0.94 (0.88 to 0.96) | 0.93 (0.91 to 0.95) | 0.94 (0.93 to 0.95) |
+| 64 messages | 1,024 each | 0.93 (0.89 to 0.95) | 0.94 (0.92 to 0.96) | 0.93 (0.93 to 0.94) |
+| 64 messages | 4,096 each | 0.93 (0.88 to 1.00) | 0.93 (0.90 to 0.95) | 0.93 (0.92 to 0.93) |
 
 Short messages, timed by a smaller program in 401 pairs:
 
 | Operation | Bytes | `x86-64` | `native` | `x86-64`, fat LTO |
 | --- | --- | --- | --- | --- |
-| `hash` | 0 | 1.01 (1.00 to 1.02) | 1.08 (1.05 to 1.10) | 1.01 (1.00 to 1.03) |
-| `hash` | 1 | 1.01 (1.00 to 1.03) | 1.02 (1.01 to 1.04) | 1.01 (0.99 to 1.02) |
-| `hash` | 16 | 1.03 (0.99 to 1.06) | 1.03 (1.01 to 1.05) | 1.01 (1.00 to 1.02) |
-| `hash` | 31 | 1.02 (1.01 to 1.03) | 1.00 (0.97 to 1.03) | 1.00 (0.99 to 1.02) |
-| `hash` | 40 | 1.02 (1.01 to 1.03) | 1.00 (0.99 to 1.01) | 1.02 (1.01 to 1.04) |
-| `hash` | 63 | 1.02 (1.01 to 1.03) | 1.01 (0.99 to 1.03) | 1.03 (1.01 to 1.06) |
-| `hash` | 65 | 1.02 (1.01 to 1.03) | 1.03 (1.01 to 1.03) | 1.01 (1.00 to 1.03) |
-| `hash` | 200 | 1.01 (1.00 to 1.02) | 1.02 (1.01 to 1.03) | 1.00 (1.00 to 1.01) |
-| `RecordHasher` | 0 | 0.98 (0.97 to 0.99) | 1.09 (1.04 to 1.11) | 1.04 (1.02 to 1.06) |
-| `RecordHasher` | 1 | 0.90 (0.89 to 0.95) | 0.98 (0.97 to 1.00) | 1.04 (1.03 to 1.06) |
-| `RecordHasher` | 16 | 0.97 (0.95 to 0.99) | 1.00 (0.98 to 1.02) | 1.03 (1.00 to 1.05) |
-| `RecordHasher` | 31 | 0.93 (0.92 to 0.94) | 0.98 (0.97 to 1.01) | 1.03 (1.02 to 1.04) |
-| `RecordHasher` | 40 | 0.94 (0.94 to 0.95) | 1.02 (1.00 to 1.03) | 1.04 (1.02 to 1.06) |
-| `RecordHasher` | 63 | 0.93 (0.92 to 0.94) | 0.99 (0.96 to 1.01) | 1.03 (1.00 to 1.05) |
-| `RecordHasher` | 65 | 0.96 (0.95 to 0.97) | 1.01 (0.99 to 1.03) | 1.03 (1.02 to 1.04) |
-| `RecordHasher` | 200 | 1.00 (0.99 to 1.01) | 1.01 (1.00 to 1.02) | 1.02 (1.01 to 1.02) |
-| `Portable` | 0 | 0.99 (0.97 to 1.00) | 1.04 (1.03 to 1.06) | 1.00 (0.98 to 1.01) |
-| `Portable` | 1 | 0.99 (0.98 to 1.01) | 1.01 (1.00 to 1.04) | 0.98 (0.95 to 1.01) |
-| `Portable` | 16 | 1.03 (1.00 to 1.05) | 1.01 (1.00 to 1.03) | 1.00 (0.98 to 1.02) |
-| `Portable` | 31 | 1.02 (1.01 to 1.04) | 1.02 (1.00 to 1.04) | 1.00 (0.99 to 1.02) |
-| `Portable` | 40 | 1.02 (1.00 to 1.03) | 1.02 (1.01 to 1.04) | 1.04 (1.03 to 1.05) |
-| `Portable` | 63 | 1.02 (1.02 to 1.03) | 1.04 (1.02 to 1.06) | 1.01 (0.98 to 1.04) |
-| `Portable` | 65 | 1.04 (1.01 to 1.06) | 1.08 (1.06 to 1.09) | 1.04 (1.02 to 1.06) |
-| `Portable` | 200 | 1.04 (1.03 to 1.05) | 1.06 (1.05 to 1.07) | 1.04 (1.03 to 1.04) |
-| `hash_xof` of 3 bytes | 32 | 1.00 (0.98 to 1.02) | 1.00 (0.97 to 1.02) | 1.01 (0.99 to 1.03) |
+| `hash` | 0 | 0.82 (0.76 to 0.87) | 0.76 (0.69 to 0.81) | 0.55 (0.54 to 0.86) |
+| `hash` | 1 | 0.74 (0.67 to 0.78) | 0.81 (0.79 to 0.83) | 0.48 (0.48 to 0.48) |
+| `hash` | 16 | 0.82 (0.73 to 0.86) | 0.81 (0.69 to 0.83) | 0.56 (0.55 to 0.58) |
+| `hash` | 31 | 0.73 (0.67 to 0.77) | 0.72 (0.57 to 0.80) | 0.48 (0.48 to 0.64) |
+| `hash` | 40 | 0.72 (0.70 to 0.76) | 0.81 (0.79 to 0.82) | 0.68 (0.66 to 0.71) |
+| `hash` | 63 | 0.74 (0.68 to 0.77) | 0.82 (0.79 to 0.83) | 0.48 (0.48 to 0.49) |
+| `hash` | 64 | 0.75 (0.73 to 0.79) | 0.58 (0.57 to 0.74) | 0.50 (0.50 to 0.51) |
+| `hash` | 65 | 0.83 (0.79 to 0.86) | 0.86 (0.69 to 0.93) | 0.52 (0.52 to 0.53) |
+| `hash` | 200 | 0.82 (0.77 to 0.86) | 0.83 (0.68 to 0.91) | 0.50 (0.50 to 0.51) |
+| `RecordHasher` | 0 | 1.00 (0.96 to 1.06) | 1.09 (1.02 to 1.11) | 1.06 (1.04 to 1.06) |
+| `RecordHasher` | 1 | 1.01 (0.97 to 1.05) | 1.01 (1.00 to 1.04) | 1.05 (1.04 to 1.06) |
+| `RecordHasher` | 16 | 0.99 (0.96 to 1.03) | 1.02 (1.00 to 1.04) | 1.03 (1.01 to 1.04) |
+| `RecordHasher` | 31 | 1.00 (0.97 to 1.03) | 1.01 (0.99 to 1.02) | 1.02 (1.01 to 1.03) |
+| `RecordHasher` | 40 | 1.01 (0.98 to 1.06) | 1.02 (1.01 to 1.05) | 1.03 (1.02 to 1.04) |
+| `RecordHasher` | 63 | 0.99 (0.96 to 1.02) | 1.01 (0.99 to 1.02) | 1.01 (1.00 to 1.02) |
+| `RecordHasher` | 64 | 1.00 (0.96 to 1.04) | 1.02 (0.99 to 1.05) | 1.01 (1.00 to 1.02) |
+| `RecordHasher` | 65 | 1.00 (0.95 to 1.06) | 1.02 (0.98 to 1.07) | 1.03 (1.02 to 1.04) |
+| `RecordHasher` | 200 | 1.00 (0.95 to 1.03) | 1.02 (0.97 to 1.08) | 1.02 (1.01 to 1.03) |
+| `Portable` | 0 | 1.00 (0.98 to 1.02) | 1.06 (1.03 to 1.08) | 0.99 (0.98 to 1.00) |
+| `Portable` | 1 | 0.99 (0.94 to 1.03) | 1.05 (1.01 to 1.07) | 1.00 (0.98 to 1.01) |
+| `Portable` | 16 | 1.00 (0.96 to 1.05) | 1.02 (1.00 to 1.04) | 1.01 (1.00 to 1.01) |
+| `Portable` | 31 | 1.01 (0.97 to 1.03) | 1.03 (1.01 to 1.05) | 1.00 (1.00 to 1.01) |
+| `Portable` | 40 | 1.01 (0.99 to 1.03) | 1.03 (1.02 to 1.05) | 1.03 (1.02 to 1.04) |
+| `Portable` | 63 | 1.03 (0.97 to 1.06) | 1.05 (1.03 to 1.07) | 1.01 (0.99 to 1.02) |
+| `Portable` | 64 | 0.99 (0.96 to 1.01) | 1.00 (0.97 to 1.04) | 0.99 (0.99 to 1.00) |
+| `Portable` | 65 | 1.02 (0.97 to 1.05) | 1.10 (1.07 to 1.13) | 1.04 (1.03 to 1.05) |
+| `Portable` | 200 | 1.01 (0.96 to 1.06) | 1.07 (1.04 to 1.10) | 1.04 (1.03 to 1.04) |
+| `hash_xof` of 3 bytes | 32 | 1.04 (1.01 to 1.08) | 1.02 (0.99 to 1.05) | 0.99 (0.97 to 1.02) |
+
+Streams on a named path, in 201 pairs. Each makes a hasher, updates it once and
+takes the digest:
+
+| Path | Mode | Bytes | `Hasher`, `x86-64` | `Hasher`, `native` | `RecordHasher`, `x86-64` | `RecordHasher`, `native` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `X86Avx512` | Hash | 64 | 0.71 (0.70 to 0.77) | 0.86 (0.85 to 0.86) | 0.66 (0.66 to 0.67) | 0.94 (0.85 to 0.98) |
+| `X86Avx512` | Hash | 4,096 | 0.98 (0.97 to 0.98) | 0.98 (0.97 to 0.99) | 0.97 (0.97 to 0.98) | 0.99 (0.98 to 1.00) |
+| `X86Avx512` | Keyed | 64 | 0.73 (0.73 to 0.73) | 0.77 (0.77 to 0.78) | 0.68 (0.68 to 0.68) | 0.71 (0.71 to 0.87) |
+| `X86Avx512` | Keyed | 4,096 | 0.99 (0.98 to 1.01) | 1.00 (0.99 to 1.02) | 0.98 (0.98 to 0.99) | 0.99 (0.98 to 1.00) |
+| `X86Avx512` | Derivation | 64 | 0.72 (0.67 to 0.75) | 0.84 (0.69 to 0.91) | 0.62 (0.61 to 0.64) | 0.79 (0.70 to 0.81) |
+| `X86Avx512` | Derivation | 4,096 | 0.96 (0.96 to 0.97) | 0.99 (0.96 to 1.00) | 0.96 (0.95 to 0.98) | 0.98 (0.96 to 0.99) |
+| `X86Avx2` | Hash | 64 | 0.64 (0.64 to 0.77) | 0.78 (0.77 to 0.84) | 0.56 (0.56 to 0.60) | 0.69 (0.69 to 0.69) |
+| `X86Avx2` | Hash | 4,096 | 0.94 (0.93 to 0.94) | 0.92 (0.91 to 0.92) | 0.92 (0.92 to 0.93) | 0.91 (0.90 to 0.92) |
+| `X86Avx2` | Keyed | 64 | 0.66 (0.66 to 0.68) | 0.90 (0.89 to 0.92) | 0.58 (0.58 to 0.58) | 0.71 (0.71 to 0.71) |
+| `X86Avx2` | Keyed | 4,096 | 0.94 (0.93 to 0.94) | 0.93 (0.92 to 0.93) | 0.94 (0.93 to 0.94) | 0.90 (0.90 to 0.92) |
+| `X86Avx2` | Derivation | 64 | 0.58 (0.57 to 0.60) | 0.86 (0.83 to 0.89) | 0.52 (0.51 to 0.71) | 0.82 (0.64 to 0.85) |
+| `X86Avx2` | Derivation | 4,096 | 0.92 (0.91 to 0.94) | 0.92 (0.91 to 0.92) | 0.91 (0.90 to 0.91) | 0.90 (0.89 to 0.91) |
+| `X86Sse2` | Hash | 64 | 0.61 (0.61 to 0.65) | 0.85 (0.76 to 0.89) | 0.52 (0.52 to 0.52) | 0.74 (0.66 to 0.82) |
+| `X86Sse2` | Hash | 4,096 | 0.94 (0.93 to 0.94) | 0.98 (0.97 to 1.00) | 0.94 (0.94 to 0.95) | 0.98 (0.97 to 1.00) |
+| `X86Sse2` | Keyed | 64 | 0.63 (0.62 to 0.64) | 0.79 (0.75 to 0.86) | 0.56 (0.53 to 0.58) | 0.74 (0.68 to 0.81) |
+| `X86Sse2` | Keyed | 4,096 | 0.95 (0.95 to 0.95) | 1.00 (0.99 to 1.01) | 0.95 (0.94 to 0.96) | 0.98 (0.98 to 0.99) |
+| `X86Sse2` | Derivation | 64 | 0.55 (0.54 to 0.68) | 0.67 (0.66 to 0.70) | 0.48 (0.48 to 0.50) | 0.83 (0.81 to 0.85) |
+| `X86Sse2` | Derivation | 4,096 | 0.92 (0.91 to 0.93) | 0.97 (0.96 to 0.98) | 0.92 (0.91 to 0.92) | 0.97 (0.96 to 0.98) |
+| `Portable` | Hash | 64 | 0.88 (0.88 to 0.90) | 1.02 (1.02 to 1.03) | 0.98 (0.97 to 0.99) | 1.09 (1.06 to 1.10) |
+| `Portable` | Hash | 4,096 | 1.02 (0.99 to 1.05) | 1.06 (1.05 to 1.10) | 1.02 (0.99 to 1.07) | 1.05 (1.04 to 1.06) |
+| `Portable` | Keyed | 64 | 0.94 (0.92 to 0.95) | 1.03 (0.99 to 1.06) | 1.03 (1.02 to 1.03) | 1.12 (1.09 to 1.12) |
+| `Portable` | Keyed | 4,096 | 1.03 (1.01 to 1.06) | 1.06 (1.04 to 1.09) | 1.02 (0.99 to 1.04) | 1.05 (1.03 to 1.08) |
+| `Portable` | Derivation | 64 | 0.93 (0.92 to 0.95) | 1.04 (1.01 to 1.05) | 1.00 (0.99 to 1.00) | 1.05 (1.03 to 1.06) |
+| `Portable` | Derivation | 4,096 | 1.02 (0.99 to 1.03) | 1.07 (1.05 to 1.11) | 1.01 (0.97 to 1.04) | 1.05 (1.04 to 1.06) |
 
 Most rows are as fast as the source or faster. `hash` of 2, 3, 5, 8 and 16 KiB
-and of 100,000 bytes takes 3 to 12 percent less. Output from 1 KiB on takes about
+and of 100,000 bytes takes 5 to 13 percent less. Output from 1 KiB on takes about
 a fifth of the time, because its blocks run side by side. These rows are slower
 beyond the spread:
 
-- `Portable` takes about 2 percent longer from 1 KiB on, and 4 to 5 percent in
-  the `native` build. The source rotates in inline assembly on its portable path.
-  Here that path is safe code, and the paths of x86-64 use the instruction.
-- A `Hasher` or `RecordHasher` of 64 bytes takes 2 percent longer in the default
-  build. In the fat build it takes 7 to 8 percent longer in this program, and 3
-  to 4 percent in the smaller one. That is the place of the loops in the program.
-  With each operation in a loop of its own, the fat build ran a `RecordHasher` of
-  64 bytes in 393 to 426 processor cycles, against 414 to 423 for the source. A
-  `Hasher` took 633 to 648 cycles, against 642 to 724. The instructions here are
-  4 percent more, 1,360 against 1,312 for a `RecordHasher`.
-- A message shorter than 64 bytes takes up to 3 percent longer, which is 1 to
-  2 ns. An empty message takes 8 percent longer in the `native` build. The last
-  block is read in quarters here, for the sake of the vector paths.
-- A `Hasher` that takes 16 MiB in parts takes 2 to 3 percent longer in the
-  default build. It takes the same steps as the source and 1 percent more
-  instructions. Four counts of the cycles span 1.34 to 1.62 billion here and
-  1.39 to 1.61 there, for 100 messages.
-- `X86Avx2` on 1 MiB in the default build is a figure of one process. Five more
-  processes gave 0.93 to 0.97.
+- `Portable` takes 4 to 7 percent longer in the `native` build from 1 KiB on, 10
+  percent at 65 bytes, 7 at 200 bytes and 4 to 6 at most lengths below 64. A hasher
+  on that path takes 2 to 12 percent longer there, the most under a key with 64
+  bytes. In the default build the rows are 0 to 3 percent longer, and in the fat
+  build 3 to 4 percent at 40, 65 and 200 bytes. The source rotates in inline
+  assembly on its portable path, and here that path is safe code. A trial with the
+  instruction in its place removed the loss in the default build and only part of
+  it in the `native` build. The rest there is not explained. A hypothesis is the
+  barrier that keeps the compiler from using vectors, which sends four words
+  through memory in each compression.
+- A `Hasher` of 64 bytes takes 14 percent longer in the build with fat link-time
+  optimization, and 1 percent in the smaller program with the same build. The
+  place of the loops in the program makes that difference: with each operation in
+  a loop of its own, the fat build ran it in 613 to 679 processor cycles,
+  against 668 to 903 for the source.
+- `RecordHasher` takes 9 percent longer for an empty message and 2 percent longer
+  at 16 and 40 bytes in the `native` build, and 1 to 6 percent longer up to 200
+  bytes in the fat build. With each operation in a loop of its own, the fat
+  build ran it on 64 bytes in 370 to 447 processor cycles, against 369 to 458 for
+  the source, with 1,360 against 1,312 instructions.
+- `hash_xof` of 32 bytes takes 4 percent longer in the default build, which is
+  5 ns, and making a `RecordHasher` 4 percent, which is 1 ns.
+- `RecordHasher`, `Hasher` and `keyed_hash` on 4 KiB take 1 to 2 percent longer in
+  one or two of the builds.
+
+Fewer instructions are not always less time. On 4 KiB, `hash` runs 21 to 23
+percent more instructions than the source, and `Hasher` and `RecordHasher` 10 to
+12 percent more, in about the same number of cycles. For `hash` in the default
+build that is 7,724 against 6,377 instructions and 6,206 against 6,248 cycles. Up
+to 1 KiB the difference is greater, because the source hashes one chunk with an
+AVX2 kernel: 15,252 against 7,438 instructions for 1 KiB, in 3,758 against 7,694
+cycles. On 64 KiB `hash` runs 1 to 2 percent fewer.
 
 The rows for 16 MiB do not fit the cache, and move with the use of memory by
 other work.
 
 ### 64-bit Arm
 
-The kernel for NEON is not measured. It has two parts: the four lanes, and a
-single compression whose four quarter rounds share a vector. The CI job
-`NEON kernels` compares both with the portable path and times them on every
-change. Its figures decide what stays:
+These are medians in nanoseconds for one call, with the 95 percent interval that
+the benchmark prints in brackets.
 
-| Part | Rows that decide | It stays if |
+| Operation | 4 KiB | 8 KiB | 16 KiB | 64 KiB | 1 MiB | 16 MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Aarch64Neon` | 3,401 (3,401 to 3,403) | 6,729 (6,728 to 6,730) | 13,380 (13,370 to 13,380) | 53,270 (53,260 to 53,280) | 858,500 (858,200 to 858,900) | 13,760,000 (13,760,000 to 13,770,000) |
+| `Portable` | 5,331 (5,330 to 5,332) | 10,730 (10,720 to 10,730) | 21,530 (21,530 to 21,540) | 86,390 (86,380 to 86,400) | 1,386,000 (1,386,000 to 1,387,000) | 22,150,000 (22,150,000 to 22,160,000) |
+
+From 4 KiB on, the four lanes take 62 to 64 percent of the time of `Portable`.
+Below that the lanes lose when they are mostly idle, and the crate does not use
+them there. This is what decided the sizes:
+
+| Four lanes against `Portable` | Lanes | `Portable` |
 | --- | --- | --- |
-| Lanes | `aarch64-neon` against `portable` at 2 KiB and more, `output` at 128 bytes and more, batches of 4 | It is faster beyond the spread |
-| Single compression | `aarch64-neon` against `portable` at 64 bytes and 1 KiB | It is faster beyond the spread at both |
+| Message of 1,025 bytes | 3,333 (3,333 to 3,334) | 1,451 (1,451 to 1,452) |
+| Message of 2 KiB | 3,337 (3,337 to 3,338) | 2,635 (2,634 to 2,635) |
+| Output of 128 bytes | 182.1 (182.1 to 182.2) | 162.4 (162.4 to 162.5) |
+| Output of 256 bytes | 187.2 (187.1 to 187.3) | 321.8 (321.7 to 321.8) |
+| Output of 64 KiB | 47,800 (47,800 to 47,810) | 81,540 (81,530 to 81,560) |
+| 2 messages of 200 bytes | 845.5 (845.4 to 845.6) | 666.0 (666.0 to 666.1) |
+| 3 messages of 200 bytes | 851.4 (851.3 to 851.5) | 995.4 (995.3 to 995.6) |
+| 3 messages of 1 KiB | 3,218 (3,217 to 3,219) | 3,819 (3,819 to 3,820) |
+| 3 messages of 32 bytes | 262.6 (262.6 to 262.7) | 254.5 (254.4 to 254.5) |
+| 4 messages of 32 bytes | 268.1 (268.1 to 268.1) | 337.7 (337.6 to 337.8) |
+| 4 messages of 4 KiB | 13,400 (13,390 to 13,400) | 21,300 (21,300 to 21,300) |
 
-Without the single compression the path uses the portable one.
+One compression whose four quarter rounds share a NEON vector took more than
+twice the time of `Portable`, so the crate has no such kernel:
+
+| Bytes | One block in a vector | `Portable` |
+| --- | --- | --- |
+| 64 | 198.2 (198.2 to 198.4) | 84.0 (83.9 to 84.0) |
+| 256 | 747.5 (747.3 to 747.7) | 332.7 (332.7 to 332.8) |
+| 1,024 | 2,931 (2,931 to 2,932) | 1,281 (1,281 to 1,282) |
+
+The machine is a hosted CI runner of the type `ubuntu-24.04-arm` with the image
+`ubuntu24-arm64/20261213.212`, on one thread with rustc 1.103.0-nightly
+(6f5af70d5) and the default build target. The log does not name the processor.
+The three tables come from one run, before the lanes were kept from short
+messages. The lanes themselves have not changed since. The times of the crate
+with these sizes are not measured. The CI job `NEON kernels` compares the paths
+and times them again on every change, with rows at 1,536, 2,560, 2,752, 3,072 and
+5,120 bytes and at 192 bytes of output for the sizes at which a path changes.
 
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3 and
 rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the machine busy
-during the runs, with a load of 17 to 24 on 32 hardware threads. That widens the
+during the runs, with a load of 17 to 48 on 32 hardware threads. That widens the
 spread and moves single rows. Compare the rows of one build with each other,
 not one build with the next. Repeat the measurement with the command below.
 

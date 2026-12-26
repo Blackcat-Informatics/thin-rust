@@ -4,7 +4,11 @@
 //! The official test vectors, `test_vectors/test_vectors.json` of the BLAKE3
 //! repository at commit `f55849f89cd85083c1c9daa2c5de20766f309c00`, SHA-256
 //! `dcb91ea8accc77e6d6e632af7cdc1a99a9f3ae78cf648da595c7d064db32f624`.
-//! They are data under CC0 1.0, one of the licenses the repository offers.
+//!
+//! The authors of BLAKE3 made these values. That repository offers them under
+//! CC0 1.0 among other licenses, and they are used here under CC0 1.0, which
+//! dedicates them to the public domain. Their arrangement in Rust is offered
+//! under the licenses above. The package leaves this file out.
 //!
 //! Byte `i` of every input is `i % 251`.
 

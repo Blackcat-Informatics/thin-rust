@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use crate::kernel::{Compress, Kernel, Lanes};
+use crate::kernel::{Compress, Kernel, Lanes, Single};
 use crate::portable::{BLOCK_LEN, CHUNK_LEN, IV, Words, flag, halves, words};
 use crate::secret::wipe;
 use crate::{Blake3Backend, OutputReader};
@@ -199,7 +199,7 @@ const fn length_of(block: &[u8]) -> u32 {
 
 /// The last compression of a chunk of at most 1,024 bytes.
 #[inline]
-fn chunk(kernel: &Kernel, data: &[u8], counter: u64, mode: &Mode) -> Node {
+pub(crate) fn chunk(single: &Single, data: &[u8], counter: u64, mode: &Mode) -> Node {
     debug_assert!(data.len() <= CHUNK_LEN);
     // The last block is a full one where the length allows it.
     let whole = data.len().saturating_sub(1) / BLOCK_LEN;
@@ -213,7 +213,7 @@ fn chunk(kernel: &Kernel, data: &[u8], counter: u64, mode: &Mode) -> Node {
     };
     if whole > 0 {
         let (blocks, _) = head.as_chunks();
-        (kernel.single.absorb)(&mut node.cv, blocks, counter, mode.flags, flag::CHUNK_START);
+        (single.absorb)(&mut node.cv, blocks, counter, mode.flags, flag::CHUNK_START);
         node.flags = mode.flags | flag::CHUNK_END;
     }
     fill_words(&mut node.words, tail);
@@ -240,19 +240,19 @@ pub(crate) fn split(data: &[u8]) -> (&[u8], &[u8]) {
     data.split_at(left)
 }
 
-/// The lanes that take the whole subtree over `data`, if it has any and they
-/// can.
+/// The lanes that take the whole subtree over `data`, if the path has any and
+/// they gain.
 #[inline]
 fn lanes<'kernel>(kernel: &'kernel Kernel, data: &[u8]) -> Option<&'kernel Lanes> {
     let lanes = kernel.lanes.as_ref()?;
-    (data.len() > CHUNK_LEN && data.len() <= lanes.span()).then_some(lanes)
+    lanes.take(data.len()).then_some(lanes)
 }
 
 /// The last compression of the subtree over `data`, whose first chunk has the
 /// number `counter`.
 pub(crate) fn subtree(kernel: &Kernel, data: &[u8], counter: u64, mode: &Mode) -> Node {
     if data.len() <= CHUNK_LEN {
-        return chunk(kernel, data, counter, mode);
+        return chunk(&kernel.single, data, counter, mode);
     }
     if let Some(lanes) = lanes(kernel, data) {
         return Node::above((lanes.tree)(data, counter, mode, None), mode);
@@ -297,7 +297,7 @@ pub(crate) fn hash_on(kernel: &Kernel, data: &[u8], mode: &Mode) -> Hash {
 /// The digest of more than one block.
 fn hash_blocks(kernel: &Kernel, data: &[u8], mode: &Mode) -> Hash {
     if data.len() <= CHUNK_LEN {
-        return chunk(kernel, data, 0, mode).root(kernel);
+        return chunk(&kernel.single, data, 0, mode).root(kernel);
     }
     match lanes(kernel, data) {
         Some(lanes) => {

@@ -58,15 +58,21 @@ pub(crate) use finish_on_registers;
 /// `select` and `deal`, `load_block`, which turns one block of each lane
 /// into its sixteen words, and `finish`, which does what [`finish`] does with
 /// the chaining values in the first lanes.
+///
+/// `$alone` is the most bytes for which one compression after the other takes
+/// less time than a group of chunks in the lanes, which costs the same for any
+/// number of chunks.
 macro_rules! lanes {
-    ($feature:literal, $width:literal) => {
-        use crate::kernel::GROUPS;
+    ($feature:literal, $width:literal, $alone:literal) => {
+        use crate::kernel::{GROUPS, REGISTERS};
         use crate::lanes::CHUNK_BLOCKS;
         use crate::portable::{Block, CHUNK_LEN, IV, Words, flag, halves, rounds};
-        use crate::tree::{Hash, Mode, Node, cv_bytes};
+        use crate::tree::{Hash, Mode, Node, chunk, cv_bytes};
 
         /// The number of compressions side by side.
         pub(crate) const WIDTH: usize = $width;
+        /// [`Lanes::alone`](crate::kernel::Lanes::alone) of this module.
+        pub(crate) const ALONE: usize = $alone;
 
         /// The state after the seven rounds.
         macro_rules! permuted {
@@ -349,12 +355,28 @@ macro_rules! lanes {
             for (group, part) in groups.iter_mut().zip(data.chunks(WIDTH * CHUNK_LEN)) {
                 *group = match part.as_chunks().0.as_chunks().0.first_chunk() {
                     Some(whole) => whole_chunks(whole, first, mode),
+                    None if part.len() <= ALONE => one_by_one(part, first, mode),
                     None => part_of_a_group(part, first, mode),
                 };
                 first += WIDTH as u64;
             }
             let count = reduce(&mut groups, data.len().div_ceil(CHUNK_LEN), mode);
             finish(&groups[0], count, mode, top)
+        }
+
+        /// The chaining values of the few chunks of `data`, each computed on the
+        /// general registers.
+        #[target_feature(enable = $feature)]
+        fn one_by_one(data: &[u8], counter: u64, mode: &Mode) -> [V; 8] {
+            let mut columns = [[0; WIDTH]; 8];
+            for (lane, part) in data.chunks(CHUNK_LEN).enumerate().take(WIDTH) {
+                let last = chunk(&REGISTERS, part, counter + lane as u64, mode);
+                let cv = last.chaining_on(REGISTERS.compress);
+                for (column, word) in columns.iter_mut().zip(cv) {
+                    column[lane] = word;
+                }
+            }
+            columns.map(|column| V::load(column))
         }
 
         /// The chaining values of the chunks of `data`, which end early or do

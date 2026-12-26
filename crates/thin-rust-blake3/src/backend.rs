@@ -120,7 +120,9 @@ impl Blake3Backend {
     /// cannot run it.
     #[must_use]
     pub fn streaming<const BUFFER: usize>(self) -> Option<Streaming<BUFFER>> {
-        kernel::kernel(self).map(|kernel| Streaming::on(kernel, HASH.clone()))
+        // A constant, not a clone of `HASH`: a read of the static makes the
+        // compiler build the hasher apart and copy all of it twice.
+        kernel::kernel(self).map(|kernel| Streaming::on(kernel, Mode::unkeyed(0)))
     }
 
     /// [`Streaming::new_keyed`] on this path. `None` when this build and

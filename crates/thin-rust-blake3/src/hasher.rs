@@ -8,7 +8,7 @@ use core::fmt;
 use crate::kernel::Kernel;
 use crate::portable::{CHUNK_LEN, Words};
 use crate::secret::wipe;
-use crate::tree::{HASH, Mode, Node, chaining, hash_on, is_secret, subtree};
+use crate::tree::{Mode, Node, chaining, hash_on, is_secret, subtree};
 use crate::{Blake3Backend, Hash, OutputReader};
 
 /// The subtrees on the way to one chunk at most, in a message below 2^64
@@ -80,7 +80,7 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
     /// A hasher of the empty message, as [`hash`](crate::hash) hashes it.
     #[must_use]
     pub fn new() -> Self {
-        Self::on(Blake3Backend::selected_kernel(), HASH.clone())
+        Self::on(Blake3Backend::selected_kernel(), Mode::unkeyed(0))
     }
 
     /// A hasher under a key, as [`keyed_hash`](crate::keyed_hash) hashes.

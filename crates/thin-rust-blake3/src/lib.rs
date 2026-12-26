@@ -79,8 +79,9 @@
 //! It holds the calls into the functions compiled for a processor feature,
 //! each made only once the feature is known to be there, the load of a 512-bit
 //! vector, and the rotation instruction of x86-64. The functions themselves are
-//! safe. The portable path is built on every target and contains no unsafe code. A build for WebAssembly, or for any target other
-//! than x86-64 and little-endian 64-bit Arm, has none at all.
+//! safe. The portable path is built on every target and contains no unsafe code.
+//! A build for WebAssembly, or for any target other than x86-64 and
+//! little-endian 64-bit Arm, has none at all.
 
 #![deny(unsafe_code)]
 #![no_std]

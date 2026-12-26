@@ -179,21 +179,9 @@ fn compress<R: Rotate, const N: usize>(
 
 /// [`Single::absorb`] with this compression.
 fn absorb<R: Rotate>(cv: &mut Words, blocks: &[Block], counter: u64, flags: u32, start: u32) {
-    absorb_on(compress::<R, 8>, cv, blocks, counter, [flags, start]);
-}
-
-/// [`Single::absorb`] with the given compression.
-#[inline]
-pub(crate) fn absorb_on(
-    compress: impl Fn(&Words, &[u32; 16], u64, u32, u32) -> Words,
-    cv: &mut Words,
-    blocks: &[Block],
-    counter: u64,
-    [flags, start]: [u32; 2],
-) {
     let mut first = start;
     for block in blocks {
-        *cv = compress(cv, &words(block), counter, 64, flags | first);
+        *cv = compress::<R, 8>(cv, &words(block), counter, 64, flags | first);
         first = 0;
     }
 }

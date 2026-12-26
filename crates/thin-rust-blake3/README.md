@@ -9,8 +9,10 @@ Hash a slice at once, a message in parts, many short messages together, or one
 long message on your own workers. Nothing allocates and no thread starts.
 
 The crate depends on `thin-rust-error` alone. It builds for
-`wasm32-unknown-unknown`, and without its default feature for targets that
-have `core` only.
+`wasm32-unknown-unknown`. Without its default feature it needs only `core` and
+builds for `wasm32v1-none`. It does not build for x86-64 targets without
+hardware floating point, such as `x86_64-unknown-none`, because the compiler
+refuses the vector types of the kernels there.
 
 ```toml
 [dependencies]
@@ -135,8 +137,7 @@ Under a key, or with key material, dropping a hasher, a `DeriveKeyContext` or an
 values it holds. The state of an unkeyed hash is not overwritten, so do not give
 it a message that must leave memory. Digests, output, your own key and message,
 values on the stack of a running function and copies the compiler makes are never
-overwritten. BLAKE3 is fast, so do not hash
-passwords with it.
+overwritten. BLAKE3 is fast, so do not hash passwords with it.
 
 ## Unsafe code
 

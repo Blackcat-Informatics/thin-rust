@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use crate::kernel::{self, Kernel};
+use crate::kernel::{self, Kernel, Lanes};
 use crate::portable::{BLOCK_LEN, CHUNK_LEN};
 use crate::subtree::{ChainingValue, aligned, merged, subtree_value};
 use crate::tree::{HASH, Mode, hash_on};
@@ -148,7 +148,7 @@ impl Blake3Backend {
     ///
     /// As [`hash_batch`].
     pub fn hash_batch(self, inputs: &[&[u8]], out: &mut [Hash]) -> Option<Result<(), BatchError>> {
-        kernel::kernel(self).map(|kernel| batch_on(kernel, inputs, out, &HASH, |_| true))
+        kernel::kernel(self).map(|kernel| batch_on(kernel, inputs, out, &HASH, |_, _| true))
     }
 
     /// [`keyed_hash_batch`] on this path, as [`hash_batch`](Self::hash_batch).
@@ -163,7 +163,7 @@ impl Blake3Backend {
         out: &mut [Hash],
     ) -> Option<Result<(), BatchError>> {
         let mode = Mode::keyed(key);
-        kernel::kernel(self).map(|kernel| batch_on(kernel, inputs, out, &mode, |_| true))
+        kernel::kernel(self).map(|kernel| batch_on(kernel, inputs, out, &mode, |_, _| true))
     }
 
     /// [`DeriveKeyContext::derive_batch`] on this path, as
@@ -178,7 +178,7 @@ impl Blake3Backend {
         inputs: &[&[u8]],
         out: &mut [Hash],
     ) -> Option<Result<(), BatchError>> {
-        kernel::kernel(self).map(|kernel| batch_on(kernel, inputs, out, &context.0, |_| true))
+        kernel::kernel(self).map(|kernel| batch_on(kernel, inputs, out, &context.0, |_, _| true))
     }
 }
 
@@ -195,22 +195,22 @@ fn batch(inputs: &[&[u8]], out: &mut [Hash], mode: &Mode) -> Result<(), BatchErr
 /// Whether the messages of a group are faster in lanes than one after the
 /// other.
 ///
-/// The unit is one block compressed alone. A message of more than one chunk
-/// spreads its own chunks over the lanes and costs about 24 units at any
-/// length. The group costs about 7/4 units for each block of its longest
-/// message and one unit more.
-fn lanes_pay(group: &[&[u8]]) -> bool {
+/// The unit is one block compressed alone. A message that has the lanes to
+/// itself spreads its chunks over them and costs about the same at any length.
+/// The group costs some units for each block of its longest message and one unit
+/// more.
+fn lanes_pay(lanes: &Lanes, group: &[&[u8]]) -> bool {
     let (mut alone, mut longest) = (0, 0);
     for message in group {
         let blocks = message.len().div_ceil(BLOCK_LEN).max(1);
-        alone += if message.len() > CHUNK_LEN {
-            24
+        alone += if lanes.take(message.len()) {
+            lanes.cost.message
         } else {
             blocks
         };
         longest = longest.max(blocks);
     }
-    4 * alone >= 7 * longest + 4
+    4 * alone >= lanes.cost.block * longest + 4
 }
 
 fn batch_on(
@@ -218,7 +218,7 @@ fn batch_on(
     inputs: &[&[u8]],
     out: &mut [Hash],
     mode: &Mode,
-    in_lanes: fn(&[&[u8]]) -> bool,
+    in_lanes: fn(&Lanes, &[&[u8]]) -> bool,
 ) -> Result<(), BatchError> {
     if out.len() != inputs.len() {
         return Err(BatchError::OutputCount {
@@ -239,7 +239,7 @@ fn batch_on(
     let width = kernel.lanes.as_ref().map_or(1, |lanes| lanes.width);
     for (group, out) in inputs.chunks(width).zip(out.chunks_mut(width)) {
         match &kernel.lanes {
-            Some(lanes) if in_lanes(group) => (lanes.messages)(group, out, mode),
+            Some(lanes) if in_lanes(lanes, group) => (lanes.messages)(group, out, mode),
             _ => {
                 for (input, out) in group.iter().zip(out) {
                     *out = hash_on(kernel, input, mode);
