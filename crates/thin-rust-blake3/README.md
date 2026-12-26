@@ -138,7 +138,8 @@ Under a key, or with key material, dropping a hasher, a `DeriveKeyContext` or an
 values it holds. The state of an unkeyed hash is not overwritten, so do not give
 it a message that must leave memory. Digests, output, your own key and message,
 values on the stack of a running function and copies the compiler makes are never
-overwritten. BLAKE3 is fast, so do not hash passwords with it.
+overwritten. The overwrite is best effort: Rust does not promise that a
+compiler keeps the stores. BLAKE3 is fast, so do not hash passwords with it.
 
 ## Unsafe code
 

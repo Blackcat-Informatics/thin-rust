@@ -71,7 +71,8 @@
 //! in words. The state of an unkeyed hash is not overwritten, so its message
 //! must not be a secret that has to leave memory. Digests, output, the caller's
 //! own key and message, chaining values and blocks on the stack of a running
-//! function, and copies the compiler makes are never overwritten.
+//! function, and copies the compiler makes are never overwritten. The overwrite
+//! is best effort: Rust does not promise that a compiler keeps the stores.
 //!
 //! No path branches on message or key bytes or indexes a table with them, but
 //! the crate does not promise constant time. `==` on a [`Hash`] may stop at the
