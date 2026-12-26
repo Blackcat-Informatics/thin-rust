@@ -30,6 +30,10 @@
   time.
 - Add `thin-rust-mix`, integer mixers and repeatable streams of words and
   numbers for test data.
+- Add `thin-rust-frame`, length framing for hash preimages and wire encodings,
+  in which two different lists of fields never give the same bytes.
+- Add `thin-rust-multiset`, a sum over a multiset of 256-bit digests that
+  members join and leave in any order, and the preimage of its identity.
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.
