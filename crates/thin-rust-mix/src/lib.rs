@@ -179,3 +179,5 @@ pub const fn lcg64_next(state: &mut u64, increment: u64) -> u64 {
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeExamples;
+
+// A trial of the platform lanes; this line is not merged.

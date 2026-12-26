@@ -10,7 +10,7 @@
     "README.md": "d5c2fe815518cc881a28c6fd5d0c4ad343ec1a3a90a1aefa93e73600576f5cd2",
     "benches/thin-rust-mix-baseline.rs": "83f912827cd97d5a0d91964315c71f68ae81829475e04bb4a693b26a054ad5b8",
     "examples/thin-rust-mix-portable.rs": "d4ed77af84772161cb3be5c5e58421619333fc4f24b0166042c58baec99ae5be",
-    "src/lib.rs": "4a5fe92cb0afc67ffe11d6bc5b6c1e3c3e48da4180fd28a3df3dba304a8341db",
+    "src/lib.rs": "61a1df9a0ab4cb083f7531ed10d3d220b64bde28b6aacea98806090d2033e869",
     "tests/allocations.rs": "aae68329fcdb733de0aa1869186fca4d3a46084640a3ec5f0b20cbbc13bd34f5",
     "tests/known_answers.rs": "fdb911e4ed376b45dbd3527877988062831a296fb3051e20b0021b837b239732"
   },
