@@ -23,6 +23,7 @@ from release import (
     cutoff,
     fetch,
     identity,
+    main,
     pending,
     publish_age,
     published,
@@ -97,8 +98,34 @@ class ReleaseChecks(unittest.TestCase):
         other = hashlib.sha256(b"another commit").hexdigest()
         with self.assertRaisesRegex(SystemExit, f"{built} and the rehearsal gave"):
             verify_rehearsed(self.archive, other)
-        with self.assertRaisesRegex(SystemExit, "64 lowercase"):
-            verify_rehearsed(self.archive, built.upper())
+
+    def test_the_command_refuses_a_publication_without_its_rehearsed_digest(self):
+        built = hashlib.sha256(b"an archive").hexdigest()
+        for arguments, refusal in (
+            (["--publish"], "needs --rehearsed"),
+            (["--publish", "--rehearsed", ""], "64 lowercase"),
+            (["--publish", "--rehearsed", built.upper()], "64 lowercase"),
+            (["--publish", "--rehearsed", f" {built}"], "64 lowercase"),
+            (["--rehearsed", built], "needs --archive or --publish"),
+        ):
+            with self.subTest(arguments), self.assertRaisesRegex(SystemExit, refusal):
+                main(["--crate", self.name, *arguments])
+
+    def test_the_command_compares_the_archive_with_the_rehearsed_digest(self):
+        self.verify()
+        built = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        other = hashlib.sha256(b"another commit").hexdigest()
+        with (
+            patch("release.workspace", return_value=self.packages),
+            patch("release.identity", return_value=self.archive.stem),
+            patch("release.inventory", return_value=({}, {})),
+            patch("release.verify_archive"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            arguments = ["--crate", self.name, "--archive", str(self.archive)]
+            main([*arguments, "--rehearsed", built])
+            with self.assertRaisesRegex(SystemExit, "the rehearsal gave"):
+                main([*arguments, "--rehearsed", other])
 
     def test_checkout_requires_review_of_unshipped_tests(self):
         snapshot = self.record.parent
