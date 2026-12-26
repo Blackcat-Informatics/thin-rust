@@ -101,6 +101,24 @@ def check_cargo(manifest, lock, packages, name, dependencies):
     )
 
 
+def verify_rehearsed(archive, digest):
+    """Require the archive that the rehearsal built.
+
+    The archive records its commit, so an equal digest also shows that the
+    release runs on the rehearsed commit.
+    """
+    require(
+        re.fullmatch(r"[0-9a-f]{64}", digest),
+        "the rehearsed digest is 64 lowercase hexadecimal digits",
+    )
+    built = hashlib.sha256(archive.read_bytes()).hexdigest()
+    require(
+        built == digest,
+        f"the archive has the digest {built} and the rehearsal gave {digest};"
+        " rehearse this commit and release with its digest",
+    )
+
+
 def verify_archive(archive, packages, name, files, dependencies):
     stem = identity(packages, name, False)
     require(archive.name == f"{stem}.crate", f"expected archive {stem}.crate")
@@ -292,6 +310,12 @@ def main():
         "--archive", type=Path, help="check a packaged crate against its inventory"
     )
     parser.add_argument(
+        "--rehearsed",
+        metavar="DIGEST",
+        help="with --archive, require the SHA-256 digest that the rehearsal gave;"
+        " --publish needs it",
+    )
+    parser.add_argument(
         "--registry",
         choices=("pending", "verify"),
         help="with --archive, print whether crates.io lacks the version, or wait"
@@ -305,6 +329,10 @@ def main():
     )
     args = parser.parse_args()
     require(args.archive or not args.registry, "--registry needs --archive")
+    require(
+        args.rehearsed or not args.publish,
+        "a publication needs --rehearsed, the archive digest of its rehearsal",
+    )
     packages = workspace()
     stem = identity(packages, args.crate, args.publish)
     files, dependencies = inventory(
@@ -318,6 +346,8 @@ def main():
         return
     if args.archive:
         verify_archive(args.archive, packages, args.crate, files, dependencies)
+        if args.rehearsed:
+            verify_rehearsed(args.archive, args.rehearsed)
     version = packages[args.crate]["version"]
     if args.registry == "pending":
         print("true" if pending(args.crate, version, args.archive) else "false")
