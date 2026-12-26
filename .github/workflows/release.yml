@@ -178,7 +178,7 @@ jobs:
       needs.attest.result == 'success' &&
       (inputs.target == 'github' || (inputs.target == 'all' && needs.crates-io.result == 'success'))
     runs-on: ubuntu-24.04
-    # With target all, the approval of the crates-io job covers this one.
+    # With target all, the crates-io job has entered the environment for this tag.
     environment: ${{ inputs.target == 'github' && 'release' || '' }}
     permissions:
       contents: write
