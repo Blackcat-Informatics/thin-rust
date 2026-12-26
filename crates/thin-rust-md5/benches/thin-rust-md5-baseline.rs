@@ -31,7 +31,7 @@ fn md5(c: &mut Bench) {
     }
     let input = &message[..4096];
     group.throughput(Throughput::Bytes(4096));
-    for part in [1, 7, 64] {
+    for part in [1, 7, 64, 100] {
         let id = BenchmarkId::new(format!("streamed by {part}"), input.len());
         group.bench_with_input(id, input, |b, input| {
             b.iter(|| {
