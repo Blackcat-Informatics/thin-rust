@@ -49,7 +49,8 @@ that is not less than the block are faults of the caller and panic.
 No operation allocates. A buffer holds `N` bytes and a count. `absorb` copies
 only the bytes that do not fill a block.
 
-The stores that overwrite the bytes are observed and fenced, so the compiler
-keeps them. Copies that the compiler makes in registers or on the stack are
-out of reach, and the crate does not promise that no trace of a message stays
-in memory.
+The code is written to keep the stores that overwrite the bytes: the array
+goes through `black_box` and a compiler fence follows. `black_box` is best
+effort and does not bind the compiler. Copies that the compiler makes in
+registers or on the stack are out of reach, and the crate does not promise
+that no trace of a message stays in memory.

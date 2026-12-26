@@ -54,7 +54,7 @@ impl Sha1Backend {
     /// Every path this build and processor can run, in the order of
     /// [`ALL`](Self::ALL).
     pub fn all_available() -> impl Iterator<Item = Self> {
-        Self::ALL.iter().filter(|path| path.is_available()).copied()
+        Self::ALL.iter().copied().filter(|path| path.is_available())
     }
 
     /// Whether this build and processor can run the path.

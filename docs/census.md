@@ -15,6 +15,11 @@ another body in the workspace fails. `make policy` fails any dependency
 of a crate that is not another thin-rust crate, including build and
 development dependencies.
 
+A `distinct` record in `helpers-ledger.ttl` accepts one exact set of equal
+bodies, with its reason. It is the right answer for inherent one-line methods
+on unrelated types in independent crates, where a shared crate would add a
+dependency for one line. A body that does more has one home.
+
 `make census` also compares the workspace with each donor listed in
 `census-donors.toml`. A donor table is named after the donor's checkout
 beside this workspace and gives the full revision at which the donor

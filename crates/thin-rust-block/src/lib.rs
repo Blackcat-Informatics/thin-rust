@@ -49,7 +49,8 @@ pub use secret::SecretBytes;
 ///
 /// `true` when `length` does not fit behind the marker. The block then holds
 /// the message bytes, the marker and zeros, and the caller compresses it and
-/// puts `length` in a further block with [`length_block`].
+/// puts `length` in a further block with [`length_block`]. A `length` as long
+/// as `block` is allowed and always takes a further block.
 ///
 /// # Panics
 ///
@@ -57,7 +58,10 @@ pub use secret::SecretBytes;
 /// than `block`.
 #[inline]
 pub fn pad(block: &mut [u8], filled: usize, length: &[u8]) -> bool {
-    debug_assert!(length.len() < block.len() && filled < block.len());
+    assert!(
+        length.len() <= block.len(),
+        "the length field is longer than the block"
+    );
     let length_start = block.len() - length.len();
     block[filled] = 0x80;
     if filled >= length_start {
@@ -181,7 +185,7 @@ struct ReadmeExamples;
 
 #[cfg(test)]
 mod tests {
-    use super::BlockBuffer;
+    use super::{BlockBuffer, length_block, pad};
 
     /// The storage is zero once its bytes went to the compression function,
     /// after a full block and after the padding.
@@ -197,5 +201,16 @@ mod tests {
         buffer.finish(&[0x33; 8], |_| blocks += 1);
         assert_eq!((*buffer.bytes, buffer.filled), ([0; 64], 0));
         assert_eq!(blocks, 3);
+    }
+
+    /// The longest length field fills a whole block, behind the block of the
+    /// marker.
+    #[test]
+    fn a_length_field_as_long_as_the_block_takes_a_further_block() {
+        let mut block = [1; 8];
+        assert!(pad(&mut block, 0, &[9; 8]));
+        assert_eq!(block, [0x80, 0, 0, 0, 0, 0, 0, 0]);
+        length_block(&mut block, &[9; 8]);
+        assert_eq!(block, [9; 8]);
     }
 }

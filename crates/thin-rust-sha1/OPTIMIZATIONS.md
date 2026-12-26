@@ -68,8 +68,9 @@ the pairs of the time here divided by the time there.
 | `native` | portable | 0.988 | 0.999 | 0.999 | 1.002 | 1.010 | 1.005 |
 | WebAssembly | portable | 0.999 | 1.003 | 1.008 | 1.002 | 0.997 | 0.991 |
 
-The crate is as fast as its source within 1.1 percent except on `X86Sha` at
-64 bytes, where the median is 1.4 to 2.1 percent longer.
+Except on `X86Sha` at 64 bytes, the ratios lie between 0.988 and 1.010.
+There the crate takes 1.4 to 2.1 percent longer than its source at the
+median.
 
 A WebAssembly build has the portable path alone and contains no unsafe code.
 These are medians in nanoseconds for one call, run by Node.js 27.0.0 with

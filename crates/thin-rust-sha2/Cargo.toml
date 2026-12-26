@@ -3,8 +3,8 @@
 
 [package]
 name = "thin-rust-sha2"
-description = "SHA-224, SHA-256, SHA-384 and SHA-512 (FIPS 180-4), one-shot, streaming and in batches: no allocation, no dependency, hardware paths beside a portable one"
-version = "0.1.0"
+description = "SHA-224, SHA-256, SHA-384 and SHA-512 (FIPS 180-4), one-shot, streaming and in batches: no allocation, hardware paths beside a portable one"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

@@ -20,7 +20,6 @@ thin-rust-error = { path = "crates/thin-rust-error", version = "0.1.0", default-
 thin-rust-fnv = { path = "crates/thin-rust-fnv", version = "0.1.0" }
 thin-rust-hex = { path = "crates/thin-rust-hex", version = "0.1.0", default-features = false }
 thin-rust-mix = { path = "crates/thin-rust-mix", version = "0.1.0" }
-thin-rust-sha1 = { path = "crates/thin-rust-sha1", version = "0.1.0", default-features = false }
 thin-rust-sha2 = { path = "crates/thin-rust-sha2", version = "0.1.0", default-features = false }
 thin-rust-testkit = { path = "crates/thin-rust-testkit", version = "0.1.0" }
 

@@ -3,7 +3,7 @@
 
 [package]
 name = "thin-rust-sha1"
-description = "SHA-1 (FIPS 180-4) for the formats that require it, one-shot and streaming: no allocation, no dependency, hardware paths beside a portable one"
+description = "SHA-1 (FIPS 180-4) for the formats that require it, one-shot and streaming: no allocation, hardware paths beside a portable one"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

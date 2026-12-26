@@ -11,9 +11,11 @@ use core::sync::atomic::{Ordering, compiler_fence};
 /// An array of message bytes that is overwritten with zeros on drop. It reads
 /// and writes as the array `[u8; N]`.
 ///
-/// The stores are observed and fenced, so the compiler keeps them. Copies
-/// that the compiler makes in registers or on the stack are out of reach. A
-/// clone is a second array with the same rule. No method allocates or panics.
+/// The code is written to keep the stores: the array goes through
+/// [`black_box`] and a compiler fence follows. `black_box` is best effort and
+/// does not bind the compiler. Copies that the compiler makes in registers or
+/// on the stack are out of reach. A clone is a second array with the same
+/// rule. No method allocates or panics.
 pub struct SecretBytes<const N: usize> {
     bytes: [u8; N],
     #[cfg(test)]
