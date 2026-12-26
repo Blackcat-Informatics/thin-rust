@@ -502,8 +502,9 @@ of a map.
 
 **Why use it.** One key gives one hash in every run and on every target, so a
 failure that depends on the order of a map can be made again, and a WebAssembly
-module needs no source of random seeds. The crate has no unsafe code, needs only
-`core` and allocates nothing.
+module needs no source of random seeds. The AES instructions of x86-64 and 64-bit
+Arm compute it, and tables give the same value elsewhere. The crate can do without
+the standard library and allocates nothing.
 
 **Where it came from.** PurRDF's `purrdf-hash`, where the interning tables, joins
 and caches of that workspace use it.
@@ -512,10 +513,10 @@ and caches of that workspace use it.
 example. The others were not compiled or run for this guide.
 
 - Bound the work on one long key: `FixedHasher::try_write` asks the caller before
-  each block. The caller supplies the budget.
+  each block of at most 64 bytes. The caller supplies the budget.
 - Split items among workers by a hash that every worker computes for itself:
   take `hash_one` of the item, and the remainder by the number of workers. The
-  caller runs one build of the program on all of them.
+  caller runs one release of the program on all of them, on any mix of processors.
 - Intern texts in a table of indexes: `FixedHasher::hash_terminal` takes the text
   and a tag for its kind. The caller supplies the table and compares the texts.
 - Hash a code of two short fields as one integer: `pack_short_bytes` packs each,

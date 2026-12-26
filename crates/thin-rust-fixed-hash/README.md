@@ -7,10 +7,10 @@ A fast hasher with fixed keys, for maps and sets in memory whose behavior must
 not depend on a random seed. The standard maps and sets take it as their state.
 It gives the same value for the same key in every run and on every target.
 
-Its only dependency is `thin-rust-mix`, for one constant. The crate has no
-feature and no unsafe code. It needs `core` only and builds for
-`wasm32-unknown-unknown`, where the standard library has no source of random
-seeds.
+Its only dependency is `thin-rust-mix`, for one constant. The default feature
+`std` finds the AES instructions of the processor at run time. Without it the
+crate needs `core` only. It builds for `wasm32-unknown-unknown`, where the standard
+library has no source of random seeds.
 
 ```toml
 [dependencies]
@@ -46,7 +46,7 @@ let seen: HashSet<u64, FixedState> = [3, 1, 3].into_iter().collect();
 assert_eq!(seen.len(), 2);
 
 // The hash that these maps use, for a table with an index of its own.
-assert_eq!(hash_one(&1_u64), 0x563f_9d7e_73f4_1365);
+assert_eq!(hash_one(&1_u64), 0x0317_b726_10c3_9957);
 
 // One slice that is the whole key, with a tag for its kind.
 let name = b"http://example.org/subject";
@@ -63,13 +63,14 @@ that a key of several short fields costs one write.
 
 ## Where the value is the same
 
-Every target and every build of one release computes the same function: the same
-calls of `Hasher` methods with the same values give the same result, on 32-bit and
-on big-endian targets too. A `usize` counts as a `u64`.
+Every target and every build of one release gives the same values, with the AES
+instructions and without them. The same calls of `Hasher` methods with the same
+values give the same result, on 32-bit and on big-endian targets too. A `usize`
+counts as a `u64`.
 
-- **Across releases** the function may change. No stored format, message or
-  identity may depend on a value. For a fixed function take `thin-rust-xxh64` or
-  `thin-rust-fnv`.
+- **Across releases** the function may change. Values are a property of one
+  release and must not be stored. No format, message or identity may depend on
+  one. For a fixed function take `thin-rust-xxh64` or `thin-rust-fnv`.
 - **Across versions of the standard library** the calls that a type makes in its
   `Hash` implementation may change. A slice of integers wider than a byte passes
   its bytes in the order of the target.
@@ -91,12 +92,40 @@ sets:
 For an integer and for slices of 3 to 40 bytes, flipping any one bit of 2,048
 random inputs flips each bit of the hash for 44% to 56% of them.
 
+## Which inputs take which steps
+
+The value is built from the encryption round of AES (FIPS 197) with fixed keys, and
+from the folded multiply. It is no encryption and no cryptographic hash.
+
+- An integer takes one AES round, a slice of up to 16 bytes one, a slice of up to 32
+  bytes two, and the end of a key two more. A longer slice runs through four lanes,
+  with four rounds for every 64 bytes.
+- A whole key of 0 to 16 bytes that goes through `hash_terminal` takes no AES round:
+  the folded multiply alone computes it. A whole key of over 32 bytes ends in one
+  fold after the AES lanes.
+
+On x86-64 and little-endian 64-bit Arm the crate uses the AES instructions of the
+processor. Elsewhere, WebAssembly included, it uses tables.
+
+| Build | x86-64 and 64-bit Arm |
+| --- | --- |
+| The target states the instructions, as with `-C target-cpu=native` | The instructions, without a check |
+| Any other target, with `std` | The instructions where the processor has them, found once at run time |
+| Any other target, without `std` | The tables |
+
+A map or `hash_one` checks for the instructions once for each key. A caller that
+drives a `FixedHasher` itself pays for the check in each call.
+
 ## Cost
 
-- No operation allocates, and the state is one word of 64 bits.
-- An integer costs one multiplication, and the end one more.
+- No operation allocates, and the state is one block of 16 bytes.
+- The tables take 4,096 bytes in the program and are absent where the target states
+  the instructions.
 - `pack_short_bytes` panics for more than 16 bytes. Nothing else fails or panics.
+- All unsafe code stands in one module and calls the AES instructions. The tables
+  need none.
 
+In WebAssembly the default hasher of the standard library is faster for texts.
 [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
 
 ## License

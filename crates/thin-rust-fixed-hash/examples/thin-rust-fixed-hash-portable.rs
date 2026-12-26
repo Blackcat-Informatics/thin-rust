@@ -21,8 +21,8 @@ fn main() {
     assert_eq!(counts.len(), 5);
 
     // One value for each way that a key is taken, the same on every target.
-    assert_eq!(hash_one(&1_u64), 0x563f_9d7e_73f4_1365);
-    assert_eq!(hash_one(&u128::MAX), 0x98b5_2472_77b4_a4b8);
+    assert_eq!(hash_one(&1_u64), 0x0317_b726_10c3_9957);
+    assert_eq!(hash_one(&u128::MAX), 0x3ce4_725f_6f89_b744);
     let mut key = [0; 100];
     for (byte, value) in key.iter_mut().zip(0..) {
         *byte = value;
@@ -31,14 +31,14 @@ fn main() {
         (3, 0x7ec3_77ae_287f_a584),
         (8, 0xf13d_e376_85cc_16e3),
         (16, 0xd33d_a98f_ced0_e152),
-        (32, 0x9fc6_8fc5_d3e2_f925),
-        (100, 0x9685_08e8_264f_de0d),
+        (32, 0x2720_77f4_a4f8_c0ea),
+        (100, 0x949b_e752_1466_3be7),
     ] {
         assert_eq!(FixedHasher::hash_terminal(1, &key[..len]), hash);
     }
     assert_eq!(pack_short_bytes(&key[..9]), 0x08_0706_0504_0302_0100);
 
-    // A caller that pays for each block refuses the third one, and the hasher
+    // A caller that pays for each block refuses the second one, and the hasher
     // stays as it was.
     let mut hasher = FixedHasher::default();
     let before = hasher.finish();

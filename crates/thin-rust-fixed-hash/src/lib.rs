@@ -18,7 +18,7 @@
 //! assert_eq!(map["http://example.org/p"], 1);
 //!
 //! // The same value in every run and on every target.
-//! assert_eq!(hash_one(&1_u32), 0x563f_9d7e_73f4_1365);
+//! assert_eq!(hash_one(&1_u32), 0x0317_b726_10c3_9957);
 //! ```
 //!
 //! # No protection against chosen keys
@@ -32,10 +32,10 @@
 //!
 //! # Where the value is the same
 //!
-//! There is one function and one path. The same calls of [`Hasher`] methods with
-//! the same values give the same result in every run, in every build and on every
-//! target of one release, 32-bit and big-endian targets included. A `usize` counts
-//! as a `u64`.
+//! There is one function, and each way to compute it gives the same value. The same
+//! calls of [`Hasher`] methods with the same values give the same result in every
+//! run, in every build and on every target of one release, 32-bit and big-endian
+//! targets included. A `usize` counts as a `u64`.
 //!
 //! * A later release may compute another function. Never store a hash, send it or
 //!   use it as the identity of data. `thin-rust-xxh64` and `thin-rust-fnv` hold
@@ -50,68 +50,99 @@
 //!
 //! # The function
 //!
-//! The state is one word of 64 bits. Its one operation is the folded multiply: the
-//! low and the high half of a 128-bit product, joined by exclusive or, with an
-//! odd key as the multiplier.
+//! The state is one block of 16 bytes. Its one operation is the encryption round of
+//! AES (FIPS 197) with a fixed round key, after an exclusive or with the input.
 //!
-//! * An integer of up to 64 bits is one fold.
-//! * A slice or a `u128` becomes two words, which are two folds side by side. A
-//!   slice also brings a term of its length.
-//! * A slice of up to 16 bytes is packed into the two words, one of 17 to 32
-//!   takes two folds more, and a longer one runs through four lanes.
-//! * [`finish`](Hasher::finish) is one last fold.
+//! * An integer of any width is one round. It is extended with zeros, so equal
+//!   numbers of two widths count as the same.
+//! * A slice brings its length with it. One of up to 16 bytes is one round and one
+//!   of up to 32 bytes two. A longer one runs through four lanes, with one round in
+//!   each lane for every 64 bytes, and then into the state.
+//! * An empty slice counts as the number zero.
+//! * [`finish`](Hasher::finish) is two rounds and leaves the state as it is.
+//! * A whole key of [`FixedHasher::hash_terminal`] with up to 16 bytes takes no AES
+//!   round: the folded multiply alone computes it, which is the low and the high
+//!   half of a 128-bit product, joined by exclusive or. A whole key of over 32 bytes
+//!   ends in one such fold after the lanes.
+//!
+//! This is no encryption and no cryptographic hash.
+//!
+//! # How a round is computed
+//!
+//! * On x86-64 and on little-endian 64-bit Arm, the AES instructions of the
+//!   processor compute it. A build whose target has them uses them directly. With
+//!   the default feature `std`, every other build asks the standard library once
+//!   whether the processor has them and keeps the answer.
+//! * [`FixedState::hash_one`](BuildHasher::hash_one), which the standard maps and sets
+//!   call, and [`hash_one`] read the kept answer once for each key. A caller that
+//!   drives a [`FixedHasher`] itself pays for it in each call.
+//! * Everywhere else, WebAssembly included, tables of 4,096 bytes compute it. A build
+//!   without `std` takes them on every processor, unless its target has the
+//!   instructions.
+//!
+//! The feature `std` adds no item and changes no value.
 //!
 //! # Cost
 //!
 //! Nothing allocates. [`pack_short_bytes`] panics for more than 16 bytes, and
-//! nothing else panics. The crate links `core` only, has no feature, depends on
-//! `thin-rust-mix` alone and reads no environment variable. It contains no unsafe
-//! code.
+//! nothing else panics. The crate depends on `thin-rust-mix` alone and reads no
+//! environment variable. The time of the tables can depend on the bytes of a key.
+//!
+//! # Unsafe code
+//!
+//! The private `kernel` module is the only one that may contain unsafe code. It
+//! holds the calls of the functions compiled for the AES instructions, made only
+//! once the processor is known to have them. The tables are built on every target
+//! and contain no unsafe code. A build for WebAssembly, or for any target other than
+//! x86-64 and little-endian 64-bit Arm, has none at all.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![no_std]
 
-#[cfg(test)]
+#[cfg(any(test, feature = "std"))]
 extern crate std;
 
+mod aes;
+mod engine;
 mod fold;
+#[cfg_attr(
+    any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_endian = "little")
+    ),
+    expect(
+        unsafe_code,
+        reason = "the optimal form beside a safe base path: each block carries its proof"
+    )
+)]
+mod kernel;
 mod keys;
 mod slice;
 
 use core::convert::Infallible;
 use core::hash::{BuildHasher, Hash, Hasher};
 
+use engine::{HashOne, START, State, Whole, Write, hasher};
 use fold::fold;
+use kernel::Selected;
 use keys::{FIN_M, FIN_X, K_A, K_B, LEN_M, LEN_X, PAIR_X, SEED};
 
 /// The hasher. The start page of this crate states its limits.
 ///
-/// [`FixedHasher::default`] always starts from the same state. An integer of up
-/// to 64 bits is extended with zeros, so `write_u8(1)` and `write_u64(1)` count
-/// as the same word.
+/// [`FixedHasher::default`] always starts from the same state. An integer is
+/// extended with zeros, so `write_u8(1)`, `write_u64(1)` and `write_u128(1)`
+/// count as the same number.
 #[derive(Clone, Debug)]
 pub struct FixedHasher {
-    state: u64,
+    state: State,
 }
 
 impl FixedHasher {
-    #[inline]
-    const fn word(&mut self, word: u64) {
-        self.state = fold(self.state ^ word, K_A);
-    }
-
-    #[inline]
-    const fn pair(&mut self, first: u64, second: u64, extra: u64) {
-        // A fold keeps zero and all ones for every key. Without an offset on
-        // the second word, ordinary fields of zeros or ones would cancel
-        // between two updates.
-        self.state = fold(self.state ^ first, K_A) ^ fold(second ^ PAIR_X, K_B) ^ extra;
-    }
-
     /// The hash of a tagged slice that is the whole key of a table.
     ///
-    /// For a slice over 16 bytes it takes fewer steps than a hasher that gets
-    /// the tag and then the slice, and gives another value.
+    /// It takes fewer steps than a hasher that gets the tag and then the slice,
+    /// and gives another value. A slice of up to 16 bytes takes no AES round: the
+    /// folded multiply alone computes it.
     #[must_use]
     #[inline]
     pub fn hash_terminal(tag: u8, bytes: &[u8]) -> u64 {
@@ -124,8 +155,8 @@ impl FixedHasher {
     ///
     /// `progress` is called with zero before the work and before the result, and
     /// with the size of each block before its bytes are read. A block has at most
-    /// 32 bytes. A last block that is not full still counts 32 for a slice over
-    /// 16 bytes.
+    /// 64 bytes. A slice of 17 to 32 bytes counts as one block of 32, and each
+    /// block of a longer one counts 64, also where it is not full.
     ///
     /// ```
     /// use thin_rust_fixed_hash::FixedHasher;
@@ -146,22 +177,14 @@ impl FixedHasher {
     ) -> Result<u64, E> {
         progress(0)?;
         let hash = if bytes.len() <= 16 {
-            // Few keys exist at these lengths, and they need both stages of a
-            // hasher to spread every bit.
-            let mut hasher = Self::default();
-            hasher.word(u64::from(tag));
-            hasher.absorb(bytes, progress)?;
-            hasher.finish()
+            progress(bytes.len() as u64)?;
+            short(tag, bytes)
         } else {
-            // Nothing follows the slice, so its two words meet the tag and the
-            // length at once. Each word passes a fold before they are joined.
-            let (first, second) = slice::try_compress(bytes, progress)?;
-            let domain = SEED
-                ^ FIN_X
-                ^ u64::from(tag).wrapping_mul(K_A)
-                ^ (bytes.len() as u64).wrapping_mul(LEN_M);
-            let lanes = fold(first ^ domain, K_A) ^ fold(second ^ domain.rotate_left(31), K_B);
-            fold(lanes, FIN_M)
+            Selected.run(Whole {
+                tag,
+                bytes,
+                progress,
+            })?
         };
         progress(0)?;
         Ok(hash)
@@ -193,74 +216,38 @@ impl FixedHasher {
     ) -> Result<(), E> {
         let mut candidate = self.clone();
         progress(0)?;
-        candidate.absorb(bytes, progress)?;
+        Selected.run(Write {
+            state: &mut candidate.state,
+            bytes,
+            progress,
+        })?;
         progress(0)?;
         *self = candidate;
         Ok(())
     }
+}
 
-    #[inline]
-    fn absorb<E>(
-        &mut self,
-        bytes: &[u8],
-        progress: &mut (impl FnMut(u64) -> Result<(), E> + ?Sized),
-    ) -> Result<(), E> {
-        let (first, second) = slice::try_compress(bytes, progress)?;
-        // The length stays outside both multiplies of the pair, so no choice of
-        // bytes cancels a difference in length linearly.
-        self.pair(first, second, fold(bytes.len() as u64 ^ LEN_X, LEN_M));
-        Ok(())
-    }
+/// The hash of a tagged whole key of at most 16 bytes, which takes no AES round.
+#[inline]
+fn short(tag: u8, bytes: &[u8]) -> u64 {
+    let (first, second) = slice::pack(bytes);
+    let tagged = fold(SEED ^ u64::from(tag), K_A);
+    // The length stays outside both multiplies of the pair, so no choice of
+    // bytes cancels a difference in length linearly.
+    let length = fold(bytes.len() as u64 ^ LEN_X, LEN_M);
+    let joined = fold(tagged ^ first, K_A) ^ fold(second ^ PAIR_X, K_B) ^ length;
+    fold(joined ^ FIN_X, FIN_M)
 }
 
 impl Default for FixedHasher {
     #[inline]
     fn default() -> Self {
-        Self { state: SEED }
+        Self { state: START }
     }
 }
 
 impl Hasher for FixedHasher {
-    #[inline]
-    fn finish(&self) -> u64 {
-        fold(self.state ^ FIN_X, FIN_M)
-    }
-
-    #[inline]
-    fn write(&mut self, bytes: &[u8]) {
-        let Ok(()) = self.absorb(bytes, &mut |_| Ok::<_, Infallible>(()));
-    }
-
-    #[inline]
-    fn write_u8(&mut self, value: u8) {
-        self.word(u64::from(value));
-    }
-
-    #[inline]
-    fn write_u16(&mut self, value: u16) {
-        self.word(u64::from(value));
-    }
-
-    #[inline]
-    fn write_u32(&mut self, value: u32) {
-        self.word(u64::from(value));
-    }
-
-    #[inline]
-    fn write_u64(&mut self, value: u64) {
-        self.word(value);
-    }
-
-    #[inline]
-    #[expect(clippy::cast_possible_truncation, reason = "the low half is meant")]
-    fn write_u128(&mut self, value: u128) {
-        self.pair(value as u64, (value >> 64) as u64, 0);
-    }
-
-    #[inline]
-    fn write_usize(&mut self, value: usize) {
-        self.word(value as u64);
-    }
+    hasher!(self, Selected);
 }
 
 /// Makes each [`FixedHasher`] of a map or a set: the `S` of `HashMap<K, V, S>`.
@@ -285,6 +272,13 @@ impl BuildHasher for FixedState {
     fn build_hasher(&self) -> FixedHasher {
         FixedHasher::default()
     }
+
+    /// The hash of one key. The choice of the AES round is made once for it, and
+    /// not in each call that the key makes.
+    #[inline]
+    fn hash_one<T: Hash>(&self, value: T) -> u64 {
+        Selected.run(HashOne(value))
+    }
 }
 
 /// The hash of `value` that a map with [`FixedState`] uses, for a table that
@@ -292,7 +286,7 @@ impl BuildHasher for FixedState {
 #[must_use]
 #[inline]
 pub fn hash_one<T: Hash + ?Sized>(value: &T) -> u64 {
-    FixedState::new().hash_one(value)
+    Selected.run(HashOne(value))
 }
 
 /// At most 16 bytes as one integer, the first byte lowest and zeros above.

@@ -18,7 +18,7 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 #[test]
 fn every_operation_allocates_nothing() {
     let data = [0xa5; 1000];
-    for len in [0, 3, 8, 16, 32, 1000] {
+    for len in [0, 3, 8, 16, 32, 64, 1000] {
         let bytes = black_box(&data[..len]);
         let window = CurrentThreadWindow::open();
         {

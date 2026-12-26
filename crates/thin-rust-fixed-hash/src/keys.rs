@@ -8,7 +8,8 @@
 //! operands differ. Each candidate is made odd and kept when its set bits are
 //! evenly spread ([`acceptable`]) and it is new. The first [`KEY_COUNT`] kept
 //! candidates are [`KEYS`]. The constant, the schedule and the acceptance rule
-//! are the whole derivation, and a test derives the keys again.
+//! are the whole derivation, and a test derives the keys again. The value uses
+//! every key but those with the numbers 7 to 14.
 
 use crate::fold::fold;
 
@@ -16,7 +17,7 @@ use crate::fold::fold;
 const PHI: u64 = thin_rust_mix::GOLDEN_GAMMA;
 
 /// The number of keys.
-const KEY_COUNT: usize = 16;
+const KEY_COUNT: usize = 44;
 
 /// Whether `key` is a good multiplier: odd, with 28 to 36 set bits and 5 to 11
 /// set bits in each 16-bit quarter, so that every region of an input reaches
@@ -65,26 +66,46 @@ const fn derive() -> [u64; KEY_COUNT] {
 /// Every key, in the order of derivation.
 const KEYS: [u64; KEY_COUNT] = derive();
 
-/// The first value of the accumulator.
+/// A block as its low and its high word.
+pub(crate) type Pair = (u64, u64);
+
+/// `N` blocks from pairs of keys, the key of the lower index as the low word.
+const fn blocks<const N: usize>(first: usize) -> [Pair; N] {
+    let mut blocks = [(0, 0); N];
+    let mut index = 0;
+    while index < N {
+        let low = first + 2 * index;
+        blocks[index] = (KEYS[low], KEYS[low + 1]);
+        index += 1;
+    }
+    blocks
+}
+
+/// The first value of the accumulator of a short whole key.
 pub(crate) const SEED: u64 = KEYS[0];
-/// The multiplier of the word that meets the accumulator.
+/// The multiplier of the word that meets the accumulator, and of a tag.
 pub(crate) const K_A: u64 = KEYS[1];
 /// The multiplier of the second word of a pair.
 pub(crate) const K_B: u64 = KEYS[2];
-/// The offset of the length term.
+/// The offset of the length term of a short whole key.
 pub(crate) const LEN_X: u64 = KEYS[3];
-/// The multiplier of the length term.
+/// The multiplier of the length.
 pub(crate) const LEN_M: u64 = KEYS[4];
 /// The offset before the last fold.
 pub(crate) const FIN_X: u64 = KEYS[5];
 /// The multiplier of the last fold.
 pub(crate) const FIN_M: u64 = KEYS[6];
-/// The multipliers of the four lanes.
-pub(crate) const LANE_KEY: [u64; 4] = [KEYS[7], KEYS[8], KEYS[9], KEYS[10]];
-/// The first values of the four lanes.
-pub(crate) const LANE_INIT: [u64; 4] = [KEYS[11], KEYS[12], KEYS[13], KEYS[14]];
 /// The offset of the second word of a pair.
 pub(crate) const PAIR_X: u64 = KEYS[15];
+/// The round keys of the four lanes. The first is also that of the state.
+pub(crate) const LANE_KEY: [Pair; 4] = blocks(16);
+/// The first values of the four lanes. The first is also that of the state.
+pub(crate) const LANE_START: [Pair; 4] = blocks(24);
+/// The round keys that join two lanes each.
+pub(crate) const MERGE_KEY: [Pair; 2] = blocks(32);
+/// The round keys of the last round of each lane. The first two are also those
+/// of the finish.
+pub(crate) const FINAL_KEY: [Pair; 4] = blocks(36);
 
 #[cfg(test)]
 mod tests {

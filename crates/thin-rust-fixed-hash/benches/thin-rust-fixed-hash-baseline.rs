@@ -3,7 +3,10 @@
 
 //! Time the hasher beside the default hasher of the standard library.
 //!
-//! Each benchmark takes 1,024 keys and is named `fixed-hash/<work>/<hasher>`.
+//! Each benchmark takes 1,024 keys and is named `fixed-hash/<work>/<hasher>`. The
+//! rows of the crate name the form of the AES round in the build: `selected` with
+//! the `std` feature, `tables` without it, and `instructions` where the build
+//! target states them. Two builds compare a kernel with the tables.
 //! `hash` makes one hash of each key, and `find` looks each key up in a map that
 //! holds it. The keys are names of 26 bytes, whole numbers that count up, and
 //! triples of numbers.
@@ -20,6 +23,14 @@ use thin_rust_testkit::bench::{
 };
 
 const KEYS: u32 = 1024;
+
+const FORM: &str = if cfg!(target_feature = "aes") {
+    "instructions"
+} else if cfg!(feature = "std") {
+    "selected"
+} else {
+    "tables"
+};
 
 fn compare<K: Hash + Eq + Clone, S: BuildHasher + Default>(
     c: &mut Bench,
@@ -56,11 +67,11 @@ fn hashers(c: &mut Bench) {
         .collect();
     let numbers: Vec<u64> = (0..KEYS.into()).collect();
     let triples: Vec<(u32, u32, u32)> = (0..KEYS).map(|n| (n / 16, n % 7, n)).collect();
-    compare::<_, FixedState>(c, "fixed", "names", &names);
+    compare::<_, FixedState>(c, FORM, "names", &names);
     compare::<_, RandomState>(c, "standard", "names", &names);
-    compare::<_, FixedState>(c, "fixed", "numbers", &numbers);
+    compare::<_, FixedState>(c, FORM, "numbers", &numbers);
     compare::<_, RandomState>(c, "standard", "numbers", &numbers);
-    compare::<_, FixedState>(c, "fixed", "triples", &triples);
+    compare::<_, FixedState>(c, FORM, "triples", &triples);
     compare::<_, RandomState>(c, "standard", "triples", &triples);
 
     let mut group = c.benchmark_group("fixed-hash");
@@ -71,9 +82,13 @@ fn hashers(c: &mut Bench) {
     for len in [16, 26, 64, 256, 4096] {
         let key = &bytes[..len];
         group.throughput(Throughput::Bytes(len as u64));
-        group.bench_with_input(BenchmarkId::new("whole key", len), key, |b, key| {
-            b.iter(|| FixedHasher::hash_terminal(0, black_box(key)));
-        });
+        group.bench_with_input(
+            BenchmarkId::new(format!("whole key {len}"), FORM),
+            key,
+            |b, key| {
+                b.iter(|| FixedHasher::hash_terminal(0, black_box(key)));
+            },
+        );
     }
     group.finish();
 }

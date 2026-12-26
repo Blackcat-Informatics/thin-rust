@@ -1,8 +1,9 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/50188ec6c759ae81512cbec51d4ec79303a87dfb76750285332618d9d9ea3f3d>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/e0b95b9405f9c4fc15ee72035bdfed1739d7255473a12e28cbf6a0eb7ed2aa53>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
+<> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/2> .
 <> <https://blackcatinformatics.ca/raf/report/1#normalForm> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#reportForm> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#root> "." .
@@ -21,3 +22,10 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/50188ec6c759ae
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha1::hasher::Sha1::digest" .
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha3::sha3::Sha3::digest" .
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#reason> "Each body only composes the inherent new, update and finalize of its own type, and the three types are unrelated. One home would need a public trait shared by their crates, which no caller uses for dispatch." .
+<#distinct/2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Distinct> .
+<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#anchor> <urn:raf:code:thin_rust_fixed_hash::kernel::hardware::x86_64::join> .
+<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#criterion> "layering" .
+<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#kind> "shim" .
+<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_crc32::kernel::x86_64::operands" .
+<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_fixed_hash::kernel::hardware::x86_64::join" .
+<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#reason> "One instruction that loads two words into a vector register, inside the private x86-64 kernel of each of two independent crates. It must stand inline in a function compiled for the instructions of its own kernel, and a shared home would be a public item of a processor type for that one line." .

@@ -31,7 +31,8 @@
 - Add `thin-rust-mix`, integer mixers and repeatable streams of words and
   numbers for test data.
 - Add `thin-rust-fixed-hash`, a hasher with fixed keys for maps and sets that
-  must not depend on a random seed.
+  must not depend on a random seed. It is built from the AES round, on the
+  instructions of the processor or on tables, with the same values.
 - Add `thin-rust-frame`, length framing for hash preimages and wire encodings,
   in which two different lists of fields never give the same bytes.
 - Add `thin-rust-multiset`, a sum over a multiset of 256-bit digests that

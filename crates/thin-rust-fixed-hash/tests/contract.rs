@@ -50,8 +50,8 @@ fn neighboring_fields_stay_apart() {
     }
 }
 
-/// Zeros and all ones pass a fold unchanged, so they are the fields that could
-/// cancel between two updates.
+/// Fields of zeros, ones and single bits, whose differences could cancel between
+/// two updates.
 #[test]
 fn fields_of_zeros_and_ones_do_not_cancel() {
     let edges = [
@@ -143,9 +143,11 @@ fn a_refusal_ends_the_work_and_leaves_the_hasher() {
         (16, &[16]),
         (17, &[32]),
         (32, &[32]),
-        (33, &[32, 32]),
-        (64, &[32, 32]),
-        (65, &[32, 32, 32]),
+        (33, &[64]),
+        (64, &[64]),
+        (65, &[64, 64]),
+        (128, &[64, 64]),
+        (129, &[64, 64, 64]),
     ] {
         let bytes = xoshiro256_bytes(len, 0x7072_6f67_7265_7373);
         let calls = [&[0], blocks, &[0]].concat();
