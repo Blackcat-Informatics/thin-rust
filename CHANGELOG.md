@@ -14,6 +14,8 @@
   standard library.
 - Add `thin-rust-sha2`, the hash functions SHA-224, SHA-256, SHA-384 and
   SHA-512 for whole messages, streams and batches of short messages.
+- Add `thin-rust-sha3`, the hash functions SHA3-224, SHA3-256, SHA3-384 and
+  SHA3-512 and the extendable-output functions `SHAKE128` and `SHAKE256`.
 - Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
 - Add `thin-rust-deflate`, a decoder and an encoder for DEFLATE streams and gzip
   files.

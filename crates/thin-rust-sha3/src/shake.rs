@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The two extendable-output functions (FIPS 202 §6.2).
+
+use core::fmt;
+
+use crate::keccak::{LANES, keccak_f1600};
+use crate::sponge::{Sponge, extract};
+
+/// An absorbing SHAKE state at the FIPS 202 security strength `SECURITY`
+/// (128 or 256 bits), with no fixed output length.
+///
+/// [`finalize`](Self::finalize) consumes it, so that no input follows output.
+/// No method allocates or panics. A clone continues from the same message on
+/// its own.
+///
+/// FIPS 202 defines no other strength, and a sponge of one does not build:
+///
+/// ```compile_fail
+/// let sponge = thin_rust_sha3::Shake::<192>::new();
+/// ```
+#[derive(Clone)]
+pub struct Shake<const SECURITY: usize> {
+    sponge: Sponge,
+}
+
+/// `SHAKE128` computes `KECCAK[256](M || 1111, d)` (FIPS 202 §6.2).
+pub type Shake128 = Shake<128>;
+/// `SHAKE256` computes `KECCAK[512](M || 1111, d)` (FIPS 202 §6.2).
+pub type Shake256 = Shake<256>;
+
+impl<const SECURITY: usize> Shake<SECURITY> {
+    /// The rate in bytes, the bytes that one run of the permutation takes in
+    /// or gives out. Twice the security strength is reserved as capacity.
+    pub const BLOCK_LEN: usize = 200 - SECURITY / 4;
+
+    /// A sponge with nothing absorbed.
+    #[must_use]
+    pub const fn new() -> Self {
+        const {
+            assert!(
+                SECURITY == 128 || SECURITY == 256,
+                "FIPS 202 defines SHAKE at 128 and 256 bits only"
+            );
+        }
+        Self {
+            sponge: Sponge::new(),
+        }
+    }
+
+    /// Absorbs the next bytes of the message. An empty slice changes nothing.
+    pub fn update(&mut self, data: &[u8]) {
+        self.sponge.absorb(Self::BLOCK_LEN, data);
+    }
+
+    /// Ends the message and returns the output stream at its first byte.
+    #[must_use]
+    pub fn finalize(self) -> ShakeReader<SECURITY> {
+        // FIPS 202 §6.2 and B.2 encode the suffix bits 1111 and the first bit
+        // of the padding as 0x1f.
+        ShakeReader {
+            state: self.sponge.finish(Self::BLOCK_LEN, 0x1f),
+            position: 0,
+        }
+    }
+
+    /// Writes the first `out.len()` output bytes for `data` into `out`.
+    pub fn digest(data: &[u8], out: &mut [u8]) {
+        let mut sponge = Self::new();
+        sponge.update(data);
+        sponge.finalize().squeeze(out);
+    }
+}
+
+impl<const SECURITY: usize> Default for Shake<SECURITY> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Shows the strength alone, so that no message byte reaches a log.
+impl<const SECURITY: usize> fmt::Debug for Shake<SECURITY> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Shake")
+            .field("security_bits", &SECURITY)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The output stream of a SHAKE function, made by [`Shake::finalize`].
+///
+/// Successive [`squeeze`](Self::squeeze) calls give the same bytes as one call
+/// with their total length. A clone resumes at the same byte. The stream has
+/// no end.
+#[derive(Clone)]
+pub struct ShakeReader<const SECURITY: usize> {
+    state: [u64; LANES],
+    position: usize,
+}
+
+impl<const SECURITY: usize> ShakeReader<SECURITY> {
+    /// Fills `out` with the next output bytes. It does not allocate or panic.
+    /// An empty call does not advance the stream.
+    #[inline]
+    pub fn squeeze(&mut self, out: &mut [u8]) {
+        // Keep the caller's fixed width visible for short sampler reads.
+        let available = Shake::<SECURITY>::BLOCK_LEN - self.position;
+        if out.len() <= available {
+            extract(&self.state, self.position, out);
+            self.position += out.len();
+            return;
+        }
+
+        let (first, rest) = out.split_at_mut(available);
+        extract(&self.state, self.position, first);
+        // Each nonempty chunk needs one permutation. A read ending exactly
+        // at a rate boundary leaves the next permutation pending.
+        for block in rest.chunks_mut(Shake::<SECURITY>::BLOCK_LEN) {
+            keccak_f1600(&mut self.state);
+            extract(&self.state, 0, block);
+            self.position = block.len();
+        }
+    }
+}
+
+/// Shows the place in the current block alone, so that no output byte reaches
+/// a log.
+impl<const SECURITY: usize> fmt::Debug for ShakeReader<SECURITY> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ShakeReader")
+            .field("position", &self.position)
+            .finish_non_exhaustive()
+    }
+}

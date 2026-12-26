@@ -59,6 +59,7 @@ cargo raf-census check \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-sha2=default,std \
+  --registry-features thin-rust-sha3= \
   --registry-features thin-rust-crc32=default,std \
   --registry-features thin-rust-deflate=default,std \
   --registry-features thin-rust-xxh64= \
@@ -82,6 +83,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
+| `thin-rust-sha3` | `keccak`, `sha3`, `shake`, `tiny-keccak` |
 | `thin-rust-crc32` | `crc`, `crc-catalog`, `crc-fast`, `crc32fast` |
 | `thin-rust-deflate` | `flate2`, `libdeflater`, `libz-sys`, `miniz_oxide`, `zlib-rs`, `zune-inflate` |
 | `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |

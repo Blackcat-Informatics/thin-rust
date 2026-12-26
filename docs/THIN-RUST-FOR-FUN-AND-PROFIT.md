@@ -28,6 +28,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
+| Hash bytes with SHA-3, or derive output of any length with SHAKE | [`thin-rust-sha3`](#thin-rust-sha3) |
 | Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
 | Compress data, or decompress a gzip file under a limit | [`thin-rust-deflate`](#thin-rust-deflate) |
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
@@ -209,6 +210,37 @@ example. The others were not compiled or run for this guide.
 back.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
+
+### `thin-rust-sha3`
+
+**What it is.** SHA3-224, SHA3-256, SHA3-384 and SHA3-512 for one slice or a
+message in parts, and `SHAKE128` and `SHAKE256` with output of any length.
+
+**Why use it.** It has no dependency and no unsafe code, needs only `core` and
+allocates nothing. Every target runs the same code. Input is added to the state
+as it arrives, so a hasher holds no buffer of the message. The crate overwrites
+nothing when a value is dropped.
+
+**Where it came from.** The SHA-3 module of PurRDF's `purrdf-hash`, which
+serves the hashes of a query language and the sampling of post-quantum
+schemes.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Stretch a seed: absorb it into `Shake256` and read as many bytes as the
+  caller needs from the `ShakeReader`.
+- Draw samples with rejection: `squeeze` three bytes at a time until enough
+  draws are accepted.
+- Make a digest of a chosen length: call `Shake128::digest` with an output of
+  that length.
+- Resume from a common prefix: `clone` a hasher or a sponge that has absorbed
+  it.
+
+**Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
+back.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha3/OPTIMIZATIONS.md)
 
 ### `thin-rust-crc32`
 
