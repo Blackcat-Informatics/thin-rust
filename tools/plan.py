@@ -15,7 +15,7 @@ import re
 import sys
 from pathlib import Path
 
-from check import KERNELS, git_files
+from check import git_files
 from provenance import require
 
 # The group that starts each job of the Rust workflow.
@@ -36,7 +36,18 @@ DOCUMENTS = re.compile(
     r"|\.github/(?:ISSUE_TEMPLATE/.+|[^/]+\.md)"
 )
 WORKFLOW = ".github/workflows/rust.yml"
+# These files change what every platform builds or runs.
+EVERYWHERE = {WORKFLOW, "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"}
 WINDOWS = re.compile(r"\bcfg\w*!?\s*\([^];{]*\bwindows\b")
+
+
+def arm_crates(root):
+    """Return the crates that the Arm job of the workflow tests or measures."""
+    text = (root / WORKFLOW).read_text(encoding="utf-8")
+    job = re.search(r"^  arm:\n((?:(?:    .*)?\n)+)", text, re.MULTILINE)
+    crates = set(re.findall(r"(?:-p |CRATE=)(thin-rust-[a-z0-9-]+)", job[1] if job else ""))
+    require(crates, f"{WORKFLOW}: the job arm names no crate")
+    return crates
 
 
 def windows_crates(root):
@@ -48,20 +59,20 @@ def windows_crates(root):
     }
 
 
-def plan(paths, windows, every_platform):
+def plan(paths, arm, windows, every_platform):
     """Return whether each group of paths is touched.
 
     A path that is no known document counts as Rust. Where every platform is
     due, a change to Rust starts them all. Otherwise a platform needs a change
-    to a crate with code of its own for it, or to the workflow.
+    to one of its crates or to a file that every platform uses.
     """
     code = [path for path in paths if not DOCUMENTS.fullmatch(path)]
     crates = {path.split("/")[1] for path in code if path.startswith("crates/")}
-    whole = bool(code) and (every_platform or WORKFLOW in code)
+    whole = bool(code) and (every_platform or not EVERYWHERE.isdisjoint(code))
     return {
         "rust": bool(code),
         "documents": bool(paths) and not code,
-        "arm": whole or bool(crates & KERNELS.keys()),
+        "arm": whole or bool(crates & arm),
         "windows": whole or bool(crates & windows),
     }
 
@@ -103,10 +114,11 @@ def main():
     event = os.environ["GITHUB_EVENT_NAME"]
     if event in ("pull_request", "push"):
         paths = changed(event, os.environ["BEFORE"])
-        groups = plan(paths, windows_crates(Path.cwd()), event == "push")
+        root = Path.cwd()
+        groups = plan(paths, arm_crates(root), windows_crates(root), event == "push")
     else:
         # A release checks its commit in full, whatever changed last.
-        groups = plan([WORKFLOW], set(), True)
+        groups = plan([WORKFLOW], set(), set(), True)
     for name, due in groups.items():
         print(f"{name}={'true' if due else 'false'}")
     print(groups, file=sys.stderr)

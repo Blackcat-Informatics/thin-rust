@@ -67,9 +67,9 @@ groups of paths.
 | --- | --- |
 | Documents and provenance inventories alone | The policy, inventory and link checks, with no build |
 | Any other file | The Linux checks and the minimum compiler |
-| A crate with a kernel module | The Arm tests and measurements as well |
+| A crate that the Arm job tests: each crate with a kernel module, `thin-rust-block` and `thin-rust-deflate` | The Arm tests and measurements as well |
 | A crate with code of its own for Windows | The Windows tests as well |
-| The Rust workflow, or a push to `main` that changes more than documents | Every platform |
+| The Rust workflow, the workspace manifest, the lock file, the toolchain file, or a push to `main` that changes more than documents | Every platform |
 
 A release runs every platform. The job `check` reports on every run and is the
 one that a pull request needs. It passes when each job succeeded or was left

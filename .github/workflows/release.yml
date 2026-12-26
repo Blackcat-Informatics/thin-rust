@@ -133,8 +133,9 @@ jobs:
     needs: [package, attest]
     if: inputs.publish && github.ref_type == 'tag' && (inputs.target == 'all' || inputs.target == 'rust')
     runs-on: ubuntu-24.04
-    # The wait for crates.io to serve an upload alone may take 10 minutes.
-    timeout-minutes: 20
+    # The wait for crates.io to serve an upload makes 40 attempts, 15 seconds
+    # apart. Each may time out after 30 seconds, which is 30 minutes in all.
+    timeout-minutes: 35
     environment: release
     permissions:
       contents: read

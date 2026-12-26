@@ -16,12 +16,13 @@ from unittest.mock import patch
 import plan
 from check import KERNELS
 
+ARM = {"thin-rust-block", "thin-rust-hex"}
 WINDOWS = {"thin-rust-args"}
 
 
 class Groups(unittest.TestCase):
     def due(self, *paths, main=False):
-        groups = plan.plan(list(paths), WINDOWS, main)
+        groups = plan.plan(list(paths), ARM, WINDOWS, main)
         return {name for name, due in groups.items() if due}
 
     def test_documents_alone_build_nothing_on_any_event(self):
@@ -42,7 +43,6 @@ class Groups(unittest.TestCase):
             "crates/thin-rust-mix/README.md",
             "crates/thin-rust-mix/tests/case.md",
             "LICENSE-MIT",
-            "Cargo.lock",
             "tools/plan.py",
             "new-file",
         ):
@@ -51,12 +51,22 @@ class Groups(unittest.TestCase):
 
     def test_a_pull_request_starts_only_the_platforms_that_it_touches(self):
         self.assertEqual(self.due("crates/thin-rust-mix/src/lib.rs"), {"rust"})
-        for name in KERNELS:
+        for name in ARM:
             self.assertEqual(self.due(f"crates/{name}/src/lib.rs"), {"rust", "arm"})
         self.assertEqual(
             self.due("crates/thin-rust-args/src/parse.rs"), {"rust", "windows"}
         )
-        self.assertEqual(self.due(plan.WORKFLOW), {"rust", "arm", "windows"})
+
+    def test_a_file_that_every_platform_uses_starts_every_platform(self):
+        for path in (
+            ".github/workflows/rust.yml",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+        ):
+            with self.subTest(path):
+                self.assertEqual(self.due(path), {"rust", "arm", "windows"})
+        self.assertEqual(self.due("crates/thin-rust-mix/Cargo.toml"), {"rust"})
 
     def test_main_runs_every_platform_for_a_change_to_rust(self):
         self.assertEqual(
@@ -78,15 +88,20 @@ class Groups(unittest.TestCase):
                 path.write_text(source)
             self.assertEqual(plan.windows_crates(Path(root)), {"a", "b", "c", "d"})
 
-    def test_every_kernel_crate_lies_in_the_folder_of_its_name(self):
-        for name in KERNELS:
+    def test_the_arm_job_covers_every_kernel_and_what_the_kernels_feed(self):
+        crates = plan.arm_crates(Path.cwd())
+        self.assertLessEqual(KERNELS.keys(), crates)
+        self.assertLessEqual({"thin-rust-block", "thin-rust-deflate"}, crates)
+        self.assertNotIn("thin-rust-args", crates)
+        for name in crates:
             self.assertTrue(Path("crates", name, "Cargo.toml").is_file(), name)
 
 
 class ChangedPaths(unittest.TestCase):
     def test_a_merge_and_a_push_are_read_against_their_base(self):
         with tempfile.TemporaryDirectory() as root:
-            # The hook that runs this test points Git at the repository itself.
+            # A throwaway repository, isolated so that neither the checkout that a
+            # hook names nor the settings of the host affect the result.
             clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
             clean |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
