@@ -86,9 +86,9 @@
 //! # The digest function is a parameter
 //!
 //! The `_with` forms hand the bytes to a closure in order. Each hands over at
-//! most four parts, except [`frame_le_display_with`], which hands over one part
-//! for each write of the formatted value. Any digest with an `update` method
-//! takes them, and the crate depends on none:
+//! most four parts, except [`frame_le_display_with`], which hands over the
+//! length and then one part for each write of the formatted value. Any digest
+//! with an `update` method takes them, and the crate depends on none:
 //!
 //! ```
 //! # struct Digest(Vec<u8>);

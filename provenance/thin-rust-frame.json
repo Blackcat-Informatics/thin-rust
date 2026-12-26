@@ -11,7 +11,7 @@
     "benches/thin-rust-frame-baseline.rs": "324797f2b967baed98372df7aedb35743baa804fa36eea21862807bba35883fb",
     "examples/thin-rust-frame-portable.rs": "28aa7a9550f00f8eb518f5cd33845a716bca38a9d3be86f8b306dc1d36b20b8c",
     "src/domain.rs": "7988011cd8f1728e869a466738e10c696a3e5e1b1557b0853b4f3934b47278be",
-    "src/lib.rs": "19821111997ad4498515b637f5347f37b65bb1abe0eb7c7feb10ed8796711e4f",
+    "src/lib.rs": "cb28166a46182c33b6cddfbda7efa09374e7456e3484c09f8cf51d82fccc6cf5",
     "tests/allocations.rs": "1e4fcd32354a78b989af37d7f845d79bf504d3cf7b1aaafd4f16f46578765f8d",
     "tests/frozen_bytes.rs": "18020263ae2914ace6d301b91320cc0331b27e37ff652095ba0ba7ac5eb3bbb3"
   },
