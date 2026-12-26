@@ -28,7 +28,7 @@ The [compatibility policy](docs/compatibility.md) and
 
 Install GNU Make, Git, Python 3.11 or later and Rust through rustup.
 Install Node.js 24 or later to execute WebAssembly examples.
-The [workspace](Cargo.toml) targets **Rust 1.98** and edition 2024.
+The [workspace](Cargo.toml) targets **Rust 1.101.0** and edition 2024.
 The [development toolchain](rust-toolchain.toml) selects nightly for
 formatting and lint checks. Use stable language features. The
 [Rust workflow](.github/workflows/rust.yml) also checks the minimum compiler.
@@ -48,7 +48,7 @@ git config core.hooksPath .githooks
 | `make precommit` | Check staged prose, repository policy and Census |
 | `make census-shrink` | Lower the Census debt record after removing a duplicate, then check |
 | `make portable test` | Run portable CI checks, including Clippy, native and WebAssembly examples, and release tests |
-| `make wasm` | Check libraries for WebAssembly and run the same examples on the host and in Node.js |
+| `make wasm` | Check libraries for WebAssembly, run the same examples on the host and in Node.js, and run the suites of `thin-rust-testkit` in Node.js |
 | `make bench CRATE=<package>` | Run a single package's opt-in performance baseline |
 | `make check test` | Include the local prose checks |
 | `make build` | Build the release libraries once the workspace has members |

@@ -9,9 +9,11 @@ allocates nothing" or "this phase peaks below a budget".
 
 The crate has no dependency. It is a development tool: keep it under
 `[dev-dependencies]`, so that it adds nothing to a production build. It
-builds for `wasm32-unknown-unknown`. It is the one thin-rust crate that
-contains unsafe code, confined to the `GlobalAlloc` implementation, where
-each method forwards its exact arguments to the system allocator.
+builds for `wasm32-unknown-unknown`. Its unsafe code is the `GlobalAlloc`
+implementation alone, where each method forwards its exact arguments to the
+system allocator. A thin-rust crate has unsafe code only where the policy
+check of the repository names it: in the kernel module of a shipped crate, or
+in a development tool such as this one.
 
 ```toml
 [dev-dependencies]

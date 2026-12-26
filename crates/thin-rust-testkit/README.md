@@ -1,0 +1,167 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# thin-rust-testkit
+
+Test support for a crate that wants no outside package in its development
+dependencies: property tests, a test runner, benchmarks, golden files, scratch
+directories, frozen answers, seeded streams and an exact rational oracle.
+
+This is a development tool. Name it under `[dev-dependencies]` alone. It
+depends on four thin-rust crates for hashes, digits and mixing, on
+`thin-rust-error` for the capture of an error, and on nothing outside
+thin-rust.
+
+```toml
+[dev-dependencies]
+thin-rust-testkit = "0.1"
+```
+
+## Example
+
+```rust
+use thin_rust_testkit::exact::Rational;
+use thin_rust_testkit::prop::prelude::*;
+
+prop_test! {
+    #![prop_config(Config::with_cases(64))]
+
+    // In a test file this function carries `#[test]`.
+    fn a_quotient_rounds_to_the_closest_float(a in 1_i32..1000, b in 1_i32..1000) {
+        let exact = Rational::from_i128(a.into())
+            .div(&Rational::from_i128(b.into()))
+            .map(|quotient| quotient.to_f64());
+        prop_assert_eq!(exact, Some(f64::from(a) / f64::from(b)));
+    }
+}
+
+a_quotient_rounds_to_the_closest_float();
+```
+
+A failing property prints the simplest input that it found and a text of
+hexadecimal digits. `prop::replay` makes the input again from that text, so a
+counterexample becomes an ordinary test. Use `prop_assert!` and its siblings,
+not `assert!`, in a property that also runs on WebAssembly. A panic ends the
+module there, before the input is simplified. The report then has the seed and,
+for an input of up to 1,024 choices, its digits. If the panic comes while a
+returned failure is simplified, the report keeps that failure and its simplest
+input so far.
+
+## Modules
+
+| Module | What it does | On WebAssembly |
+| --- | --- | --- |
+| `golden`, `assert_golden!` | Compares output with a file under `tests/golden/`, byte for byte | Compiles. There are no files |
+| `TempDir`, `NamedTempFile`, `temp_dir!`, `temp_file!` | Makes a scratch path below the target directory and removes it at drop | Absent |
+| `harness`, `harness_main!` | Runs plain functions, or cases made at run time, with the console output and the options of libtest | Yes, in Node.js |
+| `prop`, `prop_test!` | Checks a property over generated input and shrinks a failure | Yes. It shrinks a failure of `prop_assert!`, not a panic |
+| `bench`, `bench_group!`, `bench_main!` | Times a routine, with a bootstrap interval and a comparison with a saved run | Times. It saves nothing |
+| `rng` | Repeatable streams from a seed | Yes |
+| `exact` | Correct rounding of a decimal or a quotient, from integers alone | Yes |
+| `vectors` | Records answers once and replays them against another implementation | Yes |
+| `scalars` | Checks where a scanner stops, at each boundary of a set of Unicode scalars | Yes |
+| `error_capture` | Reads the fields of a `StructuredError` without rendering it | Yes |
+| `text` | Nested input, filler text, a hexadecimal dump, the output of a child process | Yes |
+| `paths`, `workspace_root!` | Finds the workspace root and the Rust sources below a directory | Compiles. There are no files |
+
+`prop` does not generate a string from a regular expression or for the type
+`String`. Build one from `any::<char>()` or `prop::sample::select` with
+`prop::collection::vec` and `prop_map`.
+
+A test fails by a panic. The documentation of each item says when it panics
+and which errors it returns.
+
+## Variables
+
+Only a test process reads these. No shipped thin-rust crate reads a variable
+of this table.
+
+| Variable | Values | Effect |
+| --- | --- | --- |
+| `THIN_RUST_REGENERATE_GOLDEN` | `1` | Writes each golden file that a test reaches from what the test produced. Any other value compares |
+| `THIN_RUST_PROP_SEED` | A decimal `u64`, or hexadecimal digits after `0x` | The seed of every property, in place of the one made from its name. Another value is refused |
+| `THIN_RUST_PROP_CASES` | A decimal `u32` from 1 | The number of cases, for a property whose configuration reads it with `Config::with_env_cases`. Another value is refused |
+| `THIN_RUST_TEST_REQUIRE_EXACT` | `0`, `1` | With `1`, a test program on `harness` runs only with `--exact` and a filter, and fails unless each filter runs one case. Another value is refused |
+| `THIN_RUST_BENCH_HOME` | A directory | Where saved runs live. The default is `thin-rust-bench` in the target directory |
+| `THIN_RUST_BENCH_PERF_CONTROL`, `THIN_RUST_BENCH_PERF_ACK` | The paths of two pipes | The control pipes of Linux `perf`. `bench::counter::collect_instructions` sets both for the program that it counts. One without the other is refused |
+
+The harness also reads the variables of libtest `RUST_TEST_THREADS` and
+`RUST_TEST_NOCAPTURE`.
+
+## Seeds
+
+A property takes its seed from its name, so every machine sees the same cases.
+Nothing reads the entropy of the operating system. A fixed seed gives the same
+cases, the same shrunk failures and the same streams on every target and in
+every version. `tests/seeds.rs` pins them.
+
+## A suite on WebAssembly
+
+The standard library has no command line, console, environment or clock on
+`wasm32-unknown-unknown`. A test target that ends in `harness_main!` takes
+them from the program that runs it. State the target without the runner of
+libtest, and list its cases:
+
+```toml
+[[test]]
+name = "vectors"
+harness = false
+```
+
+```rust,ignore
+fn an_answer_is_kept() {
+    assert_eq!(2 + 2, 4);
+}
+
+thin_rust_testkit::harness_main!(an_answer_is_kept);
+```
+
+The repository holds the program for Node.js in two files without a package:
+[`tools/wasm-test-runner.mjs`](https://github.com/Blackcat-Informatics/thin-rust/blob/main/tools/wasm-test-runner.mjs)
+and
+[`tools/wasm-test-host.mjs`](https://github.com/Blackcat-Informatics/thin-rust/blob/main/tools/wasm-test-host.mjs).
+The archive of the crate does not contain them. Keep both in one directory of
+your repository and name the first as the runner of Cargo:
+
+```sh
+export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER="node $PWD/tools/wasm-test-runner.mjs"
+cargo test --target wasm32-unknown-unknown --test vectors
+```
+
+A module whose imports come from elsewhere too needs a runner of its own.
+`createHost({ args, memory })` of the second file gives `imports`, the import
+object of this crate, and `run`, which calls the start function and returns the
+exit status. Join `imports` to the import object of the module:
+
+```js
+const host = createHost({ args, memory: () => instance.exports.memory });
+const instance = new WebAssembly.Instance(module, { ...own, ...host.imports });
+process.exitCode = host.run(() => instance.exports.main(0, 0));
+```
+
+The import module is `thin_rust_testkit_host`. `src/host.rs` states its calling
+convention, for a host in another language. A second import module,
+`thin_rust_testkit_probe`, serves the program that tests the runner.
+
+A panic ends a WebAssembly module, so a run ends at its first failing case.
+The report names that case and the number of cases that did not run.
+
+`harness::without_host_clock_or_entropy` runs a computation while the clocks
+and random sources of the JavaScript host throw. A module that must not read
+them proves it there.
+
+## Unsafe code
+
+A native build forbids it. The build for `wasm32-unknown-unknown` has it in the
+module `host` alone, for the calls of the imported functions that take a
+pointer. It is the one way to reach them.
+
+## Cost
+
+Built for tests: a failure is explained before it is made fast.
+[OPTIMIZATIONS](OPTIMIZATIONS.md) says what takes the time of a suite.
+
+## License
+
+`MIT OR Apache-2.0 OR MulanPSL-2.0`. The three complete license texts
+accompany the crate.

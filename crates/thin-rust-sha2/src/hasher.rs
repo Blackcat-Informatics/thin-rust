@@ -5,12 +5,12 @@
 
 use core::fmt;
 
+use thin_rust_block::{BlockBuffer, SecretBytes, length_block, pad};
+
 use crate::backend::{Sha256Backend, Sha512Backend};
-use crate::block::{BlockBuffer, length_block, pad};
 use crate::digest::Digest;
 use crate::kernel::{self, Sha256Blocks, Sha512Blocks};
 use crate::portable::{IV224, IV256, IV384, IV512};
-use crate::secret::SecretBytes;
 
 macro_rules! hasher {
     ($name:ident, $label:literal, $word:ty, $word_len:literal, $count:ty, $limit:literal,

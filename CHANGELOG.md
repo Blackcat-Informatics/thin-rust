@@ -17,6 +17,9 @@
 - Add `thin-rust-blake3`, the hash function BLAKE3 with its keyed, key
   derivation and extended output modes, for whole messages, streams, batches
   and trees over the caller's workers.
+- Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
+  messages and streams.
+- Add `thin-rust-block`, the buffer and padding of a partial hash block.
 - Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
 - Add `thin-rust-deflate`, a decoder and an encoder for DEFLATE streams and gzip
   files.
@@ -26,12 +29,22 @@
   time.
 - Add `thin-rust-mix`, integer mixers and repeatable streams of words and
   numbers for test data.
+- Add `thin-rust-testkit`, test support without outside packages: property
+  tests, a test runner that also works on WebAssembly, benchmarks, golden
+  files, scratch directories, frozen answers and an exact rational oracle.
+- Let a crate state a higher requirement of another thin-rust crate than the
+  workspace does, and refuse a lower one.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It
   implements `Debug` for a type from the fields the caller lists and marks
   that others are left out. The release adds a macro and breaks no caller of
   0.1.0, and before 1.0 such an addition is a patch release.
+- Move the block buffer of `thin-rust-sha2` into `thin-rust-block`.
+  `thin-rust-sha2` 0.1.1 depends on that crate, and its behavior is unchanged.
 - Allow unsafe code in one declared and checked kernel module of a shipped
   crate, where it is the optimal form and the base path, which WebAssembly
   uses, does the same task without it.
 - Compare a released crate with the archive that crates.io serves, and let a
   repeated release pass over an upload that crates.io already accepted.
+- Raise the minimum supported Rust version of every crate to 1.101.0. Each
+  crate takes it with its next release. Published versions keep the minimum
+  that they declare.

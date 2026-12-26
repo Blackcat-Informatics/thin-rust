@@ -5,7 +5,10 @@
 
 The [Release workflow](../.github/workflows/release.yml) handles one
 version of one library. Dispatch it manually. Pushing a tag alone does
-nothing. Publish dependencies before their consumers.
+nothing. Publish a dependency before the first release of a crate that
+needs it. A later release of the dependency does not hold up that crate:
+the [cutoff](#package-the-dependency-versions-of-the-commit) keeps newer
+versions out of the archive.
 
 ## Prepare the package
 
@@ -40,6 +43,48 @@ digests. Use `sha256sum` on the reviewed bytes. Keep inventory paths
 unique across both file lists. Automated checks cannot establish
 an origin.
 
+## Package the dependency versions of the commit
+
+`cargo package` resolves one crate against crates.io and writes the highest
+compatible version of each dependency into the archive's `Cargo.lock`. A
+release needs the versions that its own commit holds. Each Cargo command
+that builds the archive therefore runs with a publication cutoff, and Cargo
+ignores every version published after it.
+
+- The cutoff lies one second after the publication time of the newest
+  dependency version that the inventory names. A crate with an empty
+  `dependencies` object has no cutoff: its value is `0`, Cargo's default.
+- `tools/release.py --cutoff` reads the publication times from the crates.io
+  index. It writes the cutoff to the log and prints the value of
+  [`CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE`](https://doc.rust-lang.org/nightly/cargo/reference/config.html#registryglobal-min-publish-age).
+  The value is an age, counted back from the start of the Cargo command, so
+  compute it directly before each command.
+- The cutoff needs Cargo `1.100` or newer. The [toolchain file](../rust-toolchain.toml)
+  selects the nightly Cargo that packages. The minimum Rust version of the
+  libraries is separate and packages nothing.
+- crates.io must serve each dependency at the version that the workspace
+  holds, with the checksum that the inventory names. The command fails and
+  names the dependency and that version if it is absent, yanked or different.
+- The archive check compares the version and checksum of every locked
+  dependency. It fails if Cargo locked an older version than the workspace
+  holds: publish the workspace's version first. It fails if Cargo locked a
+  newer one: package under the cutoff. If that version was published before
+  the cutoff, the workspace and the inventory need it.
+- Package one crate at a time. Packaging several together replaces a
+  registry checksum with a local one.
+
+A short window remains. The age is computed just before each Cargo command,
+so the cutoff moves later by the time between the two. `cargo publish`
+packages the crate once more, after the archive check and the comparison of
+the rebuild. A dependency version published or yanked inside that window can
+change the uploaded archive. The comparison of the served digest after the
+upload is the check that covers this case. It fails the release, and the
+uploaded version stays on crates.io.
+
+Dry runs verify the cutoff. No publication under a cutoff is recorded, and
+one is needed to prove the upload, Cargo's wait for the new version and the
+served digest.
+
 ## Rehearse
 
 Set `CRATE` to the name of a workspace library. Run from a clean checkout
@@ -49,8 +94,10 @@ published dependency.
 ```sh
 make portable test
 stem=$(python3 -B tools/release.py --crate "$CRATE")
-cargo publish --locked --dry-run --package "$CRATE"
-cargo package --locked --package "$CRATE"
+age=$(python3 -B tools/release.py --crate "$CRATE" --cutoff)
+CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="$age" cargo publish --locked --dry-run --package "$CRATE"
+age=$(python3 -B tools/release.py --crate "$CRATE" --cutoff)
+CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="$age" cargo package --locked --package "$CRATE"
 python3 -B tools/release.py --crate "$CRATE" --archive "target/package/$stem.crate"
 ```
 
@@ -109,10 +156,15 @@ every file. The job then downloads the files and compares them with the
 attested ones. A repeated run only compares. It fails if the release is a
 draft, which an interrupted call can leave: delete the draft and rerun the job.
 
-Approve each publication in the protected environment. If a job fails after
-an upload, mend the cause and rerun the failed jobs of the same run. If only
-GitHub publication remains, select `github`. Never move a published tag or
-replace an existing version.
+A release asks for one approval, in the protected environment `release`.
+With `all` or `rust`, the `crates-io` job asks before the upload. With
+`all`, the `github` job runs only after `crates-io` succeeds and does not
+ask again, so a rejected approval publishes nothing on either side. With
+`github`, the `github` job asks.
+
+If a job fails after an upload, mend the cause and rerun the failed jobs of
+the same run. If only GitHub publication remains, select `github`. Never move
+a published tag or replace an existing version.
 
 ## Verify a download
 

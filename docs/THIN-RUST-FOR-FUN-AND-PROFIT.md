@@ -28,12 +28,15 @@ error protocol in a firmware log, the same digest in a build script.
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
+| Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
+| Read or write a format that names SHA-1 | [`thin-rust-sha1`](#thin-rust-sha1) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 | Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
 | Compress data, or decompress a gzip file under a limit | [`thin-rust-deflate`](#thin-rust-deflate) |
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
+| Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
 
@@ -209,14 +212,71 @@ back.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-blake3/OPTIMIZATIONS.md)
 
+### `thin-rust-block`
+
+**What it is.** The buffer for the incomplete block of a Merkle–Damgård hash,
+its padding, and an array that is overwritten on drop.
+
+**Why use it.** It has no dependency, needs only `core`, allocates nothing and
+contains no unsafe code. It leaves the compression function to the caller.
+
+**Where it came from.** The block buffer of PurRDF's `purrdf-hash`, which the
+hash functions of that workspace share. It moved here through
+`thin-rust-sha2` and serves both SHA crates.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Build another padded block hash: call `absorb` for each part and `finish`
+  with the length in the form of its specification.
+- Cut a stream into fixed records: call `absorb` and handle each whole block.
+  The caller supplies the stream and what it does with a rest.
+- Hold a short key for one operation in a `SecretBytes`, which is overwritten
+  when it is dropped.
+
+**Pairs with.** `thin-rust-sha1` and `thin-rust-sha2`, which are built on it.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-block/OPTIMIZATIONS.md)
+
+### `thin-rust-sha1`
+
+**What it is.** SHA-1 for one slice or for a message in parts. A digest is an
+array of 20 bytes. SHA-1 is not collision resistant.
+
+**Why use it.** A format or protocol names SHA-1. The crate needs only `core`,
+depends on `thin-rust-block` alone and allocates nothing. Processor
+instructions serve it where they exist, and the portable path gives the same
+digests everywhere.
+
+**Where it came from.** The SHA-1 module of PurRDF's `purrdf-hash`, which
+serves the SPARQL `SHA1()` function and the derivation identifiers of that
+workspace. The form without the standard library was added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Name a file as Git does: hash the header `blob`, a space, the length, a zero
+  byte and then the content. The caller supplies the header.
+- Compute an OpenPGP version 4 fingerprint over the framed key packet. The
+  caller supplies the framing.
+- Skip a repeated part among files that your own program writes. A caller that
+  must not trust the data uses `thin-rust-sha2`.
+- Teach what a processor instruction gains: time one message on each path of
+  `Sha1Backend::all_available`.
+
+**Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
+back.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha1/OPTIMIZATIONS.md)
+
 ### `thin-rust-sha2`
 
 **What it is.** SHA-224, SHA-256, SHA-384 and SHA-512 for one slice, for a
 message in parts and, with SHA-256, for sixteen short messages together. A
 digest is an array of bytes.
 
-**Why use it.** It has no dependency, needs only `core` and allocates
-nothing. Processor instructions serve it where they exist, and the portable
+**Why use it.** It depends on `thin-rust-block` alone, needs only `core` and
+allocates nothing. Processor instructions serve it where they exist, and the portable
 path gives the same digests everywhere. Every path answers to the published
 vectors of NIST.
 
@@ -399,3 +459,37 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)
+
+### `thin-rust-testkit`
+
+**What it is.** The test support of a crate in one development dependency:
+property tests with shrinking, a runner for test programs without libtest, a
+benchmark timer, golden files, scratch directories, frozen answers, seeded
+streams, an exact rational oracle and a sweep over Unicode scalars.
+
+**Why use it.** The development dependencies of a small crate are often its
+largest tree. This one names only thin-rust crates. Its suites also run on
+`wasm32-unknown-unknown`, with a JavaScript file as the host and no package.
+
+**Where it came from.** PurRDF's `purrdf-testkit`, where the suites of that
+workspace use it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Replace an implementation and prove that no answer changed: write the old
+  answers with `vectors::Recorder`, delete the old code and check the new one
+  with `VectorFile::replay`.
+- Grade the numeric answers of an exercise: `exact::Rational::to_f64` gives the
+  one correct rounding.
+- Find the edit that breaks a game rule: describe the moves with
+  `prop::state_machine`, and read the shortest sequence that fails.
+- Show that a plug-in for a browser reads no clock: run it inside
+  `harness::without_host_clock_or_entropy` in Node.js.
+- Test a program against each file of a directory: make one `harness::Trial`
+  for each file, and select them by name on the command line.
+
+**Pairs with.** `thin-rust-alloc-probe`, whose whole-process window needs the
+serial form of `harness_main!`.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-testkit/OPTIMIZATIONS.md)

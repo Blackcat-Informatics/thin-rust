@@ -65,7 +65,7 @@ def staged():
             subprocess.run(["prose-check", *prose], check=True)
 
 
-DEV_TOOLS = {"thin-rust-alloc-probe"}
+DEV_TOOLS = {"thin-rust-alloc-probe", "thin-rust-testkit"}
 
 
 # The one module of a shipped crate that may contain unsafe code, and only where
@@ -83,6 +83,10 @@ KERNELS = {
         'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
     ),
     "thin-rust-hex": ("src/kernel.rs", 'not(target_family = "wasm")'),
+    "thin-rust-sha1": (
+        "src/kernel.rs",
+        'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
+    ),
     "thin-rust-sha2": (
         "src/kernel.rs",
         'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
@@ -296,6 +300,40 @@ def check_dev_tool_edges(packages):
             )
 
 
+def lowest(requirement):
+    """Give the lowest version of a caret requirement as numbers, or none."""
+    found = re.fullmatch(r"\^?(\d+)\.(\d+)\.(\d+)", requirement)
+    return tuple(map(int, found.groups())) if found else None
+
+
+def check_requirements(packages, declared):
+    """Refuse a member's own requirement of a member that is not a higher one.
+
+    The workspace states each internal requirement once. A member that needs a
+    later addition states its own, which may only raise the lowest version.
+    """
+    for name, pkg in packages.items():
+        for dep in pkg["dependencies"]:
+            if dep["name"] not in packages:
+                continue
+            entry = declared.get(dep["name"])
+            require(
+                entry is not None,
+                f"Cargo.toml: declare {dep['name']} in workspace.dependencies for {name}",
+            )
+            common = entry if isinstance(entry, str) else entry.get("version")
+            require(
+                common is not None,
+                f"Cargo.toml: state a version for {dep['name']} in workspace.dependencies",
+            )
+            stated, least = lowest(dep["req"]), lowest(common)
+            require(
+                stated is not None and least is not None and stated >= least,
+                f"{name}: requires {dep['name']} {dep['req']}, and the workspace"
+                f" requires {common}; a crate states its own requirement only to raise it",
+            )
+
+
 # The outside packages that tests, benchmarks and repository tools may use, each
 # approved by name. An approval covers one package and none of its dependencies.
 APPROVED = frozenset()
@@ -475,7 +513,7 @@ def workspace():
     defaults = manifest["package"]
     require(
         defaults["license"] == CODE
-        and defaults["rust-version"] == "1.98"
+        and defaults["rust-version"] == "1.101.0"
         and defaults["edition"] == "2024"
         and defaults["publish"] == ["crates-io"],
         "Cargo.toml: restore the workspace license, Rust version, edition and registry",
@@ -523,6 +561,7 @@ def workspace():
                 not dep["req"].startswith("="),
                 f"{name}: require the lowest compatible version of {dep['name']}, not an exact one",
             )
+    check_requirements(packages, manifest.get("dependencies", {}))
     check_kernel_list(packages)
     check_unsafe(packages)
     check_dev_tool_edges(packages)

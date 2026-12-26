@@ -280,14 +280,38 @@ class UnsafePolicy(unittest.TestCase):
             check.check_unsafe({"thin-rust-hex": package})
 
     def test_development_tool_is_a_dev_dependency_only(self):
-        def uses(kind):
-            dep = {"name": "thin-rust-alloc-probe", "kind": kind}
+        def uses(tool, kind):
+            dep = {"name": tool, "kind": kind}
             return {"thin-rust-a": {"dependencies": [dep]}}
 
-        check.check_dev_tool_edges(uses("dev"))
-        for kind in (None, "build"):
-            with self.subTest(kind=kind), self.assertRaisesRegex(SystemExit, "development tool"):
-                check.check_dev_tool_edges(uses(kind))
+        for tool in ("thin-rust-alloc-probe", "thin-rust-testkit"):
+            check.check_dev_tool_edges(uses(tool, "dev"))
+            for kind in (None, "build"):
+                with (
+                    self.subTest(tool=tool, kind=kind),
+                    self.assertRaisesRegex(SystemExit, "development tool"),
+                ):
+                    check.check_dev_tool_edges(uses(tool, kind))
+
+    def test_a_crate_may_raise_an_internal_requirement_and_not_lower_it(self):
+        def requires(requirement, declared):
+            dep = {"name": "thin-rust-b", "req": requirement}
+            packages = {"thin-rust-a": {"dependencies": [dep]}, "thin-rust-b": {"dependencies": []}}
+            check.check_requirements(packages, declared)
+
+        for entry in ("0.1.1", {"version": "0.1.1", "path": "crates/thin-rust-b"}):
+            for requirement in ("^0.1.1", "^0.1.2", "^0.2.0"):
+                requires(requirement, {"thin-rust-b": entry})
+            for requirement in ("^0.1.0", "=0.1.2", ">=0.1.2", "^0.1", "*"):
+                with (
+                    self.subTest(requirement=requirement),
+                    self.assertRaisesRegex(SystemExit, "only to raise it"),
+                ):
+                    requires(requirement, {"thin-rust-b": entry})
+        with self.assertRaisesRegex(SystemExit, "declare thin-rust-b"):
+            requires("^0.1.1", {})
+        with self.assertRaisesRegex(SystemExit, "state a version for thin-rust-b"):
+            requires("^0.1.1", {"thin-rust-b": {"path": "crates/thin-rust-b"}})
 
 
 class OutsidePackages(unittest.TestCase):

@@ -10,6 +10,7 @@ documented behavior a caller can rely on for a given package version.
 | --- | --- |
 | Fix a defect within the documented contract | Patch release |
 | Add behavior without breaking existing callers | Minor release at or above 1.0. Patch release in the 0.x series, where Cargo treats a new minor version as incompatible and two crates on different minor versions would not share one type. |
+| Raise the minimum Rust version | Minor release at or above 1.0. Patch release in the 0.x series. The changelog names the new minimum. |
 | Break a public contract at or above 1.0 | Major release |
 | Break a public contract in the 0.x series | Advance the minor version and reset the patch level. Do not promise compatible upgrades between 0.0.x releases. |
 
@@ -28,9 +29,10 @@ breaking changes and their migration in the changelog before publication.
   handling, panic conditions and resource bounds. Treat changes to
   guaranteed allocation behavior and host capabilities as contract
   changes. An optimization must preserve results on every supported target.
-- Keep the minimum Rust version, WebAssembly support, any promised
-  `no_std` support and the license choice. A higher minimum compiler
-  requires an explicit compatibility decision and a breaking release.
+- Keep WebAssembly support, any promised `no_std` support and the license
+  choice. A higher minimum compiler requires an explicit compatibility
+  decision and the release that the table names. Cargo reads the declared
+  minimum and keeps an earlier version for an older compiler.
   The [project goals](../GOALS.md) govern dependency and license changes
   across every version.
 

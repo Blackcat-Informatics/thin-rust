@@ -22,6 +22,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-block"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+]
+
+[[package]]
 name = "thin-rust-crc32"
 version = "0.1.0"
 dependencies = [
@@ -67,10 +74,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "thin-rust-sha2"
+name = "thin-rust-sha1"
 version = "0.1.0"
 dependencies = [
  "thin-rust-alloc-probe",
+ "thin-rust-block",
+ "thin-rust-hex",
+ "thin-rust-testkit",
+]
+
+[[package]]
+name = "thin-rust-sha2"
+version = "0.1.1"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-block",
+]
+
+[[package]]
+name = "thin-rust-testkit"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-error",
+ "thin-rust-fnv",
+ "thin-rust-hex",
+ "thin-rust-mix",
+ "thin-rust-sha2",
 ]
 
 [[package]]
