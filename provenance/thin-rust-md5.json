@@ -7,7 +7,7 @@
   "files": {
     "Cargo.toml.orig": "a1b795427573a32f7ab149917c07c6b16ac23cae1a54e729d76693b62be43851",
     "OPTIMIZATIONS.md": "4a36dde0e5281ef12f4a3f30925838e66a5bbed8ca308ec01a7f0ab802e0c547",
-    "README.md": "0d149fca7523e3c8add1223654b06f4a709a82fce9c8eebbd537c5bf0f3ef01b",
+    "README.md": "a9aa6fe22d40a0b3760b1d96ee65490c45150dd778028c9782ec47dea42623ae",
     "benches/thin-rust-md5-baseline.rs": "1d0c378048220366a0f48a313a3ed93086287944c2aae5af4c77fe5c8f35bb04",
     "examples/thin-rust-md5-portable.rs": "6391f1455f9311e2f87b97813bc1177d89a3d9b293e514340c57d4faf9ee32ee",
     "src/compress.rs": "304deeba86dfc836fca00bd972ccead404945a89791b067d135534152662912a",

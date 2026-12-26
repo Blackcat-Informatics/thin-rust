@@ -65,3 +65,8 @@ Hashing cannot fail.
   Buffered message bytes are overwritten on drop.
 
 [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
+
+## License
+
+`MIT OR Apache-2.0 OR MulanPSL-2.0` for the crate and for the code examples
+in its documents. The three complete license texts accompany the crate.
