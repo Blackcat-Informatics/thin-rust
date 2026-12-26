@@ -35,10 +35,10 @@
 //!
 //! # The `std` feature
 //!
-//! The crate links `core` only and depends on nothing. The default feature
-//! `std` asks the processor which paths it can run. Without it the paths are
-//! those the build target enables. The feature adds no item and changes no
-//! result. No environment variable is read.
+//! The crate links `core` only and depends on `thin-rust-block` alone. The
+//! default feature `std` asks the processor which paths it can run. Without it
+//! the paths are those the build target enables. The feature adds no item and
+//! changes no result. No environment variable is read.
 //!
 //! # Cost
 //!
@@ -85,7 +85,6 @@ extern crate std;
 
 mod backend;
 mod batch;
-mod block;
 mod digest;
 mod hasher;
 #[cfg_attr(
@@ -100,7 +99,6 @@ mod hasher;
 )]
 mod kernel;
 mod portable;
-mod secret;
 
 pub use backend::{Sha256Backend, Sha256BatchBackend, Sha512Backend};
 pub use batch::{PushError, Sha256Batch};

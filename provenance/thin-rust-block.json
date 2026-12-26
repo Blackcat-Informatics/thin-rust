@@ -1,0 +1,20 @@
+{
+  "crate": "thin-rust-block",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e through thin-rust-sha2, whose src/block.rs and src/secret.rs are src/lib.rs and src/secret.rs here. Donor parts: pad_md, pad_md_length_block and BlockBuffer with its test from crates/hash/src/block.rs; SecretArray and wipe_secret with their test from crates/hash/src/secret.rs. Blackcat Informatics Inc. holds the copyright in that material and offers it here. tests/allocations.rs, examples/thin-rust-block-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision: both donor files carry the Blackcat Informatics copyright notice and the three code licenses, the donor provenance record names no other source for them, and the revision history of each shows one author. The source cites sections of FIPS 180-4 and no other implementation. Changes after the move. The length of a block is the length of the buffer, and the items that only other hash functions of the donor used are left out. The guarded array holds bytes alone, and its drop observer in tests is a function pointer. The four items are public with their contracts documented, BlockBuffer and SecretBytes implement Default and a Debug that shows no byte, and BlockBuffer::new and SecretBytes::new are const. pad accepts a length field as long as the block and panics on a longer one in every build profile.",
+  "files": {
+    "Cargo.toml.orig": "be09e389822f445a5d444de549d6140c46b414d38a1c42f8f997fd35f2c0d066",
+    "OPTIMIZATIONS.md": "149519acb1aa2ed33db317fcfe03561807671c13f68011f54080d4ec2fc7d3b4",
+    "README.md": "42951a94ad24de142ce3eb43f6e8230c70db1b303a9b99d6399afca61b5825b8",
+    "examples/thin-rust-block-portable.rs": "5b8ec1df2afcac7c01fcb4ea2923b0eee2b5612937910d201cc8aa5cd9a5898a",
+    "src/lib.rs": "efd0e09095594f13c19fa8546bf6d7267aff348d446977a7c430ca9494987c1b",
+    "src/secret.rs": "026b70a8e959f9d2643088f8cc15dcf3a353d11b6db05b059b4ebfbd222587cf",
+    "tests/allocations.rs": "a26b13d70f8ac0da5d32a359b8a451a652cf621f94c36229b804827331f564f5"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe"
+  }
+}

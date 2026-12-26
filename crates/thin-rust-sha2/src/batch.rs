@@ -5,11 +5,11 @@
 
 use core::fmt;
 
+use thin_rust_block::{SecretBytes, length_block, pad};
+
 use crate::Sha256BatchBackend;
-use crate::block::{length_block, pad};
 use crate::kernel::Sha256Blocks;
 use crate::portable::IV256;
-use crate::secret::SecretBytes;
 
 pub(crate) const LANES: usize = 16;
 /// The room of one message with its padding, in bytes.
@@ -191,8 +191,9 @@ pub(crate) fn one_by_one(compress: Sha256Blocks, lanes: &Lanes, blocks: &[u8; LA
 /// Why [`Sha256Batch::push`] refused a message.
 ///
 /// It implements [`core::error::Error`] and not the structured error contract
-/// of `thin-rust-error`, because this crate has no dependency. Its fields are
-/// public. Making and showing a refusal allocates nothing.
+/// of `thin-rust-error`, which keeps that crate out of the dependencies of
+/// this one. Its fields are public. Making and showing a refusal allocates
+/// nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PushError {

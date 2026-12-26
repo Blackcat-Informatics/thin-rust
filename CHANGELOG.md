@@ -14,6 +14,9 @@
   standard library.
 - Add `thin-rust-sha2`, the hash functions SHA-224, SHA-256, SHA-384 and
   SHA-512 for whole messages, streams and batches of short messages.
+- Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
+  messages and streams.
+- Add `thin-rust-block`, the buffer and padding of a partial hash block.
 - Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
 - Add `thin-rust-deflate`, a decoder and an encoder for DEFLATE streams and gzip
   files.
@@ -32,6 +35,8 @@
   implements `Debug` for a type from the fields the caller lists and marks
   that others are left out. The release adds a macro and breaks no caller of
   0.1.0, and before 1.0 such an addition is a patch release.
+- Move the block buffer of `thin-rust-sha2` into `thin-rust-block`.
+  `thin-rust-sha2` 0.1.1 depends on that crate, and its behavior is unchanged.
 - Allow unsafe code in one declared and checked kernel module of a shipped
   crate, where it is the optimal form and the base path, which WebAssembly
   uses, does the same task without it.
