@@ -15,6 +15,11 @@ another body in the workspace fails. `make policy` fails any dependency
 of a crate that is not another thin-rust crate, including build and
 development dependencies.
 
+A `distinct` record in `helpers-ledger.ttl` accepts one exact set of equal
+bodies, with its reason. It is the right answer for inherent one-line methods
+on unrelated types in independent crates, where a shared crate would add a
+dependency for one line. A body that does more has one home.
+
 `make census` also compares the workspace with each donor listed in
 `census-donors.toml`. A donor table is named after the donor's checkout
 beside this workspace and gives the full revision at which the donor
@@ -48,7 +53,8 @@ reference refuses when the consumer depends on no `thin-rust-*` package.
 Seal the registry packages when running the check. State the complete
 feature set of each sealed package as the consumer enables it. A crate
 without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
-`thin-rust-sha2`, `thin-rust-crc32` and `thin-rust-deflate` have the default
+`thin-rust-sha1`, `thin-rust-sha2`, `thin-rust-crc32` and `thin-rust-deflate`
+have the default
 feature `std`. A consumer that builds without the standard library states an
 empty set for them.
 
@@ -58,6 +64,8 @@ cargo raf-census check \
   --registry-features thin-rust-error=default,std \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-hex=default,std \
+  --registry-features thin-rust-block= \
+  --registry-features thin-rust-sha1=default,std \
   --registry-features thin-rust-sha2=default,std \
   --registry-features thin-rust-sha3= \
   --registry-features thin-rust-crc32=default,std \
@@ -82,6 +90,8 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
 | `thin-rust-error` | `anyhow`, `eyre`, `miette`, `snafu`, `thiserror` |
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
+| `thin-rust-block` | `block-buffer`, `block-padding` |
+| `thin-rust-sha1` | `sha1`, `sha-1`, `sha1-asm`, `sha1_smol`, `sha1collisiondetection` |
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
 | `thin-rust-sha3` | `keccak`, `sha3`, `shake`, `tiny-keccak` |
 | `thin-rust-crc32` | `crc`, `crc-catalog`, `crc-fast`, `crc32fast` |

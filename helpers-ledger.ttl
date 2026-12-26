@@ -1,6 +1,22 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/7de4b8e087bdd82f185d85059a8f1a070888a361d9bfeed6110d2cca7f605c28>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/6a4779679eb4ebfdd5407206e3dba1067c882c7dcf96b8bc04a84b4f10d80efb>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
+<> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
+<> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
 <> <https://blackcatinformatics.ca/raf/report/1#normalForm> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#reportForm> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#root> "." .
+<#distinct/0> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Distinct> .
+<#distinct/0> <https://blackcatinformatics.ca/raf/report/1#anchor> <urn:raf:code:thin_rust_sha1::backend::Sha1Backend::all_available> .
+<#distinct/0> <https://blackcatinformatics.ca/raf/report/1#criterion> "layering" .
+<#distinct/0> <https://blackcatinformatics.ca/raf/report/1#kind> "shim" .
+<#distinct/0> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_crc32::backend::Crc32Backend::all_available" .
+<#distinct/0> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha1::backend::Sha1Backend::all_available" .
+<#distinct/0> <https://blackcatinformatics.ca/raf/report/1#reason> "One inherent line on the path enum of each of two independent crates. The types are unrelated, and a shared crate would add a dependency to both for that line." .
+<#distinct/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Distinct> .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#anchor> <urn:raf:code:thin_rust_sha1::hasher::Sha1::digest> .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#criterion> "layering" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#kind> "body" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha1::hasher::Sha1::digest" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha3::sha3::Sha3::digest" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#reason> "The one-shot function of each of two independent hash crates: it makes its own hasher, gives it the slice and finishes it. The types are unrelated, and a shared home would add a trait and a dependency to both for those three calls." .

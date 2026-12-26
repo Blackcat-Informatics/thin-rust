@@ -8,7 +8,8 @@ SHA-224, SHA-256, SHA-384 and SHA-512 as
 slice at once, a message in parts, or up to sixteen short messages together.
 A digest is a plain array of bytes, and nothing allocates.
 
-The crate has no dependency. It builds for `wasm32-unknown-unknown`, and
+The only dependency is `thin-rust-block`, the buffer for an incomplete block.
+The crate builds for `wasm32-unknown-unknown`, and
 without its default feature for targets that have `core` only.
 
 ```toml
@@ -64,7 +65,7 @@ caller has them that way. `push` refuses a message with a `PushError` and
 keeps what it has. `Full` asks the caller to empty the batch first, and
 `TooLong` to hash that message alone. The error implements
 `core::error::Error`. It does not implement the structured error contract of
-`thin-rust-error`, because this crate has no dependency.
+`thin-rust-error`, so that the crate does not depend on it.
 `Sha256Batch::is_parallel` says whether the processor gains from a batch.
 
 The crate hashes the bytes it is given and adds no prefix, length or label.

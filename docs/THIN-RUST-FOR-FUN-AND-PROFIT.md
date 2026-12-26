@@ -27,6 +27,8 @@ error protocol in a firmware log, the same digest in a build script.
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
+| Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
+| Read or write a format that names SHA-1 | [`thin-rust-sha1`](#thin-rust-sha1) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
 | Hash bytes with SHA-3, or derive output of any length with SHAKE | [`thin-rust-sha3`](#thin-rust-sha3) |
 | Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
@@ -178,14 +180,71 @@ fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
 
+### `thin-rust-block`
+
+**What it is.** The buffer for the incomplete block of a Merkle–Damgård hash,
+its padding, and an array that is overwritten on drop.
+
+**Why use it.** It has no dependency, needs only `core`, allocates nothing and
+contains no unsafe code. It leaves the compression function to the caller.
+
+**Where it came from.** The block buffer of PurRDF's `purrdf-hash`, which the
+hash functions of that workspace share. It moved here through
+`thin-rust-sha2` and serves both SHA crates.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Build another padded block hash: call `absorb` for each part and `finish`
+  with the length in the form of its specification.
+- Cut a stream into fixed records: call `absorb` and handle each whole block.
+  The caller supplies the stream and what it does with a rest.
+- Hold a short key for one operation in a `SecretBytes`, which is overwritten
+  when it is dropped.
+
+**Pairs with.** `thin-rust-sha1` and `thin-rust-sha2`, which are built on it.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-block/OPTIMIZATIONS.md)
+
+### `thin-rust-sha1`
+
+**What it is.** SHA-1 for one slice or for a message in parts. A digest is an
+array of 20 bytes. SHA-1 is not collision resistant.
+
+**Why use it.** A format or protocol names SHA-1. The crate needs only `core`,
+depends on `thin-rust-block` alone and allocates nothing. Processor
+instructions serve it where they exist, and the portable path gives the same
+digests everywhere.
+
+**Where it came from.** The SHA-1 module of PurRDF's `purrdf-hash`, which
+serves the SPARQL `SHA1()` function and the derivation identifiers of that
+workspace. The form without the standard library was added here.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Name a file as Git does: hash the header `blob`, a space, the length, a zero
+  byte and then the content. The caller supplies the header.
+- Compute an OpenPGP version 4 fingerprint over the framed key packet. The
+  caller supplies the framing.
+- Skip a repeated part among files that your own program writes. A caller that
+  must not trust the data uses `thin-rust-sha2`.
+- Teach what a processor instruction gains: time one message on each path of
+  `Sha1Backend::all_available`.
+
+**Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
+back.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha1/OPTIMIZATIONS.md)
+
 ### `thin-rust-sha2`
 
 **What it is.** SHA-224, SHA-256, SHA-384 and SHA-512 for one slice, for a
 message in parts and, with SHA-256, for sixteen short messages together. A
 digest is an array of bytes.
 
-**Why use it.** It has no dependency, needs only `core` and allocates
-nothing. Processor instructions serve it where they exist, and the portable
+**Why use it.** It depends on `thin-rust-block` alone, needs only `core` and
+allocates nothing. Processor instructions serve it where they exist, and the portable
 path gives the same digests everywhere. Every path answers to the published
 vectors of NIST.
 

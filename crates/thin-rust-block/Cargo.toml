@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "thin-rust-block"
+description = "The partial block of a Merkle-Damgard hash: buffering, padding and storage that is overwritten on drop, without allocation or dependency"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["hash", "padding", "buffer", "no-std", "no-alloc"]
+categories = ["algorithms", "no-std", "no-std::no-alloc"]
+
+[dev-dependencies]
+thin-rust-alloc-probe.workspace = true
+
+[lints]
+workspace = true
