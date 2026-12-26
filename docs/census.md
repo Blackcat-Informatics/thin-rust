@@ -77,6 +77,7 @@ cargo raf-census check \
   --registry-features thin-rust-xxh64= \
   --registry-features thin-rust-fnv= \
   --registry-features thin-rust-mix= \
+  --registry-features thin-rust-fixed-hash= \
   --registry-features thin-rust-testkit=
 ```
 
@@ -103,6 +104,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
 | `thin-rust-deflate` | `flate2`, `libdeflater`, `libz-sys`, `miniz_oxide`, `zlib-rs`, `zune-inflate` |
 | `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |
 | `thin-rust-fnv` | `fnv`, `fnv_rs`, `const-fnv1a-hash` |
+| `thin-rust-fixed-hash` | `ahash`, `foldhash`, `fxhash`, `rustc-hash`, `wyhash` |
 | `thin-rust-testkit` | `criterion`, `divan`, `expect-test`, `goldenfile`, `insta`, `libtest-mimic`, `proptest`, `quickcheck`, `tempfile`, `wasm-bindgen-test` |
 
 ### Ban local alternatives

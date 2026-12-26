@@ -1,0 +1,34 @@
+{
+  "crate": "thin-rust-fixed-hash",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Parts: the portable hasher, its state for maps and the packing of short bytes from crates/hash/src/fixed.rs; the folded multiply from crates/hash/src/fixed/fold.rs; the first 16 of the derived keys from crates/hash/src/fixed/keys.rs; the portable compression of a slice from crates/hash/src/fixed/portable.rs; cases of crates/hash-conformance/tests/fixed_hasher.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src and tests/known_answers.rs, tests/contract.rs and tests/distribution.rs hold moved source or cases and keep the three code licenses. tests/allocations.rs, benches/thin-rust-fixed-hash-baseline.rs, examples/thin-rust-fixed-hash-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision, for each file named: each carries the copyright notice and the license choice; a search of each for porting markers and other copyright notices finds none; the revision history of each shows one author. The donor's notice and license inventory name no other origin for these paths. The donor provenance record, crates/hash/PROVENANCE.md, states that the hasher was designed from the arithmetic of the folded multiply, the golden ratio and the AES round definitions, and that the initial design consulted no third-party implementation of a hash that is not cryptographic. It names two outside files, both of ahash 0.8.12, as consulted in a later analysis of speed. src/aes_hash.rs: consulted for its update and finalization methods and its specialization for primitive types, and not copied. src/fallback_hash.rs: consulted for its list of methods only, and not copied. The record states that no code was copied or ported. Neither file was read for this review or for the move. The donor history places the portable function, its path for 17 to 32 bytes and its operation for whole keys before the commit that records the analysis, and that commit states that the function and its frozen values are unchanged by it. Three parts come after it. The AES path of the donor, crates/hash/src/fixed/aes.rs, gives other values than the portable path and is not moved. pack_short_bytes is written anew here from its definition, the bytes as a little-endian integer with zeros above. The offset of the second word of a pair answers a fault that a test of the donor found, where fields of zeros and of ones cancelled; it changed the donor's portable values, and the values here are the later ones. No part that moves has a doubtful origin. The keys are computed at compile time from the golden-ratio constant of thin-rust-mix, so no data table is moved. Not moved: crates/hash/src/fixed/aes.rs, the choice between the two paths and its public names, the donor's vector files, its corpus of names and its benchmarks. The frozen values of tests/known_answers.rs are answers of the donor's portable function. Changes after the move. The function and its values are unchanged. The generic engine and its trait become plain functions. The hash of a whole key of at most 16 bytes calls its progress function with zero once less. Lengths are chosen in rising order. Conversions carry lint reasons, and paths and documentation name this crate. The distribution tests are new code around the donor's kinds of keys, with bounds on the statistic, on equal hashes and on the flip of each output bit.",
+  "files": {
+    "Cargo.toml.orig": "b8de3b37584da6e805d370167d2389572130365f3745fd588fa13f7fcb5f3cd3",
+    "OPTIMIZATIONS.md": "465976e89b651eb37e56a9695b5cf7a687f68d2a13a1b5549171dd79c20c6812",
+    "README.md": "d1ca28760ec9d5ef39a254225a7f91c35c3a8747d88a414aba0231056b4322ed",
+    "benches/thin-rust-fixed-hash-baseline.rs": "5c5e6709cec167c5b7e92129e08c8ce93b07e4f3300a28f8c8cd319e6ece5f65",
+    "examples/thin-rust-fixed-hash-portable.rs": "15b309756e7743c7b67bc25225ad7f495cff69e88e19238da6ded89d66010fb2",
+    "src/fold.rs": "5287ddad4e96c72cf14c0e51b2403b5f95f18593845ef730cc562a93c2b2a067",
+    "src/keys.rs": "718fce261e2d88d73c024e96a2149e58a2b76a3b61974a462685c10b0b888aab",
+    "src/lib.rs": "e15a809b5fc9de396e7c14bac9ca93844104137b5bf9b1d3c786dc7aef0db3b1",
+    "src/slice.rs": "c972dc89beba0f47ea88506126d64d381307119d7a624b2576b48096fa94d130",
+    "tests/allocations.rs": "58d68096f6a28764184a31bcf371b3bbb69ccb96827d92ba1602457c6d6971ca",
+    "tests/contract.rs": "d8c39dd0993d75783bf0a0f48d396518f7ff0eb72fd51e7462b9cfb345ea5c44",
+    "tests/distribution.rs": "1e4ca27232a71cfc2ea59a02ee5ee6ed8dc9f25eb06c95557312b69286cb79d0",
+    "tests/known_answers.rs": "21e16697b52b44c8383cee1d2082d90ce7c3f1adbf5c517a68e5924e7ccfee64",
+    "tests/support/mod.rs": "38ac43fbc06c8ab96aa6ba8376e08d24319a0952c2058f59ded778aa13fa3638"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe",
+    "thin-rust-block": "b4d1bd0d75c28763c360602a86bb167d3518fd59dcf6e3f04b8ec51139b2d3d8",
+    "thin-rust-error": "f271473a3f65c8e5b64ac721db9421dee9249322775aa5be05c990bf77649828",
+    "thin-rust-fnv": "417c48de5befd7441d21a03659076ca7fa0ca021bf1f93483d34f66404d46f98",
+    "thin-rust-hex": "1234b48708442fe34715e513accc538160cd5a7d8a6dfc8ab8ee00c6d905213c",
+    "thin-rust-mix": "ab0ccf203da1bc6f032f8c8b8d5831f32f07b6657a91cfc5c81308ecc035664c",
+    "thin-rust-sha2": "bac3e892320c7077a689dd3fcb267fb386a6e11c1dda9465e3ae253f629bce6d",
+    "thin-rust-testkit": "9be3c1b16ad3953700e657d91e8898202a9d3228626e1c22d3a31451a0eb539b"
+  }
+}

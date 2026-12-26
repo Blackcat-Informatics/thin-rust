@@ -30,6 +30,8 @@
   time.
 - Add `thin-rust-mix`, integer mixers and repeatable streams of words and
   numbers for test data.
+- Add `thin-rust-fixed-hash`, a hasher with fixed keys for maps and sets that
+  must not depend on a random seed.
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.

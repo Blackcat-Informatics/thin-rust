@@ -37,6 +37,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
+| Use a map or a set whose behavior no random seed changes | [`thin-rust-fixed-hash`](#thin-rust-fixed-hash) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -490,6 +491,40 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)
+
+### `thin-rust-fixed-hash`
+
+**What it is.** A fast hasher with fixed keys that the standard maps and sets
+take as their state. It gives no protection against someone who chooses the keys
+of a map.
+
+**Why use it.** One key gives one hash in every run and on every target, so a
+failure that depends on the order of a map can be made again, and a WebAssembly
+module needs no source of random seeds. The crate has no unsafe code, needs only
+`core` and allocates nothing.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the interning tables, joins
+and caches of that workspace use it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Bound the work on one long key: `FixedHasher::try_write` asks the caller before
+  each block. The caller supplies the budget.
+- Split items among workers by a hash that every worker computes for itself:
+  take `hash_one` of the item, and the remainder by the number of workers. The
+  caller runs one build of the program on all of them.
+- Intern texts in a table of indexes: `FixedHasher::hash_terminal` takes the text
+  and a tag for its kind. The caller supplies the table and compares the texts.
+- Hash a code of two short fields as one integer: `pack_short_bytes` packs each,
+  and the caller adds the lengths.
+- Find a bug that only one order of a map shows: give `FixedState` to the map in a
+  test, and the order repeats in each run of that test program.
+
+**Pairs with.** `thin-rust-xxh64` and `thin-rust-fnv`, whose functions are fixed by
+a specification and fit a stored value.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-fixed-hash/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 
