@@ -81,9 +81,10 @@ change the uploaded archive. The comparison of the served digest after the
 upload is the check that covers this case. It fails the release, and the
 uploaded version stays on crates.io.
 
-Dry runs verify the cutoff. No publication under a cutoff is recorded, and
-one is needed to prove the upload, Cargo's wait for the new version and the
-served digest.
+Dry runs verify the cutoff, and one publication proves it. The release of
+`thin-rust-deflate` 0.1.0 packaged under a cutoff taken from
+`thin-rust-crc32` 0.1.0: the upload succeeded, Cargo's wait for the new
+version ended, and crates.io serves the rehearsed digest.
 
 ## Rehearse
 
