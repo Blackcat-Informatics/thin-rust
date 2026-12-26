@@ -38,6 +38,7 @@ the guides and the table together.
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Build one `Spec` and pass it to `parse_spec` for every command line. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Render and read in a buffer you own with `encode_to_slice` and `decode_to_slice`. |
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Give `absorb` the largest parts that you have. |
+| [`thin-rust-md5`](../crates/thin-rust-md5/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha1`](../crates/thin-rust-sha1/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`, and read output in the pieces that you use. |
