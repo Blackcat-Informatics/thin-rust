@@ -146,11 +146,16 @@ serves that version and shows it as not yanked.
 ## Publish
 
 After a successful rehearsal and release authorization, tag the reviewed
-commit on `main` as `<crate>-v<version>`. Dispatch **Release** on that tag.
+commit on `main` as `<crate>-v<version>`. Dispatch **Release** on that tag
+with the digest that `SHA256SUMS` of the rehearsal gives for the archive.
 
 ```sh
-gh workflow run release.yml --ref "$CRATE-v$VERSION" -f crate="$CRATE" -f publish=true -f target=all
+gh workflow run release.yml --ref "$CRATE-v$VERSION" -f crate="$CRATE" -f publish=true -f target=all -f digest="$DIGEST"
 ```
+
+A publishing run without the digest stops before it packages. The archive
+records its commit, so a run on another commit than the rehearsed one builds
+another digest and stops before any upload or attestation.
 
 Dispatch one release at a time and wait for its run to end. The workflow
 runs one release at a time and holds at most one more in its queue: a
