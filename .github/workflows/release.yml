@@ -62,6 +62,7 @@ jobs:
           echo "stem=$stem" >> "$GITHUB_OUTPUT"
       - name: Rehearse the registry upload and verify the archive
         env:
+          PUBLISH: ${{ inputs.publish }}
           STEM: ${{ steps.identity.outputs.stem }}
         run: |
           # The value is an age, so each Cargo command takes a new one.
@@ -71,12 +72,11 @@ jobs:
           CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="$age" cargo package --locked --package "$CRATE"
           archive="target/package/$STEM.crate"
           check=(--crate "$CRATE" --archive "$archive")
-          if [[ -n $REHEARSED ]]; then check+=(--rehearsed "$REHEARSED"); fi
+          if [[ $PUBLISH == true || -n $REHEARSED ]]; then check+=(--rehearsed "$REHEARSED"); fi
           python3 -B tools/release.py "${check[@]}"
-          mkdir dist unpacked
+          mkdir dist
           cp "$archive" dist/
           cp "provenance/$CRATE.json" "dist/$STEM.provenance.json"
-          tar -xzf "$archive" -C unpacked
       - name: Refuse an archive that differs from the one crates.io serves
         if: inputs.target == 'github'
         env:
@@ -84,6 +84,14 @@ jobs:
         run: |
           pending=$(python3 -B tools/release.py --crate "$CRATE" --archive "dist/$STEM.crate" --registry pending)
           echo "crates.io lacks this version: $pending"
+      # The archive is unpacked after the last run of tools/release.py in this
+      # job: that tool refuses a manifest outside the root and crates/.
+      - name: Unpack the archive for its bill of materials
+        env:
+          STEM: ${{ steps.identity.outputs.stem }}
+        run: |
+          mkdir unpacked
+          tar -xzf "dist/$STEM.crate" -C unpacked
       - name: Describe the packaged source
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
