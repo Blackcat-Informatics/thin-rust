@@ -32,45 +32,44 @@ for the default `x86-64` target, set with `RUSTFLAGS="-C target-cpu=x86-64"`.
 
 | Input | `X86Sha` | Portable |
 | --- | --- | --- |
-| 32 bytes | 74.0 (72.8 to 79.5) | 208.6 (178.9 to 276.3) |
-| 64 bytes | 86.4 (82.1 to 98.3) | 365.6 (323.3 to 499.7) |
-| 256 bytes | 218.7 (205.8 to 222.9) | 976.3 (785.5 to 1,318.6) |
-| 1 KiB | 720.2 (708.3 to 731.3) | 2,978.7 (2,589.4 to 4,333.4) |
-| 8 KiB | 5,411.7 (5,370.1 to 5,567.9) | 22,859.4 (19,420.2 to 31,073.7) |
-| 1 MiB | 686,839.6 (684,179.8 to 698,253.0) | 2,618,507.0 (2,456,482.0 to 3,728,099.5) |
+| 32 bytes | 69.6 (57.3 to 198.8) | 213.5 (171.2 to 364.4) |
+| 64 bytes | 77.6 (69.3 to 146.2) | 436.7 (371.8 to 572.1) |
+| 256 bytes | 171.6 (157.3 to 360.2) | 1,072.3 (953.3 to 1,523.9) |
+| 1 KiB | 577.8 (516.1 to 1,468.1) | 3,602.5 (3,244.7 to 9,331.8) |
+| 8 KiB | 4,714.4 (3,870.6 to 9,037.7) | 26,897.1 (21,807.7 to 59,155.0) |
+| 1 MiB | 599,757.2 (511,931.0 to 1,128,385.4) | 3,256,489.0 (2,715,640.0 to 6,478,978.5) |
 
-The call in `detected`, the only unsafe code, makes SHA-1 2.8 to 4.5 times as
+The call in `detected`, the only unsafe code, makes SHA-1 3.1 to 6.3 times as
 fast as the portable path at the median. The batches of the two paths overlap
-at no length.
+at 32 bytes alone.
 
 The same build for its own processor, `-C target-cpu=native`:
 
 | Input | `X86Sha` | Portable |
 | --- | --- | --- |
-| 32 bytes | 62.2 (60.1 to 63.5) | 181.3 (145.6 to 216.5) |
-| 64 bytes | 73.3 (70.7 to 78.7) | 211.3 (170.9 to 365.9) |
-| 256 bytes | 197.1 (195.2 to 211.2) | 496.4 (402.7 to 752.4) |
-| 1 KiB | 699.7 (694.3 to 715.7) | 1,576.1 (1,353.9 to 2,260.5) |
-| 8 KiB | 5,392.0 (5,359.8 to 6,487.1) | 12,662.2 (9,981.0 to 19,661.8) |
-| 1 MiB | 686,333.4 (681,664.8 to 716,166.2) | 1,751,485.5 (1,300,688.8 to 2,397,856.5) |
+| 32 bytes | 63.5 (60.2 to 125.3) | 187.5 (164.7 to 267.7) |
+| 64 bytes | 73.9 (69.4 to 227.8) | 367.3 (297.1 to 871.4) |
+| 256 bytes | 199.3 (194.1 to 454.4) | 850.7 (702.0 to 1,232.6) |
+| 1 KiB | 700.9 (694.7 to 850.9) | 2,621.8 (2,379.5 to 3,497.3) |
+| 8 KiB | 5,402.1 (5,363.2 to 7,187.0) | 20,553.0 (18,150.1 to 27,464.4) |
+| 1 MiB | 691,253.4 (684,794.8 to 1,288,052.0) | 2,683,706.0 (2,241,883.5 to 3,323,592.0) |
 
 ### Against the source of the move
 
 The crate comes from the SHA-1 module of PurRDF. One program timed both on
-the same input in 101 alternating pairs of batches. This is the median over
-the pairs of the time here divided by the time there.
+the same input in alternating pairs of batches: 401 pairs for `X86Sha` and
+101 for the portable path. This is the median over the pairs of the time here
+divided by the time there.
 
 | Build | Path | 32 bytes | 64 bytes | 256 bytes | 1 KiB | 8 KiB | 1 MiB |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `x86-64` | `X86Sha` | 0.994 | 1.014 | 1.001 | 1.000 | 1.001 | 1.001 |
+| `x86-64` | `X86Sha` | 0.994 | 0.989 | 0.997 | 0.998 | 1.000 | 1.000 |
 | `x86-64` | portable | 0.995 | 0.991 | 1.001 | 1.000 | 1.000 | 1.001 |
-| `native` | `X86Sha` | 1.007 | 1.021 | 1.009 | 1.003 | 1.000 | 1.001 |
+| `native` | `X86Sha` | 1.001 | 0.998 | 0.998 | 1.000 | 1.000 | 1.000 |
 | `native` | portable | 0.988 | 0.999 | 0.999 | 1.002 | 1.010 | 1.005 |
 | WebAssembly | portable | 0.999 | 1.003 | 1.008 | 1.002 | 0.997 | 0.991 |
 
-Except on `X86Sha` at 64 bytes, the ratios lie between 0.988 and 1.010.
-There the crate takes 1.4 to 2.1 percent longer than its source at the
-median.
+The ratios lie between 0.988 and 1.010.
 
 A WebAssembly build has the portable path alone and contains no unsafe code.
 These are medians in nanoseconds for one call, run by Node.js 27.0.0 with
@@ -87,16 +86,33 @@ startup excluded and timed from JavaScript over 101 batches.
 
 ### 64-bit Arm
 
-The call in `detected` enters the SHA1 instructions there. No 64-bit Arm
-figure is recorded, so this guide claims no gain for that path. The CI job
-`NEON kernels` compares it with the portable path and times both.
+These are medians for one call from one run of the CI job `NEON kernels` on one
+hosted machine, with the 95% bootstrap interval of the median over 25 samples
+in brackets. The runner is `ubuntu-24.04-arm` with the image version
+`20261213.212.1`, with rustc 1.103.0-nightly (6f5af70d5), a release build and
+the `std` feature. `Aarch64Sha1` and Portable name the path; `digest` follows
+the processor.
+
+| Input | `Aarch64Sha1` | Portable | `digest` |
+| --- | --- | --- | --- |
+| 32 bytes | 65.21 ns (65.18 to 65.32) | 178.1 ns (178.0 to 178.3) | 61.46 ns (61.40 to 61.54) |
+| 64 bytes | 115.8 ns (115.8 to 115.8) | 327.4 ns (327.2 to 327.6) | 115.6 ns (115.5 to 115.6) |
+| 256 bytes | 261.1 ns (261.0 to 261.1) | 770.2 ns (769.4 to 771.1) | 261.1 ns (261.0 to 261.2) |
+| 1 KiB | 839.3 ns (839.2 to 839.4) | 2.535 µs (2.533 to 2.538) | 839.1 ns (839.1 to 839.5) |
+| 8 KiB | 6.187 µs (6.186 to 6.189) | 18.98 µs (18.97 to 18.99) | 6.186 µs (6.185 to 6.188) |
+| 1 MiB | 783.9 µs (783.6 to 784.5) | 2.402 ms (2.400 to 2.405) | 784.1 µs (783.9 to 784.4) |
+
+The SHA1 instructions take 0.33 to 0.37 of the portable time at every
+length.
 
 ### Machine and command
 
-The machine is an AMD Ryzen AI Max+ 395 with Linux 7.3 and rustc
-1.103.0-nightly (47a8f579a), one thread. Other work kept the machine busy
-during the runs, which widens the spread. Compare the columns of one row.
-Repeat a measurement of this crate with the command below.
+The x86-64 and WebAssembly tables come from an AMD Ryzen AI Max+ 395 with
+Linux 7.3 and rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept
+the machine busy during the runs, which widens the spread. The load average on
+its 32 logical processors was 75 to 80 while the two x86-64 time tables were
+taken. Compare the columns of one row. Repeat a measurement of this crate with
+the command below.
 
 ```sh
 make bench CRATE=thin-rust-sha1
@@ -116,7 +132,7 @@ make bench CRATE=thin-rust-sha1
 - `digest` and `digest_with_backend` give the same bytes. Name a path only to
   compare or time it: a named path does not follow the processor.
 - The order of the paths is fixed. On x86-64 it comes from the measurements
-  above; on 64-bit Arm the instructions come first without a recorded figure.
+  above and on 64-bit Arm from the hosted figures.
 - Dropping a hasher overwrites its message bytes.
 - The hardware path adds one unsafe call, behind a check of the features, in
   `src/kernel.rs`.

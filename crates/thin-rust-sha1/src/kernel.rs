@@ -9,8 +9,9 @@
 //! features. The call in the wrapper is the only unsafe code. A WebAssembly
 //! build has no kernel and no unsafe code.
 //!
-//! Blocks are loaded through integers, which the compiler joins into whole
-//! loads, so no kernel needs a pointer.
+//! Each sixteen bytes of a block are read as one integer and split into the
+//! lanes of a vector. The compiler makes one load of that, so no kernel needs
+//! a pointer. Reading two 64-bit halves instead loads the upper half twice.
 
 use crate::Sha1Backend;
 use crate::portable;
@@ -86,11 +87,14 @@ mod x86_64 {
     /// sixteen bytes in reverse order.
     #[inline]
     #[target_feature(enable = "ssse3")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "each cast takes one half of the sixteen bytes"
+    )]
     fn quad(bytes: &[u8; 16]) -> __m128i {
         let reverse = _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
-        let (halves, _) = bytes.as_chunks::<8>();
-        let read = |i: usize| i64::from_le_bytes(halves[i]);
-        _mm_shuffle_epi8(_mm_set_epi64x(read(1), read(0)), reverse)
+        let whole = u128::from_le_bytes(*bytes);
+        _mm_shuffle_epi8(_mm_set_epi64x((whole >> 64) as i64, whole as i64), reverse)
     }
 
     /// FIPS 180-4 §6.1.2 on the SHA extensions.
@@ -173,10 +177,13 @@ mod aarch64 {
     /// Four big-endian words of a block, word `i` in lane `i`.
     #[inline]
     #[target_feature(enable = "neon")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "each cast takes one half of the sixteen bytes"
+    )]
     fn quad(bytes: &[u8; 16]) -> uint32x4_t {
-        let (halves, _) = bytes.as_chunks::<8>();
-        let read = |i: usize| u64::from_le_bytes(halves[i]);
-        let raw = vsetq_lane_u64::<1>(read(1), vdupq_n_u64(read(0)));
+        let whole = u128::from_le_bytes(*bytes);
+        let raw = vsetq_lane_u64::<1>((whole >> 64) as u64, vdupq_n_u64(whole as u64));
         vreinterpretq_u32_u8(vrev32q_u8(vreinterpretq_u8_u64(raw)))
     }
 
