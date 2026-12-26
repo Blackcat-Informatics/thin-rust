@@ -206,7 +206,7 @@ These figures come from a hosted GitHub Actions machine, the runner
 `ubuntu-24.04-arm` with the image `ubuntu24-arm64/20261213.212`, on one thread
 with rustc 1.103.0-nightly (33686a574) and the default build target. The log
 does not name the processor. The CI job `NEON kernels` compares the paths and
-times them again on every change.
+times them again.
 
 ### The SHA512 extension of x86-64
 
