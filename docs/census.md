@@ -56,8 +56,8 @@ reference refuses when the consumer depends on no `thin-rust-*` package.
 Seal the registry packages when running the check. State the complete
 feature set of each sealed package as the consumer enables it. A crate
 without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
-`thin-rust-sha1`, `thin-rust-sha2`, `thin-rust-crc32` and `thin-rust-deflate`
-have the default
+`thin-rust-sha1`, `thin-rust-sha2`, `thin-rust-crc32`, `thin-rust-deflate` and
+`thin-rust-frame` have the default
 feature `std`. A consumer that builds without the standard library states an
 empty set for them.
 
@@ -76,6 +76,8 @@ cargo raf-census check \
   --registry-features thin-rust-xxh64= \
   --registry-features thin-rust-fnv= \
   --registry-features thin-rust-mix= \
+  --registry-features thin-rust-frame=default,std \
+  --registry-features thin-rust-multiset= \
   --registry-features thin-rust-testkit=
 ```
 
@@ -85,7 +87,8 @@ it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
 ### Ban competing crates
 
 Deny the packages that do the same job in `deny.toml`. The table lists
-the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
+the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
+`thin-rust-frame` and `thin-rust-multiset`.
 `thin-rust-testkit` and its packages concern development dependencies alone.
 
 | thin-rust crate | Denied packages |

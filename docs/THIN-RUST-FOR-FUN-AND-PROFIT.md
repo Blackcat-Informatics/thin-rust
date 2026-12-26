@@ -36,6 +36,8 @@ error protocol in a firmware log, the same digest in a build script.
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
+| Hash or send several fields without a doubt about where one ends | [`thin-rust-frame`](#thin-rust-frame) |
+| Compare two sets of rows that change all the time, in any order | [`thin-rust-multiset`](#thin-rust-multiset) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -458,6 +460,70 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)
+
+### `thin-rust-frame`
+
+**What it is.** Length framing: each field behind its length in eight bytes,
+into a buffer, a digest or any other sink. A second form frames a label and a
+value with big-endian lengths, and `Domain` holds the name of a family of
+preimages.
+
+**Why use it.** Fields that are only joined lose their boundaries, so `ab`, `c`
+and `a`, `bc` get one hash. A separator fails as soon as a field contains it.
+Behind a length, no content of a field can move a boundary. The crate has no
+dependency and depends on no digest, and its sink forms allocate nothing.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the proofs, cache keys and
+manifests of that workspace frame their fields with it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Pack fields into a message of a fixed size: give `try_frame_le_with` a closure
+  that refuses what does not fit.
+- Sign a request of a web service: frame the method, the path and the body into
+  the signed bytes, behind a `Domain`. The caller supplies the signature.
+- Key a cache on several texts: frame them into `thin-rust-xxh64`. The caller
+  accepts the small chance of an equal hash.
+- Hash the text of a number without a string: `frame_le_display_with` takes the
+  digits as they are rendered.
+
+**Pairs with.** `thin-rust-sha2` and `thin-rust-sha3`, whose `update` takes each
+part.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-frame/OPTIMIZATIONS.md)
+
+### `thin-rust-multiset`
+
+**What it is.** Two values of a multiset of 256-bit digests. `Multiset256` is a
+sum and a count that members join and leave in any order.
+`sorted_preimage_with` gives the bytes to hash for an identity.
+
+**Why use it.** The sum is 48 bytes for a set of any size, and one change costs
+a few nanoseconds. Two such values from two parts of a store add up to the
+value of the whole. The documentation states which of the two values
+holds against an attack, and why. The crate allocates nothing and leaves the
+digest function to the caller.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the segment store and the
+text index of that workspace check their rows with it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Find out that a copy of a store lost a row: keep one `Multiset256` on each
+  side and compare them. `subtract` leaves the digest of a single lost row.
+- Check a backup that is written by several workers: each keeps a sum of its
+  part, and `combine` joins them in any order.
+- Check that a shuffle or a sort lost nothing: the sum before and after is the
+  same.
+- Give a build with many inputs one cache key: sort the digests of the inputs
+  and hash the preimage of `sorted_preimage_with`.
+
+**Pairs with.** `thin-rust-frame`, which holds the `Domain` type, and
+`thin-rust-sha2` for the digests of the rows.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-multiset/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 
