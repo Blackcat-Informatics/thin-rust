@@ -18,8 +18,7 @@
   SHA3-512 and the extendable-output functions `SHAKE128` and `SHAKE256`.
 - Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
   messages and streams.
-- Add `thin-rust-block`, the buffer and padding of a partial hash block and arrays
-  that are overwritten on drop.
+- Add `thin-rust-block`, the buffer and padding of a partial hash block.
 - Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
 - Add `thin-rust-deflate`, a decoder and an encoder for DEFLATE streams and gzip
   files.
@@ -40,6 +39,11 @@
   0.1.0, and before 1.0 such an addition is a patch release.
 - Move the block buffer of `thin-rust-sha2` into `thin-rust-block`.
   `thin-rust-sha2` 0.1.1 depends on that crate, and its behavior is unchanged.
+- Add `SecretArray`, `BlockBuffer::absorb_within` and `BlockBuffer::block_mut`
+  in `thin-rust-block` 0.1.1, for words that are overwritten on drop and for a
+  block length known as a value. `SecretBytes` is the byte form of
+  `SecretArray`. The release adds items and breaks no caller of 0.1.0, and
+  before 1.0 such an addition is a patch release.
 - Allow unsafe code in one declared and checked kernel module of a shipped
   crate, where it is the optimal form and the base path, which WebAssembly
   uses, does the same task without it.

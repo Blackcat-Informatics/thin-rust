@@ -50,10 +50,10 @@ impl Sponge {
         self.buffer.clear();
     }
 
-    /// Overwrites the state and the incomplete block at their last use.
+    /// Overwrites the state at its last use. [`pad`](Self::pad) has already
+    /// overwritten the block.
     pub(crate) fn clear(&mut self) {
         self.lanes.clear();
-        self.buffer.clear();
     }
 }
 

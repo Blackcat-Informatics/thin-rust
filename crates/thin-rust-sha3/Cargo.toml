@@ -15,7 +15,7 @@ keywords = ["sha3", "shake", "keccak", "no-std", "no-alloc"]
 categories = ["cryptography", "algorithms", "no-std", "no-std::no-alloc"]
 
 [dependencies]
-thin-rust-block.workspace = true
+thin-rust-block = { version = "0.1.1", path = "../thin-rust-block" }
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
