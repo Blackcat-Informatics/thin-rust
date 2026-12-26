@@ -21,6 +21,8 @@
   SHA3-512 and the extendable-output functions `SHAKE128` and `SHAKE256`.
 - Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
   messages and streams.
+- Add `thin-rust-md5`, MD5 for the formats that require it, for whole messages
+  and streams.
 - Add `thin-rust-block`, the buffer and padding of a partial hash block.
 - Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
 - Add `thin-rust-deflate`, a decoder and an encoder for DEFLATE streams and gzip
@@ -31,6 +33,10 @@
   time.
 - Add `thin-rust-mix`, integer mixers and repeatable streams of words and
   numbers for test data.
+- Add `thin-rust-frame`, length framing for hash preimages and wire encodings,
+  in which two different lists of fields never give the same bytes.
+- Add `thin-rust-multiset`, a sum over a multiset of 256-bit digests that
+  members join and leave in any order, and the preimage of its identity.
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.

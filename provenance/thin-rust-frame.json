@@ -1,0 +1,29 @@
+{
+  "crate": "thin-rust-frame",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Whole files with their tests: crates/hash/src/frame.rs with the SHA-256 61a7dd2bf35e0ca1d02767fa3c36a8619705c1bf0b71ae44c7936b5710a5e970 and crates/hash/src/domain.rs with the SHA-256 4af514122beaf190275283b591557acd763ad933ac23543df18a445d17b0cb85. Parts: the lengths beside a carry, the kept bytes of a buffer and the case of a field boundary from crates/hash-conformance/tests/frame_le.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs, src/domain.rs and tests/frozen_bytes.rs hold the moved source and cases and keep the three code licenses. tests/allocations.rs, benches/thin-rust-frame-baseline.rs and examples/thin-rust-frame-portable.rs are new. Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision: the revision history of each path shows one author; the source depends on nothing outside the Rust standard library and the donor's own modules; it holds no marker of a port or a translation and no table derived from outside data. The donor provenance record of the crate states that its implementation and test code is independently written and first-party, that consultation of outside source is recorded by algorithm, and that no outside code was copied or ported; it records none for these modules and does not describe them by name. The donor's notice and license inventories name no other origin for these paths, their one third-party component being a word list elsewhere in the crate. The framing is a construction of the donor and cites no outside source. The donor's recorded vector file frame_le_vectors.txt with the SHA-256 c83108bed8a0167a93721426cdb7e13fa393c13fa1781fc321b6321291680b8a is not moved, because a part of its inputs is taken from outside test corpora. The review replayed its 2,120 records outside the workspace: the crate gives the recorded length and the recorded BLAKE3 digest of the frame for each, through each little-endian form, and the donor's bytes for the labelled frame of each input that is text. The expected bytes of tests/frozen_bytes.rs are written out from the stated layout. Changes after the move. In every moved file the copyright line drops the contact address, and paths and documentation name this crate. The module becomes the crate root, and the crate is no_std. The functions that append to a Vec stand under the default feature std. The donor's Digest trait is not moved: frame_le_into is replaced by frame_le_with, whose closure calls the digest, frame_length_into by prefix, and frame_le_display_into by frame_le_display_with, which takes a closure. frame_be_labelled_len runs at compile time. The donor's own domain names stay with it, and Domain keeps its functions; its documentation states the rules for any caller in place of the donor's registry. Tests: the digest cases use a sink, the lists of up to three fields are compared with one another, and tests of accessors are left out.",
+  "files": {
+    "Cargo.toml.orig": "b98f27ffca079ea3273ae8b50e8d995958c4a9be7a6ad3dc8c2ae52d874f2229",
+    "OPTIMIZATIONS.md": "ec9275b003b63a2d5f2625859baac1eef8b9ad27e77bf94f89c6c971a6420acc",
+    "README.md": "81173078871e68a0207150e9378ab454407ab67342046eb59c019da127c440c1",
+    "benches/thin-rust-frame-baseline.rs": "324797f2b967baed98372df7aedb35743baa804fa36eea21862807bba35883fb",
+    "examples/thin-rust-frame-portable.rs": "28aa7a9550f00f8eb518f5cd33845a716bca38a9d3be86f8b306dc1d36b20b8c",
+    "src/domain.rs": "7988011cd8f1728e869a466738e10c696a3e5e1b1557b0853b4f3934b47278be",
+    "src/lib.rs": "cb28166a46182c33b6cddfbda7efa09374e7456e3484c09f8cf51d82fccc6cf5",
+    "tests/allocations.rs": "1e4fcd32354a78b989af37d7f845d79bf504d3cf7b1aaafd4f16f46578765f8d",
+    "tests/frozen_bytes.rs": "18020263ae2914ace6d301b91320cc0331b27e37ff652095ba0ba7ac5eb3bbb3"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe",
+    "thin-rust-block": "b4d1bd0d75c28763c360602a86bb167d3518fd59dcf6e3f04b8ec51139b2d3d8",
+    "thin-rust-error": "f271473a3f65c8e5b64ac721db9421dee9249322775aa5be05c990bf77649828",
+    "thin-rust-fnv": "417c48de5befd7441d21a03659076ca7fa0ca021bf1f93483d34f66404d46f98",
+    "thin-rust-hex": "1234b48708442fe34715e513accc538160cd5a7d8a6dfc8ab8ee00c6d905213c",
+    "thin-rust-mix": "ab0ccf203da1bc6f032f8c8b8d5831f32f07b6657a91cfc5c81308ecc035664c",
+    "thin-rust-sha2": "bac3e892320c7077a689dd3fcb267fb386a6e11c1dda9465e3ae253f629bce6d",
+    "thin-rust-testkit": "9be3c1b16ad3953700e657d91e8898202a9d3228626e1c22d3a31451a0eb539b"
+  }
+}

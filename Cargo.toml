@@ -18,6 +18,7 @@ thin-rust-block = { path = "crates/thin-rust-block", version = "0.1.0" }
 thin-rust-crc32 = { path = "crates/thin-rust-crc32", version = "0.1.0", default-features = false }
 thin-rust-error = { path = "crates/thin-rust-error", version = "0.1.0", default-features = false }
 thin-rust-fnv = { path = "crates/thin-rust-fnv", version = "0.1.0" }
+thin-rust-frame = { path = "crates/thin-rust-frame", version = "0.1.0", default-features = false }
 thin-rust-hex = { path = "crates/thin-rust-hex", version = "0.1.0", default-features = false }
 thin-rust-mix = { path = "crates/thin-rust-mix", version = "0.1.0" }
 thin-rust-sha2 = { path = "crates/thin-rust-sha2", version = "0.1.0", default-features = false }

@@ -39,6 +39,7 @@ the guides and the table together.
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Render and read in a buffer you own with `encode_to_slice` and `decode_to_slice`. |
 | [`thin-rust-blake3`](../crates/thin-rust-blake3/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `hash`. |
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Give `absorb` the largest parts that you have. |
+| [`thin-rust-md5`](../crates/thin-rust-md5/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha1`](../crates/thin-rust-sha1/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`, and read output in the pieces that you use. |
@@ -47,4 +48,6 @@ the guides and the table together.
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Hash bytes that you hold whole with one call of `hash`. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. |
 | [`thin-rust-mix`](../crates/thin-rust-mix/OPTIMIZATIONS.md) | Draw from `splitmix64_next`, and use `splitmix64_step` for a word by its index. |
+| [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Frame straight into the digest with `frame_le_with`, without a buffer between. |
+| [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Follow a set that changes with `Multiset256`, and read all members for an identity alone. |
 | [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Build the tests with the release profile, and give a costly property its own number of cases. |
