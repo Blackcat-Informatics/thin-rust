@@ -14,6 +14,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-blake3"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+]
+
+[[package]]
 name = "thin-rust-crc32"
 version = "0.1.0"
 dependencies = [

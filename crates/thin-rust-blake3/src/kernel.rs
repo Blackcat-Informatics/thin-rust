@@ -1,0 +1,224 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The functions of each execution path, and the only code in the crate allowed
+//! `unsafe`.
+//!
+//! A hardware kernel is a set of safe `#[target_feature]` functions in a module
+//! of its own. The wrappers here call them, and [`kernel`] hands the wrappers
+//! out only once the processor is known to have the features. Those calls are
+//! unsafe code, and so is the load of a block into a 512-bit vector. A
+//! WebAssembly build has neither.
+//!
+//! The other vectors are loaded and stored through integers, which the compiler
+//! joins into whole loads and stores.
+
+use crate::Blake3Backend;
+use crate::portable::{self, Block, CHUNK_LEN, Words};
+use crate::tree::{Hash, Mode, Node};
+
+/// One compression: of a chaining value, the words of a block, its counter, its
+/// length and its flags.
+pub(crate) type Compress<Output> = fn(&Words, &[u32; 16], u64, u32, u32) -> Output;
+
+/// The functions of one path.
+pub(crate) struct Kernel {
+    pub(crate) single: Single,
+    /// Compressions side by side, where the path has them.
+    pub(crate) lanes: Option<Lanes>,
+}
+
+/// The functions that run one compression at a time.
+pub(crate) struct Single {
+    /// One compression to a chaining value.
+    pub(crate) compress: Compress<Words>,
+    /// One compression to all of its output.
+    pub(crate) output: Compress<[u32; 16]>,
+    /// The chaining value of a chunk advanced over whole blocks, none of them
+    /// its last: the blocks, the number of the chunk, the flags of the mode and
+    /// those that the first block has beside them.
+    pub(crate) absorb: fn(&mut Words, &[Block], u64, u32, u32),
+}
+
+/// The functions that run several compressions side by side.
+pub(crate) struct Lanes {
+    /// The number of compressions side by side.
+    pub(crate) width: usize,
+    /// The two chaining values below the top of the subtree over the bytes,
+    /// more than one chunk and at most [`span`](Self::span). The number is that
+    /// of the first chunk. With flags, the chaining value of the top itself,
+    /// whose compression takes them, in the first half.
+    pub(crate) tree: fn(&[u8], u64, &Mode, Option<u32>) -> [u32; 16],
+    /// The digests of up to `width` messages of at most four chunks.
+    pub(crate) messages: fn(&[&[u8]], &mut [Hash], &Mode),
+    /// Up to `width` blocks of root output from the numbered one on.
+    pub(crate) expand: fn(&Node, u64, &mut [Block]),
+}
+
+impl Lanes {
+    /// The bytes of the longest subtree that `tree` takes.
+    #[inline]
+    pub(crate) const fn span(&self) -> usize {
+        GROUPS * self.width * CHUNK_LEN
+    }
+}
+
+/// The vectors of chaining values that a tree holds at most.
+pub(crate) const GROUPS: usize = 16;
+
+static PORTABLE: Kernel = Kernel {
+    single: portable::SINGLE,
+    lanes: None,
+};
+
+/// Whether this processor has every listed feature: as the named macro of the
+/// standard library detects it with the `std` feature, as the build target
+/// states without it.
+#[cfg(any(
+    target_arch = "x86_64",
+    all(target_arch = "aarch64", target_endian = "little")
+))]
+macro_rules! has {
+    ($detected:ident: $($feature:tt)+) => {{
+        #[cfg(feature = "std")]
+        let has = $(std::arch::$detected!($feature))&&+;
+        #[cfg(not(feature = "std"))]
+        let has = $(cfg!(target_feature = $feature))&&+;
+        has
+    }};
+}
+
+/// The functions of `backend`, if this build and processor can run them.
+#[inline]
+pub(crate) fn kernel(backend: Blake3Backend) -> Option<&'static Kernel> {
+    match backend {
+        Blake3Backend::Portable => Some(&PORTABLE),
+        #[cfg(target_arch = "x86_64")]
+        Blake3Backend::X86Avx512 => {
+            has!(is_x86_feature_detected: "avx512f" "avx2").then_some(&avx512::KERNEL)
+        }
+        #[cfg(target_arch = "x86_64")]
+        Blake3Backend::X86Avx2 => has!(is_x86_feature_detected: "avx2").then_some(&avx2::KERNEL),
+        #[cfg(target_arch = "x86_64")]
+        Blake3Backend::X86Sse2 => has!(is_x86_feature_detected: "sse2").then_some(&sse2::KERNEL),
+        #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+        Blake3Backend::Aarch64Neon => {
+            has!(is_aarch64_feature_detected: "neon").then_some(&neon::KERNEL)
+        }
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        Blake3Backend::Wasm32Simd128 => Some(&SIMD128),
+        // A path of another target.
+        _ => None,
+    }
+}
+
+/// Defines the safe entries to the lanes of one hardware kernel, and the
+/// `KERNEL` that holds them beside the single compression of `$single`.
+#[cfg(any(
+    target_arch = "x86_64",
+    all(target_arch = "aarch64", target_endian = "little")
+))]
+macro_rules! detected {
+    ($name:ident: $($lanes:ident)::+, $($single:ident)::+) => {
+        mod $name {
+            use super::{Block, Hash, Kernel, Lanes, Mode, Node};
+            use crate::$($lanes)::+ as lanes;
+            use crate::$($single)::+ as single;
+
+            pub(super) static KERNEL: Kernel = Kernel {
+                single: single::SINGLE,
+                lanes: Some(Lanes {
+                    width: lanes::WIDTH,
+                    tree,
+                    messages,
+                    expand,
+                }),
+            };
+
+            fn tree(data: &[u8], counter: u64, mode: &Mode, top: Option<u32>) -> [u32; 16] {
+                // SAFETY: the function needs only the processor features it is
+                // compiled for. This wrapper escapes only through `KERNEL`,
+                // which `super::kernel` hands out once `has!` has established
+                // every feature that the module enables.
+                unsafe { lanes::tree(data, counter, mode, top) }
+            }
+
+            fn messages(inputs: &[&[u8]], out: &mut [Hash], mode: &Mode) {
+                // SAFETY: as in `tree`: the features are established before
+                // `KERNEL` is handed out, and the function needs nothing else.
+                unsafe { lanes::messages(inputs, out, mode) }
+            }
+
+            fn expand(root: &Node, number: u64, out: &mut [Block]) {
+                // SAFETY: as in `tree`: the features are established before
+                // `KERNEL` is handed out, and the function needs nothing else.
+                unsafe { lanes::expand(root, number, out) }
+            }
+        }
+    };
+}
+
+#[cfg(target_arch = "x86_64")]
+detected!(avx512: x86::avx512, portable);
+#[cfg(target_arch = "x86_64")]
+detected!(avx2: x86::avx2, portable);
+#[cfg(target_arch = "x86_64")]
+detected!(sse2: x86::sse2, portable);
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+detected!(neon: neon, kernel::neon_single);
+
+/// The single compression on vectors, which only [`neon::KERNEL`] holds.
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+mod neon_single {
+    use super::{Block, Single, Words};
+
+    pub(super) const SINGLE: Single = Single {
+        compress,
+        output,
+        absorb,
+    };
+
+    fn compress(cv: &Words, m: &[u32; 16], counter: u64, length: u32, flags: u32) -> Words {
+        // SAFETY: the function needs only `neon`. This wrapper escapes only
+        // through `neon::KERNEL`, which `super::kernel` hands out once `has!`
+        // has established that feature.
+        unsafe { crate::neon::compress(cv, m, counter, length, flags) }
+    }
+
+    fn output(cv: &Words, m: &[u32; 16], counter: u64, length: u32, flags: u32) -> [u32; 16] {
+        // SAFETY: as in `compress`: `neon` is established before
+        // `neon::KERNEL` is handed out, and the function needs nothing else.
+        unsafe { crate::neon::output(cv, m, counter, length, flags) }
+    }
+
+    fn absorb(cv: &mut Words, blocks: &[Block], counter: u64, flags: u32, start: u32) {
+        // SAFETY: as in `compress`: `neon` is established before
+        // `neon::KERNEL` is handed out, and the function needs nothing else.
+        unsafe { crate::neon::absorb(cv, blocks, counter, flags, start) }
+    }
+}
+
+/// WebAssembly states its features in the build, so these calls are safe.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+static SIMD128: Kernel = Kernel {
+    single: portable::SINGLE,
+    lanes: Some(Lanes {
+        width: crate::simd128::WIDTH,
+        tree: crate::simd128::tree,
+        messages: crate::simd128::messages,
+        expand: crate::simd128::expand,
+    }),
+};
+
+/// A block as a 512-bit vector.
+///
+/// Built from eight integers in safe code, the same load leaves the compiler
+/// short of registers in the rounds that follow.
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[target_feature(enable = "avx512f")]
+pub(crate) fn load_512(block: &Block) -> core::arch::x86_64::__m512i {
+    // SAFETY: the load reads 64 bytes at any address, and the reference is to
+    // 64 readable bytes.
+    unsafe { core::arch::x86_64::_mm512_loadu_si512(block.as_ptr().cast()) }
+}
