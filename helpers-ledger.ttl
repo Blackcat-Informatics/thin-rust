@@ -1,7 +1,8 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/8a74a4fec5bc65edd4812aa005e9cf9c89e2a1ab30fdc53b72f5f20c3fa08a89>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/47232f076174911bff592c5c514bcd6df926b35b327fcd70cf4f22f976289613>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
+<> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
 <> <https://blackcatinformatics.ca/raf/report/1#normalForm> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#reportForm> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#root> "." .
@@ -12,3 +13,10 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/8a74a4fec5bc65
 <#distinct/0> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_crc32::backend::Crc32Backend::all_available" .
 <#distinct/0> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha1::backend::Sha1Backend::all_available" .
 <#distinct/0> <https://blackcatinformatics.ca/raf/report/1#reason> "One inherent line on the path enum of each of two independent crates. The types are unrelated, and a shared crate would add a dependency to both for that line." .
+<#distinct/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Distinct> .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#anchor> <urn:raf:code:thin_rust_sha1::hasher::Sha1::digest> .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#criterion> "layering" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#kind> "body" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha1::hasher::Sha1::digest" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha3::sha3::Sha3::digest" .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#reason> "Each body only composes the inherent new, update and finalize of its own type, and the two types are unrelated. One home would need a public trait shared by their crates, which no caller uses for dispatch." .

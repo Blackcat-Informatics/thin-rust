@@ -31,6 +31,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names SHA-1 | [`thin-rust-sha1`](#thin-rust-sha1) |
 | Hash bytes with SHA-224, SHA-256, SHA-384 or SHA-512 | [`thin-rust-sha2`](#thin-rust-sha2) |
+| Hash bytes with SHA-3, or derive output of any length with SHAKE | [`thin-rust-sha3`](#thin-rust-sha3) |
 | Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
 | Compress data, or decompress a gzip file under a limit | [`thin-rust-deflate`](#thin-rust-deflate) |
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
@@ -214,15 +215,15 @@ back.
 
 ### `thin-rust-block`
 
-**What it is.** The buffer for the incomplete block of a Merkle–Damgård hash,
-its padding, and an array that is overwritten on drop.
+**What it is.** The buffer for the incomplete block of a hash function, the
+padding of a Merkle–Damgård hash, and an array that is overwritten on drop.
 
 **Why use it.** It has no dependency, needs only `core`, allocates nothing and
 contains no unsafe code. It leaves the compression function to the caller.
 
 **Where it came from.** The block buffer of PurRDF's `purrdf-hash`, which the
 hash functions of that workspace share. It moved here through
-`thin-rust-sha2` and serves both SHA crates.
+`thin-rust-sha2` and serves the three SHA crates.
 
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
@@ -234,7 +235,8 @@ example. The others were not compiled or run for this guide.
 - Hold a short key for one operation in a `SecretBytes`, which is overwritten
   when it is dropped.
 
-**Pairs with.** `thin-rust-sha1` and `thin-rust-sha2`, which are built on it.
+**Pairs with.** `thin-rust-sha1`, `thin-rust-sha2` and `thin-rust-sha3`, which
+are built on it.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-block/OPTIMIZATIONS.md)
 
@@ -301,6 +303,36 @@ example. The others were not compiled or run for this guide.
 back.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
+
+### `thin-rust-sha3`
+
+**What it is.** SHA3-224, SHA3-256, SHA3-384 and SHA3-512 for one slice or a
+message in parts, and `SHAKE128` and `SHAKE256` with output of any length.
+
+**Why use it.** It depends on `thin-rust-block` alone, has no unsafe code,
+needs only `core` and allocates nothing. Every target runs the same code. The
+state and the incomplete block are overwritten when a value is dropped.
+
+**Where it came from.** The SHA-3 module of PurRDF's `purrdf-hash`, which
+serves the hashes of a query language and the sampling of post-quantum
+schemes.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Stretch a seed: absorb it into `Shake256` and read as many bytes as the
+  caller needs from the `ShakeReader`.
+- Draw samples with rejection: `squeeze` three bytes at a time until enough
+  draws are accepted.
+- Make a digest of a chosen length: call `Shake128::digest` with an output of
+  that length.
+- Resume from a common prefix: `clone` a hasher or a sponge that has absorbed
+  it.
+
+**Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
+back.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha3/OPTIMIZATIONS.md)
 
 ### `thin-rust-crc32`
 

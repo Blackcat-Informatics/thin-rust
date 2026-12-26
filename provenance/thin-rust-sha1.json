@@ -22,7 +22,7 @@
   "generated": {},
   "dependencies": {
     "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe",
-    "thin-rust-block": "f77986f3a296f57d495146ceb7575826c9f7ac97e85b5d2d9609d24f28cb1ffc",
+    "thin-rust-block": "b4d1bd0d75c28763c360602a86bb167d3518fd59dcf6e3f04b8ec51139b2d3d8",
     "thin-rust-error": "f271473a3f65c8e5b64ac721db9421dee9249322775aa5be05c990bf77649828",
     "thin-rust-fnv": "417c48de5befd7441d21a03659076ca7fa0ca021bf1f93483d34f66404d46f98",
     "thin-rust-hex": "1234b48708442fe34715e513accc538160cd5a7d8a6dfc8ab8ee00c6d905213c",

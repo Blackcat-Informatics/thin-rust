@@ -18,7 +18,10 @@ development dependencies.
 A `distinct` record in `helpers-ledger.ttl` accepts one exact set of equal
 bodies, with its reason. It is the right answer for inherent one-line methods
 on unrelated types in independent crates, where a shared crate would add a
-dependency for one line. A body that does more has one home.
+dependency for one line. It also covers a body that only composes inherent
+methods of its own type, on unrelated types, where one home would need a
+public trait that no caller uses for dispatch. A body that does more has one
+home.
 
 `make census` also compares the workspace with each donor listed in
 `census-donors.toml`. A donor table is named after the donor's checkout
@@ -67,6 +70,7 @@ cargo raf-census check \
   --registry-features thin-rust-block= \
   --registry-features thin-rust-sha1=default,std \
   --registry-features thin-rust-sha2=default,std \
+  --registry-features thin-rust-sha3= \
   --registry-features thin-rust-crc32=default,std \
   --registry-features thin-rust-deflate=default,std \
   --registry-features thin-rust-xxh64= \
@@ -93,6 +97,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`.
 | `thin-rust-block` | `block-buffer`, `block-padding` |
 | `thin-rust-sha1` | `sha1`, `sha-1`, `sha1-asm`, `sha1_smol`, `sha1collisiondetection` |
 | `thin-rust-sha2` | `sha2`, `sha2-const`, `sha2-const-stable`, `sha256` |
+| `thin-rust-sha3` | `keccak`, `sha3`, `shake`, `tiny-keccak` |
 | `thin-rust-crc32` | `crc`, `crc-catalog`, `crc-fast`, `crc32fast` |
 | `thin-rust-deflate` | `flate2`, `libdeflater`, `libz-sys`, `miniz_oxide`, `zlib-rs`, `zune-inflate` |
 | `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |
