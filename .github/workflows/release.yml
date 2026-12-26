@@ -38,6 +38,7 @@ jobs:
   package:
     needs: checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     outputs:
       stem: ${{ steps.identity.outputs.stem }}
     steps:
@@ -69,6 +70,13 @@ jobs:
           cp "$archive" dist/
           cp "provenance/$CRATE.json" "dist/$STEM.provenance.json"
           tar -xzf "$archive" -C unpacked
+      - name: Refuse an archive that differs from the one crates.io serves
+        if: inputs.target == 'github'
+        env:
+          STEM: ${{ steps.identity.outputs.stem }}
+        run: |
+          pending=$(python3 -B tools/release.py --crate "$CRATE" --archive "dist/$STEM.crate" --registry pending)
+          echo "crates.io lacks this version: $pending"
       - name: Describe the packaged source
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -91,6 +99,7 @@ jobs:
   attest:
     needs: package
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     permissions:
       contents: read
       id-token: write
@@ -124,6 +133,8 @@ jobs:
     needs: [package, attest]
     if: inputs.publish && github.ref_type == 'tag' && (inputs.target == 'all' || inputs.target == 'rust')
     runs-on: ubuntu-24.04
+    # The wait for crates.io to serve an upload alone may take 10 minutes.
+    timeout-minutes: 20
     environment: release
     permissions:
       contents: read
@@ -178,6 +189,7 @@ jobs:
       needs.attest.result == 'success' &&
       (inputs.target == 'github' || (inputs.target == 'all' && needs.crates-io.result == 'success'))
     runs-on: ubuntu-24.04
+    timeout-minutes: 2
     # With target all, the crates-io job has entered the environment for this tag.
     environment: ${{ inputs.target == 'github' && 'release' || '' }}
     permissions:

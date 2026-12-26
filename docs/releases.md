@@ -52,8 +52,10 @@ that builds the archive therefore runs with a publication cutoff, and Cargo
 ignores every version published after it.
 
 - The cutoff lies one second after the publication time of the newest
-  dependency version that the inventory names. A crate with an empty
-  `dependencies` object has no cutoff: its value is `0`, Cargo's default.
+  dependency version that the inventory names. A crate without dependencies
+  has no cutoff: its value is `0`, Cargo's default.
+- The inventory must name every dependency of the crate's manifest. The
+  command fails and names each one that is missing.
 - `tools/release.py --cutoff` reads the publication times from the crates.io
   index. It writes the cutoff to the log and prints the value of
   [`CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE`](https://doc.rust-lang.org/nightly/cargo/reference/config.html#registryglobal-min-publish-age).
@@ -116,6 +118,10 @@ the three files and a bill of materials attestation for the crate.
 The workflow verifies both kinds of attestation. A rehearsal publishes
 no package or GitHub release.
 
+Add `-f target=github` to rehearse a release to GitHub alone. The run then
+also makes the [comparison with crates.io](#publish) of such a release. The
+archive records its commit, so rehearse a published version on its release tag.
+
 ## Configure publishing
 
 Create the GitHub environment `release`. Restrict deployments to protected
@@ -156,8 +162,14 @@ with the attested bytes, then asks crates.io for the version. It requests
 short-lived credentials and uploads only when crates.io lacks the version.
 Where crates.io already holds it, the job passes over the upload if the
 served digest is that of the built archive and fails if it differs. The
-job ends once crates.io serves the built archive. The same comparison runs
-by hand against a packaged crate.
+job ends once crates.io serves the built archive. A failed read of the index
+after an upload counts as one attempt, and the wait goes on.
+
+With `github`, the run compares the archive with crates.io before it attests
+any file. It fails if crates.io serves other bytes for the version or has it
+yanked. It goes on if crates.io lacks the version.
+
+The same comparison runs by hand against a packaged crate.
 
 ```sh
 python3 -B tools/release.py --crate "$CRATE" --archive "target/package/$stem.crate" --registry verify

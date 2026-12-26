@@ -59,10 +59,26 @@ report that no Rust targets exist. The first library activates formatting,
 dependency checks, Census, Clippy, Windows tests and WebAssembly execution.
 Each library lives under `crates/` and has its own version.
 
+The [Rust workflow](.github/workflows/rust.yml) first reads the changed paths
+and starts only the jobs that they need. [The plan](tools/plan.py) states the
+groups of paths.
+
+| Change | Jobs |
+| --- | --- |
+| Documents and provenance inventories alone | The policy, inventory and link checks, with no build |
+| Any other file | The Linux checks and the minimum compiler |
+| A crate with a kernel module | The Arm tests and measurements as well |
+| A crate with code of its own for Windows | The Windows tests as well |
+| The Rust workflow, or a push to `main` that changes more than documents | Every platform |
+
+A release runs every platform. The job `check` reports on every run and is the
+one that a pull request needs. It passes when each job succeeded or was left
+out by the plan.
+
 The [Docs workflow](.github/workflows/docs.yml) builds the guide for pull
-requests and pushes to `main`. To deploy from `main`, select GitHub Actions
-as the Pages source and set the repository variable `PAGES_ENABLED` to
-`true`. The [release guide](docs/releases.md) covers package qualification,
+requests and pushes to `main` that change its sources. To deploy from `main`,
+select GitHub Actions as the Pages source and set the repository variable
+`PAGES_ENABLED` to `true`. The next push that changes the guide deploys it. The [release guide](docs/releases.md) covers package qualification,
 manual publication and verification.
 
 ## Glossary

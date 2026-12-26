@@ -5,36 +5,61 @@ name: Docs
 
 on:
   pull_request:
+    paths:
+      - '*.md'
+      - docs/**
+      - book.toml
+      - Makefile
+      - tools/book.py
+      - .github/workflows/docs.yml
   push:
     branches: [main]
+    paths:
+      - '*.md'
+      - docs/**
+      - book.toml
+      - Makefile
+      - tools/book.py
+      - .github/workflows/docs.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: docs-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      MDBOOK_VERSION: '0.5.3'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify and install mdBook
+      - name: Restore the mdBook archive
+        id: mdbook
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: mdbook-${{ runner.os }}-${{ runner.arch }}-${{ env.MDBOOK_VERSION }}
+          path: ~/mdbook.tar.gz
+      - name: Download mdBook
+        if: steps.mdbook.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: '0.5.3'
+        run: |
+          gh release download "v$MDBOOK_VERSION" -R rust-lang/mdBook \
+            -p "mdbook-v$MDBOOK_VERSION-x86_64-unknown-linux-musl.tar.gz" -O ~/mdbook.tar.gz
+      - name: Verify and install mdBook
+        env:
           DIGEST: dfb86d8e20a3fed91bf549aa450b9d7f46a275b700292e050cdfd3171732e7fd
         run: |
-          cd "$RUNNER_TEMP"
-          gh release download "v$VERSION" -R rust-lang/mdBook \
-            -p "mdbook-v$VERSION-x86_64-unknown-linux-musl.tar.gz" -O book.tar.gz
-          echo "$DIGEST  book.tar.gz" | sha256sum --check --strict
-          mkdir book-bin
-          tar -xzf book.tar.gz -C book-bin
-          test -x book-bin/mdbook
+          echo "$DIGEST  $HOME/mdbook.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/book-bin"
+          tar -xzf ~/mdbook.tar.gz -C "$RUNNER_TEMP/book-bin"
+          test -x "$RUNNER_TEMP/book-bin/mdbook"
           echo "$RUNNER_TEMP/book-bin" >> "$GITHUB_PATH"
       - run: make book
       - name: Prepare GitHub Pages
@@ -47,6 +72,7 @@ jobs:
     if: github.event_name == 'push' && vars.PAGES_ENABLED == 'true'
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
