@@ -39,6 +39,7 @@
     "thin-rust-fnv": "417c48de5befd7441d21a03659076ca7fa0ca021bf1f93483d34f66404d46f98",
     "thin-rust-hex": "1234b48708442fe34715e513accc538160cd5a7d8a6dfc8ab8ee00c6d905213c",
     "thin-rust-mix": "ab0ccf203da1bc6f032f8c8b8d5831f32f07b6657a91cfc5c81308ecc035664c",
-    "thin-rust-sha2": "bac3e892320c7077a689dd3fcb267fb386a6e11c1dda9465e3ae253f629bce6d"
+    "thin-rust-sha2": "bac3e892320c7077a689dd3fcb267fb386a6e11c1dda9465e3ae253f629bce6d",
+    "thin-rust-testkit": "9be3c1b16ad3953700e657d91e8898202a9d3228626e1c22d3a31451a0eb539b"
   }
 }
