@@ -51,9 +51,13 @@
 //!
 //! Nothing allocates and no thread starts. A message costs one compression for
 //! each 64 bytes, and one for every two chunks of 1,024 bytes that the tree
-//! joins. From two chunks on, [`Blake3Backend::selected`] runs the compressions
-//! of several chunks side by side. Whole subtrees are read where they lie. A
-//! hasher holds its buffer and 54 chaining values inline.
+//! joins. [`Blake3Backend::selected`] runs the compressions of several chunks
+//! side by side where that is faster than one after the other. The length from
+//! which it does depends on the path and is in [where the lanes start]. Whole
+//! subtrees are read where they lie. A hasher holds its buffer and 54 chaining
+//! values inline.
+//!
+//! [where the lanes start]: https://github.com/Blackcat-Informatics/thin-rust/blob/main/crates/thin-rust-blake3/OPTIMIZATIONS.md#where-the-lanes-start
 //!
 //! A message on several workers goes through [`hash_with_join`]. The caller
 //! implements [`Join`] with its own workers. A caller that schedules the pieces

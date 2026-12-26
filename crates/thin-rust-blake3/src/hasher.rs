@@ -104,6 +104,8 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
                 "the buffer has 1024 or 16384 bytes"
             );
         }
+        // Each large part is a constant. The compiler then writes it once, where
+        // the hasher ends up. A part made here is built apart and copied there.
         Self {
             kernel,
             mode,
@@ -112,10 +114,10 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
             filled: 0,
             depth: 0,
             height: None,
-            pending: Node::default(),
+            pending: const { Node::EMPTY },
             used: (0, 0),
-            stack: [[0; 8]; DEPTH],
-            buffer: Buffer([0; BUFFER]),
+            stack: const { [[0; 8]; DEPTH] },
+            buffer: const { Buffer([0; BUFFER]) },
         }
     }
 

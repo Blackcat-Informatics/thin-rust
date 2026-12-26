@@ -78,7 +78,7 @@ pub(crate) struct Node {
 }
 
 impl Node {
-    const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         cv: [0; 8],
         words: [0; 16],
         counter: 0,
@@ -419,6 +419,11 @@ pub fn derive_key_xof(context: &str, key_material: &[u8], out: &mut [u8]) {
 }
 
 fn fill(kernel: &'static Kernel, data: &[u8], mode: &Mode, out: &mut [u8]) {
+    // The digest needs no reader.
+    if out.len() <= size_of::<Hash>() {
+        out.copy_from_slice(&hash_on(kernel, data, mode).0[..out.len()]);
+        return;
+    }
     OutputReader::new(subtree(kernel, data, 0, mode), kernel).fill(out);
 }
 

@@ -22,6 +22,18 @@ fn quadword(block: &[u8; 64], at: usize) -> i64 {
     i64::from_le_bytes(block.as_chunks().0[at])
 }
 
+/// The most bytes that the four and eight lanes leave to the general registers.
+///
+/// A build with `avx512vl` rotates and selects in one instruction and has twice
+/// the registers. Its lanes gain earlier, from `with_vl` on.
+const fn alone(with_vl: usize) -> usize {
+    if cfg!(target_feature = "avx512vl") {
+        with_vl
+    } else {
+        2176
+    }
+}
+
 /// Four words in a 128-bit vector. The two builds of it differ in the
 /// rotations by whole bytes.
 macro_rules! four {
@@ -127,7 +139,7 @@ macro_rules! four {
         }
 
         crate::lanes::finish_on_registers!($feature);
-        crate::lanes::lanes!($feature, 4, 1536);
+        crate::lanes::lanes!($feature, 4, super::alone(1728));
     };
 }
 
@@ -189,7 +201,8 @@ pub(crate) mod avx2 {
     use crate::portable::{Block, CHUNK_LEN};
     use crate::tree::{Mode, Node};
 
-    pub(crate) use eight::{ALONE, WIDTH};
+    pub(crate) use eight::WIDTH;
+    pub(crate) use four_avx2::ALONE;
 
     #[target_feature(enable = "avx2")]
     pub(crate) fn tree(data: &[u8], counter: u64, mode: &Mode, top: Option<u32>) -> [u32; 16] {
@@ -362,7 +375,7 @@ mod eight {
     }
 
     crate::lanes::finish_on_registers!("avx2");
-    crate::lanes::lanes!("avx2", 8, 1536);
+    crate::lanes::lanes!("avx2", 8, super::alone(1536));
 }
 
 /// Sixteen lanes, and a row of each chunk for the trees of up to four.
@@ -370,7 +383,12 @@ pub(crate) mod avx512 {
     use super::{rows, sixteen};
     use crate::tree::Mode;
 
-    pub(crate) use sixteen::{ALONE, WIDTH, expand, messages};
+    pub(crate) use sixteen::{WIDTH, expand, messages};
+
+    /// [`Lanes::alone`](crate::kernel::Lanes::alone) of the rows, which take the
+    /// short messages. The tail of a long one has the greater value of the
+    /// sixteen lanes.
+    pub(crate) const ALONE: usize = 1536;
 
     #[target_feature(enable = "avx512f")]
     pub(crate) fn tree(data: &[u8], counter: u64, mode: &Mode, top: Option<u32>) -> [u32; 16] {
@@ -534,7 +552,7 @@ mod sixteen {
         super::rows::finish([two(0), two(2)], count, mode, top)
     }
 
-    crate::lanes::lanes!("avx512f", 16, 1280);
+    crate::lanes::lanes!("avx512f", 16, 1664);
 }
 
 /// The words of a 512-bit vector.

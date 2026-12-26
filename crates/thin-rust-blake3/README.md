@@ -121,9 +121,10 @@ The feature also implements `std::io::Write` for the hashers and
 
 - No operation allocates. `Hasher` is about 18 KiB inline and `RecordHasher`
   about 3 KiB.
-- From two chunks of 1,024 bytes on, several chunks run side by side: sixteen
-  with AVX-512, eight with AVX2, four with SSE2 or NEON, and four in
-  WebAssembly built with `simd128`.
+- Chunks of 1,024 bytes run side by side once that is faster than one after the
+  other: sixteen with AVX-512, eight with AVX2, four with SSE2 or NEON, and four
+  in WebAssembly built with `simd128`. The lengths are in
+  [where the lanes start](OPTIMIZATIONS.md#where-the-lanes-start).
 - `Blake3Backend` names the paths and forces one. It can gain paths, so a
   `match` on it needs a wildcard arm.
 - The crate reads no environment variable, and does not promise constant time.

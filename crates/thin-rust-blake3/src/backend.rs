@@ -118,15 +118,17 @@ impl Blake3Backend {
 
     /// [`Streaming::new`] on this path. `None` when this build and processor
     /// cannot run it.
+    #[inline]
     #[must_use]
     pub fn streaming<const BUFFER: usize>(self) -> Option<Streaming<BUFFER>> {
-        // A constant, not a clone of `HASH`: a read of the static makes the
-        // compiler build the hasher apart and copy all of it twice.
+        // A constant, not a clone of `HASH`, and inlined as the two below are:
+        // the hasher is about 18 KiB, and otherwise it is copied on return.
         kernel::kernel(self).map(|kernel| Streaming::on(kernel, Mode::unkeyed(0)))
     }
 
     /// [`Streaming::new_keyed`] on this path. `None` when this build and
     /// processor cannot run it.
+    #[inline]
     #[must_use]
     pub fn keyed_streaming<const BUFFER: usize>(self, key: &[u8; 32]) -> Option<Streaming<BUFFER>> {
         kernel::kernel(self).map(|kernel| Streaming::on(kernel, Mode::keyed(key)))
@@ -134,6 +136,7 @@ impl Blake3Backend {
 
     /// [`Streaming::new_derive_key`] on this path, which hashes the context as
     /// well. `None` when this build and processor cannot run it.
+    #[inline]
     #[must_use]
     pub fn derive_key_streaming<const BUFFER: usize>(
         self,

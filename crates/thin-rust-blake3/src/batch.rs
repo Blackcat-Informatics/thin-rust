@@ -197,7 +197,7 @@ fn batch(inputs: &[&[u8]], out: &mut [Hash], mode: &Mode) -> Result<(), BatchErr
 ///
 /// The unit is one block compressed alone. A message that has the lanes to
 /// itself spreads its chunks over them and costs about the same at any length.
-/// The group costs some units for each block of its longest message and one unit
+/// The group costs some units for each block of its longest message and a few
 /// more.
 fn lanes_pay(lanes: &Lanes, group: &[&[u8]]) -> bool {
     let (mut alone, mut longest) = (0, 0);
@@ -210,7 +210,7 @@ fn lanes_pay(lanes: &Lanes, group: &[&[u8]]) -> bool {
         };
         longest = longest.max(blocks);
     }
-    4 * alone >= lanes.cost.block * longest + 4
+    4 * alone >= lanes.group(longest)
 }
 
 fn batch_on(

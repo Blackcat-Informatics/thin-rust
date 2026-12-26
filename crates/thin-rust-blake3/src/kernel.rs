@@ -67,17 +67,40 @@ pub(crate) struct Cost {
     pub(crate) output: usize,
     /// The units for each block of the longest message of a group, times four.
     pub(crate) block: usize,
+    /// The units for a group beside its blocks, times four. They are 4 on every
+    /// other target.
+    #[cfg(target_arch = "x86_64")]
+    pub(crate) group: usize,
     /// The units for a message that has lanes to itself.
     pub(crate) message: usize,
 }
 
 impl Cost {
-    /// Those of x86-64.
+    /// Those of the sixteen lanes of x86-64.
     #[cfg(target_arch = "x86_64")]
-    const X86: Self = Self {
+    const X86_SIXTEEN: Self = Self {
         output: 2,
         block: 7,
+        group: 6,
         message: 24,
+    };
+
+    /// Those of the four and the eight lanes of x86-64.
+    #[cfg(target_arch = "x86_64")]
+    const X86: Self = if cfg!(target_feature = "avx512vl") {
+        Self {
+            output: 2,
+            block: 6,
+            group: 4,
+            message: 28,
+        }
+    } else {
+        Self {
+            output: 2,
+            block: 9,
+            group: 3,
+            message: 37,
+        }
     };
 
     /// Those of 64-bit Arm.
@@ -102,6 +125,17 @@ impl Lanes {
     #[inline]
     pub(crate) const fn take(&self, bytes: usize) -> bool {
         bytes > self.alone && bytes <= self.span()
+    }
+
+    /// The units, times four, for a group whose longest message has so many
+    /// blocks.
+    #[inline]
+    pub(crate) const fn group(&self, longest: usize) -> usize {
+        #[cfg(target_arch = "x86_64")]
+        let start = self.cost.group;
+        #[cfg(not(target_arch = "x86_64"))]
+        let start = 4;
+        self.cost.block * longest + start
     }
 
     /// The bytes of the longest subtree that `tree` takes.
@@ -209,7 +243,7 @@ macro_rules! detected {
 }
 
 #[cfg(target_arch = "x86_64")]
-detected!(avx512: x86::avx512, kernel::x86_single, X86);
+detected!(avx512: x86::avx512, kernel::x86_single, X86_SIXTEEN);
 #[cfg(target_arch = "x86_64")]
 detected!(avx2: x86::avx2, kernel::x86_single, X86);
 #[cfg(target_arch = "x86_64")]

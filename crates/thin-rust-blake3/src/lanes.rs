@@ -63,7 +63,7 @@ pub(crate) use finish_on_registers;
 /// less time than a group of chunks in the lanes, which costs the same for any
 /// number of chunks.
 macro_rules! lanes {
-    ($feature:literal, $width:literal, $alone:literal) => {
+    ($feature:literal, $width:literal, $alone:expr) => {
         use crate::kernel::{GROUPS, REGISTERS};
         use crate::lanes::CHUNK_BLOCKS;
         use crate::portable::{Block, CHUNK_LEN, IV, Words, flag, halves, rounds};

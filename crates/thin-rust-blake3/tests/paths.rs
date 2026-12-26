@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 //! Every path against the portable one, streaming against one-shot, a batch
-//! against single messages, and the tree in pieces against the whole.
-//! `known_answers.rs` holds the portable path to the official vectors.
+//! against single messages, and the tree in pieces against the whole. The
+//! repository also holds the portable path to the official vectors.
 
 #![forbid(unsafe_code)]
 #![expect(
