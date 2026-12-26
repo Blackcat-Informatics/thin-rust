@@ -20,6 +20,10 @@ on:
         description: Publish from the matching crate release tag
         type: boolean
         default: false
+      digest:
+        description: SHA-256 of the rehearsed archive, needed to publish
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -30,6 +34,7 @@ concurrency:
 
 env:
   CRATE: ${{ inputs.crate }}
+  REHEARSED: ${{ inputs.digest }}
 
 jobs:
   checks:
@@ -52,7 +57,7 @@ jobs:
           PUBLISH: ${{ inputs.publish }}
         run: |
           args=(--crate "$CRATE")
-          if [[ $PUBLISH == true ]]; then args+=(--publish); fi
+          if [[ $PUBLISH == true ]]; then args+=(--publish --rehearsed "$REHEARSED"); fi
           stem=$(python3 -B tools/release.py "${args[@]}")
           echo "stem=$stem" >> "$GITHUB_OUTPUT"
       - name: Rehearse the registry upload and verify the archive
@@ -65,7 +70,9 @@ jobs:
           age=$(python3 -B tools/release.py --crate "$CRATE" --cutoff)
           CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="$age" cargo package --locked --package "$CRATE"
           archive="target/package/$STEM.crate"
-          python3 -B tools/release.py --crate "$CRATE" --archive "$archive"
+          check=(--crate "$CRATE" --archive "$archive")
+          if [[ -n $REHEARSED ]]; then check+=(--rehearsed "$REHEARSED"); fi
+          python3 -B tools/release.py "${check[@]}"
           mkdir dist unpacked
           cp "$archive" dist/
           cp "provenance/$CRATE.json" "dist/$STEM.provenance.json"
