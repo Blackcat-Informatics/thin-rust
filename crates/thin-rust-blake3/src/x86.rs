@@ -386,9 +386,11 @@ pub(crate) mod avx512 {
     pub(crate) use sixteen::{WIDTH, expand, messages};
 
     /// [`Lanes::alone`](crate::kernel::Lanes::alone) of the rows, which take the
-    /// short messages. The tail of a long one has the greater value of the
-    /// sixteen lanes.
-    pub(crate) const ALONE: usize = 1536;
+    /// short messages. On a free core they lose up to 13 percent below 1,473
+    /// bytes. They start earlier, because they gain more than that when the other
+    /// thread of the core is busy. The tail of a long message has the greater
+    /// value of the sixteen lanes.
+    pub(crate) const ALONE: usize = 1280;
 
     #[target_feature(enable = "avx512f")]
     pub(crate) fn tree(data: &[u8], counter: u64, mode: &Mode, top: Option<u32>) -> [u32; 16] {

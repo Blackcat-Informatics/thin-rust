@@ -72,7 +72,7 @@ medians of a build for the processor of the machine, `target-cpu=native`.
 | `X86Sse2` | 98 | 1,707 | 1,959 | 2,291 | 2,379 | 8,759 | 34,257 | 556,954 | 10,669,662 |
 | `Portable` | 105 | 1,570 | 1,928 | 2,822 | 7,147 | 27,295 | 96,817 | 1,481,442 | 32,890,720 |
 
-The time of a kernel moves in steps. A message of 1,537 bytes costs AVX-512
+The time of a kernel moves in steps. A message of 1,281 bytes costs AVX-512
 about as much as one of 4 KiB.
 
 ### Where the lanes start
@@ -82,7 +82,7 @@ other. These are the most bytes that a path hashes one chunk at a time:
 
 | Path | Whole message | End of a longer one |
 | --- | --- | --- |
-| `X86Avx512` | 1,536 | 1,664 |
+| `X86Avx512` | 1,280 | 1,664 |
 | `X86Avx2` | 2,176, or 1,728 with `avx512vl` | 2,176, or 1,536 with `avx512vl` |
 | `X86Sse2` | 2,176, or 1,728 with `avx512vl` | 2,176, or 1,728 with `avx512vl` |
 | `Wasm32Simd128` | 2,240 | 2,240 |
@@ -93,37 +93,69 @@ instruction and twice the registers for the vectors of the four and the eight
 lanes. Their group costs less there, so it gains earlier.
 
 This is the time of the shortest messages in lanes divided by the time of the
-same path one chunk at a time. Each is the best of 4,000 batches, taken in turn
-with the other. The build `x86-64-v3` has AVX2 and no AVX-512. The last column
-is the time that the lanes would take at the longest message without them:
+same path one chunk at a time. Each is the median of 15 runs, and a run takes the
+best of 3,000 batches, in turn with the other. The best times come close to those
+of a free core. The build `x86-64-v3` has AVX2 and no AVX-512. The last column is
+the time that the lanes would take at the longest message without them:
 
 | Path | Build | Starts after | +1 | +64 | +65 | +128 | +256 | +512 | Without |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `X86Avx512` | `x86-64` | 1,536 | 0.96 | 0.96 | 0.93 | 0.92 | 0.82 | 0.75 | 1.00 |
-| `X86Avx512` | `x86-64-v3` | 1,536 | 0.96 | 0.96 | 0.92 | 0.92 | 0.86 | 0.75 | 0.99 |
-| `X86Avx512` | `native` | 1,536 | 0.86 | 0.96 | 0.93 | 0.93 | 0.86 | 0.76 | 1.00 |
-| `X86Avx2` | `x86-64` | 2,176 | 1.02 | 1.01 | 0.99 | 0.99 | 0.94 | 0.85 | 1.05 |
-| `X86Avx2` | `x86-64-v3` | 2,176 | 0.97 | 0.97 | 0.95 | 0.95 | 0.90 | 0.82 | 1.00 |
-| `X86Avx2` | `native` | 1,728 | 0.98 | 0.98 | 0.95 | 0.95 | 0.89 | 0.79 | 1.02 |
+| `X86Avx512` | `x86-64` | 1,280 | 1.13 | 1.09 | 1.08 | 1.08 | 0.99 | 0.85 | 1.19 |
+| `X86Avx512` | `x86-64-v3` | 1,280 | 1.13 | 1.12 | 1.07 | 1.05 | 0.97 | 0.85 | 1.18 |
+| `X86Avx512` | `native` | 1,280 | 1.13 | 1.10 | 1.07 | 1.07 | 0.99 | 0.86 | 1.17 |
+| `X86Avx2` | `x86-64` | 2,176 | 1.01 | 1.01 | 0.98 | 0.98 | 0.94 | 0.85 | 1.05 |
+| `X86Avx2` | `x86-64-v3` | 2,176 | 0.97 | 0.97 | 0.94 | 0.95 | 0.90 | 0.82 | 1.00 |
+| `X86Avx2` | `native` | 1,728 | 0.98 | 0.97 | 0.94 | 0.95 | 0.89 | 0.79 | 1.01 |
 | `X86Sse2` | `x86-64` | 2,176 | 1.02 | 1.02 | 0.99 | 0.99 | 0.94 | 0.85 | 1.04 |
-| `X86Sse2` | `x86-64-v3` | 2,176 | 0.98 | 0.98 | 0.95 | 0.96 | 0.91 | 0.83 | 1.01 |
-| `X86Sse2` | `native` | 1,728 | 0.98 | 0.98 | 0.95 | 0.95 | 0.88 | 0.79 | 1.02 |
+| `X86Sse2` | `x86-64-v3` | 2,176 | 0.98 | 0.98 | 0.96 | 0.96 | 0.91 | 0.82 | 1.00 |
+| `X86Sse2` | `native` | 1,728 | 0.97 | 0.97 | 0.94 | 0.94 | 0.88 | 0.79 | 1.00 |
 
-The worst lengths are 2,177 to 2,240 bytes in the default build, where the four
-lanes take 2 percent longer. One block more and they gain. At the end of a longer
-message the first lengths in lanes take 0.98 to 1.05 of the time.
+On a free core the lanes of `X86Avx512` lose 13 percent at 1,281 bytes, 8 percent
+at 1,408 and 3 percent at 1,472. From 1,473 bytes on both take about the same
+time, and from 1,537 on the lanes gain. They start at 1,281 bytes all the same,
+because they gain more than they lose there beside each neighbour in the next
+table.
 
-These are the times of a core that runs nothing else. A second thread on the core
-slows the general registers more than the vectors. With `Portable` at work there,
-a message of 1,536 bytes takes `X86Avx512` 3,545 ns one chunk at a time, and the
-lanes would take 0.57 of that. At 2,176 bytes they would take 0.60 on `X86Avx2`
-and 0.62 on `X86Sse2`. The sizes are those for an idle core.
+The four lanes of the default build lose 2 percent from 2,177 to 2,240 bytes. One
+block more and they gain. At the end of a longer message the first lengths in
+lanes take 0.98 to 1.05 of the time.
+
+The other thread of the core changes these figures, and what it runs decides how.
+Here it runs `hash` without a pause, in one of two forms. The first is `Portable`
+on messages of 1 KiB, which works on the general registers. The second is
+`X86Avx512` on messages of 64 KiB, which works in vectors. Each column is the time
+of one chunk after the other, divided by that of the lanes or by that of the
+source of the move. Above 1.00 one chunk at a time is the slower. The figures are
+from the medians of the default build, and three runs agree within 0.03:
+
+| Path | Bytes | `Portable` beside: by lanes | By source | `X86Avx512` beside: by lanes | By source |
+| --- | --- | --- | --- | --- | --- |
+| `X86Avx512` | 1,280 | 1.47 | 1.35 | 1.22 | 0.78 |
+| `X86Avx512` | 1,281 | 1.55 | 1.42 | 1.28 | 0.82 |
+| `X86Avx512` | 1,408 | 1.62 | 1.48 | 1.33 | 0.85 |
+| `X86Avx512` | 1,472 | 1.69 | 1.55 | 1.39 | 0.89 |
+| `X86Avx512` | 1,536 | 1.76 | 1.61 | 1.44 | 0.93 |
+| `X86Avx2` | 2,048 | 1.60 | 1.51 | 0.88 | 0.83 |
+| `X86Avx2` | 2,176 | 1.66 | 1.56 | 0.93 | 0.88 |
+| `X86Avx2` | 2,177 | 1.71 | 1.61 | 0.96 | 0.90 |
+| `X86Avx2` | 2,304 | 1.75 | 1.65 | 0.98 | 0.93 |
+| `X86Sse2` | 2,048 | 1.57 | 1.46 | 0.78 | 0.71 |
+| `X86Sse2` | 2,176 | 1.63 | 1.50 | 0.83 | 0.75 |
+| `X86Sse2` | 2,177 | 1.67 | 1.55 | 0.85 | 0.77 |
+| `X86Sse2` | 2,304 | 1.72 | 1.59 | 0.87 | 0.79 |
+
+`Portable` beside it slows one chunk at a time more than the lanes on all three
+paths. `X86Avx512` beside it does so on `X86Avx512` alone. There `X86Avx2` and
+`X86Sse2` do better one chunk at a time, also just above their sizes. No size is
+right for both neighbours on those two paths, so theirs are the sizes of a free
+core. Other neighbours were not measured.
 
 Against the source of the move, whose lanes take every message of more than one
-chunk, a message of 1,025 bytes takes 0.46 to 0.64 of the time, and one just
-below the sizes in the table 0.87 to 0.96. Those are best times. In a run with
-other work on the machine the medians at 1,536 bytes on `X86Avx512` and at 2,176
-bytes on `X86Sse2` were 1.3 times those of the source, for the reason above.
+chunk, a message of 1,025 bytes takes 0.46 to 0.64 of the time. In the default
+build a message of 1,280 bytes on `X86Avx512` takes 0.75, and one of 2,176 bytes
+0.89 on `X86Avx2` and 0.90 on `X86Sse2`. Those are best times. The medians of the
+same runs, with other work on the machine, are 1.05, 1.22 and 1.17. One byte
+longer the medians are 0.91, 0.94 and 0.93.
 
 The next table has output of any length, read from a finished hasher in the
 default build.
@@ -204,10 +236,11 @@ number of blocks, or `M` for a message that is long enough for the lanes:
 
 The rule was timed for 1 to 6 messages of one length, with 22 lengths from 32 to
 4,096 bytes, in the three builds. The best times of the lanes and of one message
-after the other were compared. The lanes it picks take at most 5 percent longer,
-for two messages of 1,600 bytes on `X86Avx512` and of 2,300 on the other two in
-the `native` build. The lanes it leaves out would save at most 6 percent, for
-four messages of 3,500 bytes on `X86Avx512`.
+after the other were compared, and these are medians of five runs. The lanes it
+picks take at most 6 percent longer, for two messages of 2,300 bytes on `X86Sse2`
+in the `native` build. On `X86Avx512` they always gain. The lanes it leaves out
+would save at most 13 percent, for two messages of 320 bytes on `X86Avx512` in the
+default build. The runs differ there, from 14 percent down to 3.
 
 ### What each kernel gains
 
@@ -474,39 +507,51 @@ the benchmark prints in brackets.
 
 | Path | 64 bytes | 1,025 bytes | 2 KiB | 2,560 bytes | 2,752 bytes | 3 KiB |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Aarch64Neon` | 85.5 (85.5 to 85.5) | 1,461 (1,460 to 1,461) | 2,647 (2,646 to 2,649) | 3,365 (3,365 to 3,366) | 3,456 (3,455 to 3,457) | 3,463 (3,462 to 3,465) |
-| `Portable` | 85.3 (85.3 to 85.3) | 1,457 (1,457 to 1,458) | 2,645 (2,644 to 2,645) | 3,362 (3,362 to 3,363) | 3,600 (3,598 to 3,601) | 3,993 (3,992 to 3,995) |
+| `Aarch64Neon` | 85.6 (85.6 to 85.6) | 1,460 (1,459 to 1,460) | 2,645 (2,645 to 2,646) | 3,372 (3,371 to 3,372) | 3,456 (3,455 to 3,457) | 3,461 (3,460 to 3,462) |
+| `Portable` | 85.4 (85.4 to 85.4) | 1,456 (1,456 to 1,456) | 2,643 (2,643 to 2,643) | 3,368 (3,367 to 3,369) | 3,604 (3,603 to 3,605) | 3,998 (3,997 to 3,999) |
 
 | Path | 4 KiB | 5 KiB | 8 KiB | 16 KiB | 64 KiB | 1 MiB | 16 MiB |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Aarch64Neon` | 3,410 (3,410 to 3,412) | 4,824 (4,823 to 4,827) | 6,735 (6,733 to 6,739) | 13,380 (13,380 to 13,390) | 53,290 (53,260 to 53,320) | 857,100 (856,800 to 857,500) | 13,750,000 (13,740,000 to 13,770,000) |
-| `Portable` | 5,346 (5,345 to 5,346) | 6,701 (6,700 to 6,702) | 10,760 (10,760 to 10,770) | 21,600 (21,600 to 21,610) | 86,690 (86,670 to 86,740) | 1,390,000 (1,390,000 to 1,391,000) | 22,240,000 (22,230,000 to 22,240,000) |
+| `Aarch64Neon` | 3,407 (3,406 to 3,407) | 4,826 (4,826 to 4,827) | 6,737 (6,736 to 6,739) | 13,380 (13,380 to 13,380) | 53,270 (53,260 to 53,290) | 857,100 (856,700 to 857,300) | 13,700,000 (13,690,000 to 13,700,000) |
+| `Portable` | 5,356 (5,355 to 5,357) | 6,699 (6,698 to 6,699) | 10,760 (10,760 to 10,760) | 21,610 (21,610 to 21,610) | 86,700 (86,690 to 86,720) | 1,390,000 (1,390,000 to 1,391,000) | 22,230,000 (22,230,000 to 22,240,000) |
 
 The four lanes take 87 percent of the time of `Portable` at 3 KiB, 64 at 4 KiB,
-72 at 5 KiB and 62 to 63 from 8 KiB on. Up to 2,688 bytes both paths run the same
+72 at 5 KiB and 61 to 63 from 8 KiB on. Up to 2,688 bytes both paths run the same
 code. Output runs in lanes from three blocks on:
 
 | Path | 128 bytes | 192 bytes | 256 bytes | 1 KiB | 64 KiB | 1 MiB |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Aarch64Neon` | 162.0 (162.0 to 162.0) | 185.1 (185.1 to 185.1) | 187.6 (187.6 to 187.7) | 749.3 (749.2 to 749.6) | 47,920 (47,920 to 47,930) | 768,800 (768,600 to 769,400) |
-| `Portable` | 162.4 (162.4 to 162.7) | 241.9 (241.8 to 241.9) | 322.3 (322.2 to 322.3) | 1,280 (1,279 to 1,280) | 81,400 (81,400 to 81,420) | 1,307,000 (1,306,000 to 1,308,000) |
+| `Aarch64Neon` | 162.4 (162.3 to 162.5) | 185.2 (185.1 to 185.2) | 187.6 (187.6 to 187.7) | 750.2 (749.9 to 750.3) | 47,960 (47,950 to 47,970) | 769,000 (768,800 to 769,300) |
+| `Portable` | 162.1 (162.0 to 162.1) | 241.6 (241.6 to 241.7) | 321.1 (321.0 to 321.2) | 1,274 (1,274 to 1,275) | 81,370 (81,350 to 81,380) | 1,304,000 (1,303,000 to 1,304,000) |
 
 These are batches, where `hash_batch` chooses between the lanes and one message
 after the other:
 
 | Message | Path | 1 | 2 | 3 | 4 | 8 | 16 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 32 bytes | `hash_batch` | 92.2 (92.2 to 92.3) | 176.3 (176.3 to 176.5) | 259.3 (259.2 to 259.3) | 277.8 (277.8 to 277.9) | 548.0 (548.0 to 548.2) | 1,093 (1,092 to 1,093) |
-| 32 bytes | `Portable` | 90.0 (90.0 to 90.0) | 173.9 (173.9 to 174.0) | 257.5 (257.5 to 257.6) | 340.2 (340.1 to 340.5) | 676.2 (676.1 to 676.5) | 1,354 (1,354 to 1,355) |
-| 200 bytes | `hash_batch` | 343.5 (343.4 to 343.6) | 673.2 (673.1 to 673.3) | 859.2 (859.1 to 859.5) | 865.8 (865.7 to 866.0) | 1,724 (1,724 to 1,725) | 3,447 (3,446 to 3,448) |
-| 200 bytes | `Portable` | 340.0 (339.9 to 340.1) | 670.8 (670.7 to 670.9) | 1,001 (1,001 to 1,002) | 1,331 (1,331 to 1,332) | 2,654 (2,654 to 2,656) | 5,294 (5,293 to 5,296) |
-| 1,024 bytes | `hash_batch` | 1,291 (1,290 to 1,291) | 2,565 (2,564 to 2,565) | 3,226 (3,225 to 3,227) | 3,233 (3,232 to 3,234) | 6,457 (6,456 to 6,458) | 12,910 (12,910 to 12,910) |
-| 1,024 bytes | `Portable` | 1,288 (1,288 to 1,289) | 2,563 (2,563 to 2,564) | 3,837 (3,837 to 3,839) | 5,110 (5,110 to 5,113) | 10,200 (10,200 to 10,210) | 20,390 (20,390 to 20,400) |
-| 4,096 bytes | `hash_batch` | 3,418 (3,418 to 3,419) | 6,821 (6,820 to 6,823) | 10,220 (10,220 to 10,230) | 13,410 (13,400 to 13,410) | 26,810 (26,810 to 26,810) | 53,620 (53,600 to 53,640) |
-| 4,096 bytes | `Portable` | 5,350 (5,350 to 5,352) | 10,700 (10,700 to 10,700) | 16,040 (16,040 to 16,040) | 21,380 (21,380 to 21,390) | 42,740 (42,740 to 42,750) | 85,480 (85,460 to 85,490) |
+| 32 bytes | `hash_batch` | 92.6 (92.5 to 92.6) | 175.7 (175.7 to 175.8) | 258.3 (258.1 to 258.5) | 278.3 (278.3 to 278.4) | 548.9 (548.8 to 548.9) | 1,094 (1,094 to 1,094) |
+| 32 bytes | `Portable` | 90.0 (90.0 to 90.0) | 174.0 (173.9 to 174.0) | 257.6 (257.6 to 257.7) | 342.0 (341.9 to 342.1) | 676.9 (676.6 to 677.2) | 1,353 (1,352 to 1,353) |
+| 200 bytes | `hash_batch` | 342.0 (342.0 to 342.1) | 672.2 (672.2 to 672.3) | 857.8 (857.8 to 858.0) | 864.8 (864.7 to 865.0) | 1,723 (1,722 to 1,724) | 3,444 (3,443 to 3,445) |
+| 200 bytes | `Portable` | 339.9 (339.8 to 340.0) | 670.4 (670.4 to 670.5) | 1,001 (1,000 to 1,001) | 1,330 (1,329 to 1,330) | 2,654 (2,654 to 2,655) | 5,290 (5,289 to 5,290) |
+| 1,024 bytes | `hash_batch` | 1,289 (1,288 to 1,289) | 2,564 (2,563 to 2,564) | 3,223 (3,223 to 3,224) | 3,230 (3,230 to 3,231) | 6,453 (6,452 to 6,454) | 12,910 (12,900 to 12,910) |
+| 1,024 bytes | `Portable` | 1,287 (1,287 to 1,288) | 2,562 (2,561 to 2,563) | 3,835 (3,834 to 3,836) | 5,108 (5,107 to 5,109) | 10,210 (10,200 to 10,210) | 20,390 (20,390 to 20,400) |
+| 4,096 bytes | `hash_batch` | 3,420 (3,419 to 3,420) | 6,824 (6,823 to 6,825) | 10,230 (10,230 to 10,230) | 13,400 (13,400 to 13,400) | 26,800 (26,790 to 26,800) | 53,590 (53,580 to 53,600) |
+| 4,096 bytes | `Portable` | 5,350 (5,350 to 5,351) | 10,700 (10,700 to 10,700) | 16,040 (16,040 to 16,040) | 21,380 (21,370 to 21,380) | 42,740 (42,730 to 42,750) | 85,470 (85,470 to 85,500) |
 
-The sizes at which the lanes start come from a run in which they took every
-group, however short:
+These make a hasher, update it once and take the digest:
+
+| Operation | 64 bytes | 4 KiB |
+| --- | --- | --- |
+| `Hasher` | 202.0 (200.0 to 203.5) | 3,574 (3,572 to 3,576) |
+| `RecordHasher` | 112.4 (112.3 to 112.4) | 3,439 (3,438 to 3,440) |
+| `Hasher` on `Aarch64Neon` | 188.8 (188.7 to 188.9) | 3,569 (3,565 to 3,571) |
+| `Hasher` on `Portable` | 190.6 (188.7 to 193.0) | 5,513 (5,512 to 5,515) |
+
+At 3 KiB a `RecordHasher` takes 4,045 ns and a `Hasher` 3,611, because the
+smaller buffer takes the message one chunk at a time.
+
+The sizes at which the lanes start come from an older run. The lanes took every
+group there, however short:
 
 | Four lanes against `Portable` | Lanes | `Portable` |
 | --- | --- | --- |
@@ -522,8 +567,8 @@ group, however short:
 | 4 messages of 32 bytes | 268.1 (268.1 to 268.1) | 337.7 (337.6 to 337.8) |
 | 4 messages of 4 KiB | 13,400 (13,390 to 13,400) | 21,300 (21,300 to 21,300) |
 
-One compression whose four quarter rounds share a NEON vector took more than
-twice the time of `Portable`, so the crate has no such kernel:
+In the same run one compression whose four quarter rounds share a NEON vector took
+more than twice the time of `Portable`, so the crate has no such kernel:
 
 | Bytes | One block in a vector | `Portable` |
 | --- | --- | --- |
@@ -534,16 +579,18 @@ twice the time of `Portable`, so the crate has no such kernel:
 The machine is a hosted CI runner of the type `ubuntu-24.04-arm` with the image
 `ubuntu24-arm64/20261213.212`, on one thread with rustc 1.103.0-nightly
 (6f5af70d5) and the default build target. The log does not name the processor.
-The last two tables are from one run and the others from another. The CI job
-`NEON kernels` compares the paths and times them again on every change.
+The last two tables are from the older run. All other figures of this section are
+from one run of the Arm code that the crate has now. The CI job `NEON kernels`
+compares the paths and times them again on every change.
 
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3 and
 rustc 1.103.0-nightly (47a8f579a), one thread. Other work kept the machine busy
-during the runs, with a load of 20 to 48 on 32 hardware threads. That widens the
-spread and moves single rows. Compare the rows of one build with each other,
-not one build with the next. Repeat the measurement with the command below.
+during the runs, with a load of 20 to 48 on 32 hardware threads, and of about 70
+in the runs with a neighbour on the core. That widens the spread and moves single
+rows. Compare the rows of one build with each other, not one build with the next.
+Repeat the measurement with the command below.
 
 ```sh
 make bench CRATE=thin-rust-blake3
