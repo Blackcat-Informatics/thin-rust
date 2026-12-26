@@ -125,9 +125,15 @@ the repository.
 Configure [crates.io trusted publishing](https://crates.io/docs/trusted-publishing)
 for each existing library. Use organization `Blackcat-Informatics`,
 repository `thin-rust`, workflow `release.yml` and environment `release`.
-The first version of a new crate needs a separately authorized upload
-before trusted publishing can be configured. Verify its bytes against the
-rehearsal. Keep registry credentials out of repository secrets.
+Keep registry credentials out of repository secrets.
+
+crates.io accepts a publisher entry only for a crate that exists, so a new
+crate name starts with a holder. The holder is version 0.0.0: a manifest,
+the license texts, a README and an empty library, built outside the
+workspace and uploaded with a registry token after its own authorization.
+Add the publisher entry on the settings page of the crate, then release the
+first usable version through the workflow. Yank the holder once the index
+serves that version and shows it as not yanked.
 
 ## Publish
 
@@ -137,6 +143,11 @@ commit on `main` as `<crate>-v<version>`. Dispatch **Release** on that tag.
 ```sh
 gh workflow run release.yml --ref "$CRATE-v$VERSION" -f crate="$CRATE" -f publish=true -f target=all
 ```
+
+Dispatch one release at a time and wait for its run to end. The workflow
+runs one release at a time and holds at most one more in its queue: a
+further dispatch cancels the run that is queued. A run that waits for
+approval counts as running until it is approved or rejected.
 
 Choose `rust` for crates.io or `github` for GitHub Releases alone. With
 `all`, crates.io runs first. The registry job compares the rebuilt archive
