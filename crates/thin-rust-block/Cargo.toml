@@ -3,8 +3,8 @@
 
 [package]
 name = "thin-rust-block"
-description = "The partial block of a Merkle-Damgard hash: buffering, padding and storage that is overwritten on drop, without allocation or dependency"
-version = "0.1.0"
+description = "The partial block of a hash function: buffering, Merkle-Damgard padding and storage that is overwritten on drop, without allocation or dependency"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

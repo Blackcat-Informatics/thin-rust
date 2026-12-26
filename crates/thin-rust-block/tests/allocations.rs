@@ -8,7 +8,7 @@
 use std::hint::black_box;
 
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
-use thin_rust_block::{BlockBuffer, SecretBytes, length_block, pad};
+use thin_rust_block::{BlockBuffer, SecretArray, SecretBytes, length_block, pad};
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
@@ -37,6 +37,12 @@ fn every_operation_allocates_nothing() {
         let copy = block.clone();
         block.clear();
         black_box(&copy);
+
+        let mut words = SecretArray::from_array([black_box(7_u64); 25]);
+        let copy = words.clone();
+        words.clear();
+        let empty = SecretArray::<u64, 35>::default();
+        black_box((&copy, &empty));
     }
     assert_eq!(window.close(), Measurement::default());
 }

@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-block"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
 ]
@@ -81,6 +81,15 @@ version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
+]
+
+[[package]]
+name = "thin-rust-sha3"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-block",
+ "thin-rust-hex",
 ]
 
 [[package]]

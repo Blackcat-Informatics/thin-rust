@@ -40,6 +40,7 @@ the guides and the table together.
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Give `absorb` the largest parts that you have. |
 | [`thin-rust-sha1`](../crates/thin-rust-sha1/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
+| [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`, and read output in the pieces that you use. |
 | [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. |
 | [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Keep one `GzipDecoder` and one output buffer for many files, with a `reset` before each. |
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Hash bytes that you hold whole with one call of `hash`. |

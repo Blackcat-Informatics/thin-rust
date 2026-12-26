@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The partial block of a Merkle–Damgård hash: its buffer, its padding and
-//! storage that is overwritten when it is no longer used.
+//! The partial block of a hash function: its buffer, the padding of a
+//! Merkle–Damgård hash and storage that is overwritten when it is no longer
+//! used.
 //!
 //! A hash function of this kind, such as SHA-1 or SHA-2 (FIPS 180-4 §5.1 and
 //! §6), runs a compression function over whole blocks. The message arrives in
@@ -12,8 +13,10 @@
 //! | Operation | Items |
 //! |---|---|
 //! | keep the partial block of a stream | [`BlockBuffer`] |
+//! | keep it for a block length known as a value | [`BlockBuffer::absorb_within`], [`BlockBuffer::block_mut`] |
 //! | pad a block that the caller holds | [`pad`], [`length_block`] |
 //! | hold message bytes and overwrite them on drop | [`SecretBytes`] |
+//! | hold words made from them under the same rule | [`SecretArray`] |
 //!
 //! ```
 //! use thin_rust_block::BlockBuffer;
@@ -42,7 +45,7 @@ mod secret;
 
 use core::fmt;
 
-pub use secret::SecretBytes;
+pub use secret::{SecretArray, SecretBytes};
 
 /// Pads the block that holds the last `filled` bytes of the message with the
 /// marker byte `0x80`, zeros and `length`, the encoded length of the message.
@@ -88,9 +91,15 @@ pub fn length_block(block: &mut [u8], length: &[u8]) {
 }
 
 /// The bytes of an incomplete block between two parts of a message. `N` is the
-/// length of a block in bytes and is not zero.
+/// longest block in bytes that the buffer takes and is not zero.
 ///
-/// The buffer holds fewer than `N` bytes between two calls. Its storage is a
+/// [`absorb`](Self::absorb) and [`finish`](Self::finish) work on blocks of `N`
+/// bytes. A function whose block length is known only as a value, such as the
+/// rate of a sponge, uses [`absorb_within`](Self::absorb_within) and
+/// [`block_mut`](Self::block_mut) with that length, the same one in every call
+/// until the buffer is cleared.
+///
+/// The buffer holds less than one block between two calls. Its storage is a
 /// [`SecretBytes`], so its bytes are overwritten once they are used and on
 /// drop. A clone holds a copy of the bytes under the same rule. No method
 /// allocates.
@@ -119,26 +128,62 @@ impl<const N: usize> BlockBuffer<N> {
     ///
     /// When `N` is zero, or when `blocks` panics.
     #[inline]
-    pub fn absorb(&mut self, mut data: &[u8], mut blocks: impl FnMut(&[u8])) {
-        debug_assert!(self.filled < N);
+    pub fn absorb(&mut self, data: &[u8], blocks: impl FnMut(&[u8])) {
+        self.absorb_within(N, data, blocks);
+    }
+
+    /// [`absorb`](Self::absorb) with blocks of `len` bytes.
+    ///
+    /// # Panics
+    ///
+    /// When `len` is zero or longer than `N`, when the buffer holds `len` bytes
+    /// or more, or when `blocks` panics.
+    #[inline]
+    pub fn absorb_within(&mut self, len: usize, mut data: &[u8], mut blocks: impl FnMut(&[u8])) {
+        self.check_block(len);
         if self.filled > 0 {
-            let take = (N - self.filled).min(data.len());
+            let take = (len - self.filled).min(data.len());
             self.bytes[self.filled..self.filled + take].copy_from_slice(&data[..take]);
             self.filled += take;
             data = &data[take..];
-            if self.filled < N {
+            if self.filled < len {
                 return;
             }
-            blocks(&self.bytes[..]);
+            blocks(&self.bytes[..len]);
             self.clear();
         }
-        let whole = data.len() - data.len() % N;
+        let whole = data.len() - data.len() % len;
         if whole > 0 {
             blocks(&data[..whole]);
         }
         let rest = &data[whole..];
         self.bytes[..rest.len()].copy_from_slice(rest);
         self.filled = rest.len();
+    }
+
+    /// The first `len` bytes of the storage and the count of message bytes at
+    /// their start, for a caller that pads the last block itself. The bytes
+    /// behind the count are zero. The caller ends with [`clear`](Self::clear).
+    ///
+    /// # Panics
+    ///
+    /// When `len` is zero or longer than `N`, or when the buffer holds `len`
+    /// bytes or more.
+    #[inline]
+    pub fn block_mut(&mut self, len: usize) -> (&mut [u8], usize) {
+        self.check_block(len);
+        (&mut self.bytes[..len], self.filled)
+    }
+
+    /// Refuses a block length that the storage or the bytes held do not fit.
+    #[inline]
+    fn check_block(&self, len: usize) {
+        assert!(len <= N, "the block is longer than the buffer");
+        // No count is below zero, so a length of zero fails here too.
+        assert!(
+            self.filled < len,
+            "the block has no room behind the bytes held"
+        );
     }
 
     /// Hands `blocks` the rest of the message with its padding ([`pad`]), in
@@ -201,6 +246,50 @@ mod tests {
         buffer.finish(&[0x33; 8], |_| blocks += 1);
         assert_eq!((*buffer.bytes, buffer.filled), ([0; 64], 0));
         assert_eq!(blocks, 3);
+    }
+
+    /// A block shorter than the storage is handed over at its own length, and
+    /// the padding of a caller sees zeros behind the bytes held.
+    #[test]
+    fn a_block_shorter_than_the_storage_keeps_its_own_length() {
+        let mut buffer = BlockBuffer::<16>::new();
+        let mut handed = std::vec::Vec::new();
+        buffer.absorb_within(4, &[1, 2, 3], |_| unreachable!("the block is partial"));
+        buffer.absorb_within(4, &[4, 5, 6, 7, 8, 9, 10], |blocks| {
+            handed.push(blocks.to_vec());
+        });
+        assert_eq!(handed, [std::vec![1, 2, 3, 4], std::vec![5, 6, 7, 8]]);
+        let (block, filled) = buffer.block_mut(4);
+        assert_eq!((&*block, filled), (&[9, 10, 0, 0][..], 2));
+    }
+
+    #[test]
+    #[should_panic(expected = "longer than the buffer")]
+    fn absorbing_refuses_a_block_longer_than_the_buffer() {
+        BlockBuffer::<16>::new().absorb_within(17, &[1], |_| {});
+    }
+
+    /// Without the refusal the bytes held past the shorter block would be lost.
+    #[test]
+    #[should_panic(expected = "no room behind the bytes held")]
+    fn absorbing_refuses_a_block_that_the_bytes_held_fill() {
+        let mut buffer = BlockBuffer::<16>::new();
+        buffer.absorb_within(16, &[1; 8], |_| {});
+        buffer.absorb_within(8, &[2], |_| {});
+    }
+
+    #[test]
+    #[should_panic(expected = "no room behind the bytes held")]
+    fn a_block_to_pad_has_room_behind_the_bytes_held() {
+        let mut buffer = BlockBuffer::<16>::new();
+        buffer.absorb_within(16, &[1; 8], |_| {});
+        let _ = buffer.block_mut(8);
+    }
+
+    #[test]
+    #[should_panic(expected = "no room behind the bytes held")]
+    fn a_block_to_pad_is_not_empty() {
+        let _ = BlockBuffer::<16>::new().block_mut(0);
     }
 
     /// The longest length field fills a whole block, behind the block of the
