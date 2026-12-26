@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
-# Policy: ci 1
+# Policy: ci 2
 
 name: Rust
 
@@ -18,8 +18,61 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  plan:
     runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      rust: ${{ steps.groups.outputs.rust }}
+      documents: ${{ steps.groups.outputs.documents }}
+      arm: ${{ steps.groups.outputs.arm }}
+      windows: ${{ steps.groups.outputs.windows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the changed paths
+        id: groups
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 -B tools/plan.py >> "$GITHUB_OUTPUT"
+
+  # The required check. It reports on every run and accepts a skipped job only
+  # where the plan did not ask for it.
+  check:
+    needs: [plan, linux, msrv, arm, windows, documents]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Judge every job against the plan
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -B tools/plan.py --results
+
+  documents:
+    needs: plan
+    if: needs.plan.outputs.documents == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - name: Check policy, inventories and links without a build
+        run: make workspace book-source
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    # A new tool version compiles both tools, which takes up to 11 minutes. The
+    # last step carries the limit of the checks themselves.
+    timeout-minutes: 20
     env:
       DENY_VERSION: '0.20.2'
       CENSUS_VERSION: '0.10.1'
@@ -28,6 +81,17 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup show active-toolchain
+      - name: Identify the compiler
+        id: compiler
+        shell: bash
+        run: echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build cache
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: build-linux-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: build-linux-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
       - name: Restore Rust checks
         id: tools
         if: hashFiles('crates/*/Cargo.toml') != ''
@@ -49,17 +113,34 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Check policy, tooling, native Rust and WebAssembly
+        timeout-minutes: 4
         run: make portable test
+      - name: Save the build cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.build.outputs.cache-primary-key }}
 
   msrv:
     name: Rust 1.101.0
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 2
     env:
       MSRV: '1.101.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore the build cache
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: build-msrv-${{ runner.os }}-${{ runner.arch }}-${{ env.MSRV }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: build-msrv-${{ runner.os }}-${{ runner.arch }}-${{ env.MSRV }}-${{ hashFiles('Cargo.lock') }}-
       - name: Validate the manifest on the minimum compiler
         run: |
           rustup toolchain install "$MSRV" --profile minimal --target wasm32-unknown-unknown --target wasm32v1-none
@@ -70,19 +151,47 @@ jobs:
           cargo +"$MSRV" test --locked --release --workspace
           cargo +"$MSRV" check --locked --release --workspace --lib --target wasm32-unknown-unknown
           cargo +"$MSRV" check --locked --release -p thin-rust-error -p thin-rust-hex -p thin-rust-block -p thin-rust-md5 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-sha3 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix --lib --no-default-features --target wasm32v1-none
+      - name: Save the build cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.build.outputs.cache-primary-key }}
 
   arm:
     name: NEON kernels
+    needs: plan
+    if: needs.plan.outputs.arm == 'true'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Identify the compiler
+        id: compiler
+        shell: bash
+        run: echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build cache
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: build-arm-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: build-arm-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
       - name: Compare the Arm kernels with the portable paths
         run: |
           cargo test --locked --release -p thin-rust-hex -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate
           cargo test --locked --release -p thin-rust-hex -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate --no-default-features
           RUSTFLAGS='-C target-cpu=native' cargo test --locked --release -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 --no-default-features
+      # Saved before the measurements, so no run compares itself with the record
+      # that another machine left in the build directory.
+      - name: Save the build cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.build.outputs.cache-primary-key }}
       - name: Measure the Arm kernels against the portable paths
         run: |
           make bench CRATE=thin-rust-hex
@@ -92,11 +201,25 @@ jobs:
           make bench CRATE=thin-rust-deflate
 
   windows:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-2025
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Identify the compiler
+        id: compiler
+        shell: bash
+        run: echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build cache
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: build-windows-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: build-windows-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
       - name: Run native library and Windows path cases
         if: hashFiles('crates/*/Cargo.toml') != ''
         shell: pwsh
@@ -115,3 +238,9 @@ jobs:
             cargo test --locked --release -p thin-rust-testkit
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Save the build cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.build.outputs.cache-primary-key }}

@@ -92,7 +92,7 @@ as UTF-8 there before they hand them out. That cost is not measured.
 On a hosted 64-bit Arm runner (`ubuntu-24.04-arm`), the NEON path takes
 18 ns for 256 bytes, 266 ns for 4096 bytes and 68,758 ns for 1 MiB. The
 portable path of the same build takes 31 ns, 490 ns and 127,596 ns. The
-CI job `NEON kernels` repeats the measurement on every change.
+CI job `NEON kernels` repeats the measurement.
 
 The block in `encode_string` has no gain at every length on that runner.
 These are the medians in nanoseconds of `encode` and of `encode_into` a new

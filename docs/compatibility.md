@@ -32,7 +32,10 @@ breaking changes and their migration in the changelog before publication.
 - Keep WebAssembly support, any promised `no_std` support and the license
   choice. A higher minimum compiler requires an explicit compatibility
   decision and the release that the table names. Cargo reads the declared
-  minimum and keeps an earlier version for an older compiler.
+  minimum. It keeps an earlier version for an older compiler by default only
+  where the caller's workspace uses resolver 3, the default of edition 2024.
+  Another caller sets [`resolver.incompatible-rust-versions`](https://doc.rust-lang.org/cargo/reference/config.html#resolverincompatible-rust-versions)
+  to `fallback` or selects the earlier version itself.
   The [project goals](../GOALS.md) govern dependency and license changes
   across every version.
 

@@ -62,8 +62,8 @@ then checks the crate against that rule and runs its portable example in
 a WebAssembly build with vector instructions as well.
 
 For `thin-rust-args`, exercise the Windows cases in
-`tests/windows_paths.rs`. CI runs that target on Windows whenever the
-package exists. Follow the [measurement guide](docs/measurements.md)
+`tests/windows_paths.rs`. CI runs that target on Windows for a pull request
+that changes a crate with code of its own for Windows, and on `main`. Follow the [measurement guide](docs/measurements.md)
 for benchmarks and the [compatibility policy](docs/compatibility.md)
 for version changes.
 
