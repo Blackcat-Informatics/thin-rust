@@ -228,8 +228,10 @@ example. The others were not compiled or run for this guide.
 - Check a file against a list from `md5sum` for accidental damage: call
   `update` with each part that you read. The caller supplies the parts and the
   list.
-- Skip a repeated part among files that your own program writes. A caller that
-  must not trust the data uses `thin-rust-sha2`.
+- Skip a repeated part among files that your own program writes: call
+  `Md5::digest` on each part. The caller supplies the parts and keeps the
+  digests already seen. A caller that must not trust the data uses
+  `thin-rust-sha2`.
 - Resume from a common prefix: `clone` a hasher that has absorbed it.
 
 **Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it

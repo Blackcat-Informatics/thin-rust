@@ -153,17 +153,21 @@ mod tests {
     use super::SINES;
 
     /// An independent check of the fixed-point series. The sine in double
-    /// precision has 53 significant bits, far more than the 32 kept, so its
-    /// integer part is the entry wherever the product is not close to an
-    /// integer.
+    /// precision errs by less than one part in 2^52, so its product with 2^32
+    /// is within 2^-20 of the exact value. Its integer part is therefore the
+    /// entry wherever the product is farther than that from an integer, and
+    /// that holds for most of the table.
     #[test]
     fn sine_table_matches_its_definition_in_double_precision() {
+        let mut compared = 0;
         for (radians, entry) in (1_u32..).zip(SINES) {
             let scaled = f64::from(radians).sin().abs() * 4_294_967_296.0;
-            if (scaled - scaled.round()).abs() > 1e-6 * scaled.max(1.0) {
+            if (scaled - scaled.round()).abs() > 1.0 / 1_048_576.0 {
                 let least = f64::from(entry);
                 assert!(least <= scaled && scaled < least + 1.0, "T[{radians}]");
+                compared += 1;
             }
         }
+        assert!(compared >= 60, "only {compared} entries were compared");
     }
 }
