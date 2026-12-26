@@ -92,5 +92,5 @@ preimage of a single member can be equal to an accounting preimage.
 
 ## License
 
-`MIT OR Apache-2.0 OR MulanPSL-2.0`. The three complete license texts
-accompany the crate.
+`MIT OR Apache-2.0 OR MulanPSL-2.0` for the crate and for the code examples
+in its documents. The three complete license texts accompany the crate.

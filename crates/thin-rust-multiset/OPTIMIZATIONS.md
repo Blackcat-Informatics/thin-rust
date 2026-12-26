@@ -27,10 +27,28 @@ items.
 ## Maximum throughput
 
 The code comes from the multiset module of PurRDF, and that module is the
-measure. One program holds both and times them in 101 alternating pairs of
-batches, with the same inputs. The workloads with BLAKE3 use the hasher
-of PurRDF on both sides. The times are medians in nanoseconds for one
-workload: "there" is the module of PurRDF and "here" this crate.
+measure: "there" is that module and "here" this crate. The figures belong to the
+one program below and carry over to no other program without a measurement.
+
+The program holds both sides. The hashing crate of PurRDF is built from its
+source as a crate of its own, and it and this crate are path dependencies of the
+program. Each side has one function for each workload, with the same statements
+but for the calls under test. It is never inlined into its caller. Inputs and
+results go through `black_box`. The number of members is known at run time
+alone. The text of the domain is a constant of the build.
+
+The workloads with BLAKE3 use the hasher of PurRDF on both sides.
+
+The builds are release with `opt-level = 3`, thin link-time optimization and one
+code generation unit. The native forms set `-C target-cpu=x86-64` and
+`-C target-cpu=native`. WebAssembly is `wasm32-unknown-unknown`, run by the
+Node.js that reports `v27.0.0-alpha.0.5.0`.
+
+### Time
+
+These are medians in nanoseconds for one workload, from the second of two runs
+of 101 alternating pairs of batches on the same inputs. WebAssembly ran with no
+flag, after batches that warm the engine up.
 
 | Workload | `x86-64` there | `x86-64` here | `native` there | `native` here | WebAssembly there | WebAssembly here |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -42,9 +60,9 @@ workload: "there" is the module of PurRDF and "here" this crate.
 | Sorted preimage of 1,024 members into BLAKE3 | 11,926.0 | 11,944.3 | 12,085.3 | 12,437.0 | 68,030.8 | 70,154.5 |
 | Sorted preimage of 16 members into BLAKE3 | 678.0 | 687.4 | 1,217.7 | 1,215.7 | 1,322.6 | 1,383.7 |
 
-The next table gives the time and the retired instructions here divided by
-those there, so a figure below 1 is less here. A time ratio is the median over
-the pairs, and each of its cells has two runs.
+The next table gives the time and the retired instructions here divided by those
+there, so a figure below 1 is less here. A time ratio is the median over the
+pairs, and each of its cells has two runs.
 
 | Workload | `x86-64` time | `native` time | WebAssembly time | `x86-64` instructions | `native` instructions | WebAssembly instructions |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -57,33 +75,35 @@ the pairs, and each of its cells has two runs.
 | Sorted preimage of 16 members into BLAKE3 | 1.01, 1.01 | 1.00, 1.00 | 1.03, 1.04 | 1.000 | 1.000 | 1.017 |
 
 On the native builds no workload retires more instructions here than there, and
-the accounting preimage takes 2% fewer. No time ratio is above 1.01. The
-statements of the sum are unchanged, so a time ratio below 1 for `remove` is no
-gain: two further builds with aligned functions and blocks gave 1.00 for it.
+the accounting preimage takes 2% fewer. No time ratio there is above 1.01. The
+ratio below 1 for `remove` on `native` is no gain to count on. The same source
+was built once more for each native form with the flags
+`-C llvm-args=-align-all-functions=6` and
+`-C llvm-args=-align-all-nofallthru-blocks=5`, which move the code, and `remove`
+then gave 1.00.
 
 In WebAssembly the sorted preimage of 16 members took 1.7% more instructions
-and 3 to 4% more time. The place where the hasher is compiled decides the
-instructions, 260 for each call whatever the number of members. The statements
-of PurRDF, moved from its crate into the calling program, took 15,356
-instructions against 15,349 for this crate. The time of that form was not
-measured. Every other WebAssembly count is at most 0.3% above the one there.
-The cause of a difference that small was not looked for.
+here, 260 for each call, and 3 to 4% more time. In a second form of the program
+the function on the side of PurRDF holds the statements of its module instead of
+a call into its crate. In one count that form retires 15,356 instructions there
+and 15,349 here. So the crate in which these statements are compiled decides the
+difference in instructions. The time of the second form was not measured, and no
+cause of the difference in time is proved. Every other WebAssembly count is at
+most 0.3% above the one there, and the cause of a difference that small was not
+looked for.
 
-The instructions are those of `perf stat`, as the difference between a run and
-a run with half as many calls. A WebAssembly count is that of Node.js with the
-code compiled once by the optimizing compiler on one thread, and the median of
-three counts.
+The instructions are those of `perf stat -e instructions:u`, as the difference
+between a run and a run with half as many calls. A native figure is one count. A
+WebAssembly figure is the median of three, with the flags
+`--no-liftoff --single-threaded`.
 
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 32 threads and 93 GiB of memory,
-Linux 7.3, rustc 1.103.0-nightly (47a8f579a) and Node.js 27 for WebAssembly.
-The times in the first table are those of the second run. Other work loaded the
-machine, with a load average from 17 to 27, so the times are higher and more
-scattered than on a quiet machine. The builds are release with thin link-time
-optimization and one code generation unit. The native forms set
-`-C target-cpu=x86-64` and `-C target-cpu=native`. The size of a program and the
-time to compile it were not measured.
+Linux 7.3 and rustc 1.103.0-nightly (47a8f579a). Other work loaded the machine,
+with a load average from 17 to 27, so the times are higher and more scattered
+than on a quiet machine. The size of a program and the time to compile it were
+not measured.
 
 The benchmark of the crate times this crate alone.
 

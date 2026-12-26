@@ -27,12 +27,31 @@ sink forms leave to the sink. See the [README](README.md) for the items.
 ## Maximum throughput
 
 The code comes from the framing module of PurRDF, and that module is the
-measure. One program holds both and times them in 101 alternating pairs of
-batches, with the same inputs. The two workloads with BLAKE3 use the
-hasher of PurRDF on both sides. The manifest has the layout of PurRDF's
-manifest of Parquet files: 16 bytes, then for each file a framed name, a length
-and a digest. The times are medians in nanoseconds for one
-workload: "there" is the module of PurRDF and "here" this crate.
+measure: "there" is that module and "here" this crate. The figures belong to the
+one program below and carry over to no other program without a measurement.
+
+The program holds both sides. The hashing crate of PurRDF is built from its
+source as a crate of its own, and it and this crate are path dependencies of the
+program. Each side has one function for each workload, with the same statements
+but for the calls under test. It is never inlined into its caller. Inputs and
+results go through `black_box`. The length of a field is known at run time
+alone, except for the 32 bytes of the fields that go into BLAKE3 and the stated
+length of the rendered text, which are constants of the build.
+
+The two workloads with BLAKE3 use the hasher of PurRDF on both sides. The
+manifest has the layout of PurRDF's manifest of Parquet files: 16 bytes, then
+for each of five files a framed name, a length and a digest.
+
+The builds are release with `opt-level = 3`, thin link-time optimization and one
+code generation unit. The native forms set `-C target-cpu=x86-64` and
+`-C target-cpu=native`. WebAssembly is `wasm32-unknown-unknown`, run by the
+Node.js that reports `v27.0.0-alpha.0.5.0`.
+
+### Time
+
+These are medians in nanoseconds for one workload, from the second of two runs
+of 101 alternating pairs of batches on the same inputs. WebAssembly ran with no
+flag, after batches that warm the engine up.
 
 | Workload | `x86-64` there | `x86-64` here | `native` there | `native` here | WebAssembly there | WebAssembly here |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -48,9 +67,9 @@ workload: "there" is the module of PurRDF and "here" this crate.
 | `try_frame_le_with`, 64 fields of 32 bytes | 127.9 | 128.8 | 123.8 | 126.4 | 141.5 | 144.1 |
 | `frame_le_display_with`, 7 digits into BLAKE3 | 126.0 | 125.5 | 123.0 | 125.9 | 242.5 | 237.7 |
 
-The next table gives the time and the retired instructions here divided by
-those there, so a figure below 1 is less here. A time ratio is the median over
-the pairs, and each of its cells has two runs.
+The next table gives the time and the retired instructions here divided by those
+there, so a figure below 1 is less here. A time ratio is the median over the
+pairs, and each of its cells has two runs.
 
 | Workload | `x86-64` time | `native` time | WebAssembly time | `x86-64` instructions | `native` instructions | WebAssembly instructions |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -73,27 +92,26 @@ at most 0.3% more in any of them. The cause of these small differences was not
 looked for.
 
 The time of 64 empty fields is above 1 on the native builds, about 13
-nanoseconds for all 64, with 7% fewer instructions. The placement of the code
-decides it: in two further builds with aligned functions and blocks, the same
-workload gave 0.94 twice for `x86-64`, and 0.92 and 0.96 for `native`. In those
-builds every other workload lies between 0.98 and 1.02. An application places
-the code in its own way and can meet either case.
+nanoseconds for all 64, with 7% fewer instructions. The same source was built
+once more for each native form with the flags
+`-C llvm-args=-align-all-functions=6` and
+`-C llvm-args=-align-all-nofallthru-blocks=5`, which move the code. The workload
+then gave 0.94 twice for `x86-64`, and 0.92 and 0.96 for `native`, and every
+other workload lies between 0.98 and 1.02. So the alignment of the code moves
+this ratio across 1, and an application can meet either case.
 
-The instructions are those of `perf stat`, as the difference between a run and
-a run with half as many calls. A WebAssembly count is that of Node.js with the
-code compiled once by the optimizing compiler on one thread, and the median of
-three counts.
+The instructions are those of `perf stat -e instructions:u`, as the difference
+between a run and a run with half as many calls. A native figure is one count. A
+WebAssembly figure is the median of three, with the flags
+`--no-liftoff --single-threaded`.
 
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 32 threads and 93 GiB of memory,
-Linux 7.3, rustc 1.103.0-nightly (47a8f579a) and Node.js 27 for WebAssembly.
-The times in the first table are those of the second run. Other work loaded the
-machine, with a load average from 17 to 27, so the times are higher and more
-scattered than on a quiet machine. The builds are release with thin link-time
-optimization and one code generation unit. The native forms set
-`-C target-cpu=x86-64` and `-C target-cpu=native`. The size of a program and the
-time to compile it were not measured.
+Linux 7.3 and rustc 1.103.0-nightly (47a8f579a). Other work loaded the machine,
+with a load average from 17 to 27, so the times are higher and more scattered
+than on a quiet machine. The size of a program and the time to compile it were
+not measured.
 
 The benchmark of the crate times this crate alone.
 
