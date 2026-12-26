@@ -120,7 +120,7 @@ fn load_block(blocks: &[&Block; 4]) -> [V; 16] {
 crate::lanes::finish_on_registers!("neon");
 crate::lanes::lanes!("neon", 4);
 
-/// The next chaining value, as [`crate::portable::compress`] gives it.
+/// The next chaining value, as [`crate::kernel::Single::compress`].
 #[target_feature(enable = "neon")]
 pub(crate) fn compress(cv: &Words, m: &[u32; 16], counter: u64, length: u32, flags: u32) -> Words {
     let [[a, b, c, d], _] = compression(cv, m, counter, length, flags);

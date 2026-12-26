@@ -99,17 +99,53 @@ pub(crate) const fn halves(counter: u64) -> [u32; 2] {
     [counter as u32, (counter >> 32) as u32]
 }
 
-/// One compression at a time on the general registers.
-pub(crate) const SINGLE: Single = Single {
-    compress,
-    output: compress,
-    absorb,
-};
+/// The rotation of a word on the general registers.
+pub(crate) trait Rotate {
+    /// `value` rotated right by `N` bits.
+    fn right<const N: u32>(value: u32) -> u32;
+
+    /// Called once between the rounds and the output.
+    fn part(_: &mut [u32; 16]) {}
+}
+
+/// The rotation of the standard library.
+enum Plain {}
+
+impl Rotate for Plain {
+    #[inline]
+    fn right<const N: u32>(value: u32) -> u32 {
+        value.rotate_right(N)
+    }
+
+    /// Four words go through a barrier where the build target has a vector
+    /// rotation. Without it the compiler joins the four quarter rounds of a step
+    /// into vectors there, and the function takes up to half as much time again.
+    #[inline]
+    fn part(v: &mut [u32; 16]) {
+        if cfg!(target_feature = "avx512vl") {
+            for word in [0, 4, 8, 12] {
+                v[word] = black_box(v[word]);
+            }
+        }
+    }
+}
+
+/// One compression at a time on the general registers, in safe code.
+pub(crate) const SINGLE: Single = single::<Plain>();
+
+/// One compression at a time on the general registers with this rotation.
+pub(crate) const fn single<R: Rotate>() -> Single {
+    Single {
+        compress: compress::<R, 8>,
+        output: compress::<R, 16>,
+        absorb: absorb::<R>,
+    }
+}
 
 /// The first `N` words of the compression function, section 2.2 of the
 /// specification: the eight of the next chaining value, or all sixteen.
 #[inline]
-pub(crate) fn compress<const N: usize>(
+fn compress<R: Rotate, const N: usize>(
     cv: &Words,
     m: &[u32; 16],
     counter: u64,
@@ -124,26 +160,17 @@ pub(crate) fn compress<const N: usize>(
     macro_rules! mix {
         ($a:expr, $b:expr, $c:expr, $d:expr, $x:expr, $y:expr) => {
             v[$a] = v[$a].wrapping_add(m[$x]).wrapping_add(v[$b]);
-            v[$d] = (v[$d] ^ v[$a]).rotate_right(16);
+            v[$d] = R::right::<16>(v[$d] ^ v[$a]);
             v[$c] = v[$c].wrapping_add(v[$d]);
-            v[$b] = (v[$b] ^ v[$c]).rotate_right(12);
+            v[$b] = R::right::<12>(v[$b] ^ v[$c]);
             v[$a] = v[$a].wrapping_add(m[$y]).wrapping_add(v[$b]);
-            v[$d] = (v[$d] ^ v[$a]).rotate_right(8);
+            v[$d] = R::right::<8>(v[$d] ^ v[$a]);
             v[$c] = v[$c].wrapping_add(v[$d]);
-            v[$b] = (v[$b] ^ v[$c]).rotate_right(7);
+            v[$b] = R::right::<7>(v[$b] ^ v[$c]);
         };
     }
     rounds!(mix);
-    // Two words go through a barrier, and two more where all sixteen are wanted.
-    // Without it the compiler joins the four quarter rounds of a step into
-    // vectors where the build target has a vector rotation, and the function
-    // takes up to half as much time again.
-    v[0] = black_box(v[0]);
-    v[4] = black_box(v[4]);
-    if N == 16 {
-        v[8] = black_box(v[8]);
-        v[12] = black_box(v[12]);
-    }
+    R::part(&mut v);
     core::array::from_fn(|word| match word {
         0..8 => v[word] ^ v[word + 8],
         _ => v[word] ^ cv[word - 8],
@@ -151,8 +178,8 @@ pub(crate) fn compress<const N: usize>(
 }
 
 /// [`Single::absorb`] with this compression.
-fn absorb(cv: &mut Words, blocks: &[Block], counter: u64, flags: u32, start: u32) {
-    absorb_on(compress, cv, blocks, counter, [flags, start]);
+fn absorb<R: Rotate>(cv: &mut Words, blocks: &[Block], counter: u64, flags: u32, start: u32) {
+    absorb_on(compress::<R, 8>, cv, blocks, counter, [flags, start]);
 }
 
 /// [`Single::absorb`] with the given compression.

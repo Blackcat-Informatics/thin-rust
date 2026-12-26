@@ -8,7 +8,7 @@ use core::fmt;
 use crate::kernel::Kernel;
 use crate::portable::{CHUNK_LEN, Words};
 use crate::secret::wipe;
-use crate::tree::{HASH, Mode, Node, chaining, hash_on, subtree};
+use crate::tree::{HASH, Mode, Node, chaining, hash_on, is_secret, subtree};
 use crate::{Blake3Backend, Hash, OutputReader};
 
 /// The subtrees on the way to one chunk at most, in a message below 2^64
@@ -35,8 +35,8 @@ pub type RecordHasher = Streaming<1024>;
 /// the digest of a prefix and go on. A clone goes on alone. No method allocates.
 /// With the `std` feature the hasher implements [`std::io::Write`].
 ///
-/// The key, the buffered bytes and the chaining values it holds are overwritten
-/// on drop.
+/// A hasher with a key, or with key material, overwrites the key, the buffered
+/// bytes and the chaining values it holds on drop. One without does not.
 ///
 /// ```
 /// use thin_rust_blake3::{Hasher, hash};
@@ -67,8 +67,14 @@ pub struct Streaming<const BUFFER: usize> {
     used: (usize, usize),
     /// The chaining values of whole subtrees, the greatest first.
     stack: [Words; DEPTH],
-    buffer: [u8; BUFFER],
+    buffer: Buffer<BUFFER>,
 }
+
+/// Bytes that start at a cache line, so that no vector of a block crosses one
+/// and a new hasher is filled with zeros at full speed.
+#[derive(Clone)]
+#[repr(align(64))]
+struct Buffer<const LEN: usize>([u8; LEN]);
 
 impl<const BUFFER: usize> Streaming<BUFFER> {
     /// A hasher of the empty message, as [`hash`](crate::hash) hashes it.
@@ -109,7 +115,7 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
             pending: Node::default(),
             used: (0, 0),
             stack: [[0; 8]; DEPTH],
-            buffer: [0; BUFFER],
+            buffer: Buffer([0; BUFFER]),
         }
     }
 
@@ -156,7 +162,7 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
                 return self;
             }
             self.push(
-                chaining(self.kernel, &self.buffer, self.chunks, &self.mode),
+                chaining(self.kernel, &self.buffer.0, self.chunks, &self.mode),
                 (BUFFER / CHUNK_LEN).ilog2(),
             );
             self.filled = 0;
@@ -182,7 +188,7 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
     #[inline]
     fn keep(&mut self, data: &[u8]) {
         let end = self.filled + data.len();
-        self.buffer[self.filled..end].copy_from_slice(data);
+        self.buffer.0[self.filled..end].copy_from_slice(data);
         self.filled = end;
         self.used.0 = self.used.0.max(end);
     }
@@ -253,8 +259,8 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
 
     /// Starts a new message in the same mode, under the same key or context.
     ///
-    /// The bytes of the message before are overwritten when the hasher is
-    /// dropped, not here.
+    /// The bytes of the message before stay in the storage. Where the hasher
+    /// overwrites them, it does so on drop.
     pub const fn reset(&mut self) {
         self.length = 0;
         self.chunks = 0;
@@ -267,7 +273,7 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
     #[must_use]
     pub fn finalize(&self) -> Hash {
         if self.chunks == 0 && self.height.is_none() {
-            return hash_on(self.kernel, &self.buffer[..self.filled], &self.mode);
+            return hash_on(self.kernel, &self.buffer.0[..self.filled], &self.mode);
         }
         self.root().root(self.kernel)
     }
@@ -283,7 +289,7 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
         let mut node = if self.height.is_some() {
             self.pending
         } else {
-            self.subtree(&self.buffer[..self.filled])
+            self.subtree(&self.buffer.0[..self.filled])
         };
         for left in self.stack[..self.depth].iter().rev() {
             node = Node::parent(left, &node.chaining(self.kernel), &self.mode);
@@ -293,7 +299,7 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
 
     /// Overwrites the message bytes and the chaining values.
     fn wipe(&mut self) {
-        wipe(&mut self.buffer[..self.used.0]);
+        wipe(&mut self.buffer.0[..self.used.0]);
         wipe(&mut self.stack[..self.used.1]);
         if self.pending.length != 0 {
             wipe(core::slice::from_mut(&mut self.pending));
@@ -304,7 +310,9 @@ impl<const BUFFER: usize> Streaming<BUFFER> {
 
 impl<const BUFFER: usize> Drop for Streaming<BUFFER> {
     fn drop(&mut self) {
-        self.wipe();
+        if is_secret(self.mode.flags) {
+            self.wipe();
+        }
     }
 }
 

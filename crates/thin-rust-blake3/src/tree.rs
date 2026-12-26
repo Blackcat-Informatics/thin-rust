@@ -6,7 +6,7 @@
 use core::fmt;
 
 use crate::kernel::{Compress, Kernel, Lanes};
-use crate::portable::{BLOCK_LEN, CHUNK_LEN, IV, Words, flag, words};
+use crate::portable::{BLOCK_LEN, CHUNK_LEN, IV, Words, flag, halves, words};
 use crate::secret::wipe;
 use crate::{Blake3Backend, OutputReader};
 
@@ -46,11 +46,17 @@ impl Mode {
 
 impl Drop for Mode {
     fn drop(&mut self) {
-        // The other modes start from a constant of the specification.
-        if self.flags & (flag::KEYED_HASH | flag::DERIVE_KEY_MATERIAL) != 0 {
+        if is_secret(self.flags) {
             wipe(&mut self.key);
         }
     }
+}
+
+/// Whether the flags are those of a mode that starts from a key. The other modes
+/// start from a constant of the specification.
+#[inline]
+pub(crate) const fn is_secret(flags: u32) -> bool {
+    flags & (flag::KEYED_HASH | flag::DERIVE_KEY_MATERIAL) != 0
 }
 
 /// The empty node, which overwrites one that is no longer used.
@@ -141,18 +147,54 @@ pub(crate) fn cv_bytes(words: &Words) -> [u8; 32] {
     bytes
 }
 
-/// The words of a block of at most 64 bytes, filled up with zeros, and the
-/// number of the bytes.
+/// Puts the words of a block of at most 64 bytes in `filled`, which holds zeros.
+///
+/// It goes in quarters of a block and writes each word once, where the
+/// compression reads it. A read in vectors of words that were just written in
+/// smaller parts makes the processor wait, and a copy of a varying number of
+/// bytes or one more move of the words leads to one.
 #[inline]
-fn last_words(block: &[u8]) -> ([u32; 16], u32) {
-    #[expect(clippy::cast_possible_truncation, reason = "at most 64")]
-    let length = block.len() as u32;
+fn fill_words(filled: &mut [u32; 16], block: &[u8]) {
     if block.len() == BLOCK_LEN {
-        return (words(block), length);
+        *filled = words(block);
+        return;
     }
-    let mut filled = [0; BLOCK_LEN];
-    filled[..block.len()].copy_from_slice(block);
-    (words(&filled), length)
+    let (quarters, _) = filled.as_chunks_mut::<4>();
+    let (whole, rest) = block.as_chunks::<16>();
+    for (quarter, bytes) in quarters.iter_mut().zip(whole) {
+        *quarter = words(bytes);
+    }
+    if let (false, Some(quarter)) = (rest.is_empty(), quarters.get_mut(whole.len())) {
+        *quarter = last_quarter(rest);
+    }
+}
+
+/// The words of less than 16 bytes, filled up with zeros.
+#[inline]
+fn last_quarter(bytes: &[u8]) -> [u32; 4] {
+    let (whole, rest) = bytes.as_chunks::<4>();
+    let last = match bytes.last_chunk::<4>() {
+        // The last four bytes, without those of the word before.
+        Some(end) => {
+            let end = u64::from(u32::from_le_bytes(*end)) << (8 * rest.len());
+            halves(end)[1]
+        }
+        None => rest
+            .iter()
+            .rev()
+            .fold(0, |word, &byte| word << 8 | u32::from(byte)),
+    };
+    core::array::from_fn(|word| match whole.get(word) {
+        Some(bytes) => u32::from_le_bytes(*bytes),
+        None if word == whole.len() => last,
+        None => 0,
+    })
+}
+
+/// The number of the bytes of a block.
+#[expect(clippy::cast_possible_truncation, reason = "at most 64")]
+const fn length_of(block: &[u8]) -> u32 {
+    block.len() as u32
 }
 
 /// The last compression of a chunk of at most 1,024 bytes.
@@ -162,21 +204,20 @@ fn chunk(kernel: &Kernel, data: &[u8], counter: u64, mode: &Mode) -> Node {
     // The last block is a full one where the length allows it.
     let whole = data.len().saturating_sub(1) / BLOCK_LEN;
     let (head, tail) = data.split_at(whole * BLOCK_LEN);
-    let mut cv = mode.key;
-    let mut start = flag::CHUNK_START;
+    let mut node = Node {
+        cv: mode.key,
+        words: [0; 16],
+        counter,
+        length: length_of(tail),
+        flags: mode.flags | flag::CHUNK_START | flag::CHUNK_END,
+    };
     if whole > 0 {
         let (blocks, _) = head.as_chunks();
-        (kernel.single.absorb)(&mut cv, blocks, counter, mode.flags, start);
-        start = 0;
+        (kernel.single.absorb)(&mut node.cv, blocks, counter, mode.flags, flag::CHUNK_START);
+        node.flags = mode.flags | flag::CHUNK_END;
     }
-    let (words, length) = last_words(tail);
-    Node {
-        cv,
-        words,
-        counter,
-        length,
-        flags: mode.flags | start | flag::CHUNK_END,
-    }
+    fill_words(&mut node.words, tail);
+    node
 }
 
 /// The bytes of the left subtree of a message of `len` bytes, which is more
@@ -237,14 +278,24 @@ pub(crate) fn chaining(kernel: &Kernel, data: &[u8], counter: u64, mode: &Mode) 
 /// The digest of `data`.
 #[inline]
 pub(crate) fn hash_on(kernel: &Kernel, data: &[u8], mode: &Mode) -> Hash {
-    if data.len() <= BLOCK_LEN {
-        // One compression, without a node for its inputs.
-        let (words, length) = last_words(data);
-        let flags = mode.flags | flag::CHUNK_START | flag::CHUNK_END | flag::ROOT;
-        return Hash(cv_bytes(&(kernel.single.compress)(
-            &mode.key, &words, 0, length, flags,
-        )));
+    if data.len() > BLOCK_LEN {
+        return hash_blocks(kernel, data, mode);
     }
+    // One compression, without a node for its inputs.
+    let mut words = [0; 16];
+    fill_words(&mut words, data);
+    let flags = mode.flags | flag::CHUNK_START | flag::CHUNK_END | flag::ROOT;
+    Hash(cv_bytes(&(kernel.single.compress)(
+        &mode.key,
+        &words,
+        0,
+        length_of(data),
+        flags,
+    )))
+}
+
+/// The digest of more than one block.
+fn hash_blocks(kernel: &Kernel, data: &[u8], mode: &Mode) -> Hash {
     if data.len() <= CHUNK_LEN {
         return chunk(kernel, data, 0, mode).root(kernel);
     }
@@ -369,4 +420,24 @@ pub fn derive_key_xof(context: &str, key_material: &[u8], out: &mut [u8]) {
 
 fn fill(kernel: &'static Kernel, data: &[u8], mode: &Mode, out: &mut [u8]) {
     OutputReader::new(subtree(kernel, data, 0, mode), kernel).fill(out);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill_words;
+    use crate::portable::words;
+
+    /// Every path reads its last block here, so no comparison of paths sees a
+    /// wrong byte. The official vectors hold few of these lengths.
+    #[test]
+    fn a_last_block_of_every_length_is_filled_up_with_zeros() {
+        let bytes: [u8; 64] = core::array::from_fn(|at| 0xff - at.to_le_bytes()[0]);
+        for len in 0..=64 {
+            let mut padded = [0; 64];
+            padded[..len].copy_from_slice(&bytes[..len]);
+            let mut filled = [0; 16];
+            fill_words(&mut filled, &bytes[..len]);
+            assert_eq!(filled, words(&padded), "{len} bytes");
+        }
+    }
 }

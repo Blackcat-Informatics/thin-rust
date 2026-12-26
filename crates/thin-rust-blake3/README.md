@@ -130,15 +130,18 @@ The feature also implements `std::io::Write` for the hashers and
 
 ## Secrets
 
-Dropping a hasher, a `DeriveKeyContext` or an `OutputReader` overwrites the key,
-the buffered message bytes and the chaining values it holds. Digests, output,
-your own key and message, values on the stack of a running function and copies
-the compiler makes are not overwritten. BLAKE3 is fast, so do not hash
+Under a key, or with key material, dropping a hasher, a `DeriveKeyContext` or an
+`OutputReader` overwrites the key, the buffered message bytes and the chaining
+values it holds. The state of an unkeyed hash is not overwritten, so do not give
+it a message that must leave memory. Digests, output, your own key and message,
+values on the stack of a running function and copies the compiler makes are never
+overwritten. BLAKE3 is fast, so do not hash
 passwords with it.
 
 ## Unsafe code
 
 One private module, `src/kernel.rs`, contains the only unsafe code: the calls
-that enter the functions compiled for a processor feature and the load of a
-512-bit vector, each with its proof beside it. The portable path is built on every target, and the tests compare
-each other path with it. A WebAssembly build contains no unsafe code.
+that enter the functions compiled for a processor feature, the load of a 512-bit
+vector and the rotation instruction of x86-64, each with its proof beside it.
+The portable path is built on every target, and the tests compare each other
+path with it. A WebAssembly build contains no unsafe code.

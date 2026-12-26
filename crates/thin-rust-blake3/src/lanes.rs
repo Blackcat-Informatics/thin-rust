@@ -9,7 +9,8 @@
 //! The functions it writes are safe: they need the processor features they are
 //! compiled for and nothing else.
 
-use crate::portable::{self, BLOCK_LEN, CHUNK_LEN, Words};
+use crate::kernel::REGISTERS;
+use crate::portable::{BLOCK_LEN, CHUNK_LEN, Words};
 use crate::tree::{Mode, Node};
 
 /// The blocks of a whole chunk.
@@ -19,7 +20,7 @@ pub(crate) const CHUNK_BLOCKS: usize = CHUNK_LEN / BLOCK_LEN;
 /// them, on the general registers.
 pub(crate) fn finish(cv: &[Words; 4], count: usize, mode: &Mode, top: Option<u32>) -> [u32; 16] {
     let parent = |left: &Words, right: &Words| {
-        Node::parent(left, right, mode).chaining_on(portable::compress)
+        Node::parent(left, right, mode).chaining_on(REGISTERS.compress)
     };
     let [first, second, third, fourth] = cv;
     let (left, right) = match count {
@@ -31,7 +32,7 @@ pub(crate) fn finish(cv: &[Words; 4], count: usize, mode: &Mode, top: Option<u32
     let mut node = Node::parent(&left, &right, mode);
     if let Some(flags) = top {
         node.flags |= flags;
-        let above = node.chaining_on(portable::compress);
+        let above = node.chaining_on(REGISTERS.compress);
         node.words[..8].copy_from_slice(&above);
     }
     node.words

@@ -569,15 +569,15 @@ fn store_256(vector: __m256i) -> [u32; 8] {
 mod rows {
     use core::arch::x86_64::{
         __m512i, _mm512_add_epi32, _mm512_castps_si512, _mm512_castsi512_ps, _mm512_mask_mov_epi32,
-        _mm512_mask_permutexvar_epi32, _mm512_permutex2var_epi32, _mm512_ror_epi32,
-        _mm512_set_epi32, _mm512_shuffle_epi32, _mm512_shuffle_i32x4, _mm512_shuffle_ps,
-        _mm512_xor_si512,
+        _mm512_mask_permutexvar_epi32, _mm512_or_si512, _mm512_permutex2var_epi32,
+        _mm512_ror_epi32, _mm512_set_epi32, _mm512_shuffle_epi32, _mm512_shuffle_i32x4,
+        _mm512_shuffle_ps, _mm512_xor_si512,
     };
 
     use super::store_512;
-    use crate::kernel::load_512;
+    use crate::kernel::{REGISTERS, load_512};
     use crate::portable::{Block, CHUNK_LEN, IV, flag, halves};
-    use crate::tree::Mode;
+    use crate::tree::{Mode, Node};
 
     /// The same four words in every quarter.
     #[inline]
@@ -707,9 +707,9 @@ mod rows {
     /// The chaining values of the nodes above the first two and the last two of
     /// four, which lie one behind the other, as the first half of a block.
     #[target_feature(enable = "avx512f")]
-    fn parents(left: __m512i, right: __m512i, flags: u32, mode: &Mode) -> __m512i {
+    fn parents(left: __m512i, right: __m512i, mode: &Mode) -> __m512i {
         let key = [repeat(&mode.key[..4]), repeat(&mode.key[4..])];
-        let flags = mode.flags | flag::PARENT | flags;
+        let flags = mode.flags | flag::PARENT;
         let words = message([left, right, right, right]);
         let above = compressed!(key, words, quarters([[0, 0, 64, flags]; 4]));
         let above = _mm512_shuffle_i32x4::<0x44>(above[0], above[1]);
@@ -735,8 +735,15 @@ mod rows {
 
         let numbers: [[u32; 2]; 4] =
             core::array::from_fn(|quarter| halves(counter.wrapping_add(quarter as u64)));
-        let key = [repeat(&mode.key[..4]), repeat(&mode.key[4..])];
-        let mut cv = key;
+        // The last row of the state: in a block that ends no chunk, and in the
+        // last block of each chunk.
+        let within = quarters(numbers.map(|[low, high]| [low, high, 64, mode.flags]));
+        let ending = quarters(core::array::from_fn(|chunk| {
+            let length = if chunk + 1 == count { tail_len } else { 64 };
+            let [low, high] = numbers[chunk];
+            [low, high, length, mode.flags | flag::CHUNK_END]
+        }));
+        let mut cv = [repeat(&mode.key[..4]), repeat(&mode.key[4..])];
         for block in 0..16 {
             let row = |chunk: usize| -> &Block {
                 if chunk + 1 < count || (chunk + 1 == count && block < end) {
@@ -751,14 +758,16 @@ mod rows {
                 load_512(row(2)),
                 load_512(row(3)),
             ]);
-            let start = if block == 0 { flag::CHUNK_START } else { 0 };
-            let last_row = quarters(core::array::from_fn(|chunk| {
-                let is_last = chunk + 1 == count;
-                let ends = block == if is_last { end } else { 15 };
-                let length = if is_last && ends { tail_len } else { 64 };
-                let flags = mode.flags | start | if ends { flag::CHUNK_END } else { 0 };
-                [numbers[chunk][0], numbers[chunk][1], length, flags]
-            }));
+            let mut last_row = within;
+            if block == 15 {
+                last_row = _mm512_mask_mov_epi32(last_row, !of_last, ending);
+            }
+            if block == end {
+                last_row = _mm512_mask_mov_epi32(last_row, of_last, ending);
+            }
+            if block == 0 {
+                last_row = _mm512_or_si512(last_row, repeat(&[0, 0, 0, flag::CHUNK_START]));
+            }
             let next = compressed!(cv, m, last_row);
             cv = if block <= end {
                 next
@@ -791,12 +800,16 @@ mod rows {
         let below = match count {
             2 => first,
             // The third has no sibling and moves up as it is.
-            3 => _mm512_shuffle_i32x4::<0x44>(parents(first, last, 0, mode), last),
-            _ => parents(first, last, 0, mode),
+            3 => _mm512_shuffle_i32x4::<0x44>(parents(first, last, mode), last),
+            _ => parents(first, last, mode),
         };
-        store_512(match top {
-            Some(flags) => parents(below, below, flags, mode),
-            None => below,
-        })
+        let mut words = store_512(below);
+        if let Some(flags) = top {
+            // One compression alone takes less time on the general registers.
+            let mut node = Node::above(words, mode);
+            node.flags |= flags;
+            words[..8].copy_from_slice(&node.chaining_on(REGISTERS.compress));
+        }
+        words
     }
 }

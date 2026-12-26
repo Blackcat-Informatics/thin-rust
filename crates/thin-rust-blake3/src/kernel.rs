@@ -7,8 +7,8 @@
 //! A hardware kernel is a set of safe `#[target_feature]` functions in a module
 //! of its own. The wrappers here call them, and [`kernel`] hands the wrappers
 //! out only once the processor is known to have the features. Those calls are
-//! unsafe code, and so is the load of a block into a 512-bit vector. A
-//! WebAssembly build has neither.
+//! unsafe code, and so are the load of a block into a 512-bit vector and the
+//! rotation instruction of x86-64. A WebAssembly build has none of them.
 //!
 //! The other vectors are loaded and stored through integers, which the compiler
 //! joins into whole loads and stores.
@@ -159,13 +159,57 @@ macro_rules! detected {
 }
 
 #[cfg(target_arch = "x86_64")]
-detected!(avx512: x86::avx512, portable);
+detected!(avx512: x86::avx512, kernel::x86_single);
 #[cfg(target_arch = "x86_64")]
-detected!(avx2: x86::avx2, portable);
+detected!(avx2: x86::avx2, kernel::x86_single);
 #[cfg(target_arch = "x86_64")]
-detected!(sse2: x86::sse2, portable);
+detected!(sse2: x86::sse2, kernel::x86_single);
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
 detected!(neon: neon, kernel::neon_single);
+
+/// The single compression of the x86-64 kernels: the portable one with the
+/// rotation as one instruction.
+///
+/// The compiler cannot look into the instruction. It then keeps more of the
+/// sixteen words in registers than for the same rotation in safe code, and it
+/// does not join the quarter rounds into vectors.
+#[cfg(target_arch = "x86_64")]
+mod x86_single {
+    use super::Single;
+    use crate::portable::{Rotate, single};
+
+    pub(crate) const SINGLE: Single = single::<Ror>();
+
+    enum Ror {}
+
+    impl Rotate for Ror {
+        #[inline]
+        fn right<const N: u32>(mut value: u32) -> u32 {
+            // SAFETY: `ror` is part of every x86-64 processor. It reads and
+            // writes the one register given and the flags, which the compiler
+            // takes as changed. It touches neither memory nor the stack.
+            unsafe {
+                core::arch::asm!(
+                    "ror {value:e}, {count}",
+                    value = inout(reg) value,
+                    count = const N,
+                    options(pure, nomem, nostack),
+                );
+            }
+            value
+        }
+    }
+}
+
+#[cfg(any(
+    all(target_arch = "aarch64", target_endian = "little"),
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
+pub(crate) use portable::SINGLE as REGISTERS;
+/// The single compression on the general registers for the code that also uses
+/// lanes.
+#[cfg(target_arch = "x86_64")]
+pub(crate) use x86_single::SINGLE as REGISTERS;
 
 /// The single compression on vectors, which only [`neon::KERNEL`] holds.
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]

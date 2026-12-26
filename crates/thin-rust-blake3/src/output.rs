@@ -8,7 +8,7 @@ use core::fmt;
 use crate::kernel::Kernel;
 use crate::portable::{BLOCK_LEN, Block};
 use crate::secret::wipe;
-use crate::tree::Node;
+use crate::tree::{Node, is_secret};
 
 /// Reads the output of a message at any position.
 ///
@@ -20,7 +20,8 @@ use crate::tree::Node;
 /// The output has 2^64 - 1 bytes. With the `std` feature the reader implements
 /// [`std::io::Read`] and reports the end of the output as the end of a file.
 ///
-/// The inputs it holds are overwritten on drop.
+/// The inputs it holds are overwritten on drop if the message was hashed under a
+/// key or was key material.
 ///
 /// ```
 /// use thin_rust_blake3::Hasher;
@@ -81,7 +82,9 @@ impl OutputReader {
         let mut rest = out;
         if skipped > 0 {
             let (head, tail) = rest.split_at_mut(rest.len().min(BLOCK_LEN - skipped));
-            head.copy_from_slice(&self.block(number)[skipped..skipped + head.len()]);
+            let mut block: Block = [0; BLOCK_LEN];
+            self.start_of(number, &mut block);
+            head.copy_from_slice(&block[skipped..skipped + head.len()]);
             number = number.wrapping_add(1);
             rest = tail;
         }
@@ -95,27 +98,35 @@ impl OutputReader {
             }
         }
         for block in blocks {
-            *block = self.block(number);
+            self.start_of(number, block);
             number = number.wrapping_add(1);
         }
         if !tail.is_empty() {
-            tail.copy_from_slice(&self.block(number)[..tail.len()]);
+            self.start_of(number, tail);
         }
     }
 
-    fn block(&self, number: u64) -> Block {
-        let mut block = [0; BLOCK_LEN];
+    /// The first bytes of a block of output, at most the whole of it.
+    #[inline]
+    fn start_of(&self, number: u64, out: &mut [u8]) {
         let words = self.root.output(self.kernel, number);
-        for (bytes, word) in block.as_chunks_mut::<4>().0.iter_mut().zip(words) {
+        let (whole, rest) = out.as_chunks_mut::<4>();
+        if let Some(word) = words.get(whole.len()) {
+            for (byte, value) in rest.iter_mut().zip(word.to_le_bytes()) {
+                *byte = value;
+            }
+        }
+        for (bytes, word) in whole.iter_mut().zip(words) {
             *bytes = word.to_le_bytes();
         }
-        block
     }
 }
 
 impl Drop for OutputReader {
     fn drop(&mut self) {
-        wipe(core::slice::from_mut(&mut self.root));
+        if is_secret(self.root.flags) {
+            wipe(core::slice::from_mut(&mut self.root));
+        }
     }
 }
 
