@@ -57,20 +57,19 @@ The same build for its own processor, `-C target-cpu=native`:
 ### Against the source of the move
 
 The crate comes from the SHA-1 module of PurRDF. One program timed both on
-the same input in 101 alternating pairs of batches. This is the median over
-the pairs of the time here divided by the time there.
+the same input in alternating pairs of batches: 401 pairs for `X86Sha` and
+101 for the portable path. This is the median over the pairs of the time here
+divided by the time there.
 
 | Build | Path | 32 bytes | 64 bytes | 256 bytes | 1 KiB | 8 KiB | 1 MiB |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `x86-64` | `X86Sha` | 0.994 | 1.014 | 1.001 | 1.000 | 1.001 | 1.001 |
+| `x86-64` | `X86Sha` | 0.994 | 0.989 | 0.997 | 0.998 | 1.000 | 1.000 |
 | `x86-64` | portable | 0.995 | 0.991 | 1.001 | 1.000 | 1.000 | 1.001 |
-| `native` | `X86Sha` | 1.007 | 1.021 | 1.009 | 1.003 | 1.000 | 1.001 |
+| `native` | `X86Sha` | 1.001 | 0.998 | 0.998 | 1.000 | 1.000 | 1.000 |
 | `native` | portable | 0.988 | 0.999 | 0.999 | 1.002 | 1.010 | 1.005 |
 | WebAssembly | portable | 0.999 | 1.003 | 1.008 | 1.002 | 0.997 | 0.991 |
 
-Except on `X86Sha` at 64 bytes, the ratios lie between 0.988 and 1.010.
-There the crate takes 1.4 to 2.1 percent longer than its source at the
-median.
+The ratios lie between 0.988 and 1.010.
 
 A WebAssembly build has the portable path alone and contains no unsafe code.
 These are medians in nanoseconds for one call, run by Node.js 27.0.0 with
