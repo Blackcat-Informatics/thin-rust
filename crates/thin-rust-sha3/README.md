@@ -9,8 +9,8 @@ at once or a message in parts, and take as many output bytes of a SHAKE
 function as you need. A digest is a plain array of bytes, and nothing
 allocates.
 
-The crate has no dependency, no feature and no unsafe code. It needs `core`
-only and builds for `wasm32-unknown-unknown`.
+The crate depends on `thin-rust-block` alone and has no feature and no unsafe
+code. It needs `core` only and builds for `wasm32-unknown-unknown`.
 
 ```toml
 [dependencies]
@@ -69,9 +69,9 @@ has no trait that chooses a function at run time.
 ## Cost
 
 - No operation allocates.
-- A hasher holds the state of 200 bytes and the number of bytes in the current
-  block. Input is added to the state where it arrives, so the message is not
-  buffered.
+- A hasher holds the state of 200 bytes, a buffer of 168 bytes for an
+  incomplete block and the number of bytes in it. Whole blocks of an input are
+  added to the state from where they lie.
 - Every target runs the same code.
 - The crate reads no environment variable, and does not promise constant time.
 
@@ -79,6 +79,13 @@ has no trait that chooses a function at run time.
 
 ## Secrets
 
-The crate overwrites nothing. The state of a hasher, a sponge or a reader
-holds bytes of the message or of the output, and stays in memory after the
-value is dropped.
+The state of a hasher, a sponge or a reader and the incomplete block are
+overwritten on drop, and a hasher and a sponge overwrite them as soon as
+`finalize` has read them. Each run
+of the permutation overwrites its workspace.
+
+The code is written to keep those stores: the array goes through `black_box`
+and a compiler fence follows. `black_box` is best effort and does not bind the
+compiler. Copies that the compiler makes in registers or on the stack are out
+of reach, a digest or an output is the caller's to erase, and the crate does
+not promise that no trace of a message stays in memory.

@@ -5,6 +5,8 @@
 
 use core::fmt;
 
+use thin_rust_block::SecretArray;
+
 use crate::keccak::{LANES, keccak_f1600};
 use crate::sponge::{Sponge, extract};
 
@@ -13,7 +15,7 @@ use crate::sponge::{Sponge, extract};
 ///
 /// [`finalize`](Self::finalize) consumes it, so that no input follows output.
 /// No method allocates or panics. A clone continues from the same message on
-/// its own.
+/// its own. The state is overwritten by `finalize` and on drop.
 ///
 /// FIPS 202 defines no other strength, and a sponge of one does not build:
 ///
@@ -56,13 +58,21 @@ impl<const SECURITY: usize> Shake<SECURITY> {
 
     /// Ends the message and returns the output stream at its first byte.
     #[must_use]
-    pub fn finalize(self) -> ShakeReader<SECURITY> {
+    pub fn finalize(mut self) -> ShakeReader<SECURITY> {
+        self.finish()
+    }
+
+    /// The reader, with the absorbing state overwritten once it is copied.
+    fn finish(&mut self) -> ShakeReader<SECURITY> {
         // FIPS 202 §6.2 and B.2 encode the suffix bits 1111 and the first bit
         // of the padding as 0x1f.
-        ShakeReader {
-            state: self.sponge.finish(Self::BLOCK_LEN, 0x1f),
+        self.sponge.pad(Self::BLOCK_LEN, 0x1f);
+        let reader = ShakeReader {
+            state: self.sponge.lanes.clone(),
             position: 0,
-        }
+        };
+        self.sponge.clear();
+        reader
     }
 
     /// Writes the first `out.len()` output bytes for `data` into `out`.
@@ -92,10 +102,10 @@ impl<const SECURITY: usize> fmt::Debug for Shake<SECURITY> {
 ///
 /// Successive [`squeeze`](Self::squeeze) calls give the same bytes as one call
 /// with their total length. A clone resumes at the same byte. The stream has
-/// no end.
+/// no end. The state is overwritten on drop.
 #[derive(Clone)]
 pub struct ShakeReader<const SECURITY: usize> {
-    state: [u64; LANES],
+    state: SecretArray<u64, LANES>,
     position: usize,
 }
 
@@ -131,5 +141,39 @@ impl<const SECURITY: usize> fmt::Debug for ShakeReader<SECURITY> {
         f.debug_struct("ShakeReader")
             .field("position", &self.position)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Shake, ShakeReader};
+
+    /// The absorbing state is zero once the reader has its copy, and the
+    /// reader and its clone give the same stream.
+    #[test]
+    fn finalization_clears_the_absorbing_state() {
+        for length in [0, 128, 135, 136, 137, 272, 289] {
+            let mut sponge = Shake::<256>::new();
+            sponge.update(&[0xa5; 289][..length]);
+            let mut reader = sponge.finish();
+            assert_eq!(*sponge.sponge.lanes, [0; 25]);
+            let (block, filled) = sponge.sponge.buffer.block_mut(136);
+            assert!(filled == 0 && block.iter().all(|&byte| byte == 0));
+            assert!(reader.state.iter().any(|&lane| lane != 0));
+            let mut copy = reader.clone();
+            let mut out = [0; 417];
+            let mut again = [0; 417];
+            reader.squeeze(&mut out);
+            copy.squeeze(&mut again);
+            assert_eq!(out, again);
+        }
+    }
+
+    /// Each type that holds a state overwrites it when it is dropped. The
+    /// overwrite itself is tested in `thin-rust-block`.
+    #[test]
+    fn a_sponge_and_a_reader_have_guarded_storage() {
+        assert!(core::mem::needs_drop::<Shake<128>>());
+        assert!(core::mem::needs_drop::<ShakeReader<128>>());
     }
 }

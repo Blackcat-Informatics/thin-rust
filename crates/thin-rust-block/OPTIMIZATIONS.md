@@ -14,7 +14,7 @@ for the items.
 
 ## Opt-in
 
-- Give `absorb` the largest parts that you have, so that fewer bytes pass
+- Give `absorb` or `absorb_within` the largest parts that you have, so that fewer bytes pass
   through the buffer.
 - For a message that you hold whole, pad the end in a `SecretBytes` of your
   own with `pad` and `length_block`, and compress the whole blocks from the
@@ -29,8 +29,8 @@ complete hash functions that call it.
 ## Minimum memory
 
 - No operation allocates. `tests/allocations.rs` holds the count at zero.
-- A `BlockBuffer<N>` holds `N` bytes and one count. A `SecretBytes<N>` holds
-  `N` bytes.
+- A `BlockBuffer<N>` holds `N` bytes and one count. A `SecretArray<T, N>`
+  holds `N` elements, so a `SecretBytes<N>` holds `N` bytes.
 
 ## Trade-offs
 

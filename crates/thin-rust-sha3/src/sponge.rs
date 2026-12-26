@@ -1,114 +1,70 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The sponge construction (FIPS 202 §4) on whole bytes. Input is added to the
-//! state where it arrives, so no block of the message is buffered. FIPS 202
-//! B.1 orders bytes from least to most significant in each lane.
+//! The sponge construction (FIPS 202 §4) on whole bytes. FIPS 202 B.1 orders
+//! bytes from least to most significant in each lane.
+
+use thin_rust_block::{BlockBuffer, SecretArray};
 
 use crate::keccak::{LANES, keccak_f1600};
 
+/// The largest rate in bytes, that of `SHAKE128`.
+pub(crate) const MAX_RATE: usize = 168;
+
 /// A sponge that is taking its message in. The rate is passed to each call and
-/// is the same for the life of a sponge: a whole number of lanes below the
-/// width of the state.
+/// is the same for the life of a sponge: a whole number of lanes, at most
+/// [`MAX_RATE`] bytes. The state and the incomplete block are overwritten on
+/// drop.
 #[derive(Clone)]
 pub(crate) struct Sponge {
-    lanes: [u64; LANES],
-    /// The bytes of the current block already added, fewer than the rate.
-    filled: usize,
+    pub(crate) lanes: SecretArray<u64, LANES>,
+    pub(crate) buffer: BlockBuffer<MAX_RATE>,
 }
 
 impl Sponge {
     pub(crate) const fn new() -> Self {
         Self {
-            lanes: [0; LANES],
-            filled: 0,
+            lanes: SecretArray::from_array([0; LANES]),
+            buffer: BlockBuffer::new(),
         }
     }
 
     /// Adds `data` to the message.
     #[inline]
-    pub(crate) fn absorb(&mut self, rate: usize, mut data: &[u8]) {
-        // A caller that feeds one byte at a time: one addition to one lane,
-        // without the lengths that a slice of any size works out.
-        if let &[byte] = data {
-            self.lanes[self.filled / 8] ^= u64::from(byte) << (8 * (self.filled % 8));
-            self.filled += 1;
-            if self.filled == rate {
-                keccak_f1600(&mut self.lanes);
-                self.filled = 0;
-            }
-            return;
-        }
-        if self.filled > 0 {
-            let (head, rest) = data.split_at((rate - self.filled).min(data.len()));
-            add(&mut self.lanes, self.filled, head);
-            self.filled += head.len();
-            if self.filled < rate {
-                return;
-            }
-            keccak_f1600(&mut self.lanes);
-            data = rest;
-        }
-        let mut blocks = data.chunks_exact(rate);
-        for block in &mut blocks {
-            add(&mut self.lanes, 0, block);
-            keccak_f1600(&mut self.lanes);
-        }
-        let tail = blocks.remainder();
-        add(&mut self.lanes, 0, tail);
-        self.filled = tail.len();
+    pub(crate) fn absorb(&mut self, rate: usize, data: &[u8]) {
+        let lanes = &mut self.lanes;
+        self.buffer
+            .absorb_within(rate, data, |blocks| absorb_blocks(lanes, rate, blocks));
     }
 
     /// Ends the message with the delimited suffix of a FIPS 202 function and
-    /// `pad10*1`, and returns the state that holds the first output block.
-    pub(crate) fn finish(mut self, rate: usize, suffix: u8) -> [u64; LANES] {
+    /// `pad10*1`. The state then holds the first output block, and takes no
+    /// further input.
+    pub(crate) fn pad(&mut self, rate: usize, suffix: u8) {
+        let (block, filled) = self.buffer.block_mut(rate);
         // The suffix and the last bit of the padding share a byte when the
         // message leaves one byte of the block free.
-        add(&mut self.lanes, self.filled, &[suffix]);
-        add(&mut self.lanes, rate - 1, &[0x80]);
-        keccak_f1600(&mut self.lanes);
-        self.lanes
+        block[filled] = suffix;
+        block[rate - 1] |= 0x80;
+        absorb_blocks(&mut self.lanes, rate, block);
+        self.buffer.clear();
+    }
+
+    /// Overwrites the state and the incomplete block at their last use.
+    pub(crate) fn clear(&mut self) {
+        self.lanes.clear();
+        self.buffer.clear();
     }
 }
 
-/// Adds `data` to the state from byte `start` on, by exclusive or. The data
-/// ends within the state. The bytes of a part of a lane are gathered in a
-/// register, so that the state takes one store for each lane.
-#[inline]
-fn add(lanes: &mut [u64; LANES], start: usize, mut data: &[u8]) {
-    let offset = start % 8;
-    if offset != 0 {
-        let (head, rest) = data.split_at((8 - offset).min(data.len()));
-        lanes[start / 8] ^= gather(head) << (8 * offset);
-        data = rest;
-    }
-    // A lane boundary, unless nothing is left.
-    let first = start.div_ceil(8);
-    let (whole, tail) = data.as_chunks::<8>();
-    for (lane, bytes) in lanes[first..].iter_mut().zip(whole) {
-        *lane ^= u64::from_le_bytes(*bytes);
-    }
-    if !tail.is_empty() {
-        lanes[first + whole.len()] ^= gather(tail);
-    }
-}
-
-/// At most eight bytes as the low bytes of a lane, the first one lowest.
-/// Four bytes and more are two loads that may overlap, and fewer are three
-/// bytes that may be the same one. A byte that is read twice lands on its own
-/// place both times.
-#[inline]
-fn gather(bytes: &[u8]) -> u64 {
-    let len = bytes.len();
-    if let (Some(low), Some(high)) = (bytes.first_chunk::<4>(), bytes.last_chunk::<4>()) {
-        u64::from(u32::from_le_bytes(*low))
-            | u64::from(u32::from_le_bytes(*high)) << (8 * (len - 4))
-    } else if len == 0 {
-        0
-    } else {
-        u64::from(bytes[0])
-            | u64::from(bytes[len / 2]) << (8 * (len / 2))
-            | u64::from(bytes[len - 1]) << (8 * (len - 1))
+/// Adds each block of `rate` bytes to the leading lanes by exclusive or and
+/// permutes the state.
+fn absorb_blocks(state: &mut [u64; LANES], rate: usize, blocks: &[u8]) {
+    for block in blocks.chunks_exact(rate) {
+        for (lane, bytes) in state.iter_mut().zip(block.as_chunks::<8>().0) {
+            *lane ^= u64::from_le_bytes(*bytes);
+        }
+        keccak_f1600(state);
     }
 }
 

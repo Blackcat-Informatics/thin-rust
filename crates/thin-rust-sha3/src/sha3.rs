@@ -13,6 +13,8 @@ use crate::sponge::{Sponge, extract};
 /// However the message is split over the calls of [`update`](Self::update),
 /// the digest is that of [`digest`](Self::digest) for the whole. No method
 /// allocates or panics. A clone continues from the same message on its own.
+/// The state is overwritten when the digest is read and on drop, as the
+/// crate's section on secrets states.
 ///
 /// FIPS 202 defines no other length, and a hasher of one does not build:
 ///
@@ -71,13 +73,20 @@ impl<const OUT: usize> Sha3<OUT> {
 
     /// The digest of the whole message.
     #[must_use]
-    pub fn finalize(self) -> [u8; OUT] {
+    pub fn finalize(mut self) -> [u8; OUT] {
+        self.finish()
+    }
+
+    /// The digest, with the state overwritten as soon as it is read.
+    fn finish(&mut self) -> [u8; OUT] {
         // FIPS 202 §6.1 and B.2 encode the suffix bits 01 and the first bit of
         // the padding as 0x06.
-        let state = self.sponge.finish(Self::BLOCK_LEN, 0x06);
-        // Every digest length is below its rate, so one block holds it.
+        self.sponge.pad(Self::BLOCK_LEN, 0x06);
+        // Every digest length is below its rate, so one block holds it. The
+        // bytes go from the state straight to the result.
         let mut out = [0; OUT];
-        extract(&state, 0, &mut out);
+        extract(&self.sponge.lanes, 0, &mut out);
+        self.sponge.clear();
         out
     }
 }
@@ -94,5 +103,26 @@ impl<const OUT: usize> fmt::Debug for Sha3<OUT> {
         f.debug_struct("Sha3")
             .field("output_bits", &(OUT * 8))
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Sha3, Sha3_256};
+
+    #[test]
+    fn finalization_clears_the_state() {
+        let mut hasher = Sha3_256::new();
+        hasher.update(&[0xa5; 137]);
+        let digest = hasher.finish();
+        assert_eq!(*hasher.sponge.lanes, [0; 25]);
+        let (block, filled) = hasher.sponge.buffer.block_mut(Sha3_256::BLOCK_LEN);
+        assert!(filled == 0 && block.iter().all(|&byte| byte == 0));
+        assert_eq!(digest, Sha3_256::digest(&[0xa5; 137]));
+    }
+
+    #[test]
+    fn a_hasher_has_guarded_storage() {
+        assert!(core::mem::needs_drop::<Sha3<64>>());
     }
 }

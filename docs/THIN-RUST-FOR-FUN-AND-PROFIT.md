@@ -182,15 +182,15 @@ fields of a refusal.
 
 ### `thin-rust-block`
 
-**What it is.** The buffer for the incomplete block of a Merkle–Damgård hash,
-its padding, and an array that is overwritten on drop.
+**What it is.** The buffer for the incomplete block of a hash function, the
+padding of a Merkle–Damgård hash, and an array that is overwritten on drop.
 
 **Why use it.** It has no dependency, needs only `core`, allocates nothing and
 contains no unsafe code. It leaves the compression function to the caller.
 
 **Where it came from.** The block buffer of PurRDF's `purrdf-hash`, which the
 hash functions of that workspace share. It moved here through
-`thin-rust-sha2` and serves both SHA crates.
+`thin-rust-sha2` and serves the three SHA crates.
 
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
@@ -202,7 +202,8 @@ example. The others were not compiled or run for this guide.
 - Hold a short key for one operation in a `SecretBytes`, which is overwritten
   when it is dropped.
 
-**Pairs with.** `thin-rust-sha1` and `thin-rust-sha2`, which are built on it.
+**Pairs with.** `thin-rust-sha1`, `thin-rust-sha2` and `thin-rust-sha3`, which
+are built on it.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-block/OPTIMIZATIONS.md)
 
@@ -275,10 +276,9 @@ back.
 **What it is.** SHA3-224, SHA3-256, SHA3-384 and SHA3-512 for one slice or a
 message in parts, and `SHAKE128` and `SHAKE256` with output of any length.
 
-**Why use it.** It has no dependency and no unsafe code, needs only `core` and
-allocates nothing. Every target runs the same code. Input is added to the state
-as it arrives, so a hasher holds no buffer of the message. The crate overwrites
-nothing when a value is dropped.
+**Why use it.** It depends on `thin-rust-block` alone, has no unsafe code,
+needs only `core` and allocates nothing. Every target runs the same code. The
+state and the incomplete block are overwritten when a value is dropped.
 
 **Where it came from.** The SHA-3 module of PurRDF's `purrdf-hash`, which
 serves the hashes of a query language and the sampling of post-quantum

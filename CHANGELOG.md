@@ -18,7 +18,8 @@
   SHA3-512 and the extendable-output functions `SHAKE128` and `SHAKE256`.
 - Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
   messages and streams.
-- Add `thin-rust-block`, the buffer and padding of a partial hash block.
+- Add `thin-rust-block`, the buffer and padding of a partial hash block and arrays
+  that are overwritten on drop.
 - Add `thin-rust-crc32`, the checksum of gzip, zip and PNG.
 - Add `thin-rust-deflate`, a decoder and an encoder for DEFLATE streams and gzip
   files.

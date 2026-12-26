@@ -58,8 +58,8 @@
 //!
 //! # Targets
 //!
-//! The crate links `core` only, depends on nothing and has no feature. Every
-//! target runs the same code, WebAssembly included. No environment variable is
+//! The crate links `core` only, depends on `thin-rust-block` alone and has no
+//! feature. Every target runs the same code, WebAssembly included. No environment variable is
 //! read.
 //!
 //! # Cost
@@ -70,16 +70,22 @@
 //! SHA3-512, 168 bytes for `SHAKE128` and 136 bytes for `SHAKE256`. A message
 //! of `n` bytes costs `n / rate + 1` runs, rounded down. A SHA-3 digest costs
 //! no further run. An output of `m > 0` bytes costs `(m - 1) / rate` further
-//! runs, rounded down. A hasher holds the state of 200 bytes and no buffer of
-//! the message.
+//! runs, rounded down. A hasher holds the state of 200 bytes and a buffer of
+//! 168 bytes for an incomplete block.
 //!
 //! # Secrets
 //!
-//! The crate overwrites nothing. The state of a hasher, a sponge or a reader
-//! holds bytes of the message or of the output, and stays in memory after the
-//! value is dropped, as do the copies that the compiler makes. No operation
-//! branches on message bytes or indexes a table with them, but the crate does
-//! not promise constant time.
+//! The state of a hasher, a sponge or a reader and the incomplete block are
+//! overwritten on drop, and a hasher and a sponge overwrite them as soon as
+//! `finalize` has read them. Each run
+//! of the permutation overwrites its workspace. The overwrite is that of
+//! `thin_rust_block::SecretArray`: the array goes through `black_box` and a
+//! compiler fence follows, and `black_box` is best effort that does not bind
+//! the compiler. Copies that the compiler makes in registers or on the stack,
+//! among them those that a move of a value can leave behind, are out of reach,
+//! and a digest or an output is the caller's to erase. No operation branches
+//! on message bytes or indexes a table with them, but the crate does not
+//! promise constant time.
 
 #![forbid(unsafe_code)]
 #![no_std]

@@ -5,6 +5,8 @@
 //! rotation offsets and the lane permutation are computed at compile time from
 //! the algorithms of the specification.
 
+use thin_rust_block::SecretArray;
+
 /// The number of 64-bit lanes in the 1600-bit state.
 pub(crate) const LANES: usize = 25;
 /// Keccak-f\[1600\] has `12 + 2·l` rounds with `l = log2(64) = 6`.
@@ -145,12 +147,34 @@ macro_rules! round {
 /// lane `(x, y)` is `state[x + 5y]`, each lane holding bits `z = 0..64` from
 /// least to most significant.
 pub(crate) fn keccak_f1600(state: &mut [u64; LANES]) {
+    let mut scratch = SecretArray::from_array([0u64; 10 + LANES]);
+    permute(state, &mut scratch);
+}
+
+fn permute(state: &mut [u64; LANES], scratch: &mut SecretArray<u64, { 10 + LANES }>) {
     // One workspace lives for the complete permutation. Every c/d/b slot is
-    // overwritten before it is read in each round.
-    let mut scratch = [0u64; 10 + LANES];
+    // overwritten before it is read in each round. Clear it at its last use.
     // Two rounds expose scheduling freedom without expanding all 24 rounds.
     for constants in ROUND_CONSTANTS.as_chunks::<2>().0 {
         round!(state, constants[0], scratch);
         round!(state, constants[1], scratch);
+    }
+    scratch.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LANES, SecretArray, permute};
+
+    #[test]
+    fn a_permutation_clears_its_whole_workspace() {
+        let mut scratch = SecretArray::from_array([u64::MAX; 10 + LANES]);
+        let mut state = [0; LANES];
+        for _ in 0..2 {
+            permute(&mut state, &mut scratch);
+            assert_eq!(*scratch, [0; 10 + LANES]);
+            assert!(state.iter().any(|&lane| lane != 0));
+            scratch.fill(u64::MAX);
+        }
     }
 }

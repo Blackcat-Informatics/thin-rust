@@ -3,11 +3,13 @@
 
 # thin-rust-block
 
-The partial block of a Merkle–Damgård hash such as SHA-1 or SHA-2
-([FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4) §5.1 and §6). It keeps
-the bytes of an incomplete block between the parts of a message, pads the end
-of the message and overwrites what it held. It computes no hash: the
-compression function and the encoding of the length belong to the caller.
+The partial block of a hash function. It keeps the bytes of an incomplete block
+between the parts of a message and overwrites what it held. It pads the end of
+a message for a Merkle–Damgård hash such as SHA-1 or SHA-2
+([FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4) §5.1 and §6), and gives
+a sponge, whose block length is its rate, the block to pad itself. It computes
+no hash: the compression function, the permutation and the encoding of a length
+belong to the caller.
 
 The crate has no dependency, needs `core` only, allocates nothing and contains
 no unsafe code.
@@ -37,12 +39,15 @@ assert_eq!(blocks[56..], 24_u64.to_be_bytes());
 | Item | Contract |
 | --- | --- |
 | `BlockBuffer<N>` | `absorb` hands over whole blocks of `N` bytes and keeps the rest; `finish` hands over the padded end; `clear` discards. |
+| `absorb_within`, `block_mut` | The same buffer for a block length given as a value, at most `N`: `absorb_within` hands over whole blocks of that length, and `block_mut` gives the caller the last one to pad. |
 | `pad` | Writes the marker `0x80`, zeros and the length behind the message bytes of a block, and answers whether the length needs a further block. |
 | `length_block` | Writes a block of zeros with the length at its end. |
-| `SecretBytes<N>` | An array of `N` bytes that is overwritten with zeros on drop. |
+| `SecretArray<T, N>` | An array of `N` elements that is overwritten with `T::default()`, zero for an integer, on drop. |
+| `SecretBytes<N>` | Its byte form, `SecretArray<u8, N>`. |
 
-A block length of zero, a length field longer than a block and a filled count
-that is not less than the block are faults of the caller and panic.
+A block length of zero or longer than `N`, a length field longer than a block
+and a filled count that is not less than the block are faults of the caller and
+panic.
 
 ## Cost
 

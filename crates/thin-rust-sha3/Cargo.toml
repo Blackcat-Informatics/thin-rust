@@ -3,7 +3,7 @@
 
 [package]
 name = "thin-rust-sha3"
-description = "SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202), one-shot and streaming: no allocation, no dependency, no unsafe code"
+description = "SHA3-224, SHA3-256, SHA3-384, SHA3-512, SHAKE128 and SHAKE256 (FIPS 202), one-shot and streaming: no allocation, no unsafe code, state overwritten on drop"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,9 @@ publish.workspace = true
 readme = "README.md"
 keywords = ["sha3", "shake", "keccak", "no-std", "no-alloc"]
 categories = ["cryptography", "algorithms", "no-std", "no-std::no-alloc"]
+
+[dependencies]
+thin-rust-block.workspace = true
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
