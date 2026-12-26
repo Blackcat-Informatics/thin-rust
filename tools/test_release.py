@@ -27,6 +27,7 @@ from release import (
     publish_age,
     published,
     verify_archive,
+    verify_rehearsed,
     verify_served,
 )
 
@@ -88,6 +89,16 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_reviewed_library(self):
         self.verify()
+
+    def test_a_release_needs_the_archive_of_its_rehearsal(self):
+        self.verify()
+        built = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        verify_rehearsed(self.archive, built)
+        other = hashlib.sha256(b"another commit").hexdigest()
+        with self.assertRaisesRegex(SystemExit, f"{built} and the rehearsal gave"):
+            verify_rehearsed(self.archive, other)
+        with self.assertRaisesRegex(SystemExit, "64 lowercase"):
+            verify_rehearsed(self.archive, built.upper())
 
     def test_checkout_requires_review_of_unshipped_tests(self):
         snapshot = self.record.parent
