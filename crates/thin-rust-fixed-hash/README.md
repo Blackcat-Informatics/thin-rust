@@ -10,7 +10,9 @@ It gives the same value for the same key in every run and on every target.
 Its only dependency is `thin-rust-mix`, for one constant. The default feature
 `std` finds the AES instructions of the processor at run time. Without it the
 crate needs `core` only. It builds for `wasm32-unknown-unknown`, where the standard
-library has no source of random seeds.
+library has no source of random seeds. It does not build for x86-64 targets without
+hardware floating point, such as `x86_64-unknown-none`, because the compiler refuses
+the vector types of the kernel there.
 
 ```toml
 [dependencies]

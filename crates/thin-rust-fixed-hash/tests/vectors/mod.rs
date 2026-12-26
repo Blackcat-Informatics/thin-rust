@@ -1,7 +1,10 @@
-# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
-# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
-#
-# Recorded answers of the function that defines the value of the crate. They are
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Recorded answers as a vector file of `thin_rust_testkit::vectors`.
+
+/// The file. Its first lines state the forms of a record.
+pub(crate) const ANSWERS: &str = r"# Recorded answers of the function that defines the value of the crate. They are
 # older than the code of its AES round, so a record that disagrees shows a defect
 # of the crate and is never edited.
 #
@@ -2693,3 +2696,4 @@ chain	dc9188a4	65	50dd16003a9724b4	b8	41e5511dc17c8aca	db765fd1e3b790da
 chain	ed930b0b	159	4d8637e4d4b0eb62	16	bf15762f6afb8d3c	c541766b2d9dff24
 chain	444eaaf1	3	f001983f914678a8	2d	773fa401db0178c	81d11ce1f70dfcbe
 chain	aa8906ff	91	e033ef9d1f6b5f03	9d	44fa7ab26b13c6c7	b860b326ff39a50a
+";

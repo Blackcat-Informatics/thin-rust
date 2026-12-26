@@ -80,7 +80,9 @@
 //!   without `std` takes them on every processor, unless its target has the
 //!   instructions.
 //!
-//! The feature `std` adds no item and changes no value.
+//! The feature `std` adds no item and changes no value. The crate does not build for
+//! x86-64 targets without hardware floating point, such as `x86_64-unknown-none`,
+//! whose compiler refuses the vector types of the kernel.
 //!
 //! # Cost
 //!

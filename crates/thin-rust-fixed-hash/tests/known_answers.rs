@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod support;
+mod vectors;
 
 use core::hash::Hasher;
 
@@ -17,6 +18,7 @@ use support::one;
 use thin_rust_fixed_hash::FixedHasher;
 use thin_rust_testkit::rng::xoshiro256_bytes;
 use thin_rust_testkit::vectors::{VectorFile, answer_digest};
+use vectors::ANSWERS;
 
 /// Integers of every width, slices and whole keys of every way that they are
 /// taken, and chains of fields. The file states the forms of a record.
@@ -46,7 +48,7 @@ fn every_recorded_answer_is_given() {
         }),
         _ => panic!("no form of a record: {inputs:?}"),
     };
-    let file = VectorFile::load(include_str!("vectors/answers.txt"));
+    let file = VectorFile::load(ANSWERS);
     for record in file.records() {
         let (frozen, inputs) = record.fields.split_last().unwrap();
         let found = format!("{:016x}", answer(inputs));
