@@ -14,7 +14,7 @@ without its default feature for targets that have `core` only.
 
 ```toml
 [dependencies]
-thin-rust-sha2 = "0.1"
+thin-rust-sha2 = "0.1.2"
 ```
 
 ## Example
@@ -60,24 +60,36 @@ Each has `digest` for one slice, and `new`, `update` and `finalize` for a
 stream. The `Digest` trait gives the streaming calls through a
 `&mut dyn Digest` and can reset a hasher for the next message.
 
+Call `finalize_reset_array` on any width for a fixed array and a fresh
+message on the same execution path. Use `Digest::try_finalize_reset` with
+a caller buffer. A short buffer returns `OutputTooShort` with byte counts
+and preserves both buffer and message.
+
+`Sha256::digest_many` takes a slice of borrowed messages and a mutable
+slice of 32-byte output slots. It returns the number written in input
+order. A short output returns `OutputTooShort` with slot counts before
+any write. Extra slots keep their contents. Each group of up to sixteen
+messages can run in parallel. A group containing a message longer than
+503 bytes uses the single-message path for every member.
+
 `Sha256Batch` takes sixteen messages of up to 503 bytes each, in parts if the
 caller has them that way. `push` refuses a message with a `PushError` and
 keeps what it has. `Full` asks the caller to empty the batch first, and
 `TooLong` to hash that message alone. The error implements
 `core::error::Error`. It does not implement the structured error contract of
 `thin-rust-error`, so that the crate does not depend on it.
-`Sha256Batch::is_parallel` says whether the processor gains from a batch.
+`Sha256Batch::is_parallel` reports whether a parallel path is available.
 
 The crate hashes the bytes it is given and adds no prefix, length or label.
-Hashing cannot fail. The two sizes shortened from
+The two sizes shortened from
 SHA-512, SHA-512/224 and SHA-512/256, are not included.
 
 ## The `std` feature
 
 | Form | Dependency line | Paths |
 | --- | --- | --- |
-| Default | `thin-rust-sha2 = "0.1"` | Those the processor has, asked at run time |
-| `core` only | `thin-rust-sha2 = { version = "0.1", default-features = false }` | Those the build target enables |
+| Default | `thin-rust-sha2 = "0.1.2"` | Those the processor has, asked at run time |
+| `core` only | `thin-rust-sha2 = { version = "0.1.2", default-features = false }` | Those the build target enables |
 
 Both forms have the same items and give the same digests.
 

@@ -10,11 +10,13 @@
 //! (`requires`, `conflicts`, required and grouped arguments), and the declared defaults
 //! fill what was not supplied. Help and version requests end the walk at once.
 
+use core::num::NonZeroUsize;
+use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
 
 use crate::error::{UsageError, UsageKind};
 use crate::help;
-use crate::matches::{Matches, Occurrence, lossy};
+use crate::matches::{ArgError, Matches, Occurrence, lossy};
 use crate::spec::{Arg, Kind, Node, Parsed, Spec};
 
 /// Where a parse ended without a command to run.
@@ -53,22 +55,197 @@ pub struct Meta {
     pub about: &'static str,
 }
 
-/// One command on the path the walk has descended.
-struct Frame<'a> {
-    name: &'static str,
-    /// The text `--help` shows for this command.
-    text: &'static str,
-    spec: &'a Spec,
-    /// How many positional slots of this command have been filled.
-    filled: usize,
+/// One native argument, borrowed wherever the platform permits.
+#[derive(Debug)]
+pub struct BorrowedOccurrence<'v> {
+    /// The argument identifier in its declaring command.
+    pub id: &'static str,
+    /// The supplied or default value. Bare options and switches have none.
+    pub value: Option<Cow<'v, OsStr>>,
+    /// The index of the naming token, or none for a default.
+    pub index: Option<usize>,
 }
 
-struct Walk<'a> {
+impl From<BorrowedOccurrence<'_>> for Occurrence {
+    fn from(entry: BorrowedOccurrence<'_>) -> Self {
+        Self {
+            id: entry.id,
+            index: entry.index,
+            value: entry.value.map(Cow::into_owned),
+        }
+    }
+}
+
+/// A command tree borrowing native values from the argument list.
+#[derive(Debug)]
+pub struct BorrowedParsed<'v> {
+    /// The name of this command.
+    pub name: &'static str,
+    /// Supplied occurrences in order, then defaults in declaration order.
+    pub occurrences: Vec<BorrowedOccurrence<'v>>,
+    /// The selected subcommand.
+    pub sub: Option<Box<Self>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Key<'a> {
+    Id(&'a str),
+    Long(&'a str),
+    Short(char),
+}
+
+impl Key<'_> {
+    fn matches(self, arg: &Arg) -> bool {
+        match self {
+            Self::Id(id) => arg.id == id,
+            Self::Long(name) => arg.long == Some(name),
+            Self::Short(letter) => arg.short == Some(letter),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Index {
+    keys: Vec<(Key<'static>, usize)>,
+    children: Vec<Self>,
+}
+
+impl Index {
+    fn new(spec: &Spec) -> Self {
+        let count = spec
+            .args
+            .iter()
+            .map(|arg| 1 + usize::from(arg.long.is_some()) + usize::from(arg.short.is_some()))
+            .sum();
+        let mut keys = Vec::with_capacity(count);
+        for (i, arg) in spec.args.iter().enumerate() {
+            keys.push((Key::Id(arg.id), i));
+            if let Some(name) = arg.long {
+                keys.push((Key::Long(name), i));
+            }
+            if let Some(short) = arg.short {
+                keys.push((Key::Short(short), i));
+            }
+        }
+        keys.sort_unstable_by_key(|entry| entry.0);
+        let children = spec
+            .subcommands
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|v| Self::new(&v.spec))
+            .collect();
+        Self { keys, children }
+    }
+}
+
+/// A validated declaration with an index of identifiers and option names.
+/// It borrows the declaration immutably. Value checks and choices remain live.
+#[derive(Debug)]
+pub struct PreparedSpec<'a> {
+    root: &'a Spec,
+    index: Index,
+}
+
+impl Spec {
+    /// Validate and index this command tree for repeated parsing.
+    ///
+    /// # Errors
+    /// Returns the first declaration failure from [`Self::validate`].
+    pub fn prepare(&self) -> Result<PreparedSpec<'_>, ArgError> {
+        self.validate()?;
+        Ok(PreparedSpec {
+            root: self,
+            index: Index::new(self),
+        })
+    }
+}
+
+impl PreparedSpec<'_> {
+    /// Parse into an owned tree without revalidating the declaration.
+    ///
+    /// # Errors
+    /// Returns help, version or a usage refusal as in [`parse_spec`].
+    pub fn parse(&self, argv: &[OsString], meta: &Meta) -> Result<Parsed, Outcome> {
+        parse_owned(argv, meta, self.root, Some(&self.index))
+    }
+
+    /// Parse while borrowing native values from `argv` and static defaults.
+    /// An attached non-Unicode value on Windows needs owned storage.
+    ///
+    /// # Errors
+    /// Returns help, version or a usage refusal as in [`parse_spec`].
+    pub fn parse_borrowed<'v>(
+        &self,
+        argv: &'v [OsString],
+        meta: &Meta,
+    ) -> Result<BorrowedParsed<'v>, Outcome> {
+        walk(
+            argv,
+            meta,
+            self.root,
+            Some(&self.index),
+            core::convert::identity,
+            |name, occurrences, sub| BorrowedParsed {
+                name,
+                occurrences,
+                sub,
+            },
+        )
+    }
+
+    /// Append root help to `out`. Pass true for long help and false for short.
+    pub fn help_into(&self, meta: &Meta, long: bool, out: &mut String) {
+        help::help_into(out, meta.name, meta.about, self.root, &[], long);
+    }
+}
+
+struct Frame<'a, O> {
+    name: &'static str,
+    text: &'static str,
+    spec: &'a Spec,
+    index: Option<&'a Index>,
+    cursor: usize,
+    // A one-based token index fits in one word, including absence.
+    first: Vec<Option<NonZeroUsize>>,
+    occurrences: Vec<O>,
+}
+
+impl<'a, O> Frame<'a, O> {
+    fn new(
+        name: &'static str,
+        text: &'static str,
+        spec: &'a Spec,
+        index: Option<&'a Index>,
+    ) -> Self {
+        Self {
+            name,
+            text,
+            spec,
+            index,
+            cursor: 0,
+            first: vec![None; spec.args.len()],
+            occurrences: Vec::new(),
+        }
+    }
+
+    fn locate(&self, key: Key<'_>) -> Option<usize> {
+        if let Some(index) = self.index {
+            let pos = index
+                .keys
+                .binary_search_by(|entry| entry.0.cmp(&key))
+                .ok()?;
+            Some(index.keys[pos].1)
+        } else {
+            self.spec.args.iter().position(|arg| key.matches(arg))
+        }
+    }
+}
+
+struct Walk<'a, 'v, O> {
     meta: &'a Meta,
-    frames: Vec<Frame<'a>>,
-    /// Each occurrence with the depth of the command that owns it. A global argument is
-    /// owned by the root, whichever command it was written after.
-    occurrences: Vec<(usize, Occurrence)>,
+    frames: Vec<Frame<'a, O>>,
+    capture: fn(BorrowedOccurrence<'v>) -> O,
     /// Tokens read since the current command was entered.
     since_entry: usize,
     /// The position of the token being read, or `None` once the line has ended.
@@ -106,44 +283,81 @@ fn declaration(message: String) -> Box<UsageError> {
 pub fn parse_spec(argv: &[OsString], meta: &Meta, root: &Spec) -> Result<Parsed, Outcome> {
     root.validate()
         .map_err(|error| Outcome::Usage(declaration(error.0)))?;
+    parse_owned(argv, meta, root, None)
+}
+
+fn parse_owned(
+    argv: &[OsString],
+    meta: &Meta,
+    root: &Spec,
+    index: Option<&Index>,
+) -> Result<Parsed, Outcome> {
+    walk(
+        argv,
+        meta,
+        root,
+        index,
+        Occurrence::from,
+        |name, entries, sub| Parsed {
+            name,
+            matches: Matches::new(entries),
+            sub,
+        },
+    )
+}
+
+fn walk<'v, O, T>(
+    argv: &'v [OsString],
+    meta: &Meta,
+    root: &Spec,
+    index: Option<&Index>,
+    capture: fn(BorrowedOccurrence<'v>) -> O,
+    node: impl Fn(&'static str, Vec<O>, Option<Box<T>>) -> T,
+) -> Result<T, Outcome> {
     let mut walk = Walk {
         meta,
-        frames: vec![Frame {
-            name: meta.name,
-            text: meta.about,
-            spec: root,
-            filled: 0,
-        }],
-        occurrences: Vec::new(),
+        frames: vec![Frame::new(meta.name, meta.about, root, index)],
+        capture,
         since_entry: 0,
         at: None,
     };
     walk.run(argv)?;
     walk.finish()?;
-    walk.into_tree()
+    let mut tree = None;
+    for frame in walk.frames.into_iter().rev() {
+        tree = Some(node(frame.name, frame.occurrences, tree.map(Box::new)));
+    }
+    tree.ok_or_else(|| Outcome::Usage(declaration("no command was parsed".to_owned())))
 }
 
-impl<'a> Walk<'a> {
-    fn leaf(&self) -> &Frame<'a> {
-        // The frame stack always holds the root, pushed in `parse`, and is never emptied.
+impl<'a, 'v, O> Walk<'a, 'v, O> {
+    fn leaf(&self) -> &Frame<'a, O> {
         self.frames.last().unwrap_or(&self.frames[0])
     }
 
+    fn joined_path(&self, separator: char) -> String {
+        let mut path = String::with_capacity(self.frames.iter().map(|f| f.name.len() + 1).sum());
+        for (i, frame) in self.frames.iter().enumerate() {
+            if i != 0 {
+                path.push(separator);
+            }
+            path.push_str(frame.name);
+        }
+        path
+    }
+
     fn path(&self) -> String {
-        self.frames
-            .iter()
-            .map(|frame| frame.name)
-            .collect::<Vec<_>>()
-            .join(" ")
+        self.joined_path(' ')
     }
 
     fn usage(&self, kind: UsageKind) -> Outcome {
-        let usage = help::usage_line(&self.path(), self.leaf().spec);
+        let command = self.path();
+        let usage = help::usage_line(&command, self.leaf().spec);
         Outcome::Usage(Box::new(UsageError {
             kind,
             usage,
             index: self.at,
-            command: self.path(),
+            command,
         }))
     }
 
@@ -152,7 +366,7 @@ impl<'a> Walk<'a> {
             &self.path(),
             self.leaf().text,
             self.leaf().spec,
-            &self.globals(),
+            self.globals(false),
             long,
         )
     }
@@ -182,39 +396,26 @@ impl<'a> Walk<'a> {
             };
             spec = &variant.spec;
         }
-        let globals = self.frames[0]
-            .spec
-            .args
-            .iter()
-            .filter(|arg| arg.global && (self.frames.len() > 1 || !names.is_empty()))
-            .collect::<Vec<_>>();
-        Ok(help::help_text(&path, text, spec, &globals, true))
+        let globals = self.globals(!names.is_empty());
+        Ok(help::help_text(&path, text, spec, globals, true))
     }
 
     fn version_text(&self) -> String {
-        let name = self
-            .frames
-            .iter()
-            .map(|frame| frame.name)
-            .collect::<Vec<_>>()
-            .join("-");
-        format!("{name} {}\n", self.meta.version)
+        let mut name = self.joined_path('-');
+        name.extend([" ", self.meta.version, "\n"]);
+        name
     }
 
     /// The global arguments visible to the current command, which are those of the root.
-    fn globals(&self) -> Vec<&'a Arg> {
-        if self.frames.len() < 2 {
-            return Vec::new();
+    fn globals(&self, descending: bool) -> &'a [Arg] {
+        if descending || self.frames.len() > 1 {
+            &self.frames[0].spec.args
+        } else {
+            &[]
         }
-        self.frames[0]
-            .spec
-            .args
-            .iter()
-            .filter(|arg| arg.global)
-            .collect()
     }
 
-    fn run(&mut self, tokens: &[OsString]) -> Result<(), Outcome> {
+    fn run(&mut self, tokens: &'v [OsString]) -> Result<(), Outcome> {
         let mut index = 0;
         let mut terminated = false;
         while let Some(token) = tokens.get(index) {
@@ -262,26 +463,37 @@ impl<'a> Walk<'a> {
     }
 
     /// Reads one long option: its owner, its value and any inline `=VALUE`.
-    fn long(&mut self, text: &str, tokens: &[OsString], index: &mut usize) -> Result<(), Outcome> {
+    fn long(
+        &mut self,
+        text: &'v str,
+        tokens: &'v [OsString],
+        index: &mut usize,
+    ) -> Result<(), Outcome> {
         let (name, inline) = match text.split_once('=') {
             Some((name, value)) => (name, Some(value)),
             None => (text, None),
         };
         let bare = name.strip_prefix("--").unwrap_or(name);
-        let Some((owner, arg)) = self.find(|arg| arg.long == Some(bare)) else {
+        let Some((owner, slot)) = self.find(Key::Long(bare)) else {
             return Err(self.usage(UsageKind::UnknownArgument {
                 argument: name.to_owned(),
             }));
         };
-        self.take(arg, owner, inline.map(OsStr::new), tokens, index)
+        self.take(
+            owner,
+            slot,
+            inline.map(|v| Cow::Borrowed(OsStr::new(v))),
+            tokens,
+            index,
+        )
     }
 
     /// Reads an option token that is not UTF-8. Only `--name=VALUE` with such a value
     /// can name a declared option, since every declared name is UTF-8.
     fn opaque(
         &mut self,
-        token: &OsStr,
-        tokens: &[OsString],
+        token: &'v OsStr,
+        tokens: &'v [OsString],
         index: &mut usize,
     ) -> Result<(), Outcome> {
         let bytes = token.as_encoded_bytes();
@@ -289,15 +501,16 @@ impl<'a> Walk<'a> {
         let name = split.and_then(|at| core::str::from_utf8(&bytes[..at]).ok());
         let found = name
             .and_then(|name| name.strip_prefix("--"))
-            .and_then(|bare| self.find(|arg| arg.long == Some(bare)));
+            .and_then(|bare| self.find(Key::Long(bare)));
         // The token as written, without any `=VALUE`.
         let written = || {
-            let shown = lossy(token);
+            let mut shown = lossy(token);
+            if let Some(end) = shown.find('=') {
+                shown.truncate(end);
+            }
             shown
-                .split_once('=')
-                .map_or(shown.clone(), |(name, _)| name.to_owned())
         };
-        let Some((owner, arg)) = found else {
+        let Some((owner, slot)) = found else {
             return Err(self.usage(UsageKind::UnknownArgument {
                 argument: written(),
             }));
@@ -307,54 +520,58 @@ impl<'a> Walk<'a> {
                 argument: written(),
             }));
         };
-        self.take(arg, owner, Some(&value), tokens, index)
+        self.take(owner, slot, Some(value), tokens, index)
     }
 
     /// Reads one short option, `-x`. A value comes from the next token.
-    fn short(&mut self, text: &str, tokens: &[OsString], index: &mut usize) -> Result<(), Outcome> {
+    fn short(
+        &mut self,
+        text: &str,
+        tokens: &'v [OsString],
+        index: &mut usize,
+    ) -> Result<(), Outcome> {
         let mut letters = text.chars().skip(1);
         let found = match (letters.next(), letters.next()) {
-            (Some(letter), None) => self.find(|arg| arg.short == Some(letter)),
+            (Some(letter), None) => self.find(Key::Short(letter)),
             _ => None,
         };
-        let Some((owner, arg)) = found else {
+        let Some((owner, slot)) = found else {
             return Err(self.usage(UsageKind::UnknownArgument {
                 argument: text.to_owned(),
             }));
         };
-        self.take(arg, owner, None, tokens, index)
+        self.take(owner, slot, None, tokens, index)
     }
 
     /// Stores one named option with its inline value or the value in the next token.
     fn take(
         &mut self,
-        arg: &Arg,
         owner: usize,
-        inline: Option<&OsStr>,
-        tokens: &[OsString],
+        slot: usize,
+        inline: Option<Cow<'v, OsStr>>,
+        tokens: &'v [OsString],
         index: &mut usize,
     ) -> Result<(), Outcome> {
         let named = self.at;
+        let arg = &self.frames[owner].spec.args[slot];
         match arg.kind {
             Kind::Switch => {
                 if let Some(value) = inline {
                     return Err(self.usage(UsageKind::UnexpectedValue {
                         option: arg.display(),
-                        value: lossy(value),
+                        value: lossy(&value),
                     }));
                 }
-                self.store(arg, owner, None, named)
+                self.store(owner, slot, None, named)
             }
             Kind::Optional => {
-                let value = inline
-                    .map(OsString::from)
-                    .or_else(|| arg.missing.map(OsString::from));
-                self.store(arg, owner, value, named)
+                let value = inline.or_else(|| arg.missing.map(|v| Cow::Borrowed(OsStr::new(v))));
+                self.store(owner, slot, value, named)
             }
             Kind::Value | Kind::Multiple | Kind::Positional => {
                 let mut held = named;
                 let value = if let Some(value) = inline {
-                    OsString::from(value)
+                    value
                 } else {
                     let next = tokens
                         .get(*index)
@@ -368,32 +585,29 @@ impl<'a> Walk<'a> {
                     held = Some(*index);
                     *index += 1;
                     self.since_entry += 1;
-                    next.clone()
+                    Cow::Borrowed(next.as_os_str())
                 };
-                self.store(arg, owner, Some(value), held)
+                self.store(owner, slot, Some(value), held)
             }
         }
     }
 
-    /// The command that owns the option `named` selects and its declaration: the current
-    /// command first, then the root's global arguments.
-    fn find(&self, named: impl Fn(&Arg) -> bool) -> Option<(usize, &'a Arg)> {
+    fn find(&self, key: Key<'_>) -> Option<(usize, usize)> {
         let depth = self.frames.len() - 1;
-        let spec = self.leaf().spec;
-        if let Some(arg) = spec.args.iter().find(|arg| named(arg)) {
-            return Some((depth, arg));
+        if let Some(slot) = self.leaf().locate(key) {
+            return Some((depth, slot));
         }
-        self.frames[0]
-            .spec
-            .args
-            .iter()
-            .find(|arg| arg.global && named(arg))
-            .map(|arg| (0, arg))
+        if depth == 0 {
+            return None;
+        }
+        let root = &self.frames[0];
+        let slot = root.locate(key)?;
+        root.spec.args[slot].global.then_some((0, slot))
     }
 
     /// Reads a token that is not an option: a subcommand name or the next positional value.
     /// A `literal` token follows `--` and never names a subcommand.
-    fn positional(&mut self, token: &OsString, literal: bool) -> Result<(), Outcome> {
+    fn positional(&mut self, token: &'v OsStr, literal: bool) -> Result<(), Outcome> {
         let depth = self.frames.len() - 1;
         let spec: &'a Spec = self.frames[depth].spec;
         if let Some(variants) = &spec.subcommands {
@@ -403,49 +617,49 @@ impl<'a> Walk<'a> {
                 }));
             }
             let name = token.to_str().unwrap_or("");
-            let Some(variant) = variants.iter().find(|variant| variant.name == name) else {
+            let Some((position, variant)) = variants
+                .iter()
+                .enumerate()
+                .find(|(_, variant)| variant.name == name)
+            else {
                 return Err(self.usage(UsageKind::UnknownSubcommand { name: lossy(token) }));
             };
-            self.frames.push(Frame {
-                name: variant.name,
-                text: if variant.details.is_empty() {
-                    variant.summary
-                } else {
-                    variant.details
-                },
-                spec: &variant.spec,
-                filled: 0,
-            });
+            let text = if variant.details.is_empty() {
+                variant.summary
+            } else {
+                variant.details
+            };
+            let index = self.frames[depth].index.map(|idx| &idx.children[position]);
+            self.frames
+                .push(Frame::new(variant.name, text, &variant.spec, index));
             self.since_entry = 0;
             return Ok(());
         }
-        let slots: Vec<&'a Arg> = spec
-            .args
+        let cursor = self.frames[depth].cursor;
+        let Some(offset) = spec.args[cursor..]
             .iter()
-            .filter(|arg| arg.kind == Kind::Positional)
-            .collect();
-        let filled = self.frames[depth].filled;
-        let Some(arg) = slots.get(filled) else {
+            .position(|arg| arg.kind == Kind::Positional)
+        else {
             return Err(self.usage(UsageKind::UnknownArgument {
                 argument: lossy(token),
             }));
         };
-        if !arg.many {
-            self.frames[depth].filled += 1;
-        }
-        self.store(arg, depth, Some(token.clone()), self.at)
+        let slot = cursor + offset;
+        self.frames[depth].cursor = slot + usize::from(!spec.args[slot].many);
+        self.store(depth, slot, Some(Cow::Borrowed(token)), self.at)
     }
 
     /// Records one occurrence after checking its value and the repetition rule. `held` is
     /// the position of the token that holds the value.
     fn store(
         &mut self,
-        arg: &Arg,
         owner: usize,
-        value: Option<OsString>,
+        slot: usize,
+        value: Option<Cow<'v, OsStr>>,
         held: Option<usize>,
     ) -> Result<(), Outcome> {
         let named = self.at;
+        let arg = &self.frames[owner].spec.args[slot];
         self.at = held;
         if let Some(value) = &value {
             match value.to_str() {
@@ -469,27 +683,21 @@ impl<'a> Walk<'a> {
         }
         self.at = named;
         let repeatable = arg.kind == Kind::Multiple || arg.kind == Kind::Positional;
-        let earlier = self
-            .occurrences
-            .iter()
-            .find(|(owned, occurrence)| *owned == owner && occurrence.id == arg.id)
-            .map(|(_, occurrence)| occurrence.index.unwrap_or_default());
-        if let Some(first) = earlier
-            && !repeatable
-        {
+        if !repeatable && let Some(first) = self.frames[owner].first[slot] {
             return Err(self.usage(UsageKind::Repeated {
                 option: arg.display(),
-                first,
+                first: first.get() - 1,
             }));
         }
-        self.occurrences.push((
-            owner,
-            Occurrence {
-                id: arg.id,
-                value,
-                index: named,
-            },
-        ));
+        let frame = &mut self.frames[owner];
+        if frame.first[slot].is_none() {
+            frame.first[slot] = named.and_then(|index| NonZeroUsize::new(index + 1));
+        }
+        frame.occurrences.push((self.capture)(BorrowedOccurrence {
+            id: arg.id,
+            value,
+            index: named,
+        }));
         Ok(())
     }
 
@@ -504,7 +712,7 @@ impl<'a> Walk<'a> {
                     &self.path(),
                     summary,
                     self.leaf().spec,
-                    &self.globals(),
+                    self.globals(false),
                     false,
                 )));
             }
@@ -517,56 +725,23 @@ impl<'a> Walk<'a> {
                 subcommands,
             }));
         }
-        let present: Vec<(usize, &str)> = self
-            .occurrences
-            .iter()
-            .map(|(owner, occurrence)| (*owner, occurrence.id))
-            .collect();
-        if let Err(kind) = validate(&self.frames, &present) {
+        if let Err(kind) = validate(&self.frames) {
             return Err(self.usage(kind));
         }
-        let frames = &self.frames;
-        let occurrences = &mut self.occurrences;
-        for (depth, frame) in frames.iter().enumerate() {
-            for arg in &frame.spec.args {
-                let Some(default) = arg.default else {
-                    continue;
-                };
-                let supplied = occurrences
-                    .iter()
-                    .any(|(owned, occurrence)| *owned == depth && occurrence.id == arg.id);
-                if !supplied {
-                    occurrences.push((
-                        depth,
-                        Occurrence {
-                            id: arg.id,
-                            value: Some(OsString::from(default)),
-                            index: None,
-                        },
-                    ));
+        for frame in &mut self.frames {
+            for (slot, arg) in frame.spec.args.iter().enumerate() {
+                if let Some(default) = arg.default
+                    && frame.first[slot].is_none()
+                {
+                    frame.occurrences.push((self.capture)(BorrowedOccurrence {
+                        id: arg.id,
+                        value: Some(Cow::Borrowed(OsStr::new(default))),
+                        index: None,
+                    }));
                 }
             }
         }
         Ok(())
-    }
-
-    /// Distributes the occurrences to the commands that own them and builds the tree.
-    fn into_tree(self) -> Result<Parsed, Outcome> {
-        let mut buckets: Vec<Vec<Occurrence>> = self.frames.iter().map(|_| Vec::new()).collect();
-        for (depth, occurrence) in self.occurrences {
-            if let Some(bucket) = buckets.get_mut(depth) {
-                bucket.push(occurrence);
-            }
-        }
-        let mut tree: Option<Parsed> = None;
-        for (frame, bucket) in self.frames.iter().zip(buckets).rev() {
-            tree = Some(Parsed {
-                name: frame.name,
-                matches: Matches::new(bucket),
-                sub: tree.take().map(Box::new),
-            });
-        }
-        tree.ok_or_else(|| Outcome::Usage(declaration("no command was parsed".to_owned())))
     }
 }
 
@@ -581,25 +756,25 @@ fn legal_names(arg: &Arg) -> Vec<String> {
 /// The part of `token` after its first `=`, in the native encoding. `None` when there is
 /// no `=`, or on a platform that gives no safe way to split a native string.
 #[cfg(unix)]
-fn after_equals(token: &OsStr) -> Option<OsString> {
+fn after_equals(token: &OsStr) -> Option<Cow<'_, OsStr>> {
     use std::os::unix::ffi::OsStrExt;
 
     let bytes = token.as_bytes();
     let at = bytes.iter().position(|byte| *byte == b'=')?;
-    Some(OsStr::from_bytes(&bytes[at + 1..]).to_owned())
+    Some(Cow::Borrowed(OsStr::from_bytes(&bytes[at + 1..])))
 }
 
 #[cfg(windows)]
-fn after_equals(token: &OsStr) -> Option<OsString> {
+fn after_equals(token: &OsStr) -> Option<Cow<'_, OsStr>> {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
     let units: Vec<u16> = token.encode_wide().collect();
     let at = units.iter().position(|unit| *unit == u16::from(b'='))?;
-    Some(OsString::from_wide(&units[at + 1..]))
+    Some(Cow::Owned(OsString::from_wide(&units[at + 1..])))
 }
 
 #[cfg(not(any(unix, windows)))]
-fn after_equals(_: &OsStr) -> Option<OsString> {
+fn after_equals(_: &OsStr) -> Option<Cow<'_, OsStr>> {
     None
 }
 
@@ -609,31 +784,31 @@ fn is_flag_like(token: &OsStr) -> bool {
     bytes.len() > 1 && bytes[0] == b'-'
 }
 
-/// The depth of the command that declares `id`, as a relation written at `depth` names
-/// it: that command itself, or else the first command from the root that declares it.
-fn declared_at(frames: &[Frame<'_>], depth: usize, id: &str) -> Option<usize> {
-    let declares = |frame: &Frame<'_>| frame.spec.args.iter().any(|arg| arg.id == id);
-    if frames.get(depth).is_some_and(declares) {
-        return Some(depth);
+/// Resolve relations locally, then in path order starting at the root.
+fn resolve<O>(frames: &[Frame<'_, O>], depth: usize, id: &str) -> Option<(usize, usize)> {
+    let key = Key::Id(id);
+    if let Some(slot) = frames[depth].locate(key) {
+        return Some((depth, slot));
     }
-    frames.iter().position(declares)
+    frames
+        .iter()
+        .enumerate()
+        .find_map(|(i, f)| f.locate(key).map(|slot| (i, slot)))
 }
 
-/// Checks the relations among the supplied arguments, returning the first refusal. An
-/// identifier belongs to the command that declares it, so equal identifiers in two
-/// commands on the path stay apart.
-fn validate(frames: &[Frame<'_>], present: &[(usize, &str)]) -> Result<(), UsageKind> {
+fn validate<O>(frames: &[Frame<'_, O>]) -> Result<(), UsageKind> {
     let supplied = |depth: usize, id: &str| {
-        declared_at(frames, depth, id).is_some_and(|owner| present.contains(&(owner, id)))
+        resolve(frames, depth, id).is_some_and(|(owner, slot)| frames[owner].first[slot].is_some())
     };
     let display_of = |depth: usize, id: &str| {
-        declared_at(frames, depth, id)
-            .and_then(|owner| frames[owner].spec.args.iter().find(|arg| arg.id == id))
-            .map_or_else(|| id.to_owned(), Arg::display)
+        resolve(frames, depth, id).map_or_else(
+            || id.to_owned(),
+            |(owner, slot)| frames[owner].spec.args[slot].display(),
+        )
     };
     for (depth, frame) in frames.iter().enumerate() {
-        for arg in &frame.spec.args {
-            if !present.contains(&(depth, arg.id)) {
+        for (slot, arg) in frame.spec.args.iter().enumerate() {
+            if frame.first[slot].is_none() {
                 continue;
             }
             for conflicting in arg.conflicts {
@@ -656,8 +831,8 @@ fn validate(frames: &[Frame<'_>], present: &[(usize, &str)]) -> Result<(), Usage
         }
     }
     for (depth, frame) in frames.iter().enumerate() {
-        for arg in &frame.spec.args {
-            if !present.contains(&(depth, arg.id)) {
+        for (slot, arg) in frame.spec.args.iter().enumerate() {
+            if frame.first[slot].is_none() {
                 continue;
             }
             for required in arg.requires {
@@ -672,12 +847,12 @@ fn validate(frames: &[Frame<'_>], present: &[(usize, &str)]) -> Result<(), Usage
     }
     let mut missing = Vec::new();
     for (depth, frame) in frames.iter().enumerate() {
-        for arg in &frame.spec.args {
+        for (slot, arg) in frame.spec.args.iter().enumerate() {
             let needed = arg.required
                 || arg
                     .required_unless
                     .is_some_and(|other| !supplied(depth, other));
-            if needed && !present.contains(&(depth, arg.id)) {
+            if needed && frame.first[slot].is_none() {
                 missing.push(arg.display());
             }
         }

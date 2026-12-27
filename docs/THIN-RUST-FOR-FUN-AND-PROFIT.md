@@ -139,8 +139,8 @@ command tree.
 portable example. The others were not compiled or run for this guide.
 
 - Parse arguments that never came from a process: build the `OsString`
-  slice in memory and call `parse_spec`, as a WebAssembly module or a test
-  does.
+  slice in memory and prepare the declaration. Use `parse` for an owned
+  tree or `parse_borrowed` while the arguments stay alive.
 - Parse the commands of a chat bot, a shell inside an application or a
   configuration line. The caller splits the line into tokens.
 - Generate documentation for a command tree by walking a `Spec` and its
@@ -185,6 +185,9 @@ example. The others were not compiled or run for this guide.
 
 **Pairs with.** `thin-rust-error`, whose visitor reads the code and the
 fields of a refusal.
+
+Feed a parser from `decoded_bytes`. Compact a disposable input with
+`decode_in_place` when a separate destination would cost too much.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
 
@@ -343,6 +346,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
 back.
 
+Hash independent borrowed slices with `Sha256::digest_many`. Use
+`finalize_reset_array` to start a new message on the same path.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
 
 ### `thin-rust-sha3`
@@ -425,11 +431,13 @@ the compressed graph files of that workspace. The offset of every refusal, the
 form without the standard library and the safe forms of its copy and hash loops
 were added here.
 
-**Alternative uses.** The first was compiled and run as the crate's portable
-example. The others were not compiled or run for this guide.
+**Alternative uses.** The crate's portable example exercises the first two.
+The others were not compiled or run for this guide.
 
-- Read a compressed upload in a browser as it arrives: give each part to
+- Read a compressed upload in a browser as it arrives. Give each part to
   `GzipDecoder::feed` and stop at the limit.
+- Append records to one gzip file with `gzip::append_member`. Keep one
+  `Deflater` and call `gzip::try_reserve` before each record.
 - Compare two texts by how well one helps to compress the other: take the
   lengths of `deflate::compress` for each and for both together.
 - Keep one compressed file for one content: the bytes hold no time and no

@@ -125,15 +125,10 @@ fn clean(rejected: &[u8; LANES]) -> bool {
     rejected.iter().fold(0, |any, &lane| any | lane) == 0
 }
 
-/// Validate before allocating or touching the destination. The iterator
-/// borrows the checked pairs and packs only the bytes its caller needs.
+/// Check length first, then return the first invalid digit by byte offset.
 #[inline]
-fn decoded_bytes<const ANY_CASE: bool>(
-    text: &str,
-) -> Result<impl ExactSizeIterator<Item = u8> + '_, HexError> {
-    let digits = text.as_bytes();
-    let (pairs, odd) = digits.as_chunks::<2>();
-    if !odd.is_empty() {
+fn validate<const ANY_CASE: bool>(digits: &[u8]) -> Result<(), HexError> {
+    if !digits.len().is_multiple_of(2) {
         return Err(HexError::OddLength { len: digits.len() });
     }
     let (chunks, tail) = digits.as_chunks::<LANES>();
@@ -153,16 +148,77 @@ fn decoded_bytes<const ANY_CASE: bool>(
         }
     }
 
+    Ok(())
+}
+
+#[inline]
+fn pack(pair: [u8; 2]) -> u8 {
     // ASCII digits carry their value in the low nibble. Letters in
     // either case have bit 6 set and low nibbles 1..=6, so add nine. Both
     // digits of a pair are valued in one 16-bit lane, the high digit in the
     // low byte, because SSE2 multiplies 16-bit lanes and not bytes.
-    Ok(pairs.iter().map(|&pair| {
-        let pair = u16::from_le_bytes(pair);
-        let values = (pair & 0x0f0f) + ((pair >> 6) & 0x0101) * 9;
-        let [byte, _] = ((values << 4) | (values >> 8)).to_le_bytes();
-        byte
-    }))
+    let pair = u16::from_le_bytes(pair);
+    let values = (pair & 0x0f0f) + ((pair >> 6) & 0x0101) * 9;
+    let [byte, _] = ((values << 4) | (values >> 8)).to_le_bytes();
+    byte
+}
+
+#[inline]
+fn checked_pairs<const ANY_CASE: bool>(
+    text: &str,
+) -> Result<impl ExactSizeIterator<Item = u8> + '_, HexError> {
+    let digits = text.as_bytes();
+    validate::<ANY_CASE>(digits)?;
+    Ok(digits.as_chunks::<2>().0.iter().copied().map(pack))
+}
+
+/// Validate all digits of either case and borrow them as decoded bytes.
+/// Use the iterator's length to reserve storage before reading. No allocation.
+///
+/// # Errors
+/// Returns [`HexError::OddLength`] before [`HexError::InvalidDigit`].
+/// The latter identifies the first invalid byte.
+pub fn decoded_bytes(text: &str) -> Result<impl ExactSizeIterator<Item = u8> + '_, HexError> {
+    checked_pairs::<true>(text)
+}
+
+/// Validate lowercase digits and borrow them as in [`decoded_bytes`].
+///
+/// # Errors
+/// As in [`decoded_bytes`], with uppercase letters also invalid.
+pub fn decoded_bytes_canonical(
+    text: &str,
+) -> Result<impl ExactSizeIterator<Item = u8> + '_, HexError> {
+    checked_pairs::<false>(text)
+}
+
+fn compact<const ANY_CASE: bool>(digits: &mut [u8]) -> Result<&[u8], HexError> {
+    validate::<ANY_CASE>(digits)?;
+    let len = digits.len() / 2;
+    // The write index never advances past the pair just read.
+    for i in 0..len {
+        digits[i] = pack([digits[2 * i], digits[2 * i + 1]]);
+    }
+    Ok(&digits[..len])
+}
+
+/// Replace the first half of `digits` with the decoded bytes of either
+/// case and return that prefix. The second half stays intact. No allocation.
+///
+/// # Errors
+/// Returns [`HexError::OddLength`] before [`HexError::InvalidDigit`], which
+/// identifies the first invalid byte. Either error leaves every byte intact.
+pub fn decode_in_place(digits: &mut [u8]) -> Result<&[u8], HexError> {
+    compact::<true>(digits)
+}
+
+/// Decode lowercase digits in place as in [`decode_in_place`].
+///
+/// # Errors
+/// As in [`decode_in_place`], with uppercase letters also invalid.
+/// On refusal the entire input stays intact.
+pub fn decode_canonical_in_place(digits: &mut [u8]) -> Result<&[u8], HexError> {
+    compact::<false>(digits)
 }
 
 /// Locate the first rejected digit only on failure, leaving the success
@@ -194,7 +250,7 @@ fn bad_digit(index: usize, chunk: &[u8; LANES], rejected: &[u8; LANES]) -> HexEr
 /// assert_eq!(decoded_len("00f"), Err(HexError::OddLength { len: 3 }));
 /// ```
 pub fn decoded_len(text: &str) -> Result<usize, HexError> {
-    Ok(decoded_bytes::<true>(text)?.len())
+    Ok(decoded_bytes(text)?.len())
 }
 
 /// Reads base16 text of either case into the start of `output` and returns
@@ -250,7 +306,7 @@ pub fn decode_canonical_to_slice(text: &str, output: &mut [u8]) -> Result<usize,
 }
 
 fn read_to_slice<const ANY_CASE: bool>(text: &str, output: &mut [u8]) -> Result<usize, HexError> {
-    let bytes = decoded_bytes::<ANY_CASE>(text)?;
+    let bytes = checked_pairs::<ANY_CASE>(text)?;
     let needed = bytes.len();
     if output.len() < needed {
         return Err(HexError::OutputTooShort {
@@ -285,7 +341,7 @@ fn read_to_slice<const ANY_CASE: bool>(text: &str, output: &mut [u8]) -> Result<
 /// ```
 #[cfg(feature = "std")]
 pub fn decode(text: &str) -> Result<Vec<u8>, HexError> {
-    Ok(decoded_bytes::<true>(text)?.collect())
+    Ok(decoded_bytes(text)?.collect())
 }
 
 /// Reads canonical lowercase base16 text into bytes: [`decode`] refusing
@@ -306,7 +362,7 @@ pub fn decode(text: &str) -> Result<Vec<u8>, HexError> {
 /// ```
 #[cfg(feature = "std")]
 pub fn decode_canonical(text: &str) -> Result<Vec<u8>, HexError> {
-    Ok(decoded_bytes::<false>(text)?.collect())
+    Ok(decoded_bytes_canonical(text)?.collect())
 }
 
 /// The 64-digit reader: every chunk classified first, the accumulator folded

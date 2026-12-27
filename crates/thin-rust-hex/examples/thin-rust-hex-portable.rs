@@ -59,6 +59,12 @@ fn main() {
     );
     assert_eq!(bytes, [0x0f, 0xa0]);
 
+    let mut digits = *b"0fA0";
+    assert!(thin_rust_hex::decode_canonical_in_place(&mut digits).is_err());
+    assert_eq!(
+        thin_rust_hex::decode_in_place(&mut digits),
+        Ok(bytes.as_slice())
+    );
     paths_agree();
     assert_eq!(
         HexBackend::Wasm32Simd128.is_available(),
