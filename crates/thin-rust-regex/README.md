@@ -3,9 +3,10 @@
 
 # thin-rust-regex
 
-Regular expressions over UTF-8 text with Unicode 16.0 properties. The time of a
-search grows linearly with the text for every pattern, so no pattern makes the
-engine run away. A match is the leftmost one. At the same start an earlier
+Regular expressions over UTF-8 text with Unicode 16.0 properties. The time of one
+search grows linearly with the text for every pattern. A walk over all matches is one
+search for each match, and the section on [bounds](#bounds) shows how to limit it.
+A match is the leftmost one. At the same start an earlier
 alternative wins, and each repetition prefers more or fewer rounds as it is
 written.
 
@@ -117,8 +118,18 @@ binary property, or one of `Any`, `ASCII` and `Assigned`. With `=` or `:` it tak
 value: `gc`, `sc`, `scx`, `age`, `gcb`, `wb` or `sb` and their long names, as in
 `\p{Script_Extensions=Greek}` and `\p{Age:6.0}`. An age holds the characters of
 earlier releases too. Case, spaces, `_`, `-` and a leading `is` do not count in a
-name. Every alias of the Unicode data is known. The surrogates are no characters, so
-`\p{Cs}` matches nothing.
+name. The names are those of the Unicode data, long and short, with these exceptions,
+which are refused:
+
+- `Composition_Exclusion`, `Full_Composition_Exclusion`,
+  `Changes_When_NFKC_Casefolded`, the four properties `Expands_On_NFC`,
+  `Expands_On_NFD`, `Expands_On_NFKC` and `Expands_On_NFKD`, `kEH_NoMirror` and
+  `kEH_NoRotate`.
+- The age `Unassigned`.
+- The values of `gcb` and `wb` that hold no character: `E_Base`, `E_Base_GAZ`,
+  `E_Modifier` and `Glue_After_Zwj`.
+
+The surrogates are no characters, so `\p{Cs}` matches nothing.
 
 ### Sets
 
@@ -135,8 +146,11 @@ name. Every alias of the Unicode data is known. The surrogates are no characters
 - The ASCII classes are `alnum`, `alpha`, `ascii`, `blank`, `cntrl`, `digit`,
   `graph`, `lower`, `print`, `punct`, `space`, `upper`, `word` and `xdigit`.
 - An operator takes everything on its left as one operand. `^` negates the result.
-- `]` stands for itself as the first member, also after an operator. `-` stands for
-  itself as the first or last member.
+- `]` stands for itself as the first member, also after `^` or an operator.
+- `-` stands for itself as the first or last member, after a range or a set and before
+  `[`, as in `[a-c-e]`, `[\d-z]` and `[a-[x]]`.
+- An operator needs a member on its left. In the first position, also after `^` or
+  another operator, its two characters stand for themselves, as in `[&&a]`.
 - Every escape for a character or a set works in a set. A condition does not.
 - With `i`, a set is folded before its complement is taken, as in `[^a]` and `\P{Lu}`.
 - A set may be empty, as `[^\s\S]`, and then matches nothing.
@@ -200,17 +214,49 @@ Both errors implement `StructuredError` of `thin-rust-error`.
   `RegexBuilder::size_limit`, 10 MiB at first. The parser spends at most 32 MiB on
   the source, the nodes and the sets. Both count the sizes of the target, so a
   pattern near a limit can pass on a 32-bit target and not on a 64-bit one.
-- **One search.** A program has one instruction for each character or set, two for
-  each group and at most two for each `*`, `+`, `?` or `|`, and one for the end. A
-  count writes out its operand. A search over `n` bytes takes at most
-  `I * (n + 2) + 1` steps for `I` instructions. A program with more offsets of groups
-  than one pass holds repeats the search for each block of them.
-- **All matches.** Each match of an iterator is a search of its own. A pattern whose
-  first alternative reads on to the end and fails, as `[^z]*z|a` on a run of `a`,
-  takes quadratic time for all matches together.
+- **Instructions.** A program has at most one instruction for each character, set or
+  condition, two for each numbered group, one for each `|`, `+`, `?` and `*`, one more
+  for a `*` whose operand can match the empty text, and one for the end. Alternatives
+  of single characters are one set. `x{n,m}` counts as `n` times `x` and `m - n` times
+  `x?`, and `x{n,}` as `n` times `x` with one `+`, or as `x*` for zero.
+- **One search.** `try_is_match` takes at most `I * (n + 2) + 1` steps for `I`
+  instructions and a text of `n` bytes. The other searches do the same work without
+  counting it, and may walk over the text once more before. A program with more offsets
+  of groups than one pass holds repeats the search for each block of them.
+- **All matches.** Each match of an iterator, of `split` and of a replacement is a
+  search of its own, so the time for all of them can reach the number of matches times
+  the length of the text. With `[^z]*z|a` on a run of `a` it does, because each search
+  reads on to the end.
 - **A shared budget.** `try_is_match` draws on `MatchLimits`, which bounds the steps
   over many searches and the states at one time. It refuses with `MatchLimit` where
-  the next step does not fit.
+  the next step does not fit. The walks draw on no budget of their own. A caller that
+  takes patterns or texts from outside charges the rest of the text before each match:
+
+```rust
+use thin_rust_regex::{MatchLimit, MatchLimits, Regex};
+
+fn count(pattern: &Regex, text: &str, limits: &mut MatchLimits) -> Result<usize, MatchLimit> {
+    let mut matches = pattern.find_iter(text);
+    let (mut at, mut found) = (0, 0);
+    loop {
+        limits.admit((text.len() - at) as u64 + 1, 1)?;
+        let Some(next) = matches.next() else {
+            return Ok(found);
+        };
+        at = next.end();
+        found += 1;
+    }
+}
+
+let text = "a".repeat(1_000);
+let mut limits = MatchLimits { steps: 100_000, states: 1 };
+assert_eq!(count(&Regex::new("a+").unwrap(), &text, &mut limits), Ok(1));
+assert!(count(&Regex::new("[^z]*z|a").unwrap(), &text, &mut limits).is_err());
+```
+
+Such a step stands for at most a fixed multiple of the instructions of the program,
+which `RegexBuilder::size_limit` bounds. `splitn` and `replacen` bound the number of
+matches instead.
 
 ## License
 

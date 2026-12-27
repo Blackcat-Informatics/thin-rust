@@ -724,10 +724,10 @@ preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
 **What it is.** Regular expressions over UTF-8 text with Unicode 16.0 properties:
 search, groups, splitting and replacement, and the syntax tree of a pattern.
 
-**Why use it.** The time of a search grows linearly with the text for every pattern,
-so a pattern from outside cannot stall the program. Limits bound the size of a
-program and the steps of a search, and each malformed pattern is refused with the
-byte at fault. The crate works without the standard library and contains no unsafe
+**Why use it.** The time of one search grows linearly with the text for every pattern.
+A walk over all matches is one search for each, and the caller bounds it by charging
+`MatchLimits` before each match. Limits bound the size of a program and the steps of
+`try_is_match`, and each malformed pattern is refused with the byte at fault. The crate works without the standard library and contains no unsafe
 code. It carries tables from Unicode data, so a copy keeps the notice of the
 Unicode License as well.
 

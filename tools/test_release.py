@@ -152,6 +152,10 @@ class ReleaseChecks(unittest.TestCase):
             (root / name).write_bytes(b"b")
             with self.assertRaisesRegex(SystemExit, "missing or differs"):
                 verify_data(root)
+            for other in ("provenance/a.json", "tools/unicode/../a.txt"):
+                record.write_text(json.dumps({"data": {other: "0" * 64}}))
+                with self.assertRaisesRegex(SystemExit, "is not in tools/unicode"):
+                    verify_data(root)
             record.write_text("{}")
             with self.assertRaisesRegex(SystemExit, "no inventory records"):
                 verify_data(root)

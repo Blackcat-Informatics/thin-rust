@@ -130,7 +130,7 @@ are those of the benchmark.
 - **Compilation** loses: it executes 2 to 7 % more instructions than the crate of
   origin. In six runs on the native host its time was between 4 % less and 9 % more,
   and for the pattern `\w+` up to 17 % more. The nodes of the syntax tree have the same
-  size, and the allocations are equal in number and size. The difference is in the
+  size, and the allocations are equal in number. The difference is in the
   parser and in the construction of the nodes.
 - **Placement.** The native figures come from builds that align functions to 64 bytes
   and blocks to 32, for both crates. Without these two flags the place of a short loop

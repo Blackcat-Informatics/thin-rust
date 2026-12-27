@@ -146,6 +146,12 @@ fn sets_and_their_operators() {
         ("[^]a]", "]ab", Some((2, 3))),
         ("[-a]+", "a-", Some((0, 2))),
         ("[a-]+", "a-", Some((0, 2))),
+        ("[a-c-e]+", "d-be", Some((1, 4))),
+        (r"[\d-z]+", "a1-z", Some((1, 4))),
+        ("[a-[x]]+", "ba-x", Some((1, 4))),
+        ("[&&a]+", "b&a", Some((1, 3))),
+        ("[^&&a]+", "&ab", Some((2, 3))),
+        ("[a&&&&a&]+", "&a", Some((1, 2))),
         ("[a^]+", "^a", Some((0, 2))),
         (r"[\]\-\\]+", r"a]-\", Some((1, 4))),
         (r"[\x41-\x{43}\n]+", "ABC\n", Some((0, 4))),
@@ -331,7 +337,8 @@ fn a_size_refusal_names_the_limit() {
         Regex::new(nested).unwrap_err(),
         Error::CompiledTooBig(10 << 20)
     );
-    let long = "a".repeat((32 << 20) + 1);
+    // Each `\w` charges its ranges.
+    let long = r"\w".repeat(6_000);
     assert_eq!(
         Regex::new(&long).unwrap_err(),
         Error::CompiledTooBig(32 << 20)

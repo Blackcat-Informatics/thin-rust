@@ -164,6 +164,10 @@ def verify_data(root):
     recorded = {}
     for record in sorted((root / "provenance").glob("*.json")):
         for name, digest in json.loads(record.read_bytes()).get("data", {}).items():
+            require(
+                name.startswith(f"{DATA}/") and ".." not in name.split("/"),
+                f"{record}: {name} is not in {DATA}",
+            )
             path = root / name
             require(
                 path.is_file()
