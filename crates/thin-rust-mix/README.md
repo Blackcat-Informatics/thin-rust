@@ -46,6 +46,8 @@ assert_eq!(KEY, splitmix64_finalize(42));
 | `signed_unit_next`, `signed_unit_step` | Draw such a number from the first or the second stream |
 | `signed_unit_nonzero`, `signed_unit_next_nonzero`, `signed_unit_step_nonzero` | The same, with a number of the caller in place of zero |
 | `lcg64_next` | Advances a linear congruential generator with the multiplier of MMIX |
+| `splitmix64_at(seed, index)` | The counter stream at a zero-based index |
+| `fill_splitmix64`, `fill_signed_unit`, `fill_signed_unit_nonzero` | Advance the counter once per output slot and fill it directly |
 | `GOLDEN_GAMMA`, `LCG64_MULTIPLIER`, `LCG64_MMIX_INCREMENT` | The constants |
 
 The counter of `SplitMix64` and its increment are from Steele, Lea and Flood,
@@ -69,7 +71,7 @@ passwords from the operating system.
 
 ## Cost
 
-A few arithmetic instructions for each call. No operation allocates, fails or
+A few arithmetic instructions per draw. No operation allocates, fails or
 panics. [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
 
 ## License

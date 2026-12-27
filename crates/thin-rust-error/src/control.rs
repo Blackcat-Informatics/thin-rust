@@ -183,6 +183,10 @@ impl<'error, V: ControlledVisitor<'error>> ErrorVisitor<'error> for Adapter<'_, 
         self.deliver(false, true, ControlledVisitor::end_record);
     }
 
+    fn is_skipping(&self) -> bool {
+        self.skipped != 0
+    }
+
     fn is_stopped(&self) -> bool {
         self.stopped
     }

@@ -32,6 +32,10 @@ Only the `std` items allocate, and each allocation has one reason.
 
 ## Opt-in
 
+Use `visit_list` for an exact-size iterator and `visit_record` for a
+temporary view. Both test `is_skipping` after the opening event and
+balance a skipped field before continuing.
+
 - `inspect` with a `ControlledVisitor` ends a visit at `Flow::Stop` and
   drops a list or record at `Flow::Skip`.
 - A hand-written `visit` may test `ErrorVisitor::is_stopped` before an
@@ -54,12 +58,10 @@ payload.
 
 ## Trade-offs
 
-An `ErrorVisitor` cannot skip or fail, and it receives every field unless
-it overrides `is_stopped`. One that does override it sees no end for a
-list or record open at the stop. `ControlledVisitor` adds two tests and a
-match on the answer per event. `Flow::Skip` on a list drops its entries
-but the producer still computes each one. A producer that ignores `is_stopped` still
-runs to its end after a stop, with every later event dropped, so its work
-is bounded by its field count and not by the consumer. `IoFailure`
-captures the message of an opaque I/O error once, when it is built, which
-allocates outside inspection.
+A producer can ask `is_skipping` once at a compound field. The call
+saves one draw per skipped list entry or the entire record callback.
+In a list of 128 entries followed by a scalar, `visit_list` draws zero
+entries on a skip and still supplies the scalar. An eager producer can
+compute all 128 entries. The adapter filters its events in either case.
+A stop permits the producer to return without balancing its open fields.
+`IoFailure` captures opaque text when built, outside inspection.

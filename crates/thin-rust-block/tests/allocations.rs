@@ -28,7 +28,10 @@ fn every_operation_allocates_nothing() {
         buffer.finish(&[7; 8], |whole| {
             black_box(whole);
         });
-        fork.clear();
+        fork.try_finish_within(64, &[7; 8], |whole| {
+            black_box(whole);
+        })
+        .unwrap();
 
         let mut block = SecretBytes::<64>::new();
         if pad(&mut block[..], black_box(60), &[7; 8]) {

@@ -178,9 +178,12 @@ fn native_io_cause(original: &std::io::Error) -> Option<&NativeIoCause> {
 impl StructuredError for std::io::Error {
     fn visit<'error>(&'error self, visitor: &mut dyn ErrorVisitor<'error>) {
         visitor.variant("std-io");
-        visitor.begin_record(Some("kind"), "std-io-kind");
-        visit_io_kind_fields(self.kind(), visitor);
-        visitor.end_record();
+        crate::visit_record(visitor, Some("kind"), "std-io-kind", |visitor| {
+            visit_io_kind_fields(self.kind(), visitor);
+        });
+        if visitor.is_stopped() {
+            return;
+        }
         visitor.value(
             Some("raw_os_error"),
             self.raw_os_error().map_or(ErrorValue::Absent, |code| {

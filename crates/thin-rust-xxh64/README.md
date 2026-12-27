@@ -67,6 +67,12 @@ when it is dropped. Give it no secrets.
 
 [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
 
+## Reusing a prefix
+
+Call `state.finish_with(suffix)` to read the hash of the absorbed prefix
+and a final slice. The prefix can take more updates or serve another suffix.
+Complete stripes and the remaining tail after a boundary stripe stay borrowed.
+
 ## License
 
 `MIT OR Apache-2.0 OR MulanPSL-2.0`. The three complete license texts

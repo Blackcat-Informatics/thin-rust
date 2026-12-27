@@ -3,7 +3,7 @@
 
 # Optimizing with `thin-rust-mix`
 
-Each function is a few arithmetic instructions on one word. See the
+Each draw uses a few arithmetic instructions on one word. See the
 [README](README.md) for the items.
 
 ## Automatic
@@ -11,9 +11,18 @@ Each function is a few arithmetic instructions on one word. See the
 - The state of `splitmix64_next` is a counter, so one draw need not wait for the
   mixing of the last. The processor overlaps the draws of a loop, and the
   compiler can put several in one vector.
-- Every function can be evaluated at compile time.
+- The scalar and indexed draws can be evaluated at compile time.
 
 ## Opt-in
+
+Use `splitmix64_at(seed, index)` for a position in the counter stream.
+The work is constant even at the last index. The distinct single-word
+mapping `splitmix64_step(index)` uses the index itself as its input.
+Use `fill_splitmix64`, `fill_signed_unit` or `fill_signed_unit_nonzero`
+for contiguous output. Direct floating point output saves eight bytes of
+temporary word storage per draw when replacing a staged word array.
+The fills have the same sequence and storage cost as a scalar loop
+writing directly into the final slice.
 
 - Draw a word for an index with `splitmix64_step`. The words can then be made
   in any order and by several workers.

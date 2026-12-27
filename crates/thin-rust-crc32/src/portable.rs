@@ -13,7 +13,7 @@ use crate::POLYNOMIAL;
     clippy::cast_possible_truncation,
     reason = "the term x^32 is left out of the reflected form"
 )]
-const REFLECTED: u32 = (POLYNOMIAL as u32).reverse_bits();
+pub(crate) const REFLECTED: u32 = (POLYNOMIAL as u32).reverse_bits();
 
 /// `TABLES[0][b]` is the register after one byte `b` from a zero register;
 /// `TABLES[k][b]` is the effect of `b` followed by `k` zero bytes.

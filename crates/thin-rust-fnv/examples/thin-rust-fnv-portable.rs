@@ -35,6 +35,11 @@ fn main() {
     // A published value.
     assert_eq!(fnv1a64(b"foobar"), 0x8594_4171_f739_67e8);
 
+    let mut out = [0];
+    let names: &[&[u8]] = &[b"start", b"stop"];
+    assert!(thin_rust_fnv::fold_many(BASIS, names, &mut out).is_err());
+    assert_eq!(out, [0]);
+
     assert_eq!(command("start"), Some(1));
     assert_eq!(command("stop"), Some(2));
     assert_eq!(command("restart"), None);
