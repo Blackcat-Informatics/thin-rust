@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-deflate"
 description = "DEFLATE (RFC 1951) and gzip (RFC 1952): a push-based decoder with typed refusals and an output limit, and a deterministic encoder"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

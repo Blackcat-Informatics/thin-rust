@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod members;
 mod reference;
 mod refusals;
 mod round_trips;
