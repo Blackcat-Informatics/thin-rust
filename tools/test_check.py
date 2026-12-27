@@ -68,6 +68,22 @@ class CrateGuides(unittest.TestCase):
                 self.refused(reason)
 
 
+class LicensePolicy(unittest.TestCase):
+    def test_only_a_named_crate_states_the_terms_of_unicode_tables(self):
+        inherited = {"workspace": True}
+        path = Path("Cargo.toml")
+        check.check_license(path, "thin-rust-a", inherited)
+        check.check_license(path, "thin-rust-regex", check.TABLES)
+        for name, stated, reason in (
+            ("thin-rust-a", check.TABLES, "inherit package.license"),
+            ("thin-rust-a", check.CODE, "inherit package.license"),
+            ("thin-rust-regex", inherited, "AND Unicode-3.0"),
+        ):
+            with self.subTest(name=name, stated=stated):
+                with self.assertRaisesRegex(SystemExit, reason):
+                    check.check_license(path, name, stated)
+
+
 class UnsafePolicy(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

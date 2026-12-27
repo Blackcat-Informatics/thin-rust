@@ -1,0 +1,61 @@
+{
+  "crate": "thin-rust-regex",
+  "version": "0.1.0",
+  "license": "(MIT OR Apache-2.0 OR MulanPSL-2.0) AND Unicode-3.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe, directory crates/regex. Parts: the public interface from src/lib.rs; the parser from src/parser.rs; the sets of characters from src/class.rs; the compiler from src/compile.rs; the choice and the ways of a search from src/plan.rs and src/pike.rs; the lookup of properties and folds from src/unicode.rs; the forms of the generated tables from src/unicode/tables.rs and src/blocks.rs; the cases of tests/ordered.rs; the passages of README.md and OPTIMIZATIONS.md that hold for this crate. tools/unicode_tables.py takes the rules of the tables from crates/lex/examples/gen_unicode_tables.rs and crates/rdf-core/examples/gen_unicode_blocks.rs at the same revision. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. Four parts are written anew and are not moved: the test for characters that need an escape with the two escape functions, in src/quote.rs; the simplification of a repetition and the types of the syntax tree, in src/tree.rs; and the error texts for an unclosed group and an unclosed class, in src/messages.rs. tests/syntax.rs, tests/linear.rs, tests/allocations.rs, tests/structured_errors.rs, benches/thin-rust-regex-baseline.rs, examples/thin-rust-regex-portable.rs and Cargo.toml are new. README.md and OPTIMIZATIONS.md are offered under CC-BY-4.0. The tables derive from the data files of Unicode 16.0.0 and are also under Unicode-3.0, whose text is LICENSE-UNICODE.",
+  "review": "Origin review at the donor revision. src/class.rs, src/compile.rs, src/lib.rs, src/parser.rs, src/pike.rs, src/plan.rs, src/unicode.rs and tests/ordered.rs carry the license choice MIT OR Apache-2.0 OR MulanPSL-2.0 and no copyright line of their own; the notice of the donor crate, licenses/NOTICE.txt, states the copyright of Blackcat Informatics Inc. in its first-party code, and the files here carry that notice. src/blocks.rs, src/unicode/tables.rs and the two generators carry both statements themselves. The revision history of each file shows one author. A search of each for porting markers and for other copyright notices finds none but that of Unicode, Inc. on the two tables. Consulted by the donor's author: regex-syntax 0.8.11, src/hir/mod.rs, src/ast/mod.rs, src/parser.rs and src/error.rs; regex 1.13.1, src/regex/string.rs and its test data. The crate is an independent implementation: the parser method, the compiler, the searches, their plans, the tests and the tables are the donor's own. The four parts named in the origin follow regex-syntax closely in the donor; they stay there and are written anew here. No source of either package was read for this review or for the move. The donor's PROVENANCE.md names the public documents behind the syntax, the character properties and the methods: the documented syntax of the regex package, Unicode Technical Standard 18, Unicode Standard Annexes 24 and 44, and four publications, doi 10.1145/3704837, 10.1145/3776710, 10.1145/3656431 and 10.1145/3632934. Not moved: src/hir.rs, and in src/parser.rs the functions meta, escape and escape_into, the lines that simplify a repetition, and the two error texts. Changes after the move. The moved files use the names of src/tree.rs, the core and alloc libraries in place of std, thin-rust-error for the visit of an error and thin-rust-hex for hexadecimal digits. Lints carry reasons and three accessors carry must_use. tests/ordered.rs changes the name of the crate and its lint attributes, and forbids unsafe code. Every row of the generated tables equals the donor's; the headers and the documentation of the two files differ.",
+  "files": {
+    "Cargo.toml.orig": "f5b18f916987c140b8fb89d91b555a035cbc72bb205bbb8cda87c8d15ffb251c",
+    "OPTIMIZATIONS.md": "e3fd33b016579aa80639748545c3c3dfee9eb3af05555d3ea297417ca071a354",
+    "README.md": "ab0c3c9e3d2b661c76c1ebebbe09e5d7f1d1f27461a4560cbedd8198fb1277d0",
+    "benches/thin-rust-regex-baseline.rs": "b9d6781cf6bd57389cfffc40ea53e55a9cb73140a831a60173af3d4dcb5d335c",
+    "examples/thin-rust-regex-portable.rs": "89ab37ddf8388853468c6e35ce289fe4b0fc39e3fe616093a386b012edd54e1f",
+    "src/blocks.rs": "312ef78c74960f10dfaa9207f6b7d8977dd7c5810793ceaf4dad6dcd1c86cb1a",
+    "src/class.rs": "6071f05852d05b87747757142abcc6589ed9aae4c8e05d974c5e549d42c97432",
+    "src/compile.rs": "e9fc7f17f929121bb07c996f562fecaa99ebcaa980e78b30f89f22a93aa6a55b",
+    "src/lib.rs": "0ecc017fd5e09649ced2e281620a4f0dcdd86e4edeec1d84b987633c2ed26ffd",
+    "src/messages.rs": "80b699876574972732b7b6b0badd9ebc7d95253da4c79e83f9fc9914dfa4f336",
+    "src/parser.rs": "6900952bd3f10dbcf1956088ae61fb9e9e32ea020b9619fa3ad2c14c83fb82c5",
+    "src/pike.rs": "7cfd9786e75bf3b81f7c8acfa250d7caf4a29dc420de16bcb91d10f42b6b5b9c",
+    "src/plan.rs": "b2640e9bbcb68abcee605aaa6ef5c541a01fbefa146206aa4d5909bb4a4674f4",
+    "src/quote.rs": "fbc099a27f7edb9f5599a9282204d88c5714d2521485e738c2ffab9c1403c7e4",
+    "src/tree.rs": "c12536e889930152d23a303e784b1c7d288beccd7d44662fc00ba0bec61b636c",
+    "src/unicode/tables.rs": "5c7dcafff24ff6d2fe3e5eabc570e388d782956342ec9c82e6be898573c568da",
+    "src/unicode.rs": "5810c7b2e858733d5c2327035662e5255fc4f58243808ef45bc245d3bb6416f3",
+    "tests/allocations.rs": "3707656018508863563b9cb16c3a883b7e2686aca8a4726b72dadbece61bbb76",
+    "tests/linear.rs": "1a6fc38a41fff80ca72b6a6c0a4860295866fcf76c9616c8cd02bc667db3cd05",
+    "tests/ordered.rs": "b6ef9441d9a51a8dd37409f8e1059d81c0509a31f5beebde54cccf24b964bbb4",
+    "tests/structured_errors.rs": "d45df797d7d1c19d361511d62b1b8a4fbc480d97ee6a96fe44f0fdde1508218a",
+    "tests/syntax.rs": "64826b8c7ade59282c814b774df2a9900e3b28c24430e8956d8533459821e2a4"
+  },
+  "generated": {
+    "src/blocks.rs": "License: Unicode-3.0, copyright Unicode, Inc., in addition to the code terms. Release 16.0.0. Generator: tools/unicode_tables.py, Python standard library and rustfmt. Inputs, each equal to the file served under https://www.unicode.org/Public/16.0.0/ucd/ and recorded with its digest under data: Blocks.txt.",
+    "src/unicode/tables.rs": "License: Unicode-3.0, copyright Unicode, Inc., in addition to the code terms. Release 16.0.0. Generator: tools/unicode_tables.py, Python standard library and rustfmt. Inputs, each equal to the file served under https://www.unicode.org/Public/16.0.0/ucd/ and recorded with its digest under data: CaseFolding.txt, DerivedAge.txt, DerivedCoreProperties.txt, GraphemeBreakProperty.txt, PropList.txt, PropertyAliases.txt, PropertyValueAliases.txt, ScriptExtensions.txt, Scripts.txt, SentenceBreakProperty.txt, UnicodeData.txt, WordBreakProperty.txt, emoji-data.txt."
+  },
+  "data": {
+    "tools/unicode/16.0.0/Blocks.txt": "f3907b395d410f1b97342292ca6bc83dd12eb4b205f2a0c48efdef99e517d7b0",
+    "tools/unicode/16.0.0/CaseFolding.txt": "6f1f9c588eb4a5c718d9e8f93b782685e5c7fec872cf05e8e6878053599e09bb",
+    "tools/unicode/16.0.0/DerivedAge.txt": "60caa81b99a4dfb0bc5d38440d323073e3f356f46f9ca7869da848cd0715408b",
+    "tools/unicode/16.0.0/DerivedCoreProperties.txt": "39d35161f2954497f69e08bdb9e701493f476a3d30222de20028feda36c1dabd",
+    "tools/unicode/16.0.0/GraphemeBreakProperty.txt": "c29360bd6f7132811d701d29069541e827eb44bfc4c8fbde8c370d6982689dc1",
+    "tools/unicode/16.0.0/PropList.txt": "53d614508e2a0b2305a8aa21cd60d993de9326cdf65993660dfcce4503548583",
+    "tools/unicode/16.0.0/PropertyAliases.txt": "33a9f2266ad6b8e8de05c0ea3dfac411ac62cf8839ff1c94057471e4c5f6a2b3",
+    "tools/unicode/16.0.0/PropertyValueAliases.txt": "440fd3e5460b9bfe31da67b6f923992e1989d31fe2ed91e091c4b8f8e2620bf9",
+    "tools/unicode/16.0.0/ScriptExtensions.txt": "049117ce26b9769fe2749b06eef51a50a89faef4a97764dd2d81daa715980700",
+    "tools/unicode/16.0.0/Scripts.txt": "9e88f0a677df47311106340be8ede2ecdacd9c1c931831218d2be6d5508e0039",
+    "tools/unicode/16.0.0/SentenceBreakProperty.txt": "20aab5eca3842c7a27cc6756d74488a4a5f744c8dca2948ec1128f26a60d1f79",
+    "tools/unicode/16.0.0/UnicodeData.txt": "ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f",
+    "tools/unicode/16.0.0/WordBreakProperty.txt": "476464e71a4b7b779b8ba7c5671f4338fea77da8e6b6b05fb82b3fdd14603779",
+    "tools/unicode/16.0.0/emoji-data.txt": "f1365a5173eee18e1f98b240cdc492e84a25f1ce7e0c9d1094eb29c41a22696a"
+  },
+  "dependencies": {
+    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
+    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
+    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
+    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
+    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
+    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+  }
+}

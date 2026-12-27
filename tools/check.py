@@ -15,7 +15,18 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
-from provenance import CODE, DOCS, LICENSES, require, spdx, verify_sources
+from provenance import (
+    CODE,
+    DOCS,
+    LICENSES,
+    TABLES,
+    package_license,
+    require,
+    source_license,
+    spdx,
+    verify_data,
+    verify_sources,
+)
 
 
 def git_files(*args):
@@ -47,10 +58,11 @@ def staged():
             ["git", "checkout-index", "--all", f"--prefix={root}/"], check=True
         )
         staged_sources(Path(root))
+        data = verify_data(Path(root))
         prose = []
         for relative in files:
             path = Path(root) / relative
-            if str(relative) in LICENSES or path.is_symlink() or not path.exists():
+            if str(relative) in LICENSES or str(relative) in data or path.is_symlink() or not path.exists():
                 continue
             if path.suffix == ".png":
                 with path.open("rb") as image:
@@ -462,6 +474,17 @@ def check_imports(paths):
             )
 
 
+def check_license(path, name, stated):
+    """Require the terms of the workspace, or those of a crate with Unicode tables."""
+    if package_license(name) == TABLES:
+        require(stated == TABLES, f"{path}: state package.license as {TABLES}")
+    else:
+        require(
+            stated == {"workspace": True},
+            f"{path}: inherit package.license from the workspace",
+        )
+
+
 SECTIONS = ("Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
 OPTIMIZE = "docs/HOW_TO_OPTIMIZE.md"
 USES = "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md"
@@ -541,7 +564,8 @@ def workspace():
             and path.parent.parent == Path.cwd() / "crates",
             f"{name}: expected a thin-rust package under crates/",
         )
-        for key in ("license", "edition", "rust-version", "repository", "publish"):
+        check_license(path, name, data["package"].get("license"))
+        for key in ("edition", "rust-version", "repository", "publish"):
             require(
                 data["package"].get(key) == {"workspace": True},
                 f"{path}: inherit package.{key} from the workspace",
@@ -598,6 +622,15 @@ def main():
             path for path in map(Path.absolute, files) if path.is_relative_to(root)
         )
         verify_sources(pkg, sources)
+    verify_data(Path.cwd())
+    licenses = {
+        path.absolute(): source_license(name, path.absolute().relative_to(root).as_posix())
+        for name, root in (
+            (name, Path(pkg["manifest_path"]).parent) for name, pkg in packages.items()
+        )
+        for path in files
+        if path.absolute().is_relative_to(root)
+    }
     for path in files:
         if not path.is_file():
             continue
@@ -615,7 +648,7 @@ def main():
             ".yml",
             ".yaml",
         ) or path.name in ("pre-commit", "Makefile"):
-            spdx(path, path.read_bytes(), CODE)
+            spdx(path, path.read_bytes(), licenses.get(path.absolute(), CODE))
         if path.suffix == ".rs":
             require(
                 any(

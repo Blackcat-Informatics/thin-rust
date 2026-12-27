@@ -20,7 +20,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from check import workspace
-from provenance import CODE, DOCS, TEXTS, inventory, require, spdx
+from provenance import (
+    DOCS,
+    inventory,
+    package_license,
+    package_texts,
+    require,
+    source_license,
+    spdx,
+)
 
 
 def identity(packages, name, publish):
@@ -51,7 +59,7 @@ def check_cargo(manifest, lock, packages, name, dependencies):
     require(
         pkg["name"] == name
         and pkg["version"] == expected["version"]
-        and pkg.get("license") == CODE
+        and pkg.get("license") == package_license(name)
         and pkg.get("rust-version") == "1.101.0",
         "incorrect packaged identity, license or Rust version",
     )
@@ -152,7 +160,7 @@ def verify_archive(archive, packages, name, files, dependencies):
         name,
         dependencies,
     )
-    for path, digest in TEXTS.items():
+    for path, digest in package_texts(name).items():
         require(
             path in contents
             and hashlib.sha256(contents.pop(path)).hexdigest() == digest,
@@ -171,7 +179,7 @@ def verify_archive(archive, packages, name, files, dependencies):
             path.endswith((".rs", ".md")) or path == "Cargo.toml.orig",
             f"{path}: unexpected file type in base crate",
         )
-        spdx(path, data, DOCS if path.endswith(".md") else CODE)
+        spdx(path, data, DOCS if path.endswith(".md") else source_license(name, path))
 
 
 def fetch(url):

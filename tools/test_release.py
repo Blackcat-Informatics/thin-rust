@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from check import staged_sources
-from provenance import CODE, TEXTS, inventory
+from provenance import CODE, TABLES, TEXTS, inventory, verify_data
 from release import (
     cutoff,
     fetch,
@@ -90,6 +90,71 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_reviewed_library(self):
         self.verify()
+
+    def carry_tables(self, tables):
+        """Turn the sample into the archive of a crate with Unicode tables."""
+        for path in tables:
+            self.files[path] = f"// SPDX-License-Identifier: {TABLES}\n".encode()
+            self.review["files"][path] = hashlib.sha256(self.files[path]).hexdigest()
+        self.files["LICENSE-UNICODE"] = Path("LICENSES/Unicode-3.0.txt").read_bytes()
+        manifest = self.files["Cargo.toml"].decode()
+        self.files["Cargo.toml"] = manifest.replace(CODE, TABLES).encode()
+        self.review |= {
+            "license": TABLES,
+            "generated": dict.fromkeys(tables, "Unicode data"),
+            "data": {"tools/unicode/a.txt": "0" * 64},
+        }
+
+    def test_a_crate_with_unicode_tables_ships_their_terms(self):
+        tables = ("src/tables.rs",)
+        with patch.dict("provenance.UNICODE_TABLES", {self.name: tables}):
+            with self.assertRaisesRegex(SystemExit, "wrong package, version or license"):
+                self.verify()
+            self.carry_tables(tables)
+            self.verify()
+            text = self.files.pop("LICENSE-UNICODE")
+            with self.assertRaisesRegex(SystemExit, "LICENSE-UNICODE: missing or changed"):
+                self.verify()
+            self.files["LICENSE-UNICODE"] = text
+            for field in ("data", "generated"):
+                with self.subTest(field=field):
+                    saved, self.review[field] = self.review[field], {}
+                    with self.assertRaisesRegex(SystemExit, "records its data files"):
+                        self.verify()
+                    self.review[field] = saved
+            path = tables[0]
+            self.files[path] = f"// SPDX-License-Identifier: {CODE}\n".encode()
+            self.review["files"][path] = hashlib.sha256(self.files[path]).hexdigest()
+            with self.assertRaisesRegex(SystemExit, "tables.rs: expected one SPDX header"):
+                self.verify()
+
+    def test_no_other_crate_takes_the_terms_of_unicode_tables(self):
+        self.carry_tables(("src/tables.rs",))
+        with self.assertRaisesRegex(SystemExit, "wrong package, version or license"):
+            self.verify()
+        self.review["license"] = CODE
+        with self.assertRaisesRegex(SystemExit, "records its data files"):
+            self.verify()
+        del self.review["data"]
+        with self.assertRaisesRegex(SystemExit, "incorrect packaged identity, license"):
+            self.verify()
+
+    def test_tracked_data_matches_an_inventory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder in ("provenance", "tools/unicode"):
+                (root / folder).mkdir(parents=True)
+            name = "tools/unicode/a.txt"
+            record = root / "provenance/a.json"
+            record.write_text(json.dumps({"data": {name: hashlib.sha256(b"a").hexdigest()}}))
+            (root / name).write_bytes(b"a")
+            self.assertEqual(set(verify_data(root)), {name})
+            (root / name).write_bytes(b"b")
+            with self.assertRaisesRegex(SystemExit, "missing or differs"):
+                verify_data(root)
+            record.write_text("{}")
+            with self.assertRaisesRegex(SystemExit, "no inventory records"):
+                verify_data(root)
 
     def test_a_release_needs_the_archive_of_its_rehearsal(self):
         self.verify()

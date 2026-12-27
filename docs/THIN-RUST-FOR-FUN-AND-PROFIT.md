@@ -42,6 +42,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Hash or send several fields without a doubt about where one ends | [`thin-rust-frame`](#thin-rust-frame) |
 | Compare two sets of rows that change all the time, in any order | [`thin-rust-multiset`](#thin-rust-multiset) |
 | Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
+| Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -717,6 +718,45 @@ preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
 
 **Performance page.**
 [OPTIMIZATIONS](../crates/thin-rust-ed25519/OPTIMIZATIONS.md)
+
+### `thin-rust-regex`
+
+**What it is.** Regular expressions over UTF-8 text with Unicode 16.0 properties:
+search, groups, splitting and replacement, and the syntax tree of a pattern.
+
+**Why use it.** The time of a search grows linearly with the text for every pattern,
+so a pattern from outside cannot stall the program. Limits bound the size of a
+program and the steps of a search, and each malformed pattern is refused with the
+byte at fault. The crate works without the standard library and contains no unsafe
+code. It carries tables from Unicode data, so a copy keeps the notice of the
+Unicode License as well.
+
+**Where it came from.** PurRDF's `purrdf-regex`, where the pattern facets of XML
+Schema and the functions of XPath use it. The quoting of text, the types of the
+syntax tree, the simplification of a repetition and two error texts are written for
+this crate.
+
+**Alternative uses.** The first two were compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Run the pattern of a user on a server: set `RegexBuilder::size_limit` and give each
+  request its own `MatchLimits` for `try_is_match`. The caller chooses the limits and
+  reports the refusal.
+- Mark the place of a mistake in a field for patterns: `Error::offset` gives the byte.
+  The caller draws the mark.
+- Translate a pattern to another dialect: walk the tree of `Parser::parse`, where
+  modes, escapes and set operations are already resolved. The caller writes the other
+  syntax.
+- Make texts that match a pattern for a test: walk the same tree and choose a branch, a
+  count and a character of `Class::ranges` at each node. The caller supplies the
+  choices, for example from `thin-rust-mix`.
+- List the characters of a general category or a block with `unicode::CATEGORIES` and
+  `unicode::lookup`.
+
+**Pairs with.** `thin-rust-error`, which reads the fields of a refusal, and
+`thin-rust-args`, whose values often hold a pattern.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-regex/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 
