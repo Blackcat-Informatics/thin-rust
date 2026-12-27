@@ -4,3 +4,4 @@
 //! The published vectors, as files of `thin_rust_testkit::vectors`.
 
 pub(crate) mod cavp;
+pub(crate) mod rfc8452;

@@ -51,3 +51,7 @@ keys! {
     /// A GCM key.
     Gcm = GcmKey, gcm_new, gcm;
 }
+keys! {
+    /// A GCM-SIV key.
+    Siv = SivKey, siv_new, siv;
+}

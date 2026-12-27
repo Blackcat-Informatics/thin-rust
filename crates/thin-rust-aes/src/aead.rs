@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The public type: the limits, the refusals and the comparison of tags.
+//! The two public types: the limits, the refusals and the comparison of tags.
 
 use core::fmt;
 use core::hint::black_box;
 
-use crate::kernel::Gcm;
+use crate::kernel::{Gcm, Siv};
 use crate::{Backend, BackendUnavailable, Error, KEY_LEN, NONCE_LEN, TAG_LEN};
 
 /// A limit in bytes, or the longest slice of a target that cannot hold so many.
@@ -165,9 +165,30 @@ pub struct Aes256Gcm(Gcm);
 // Section 5.2.1.1: at most 2³⁹ − 256 bits of text and 2⁶⁴ − 1 bits of data.
 aead!(Aes256Gcm, Gcm, (1 << 36) - 32, (1 << 61) - 1);
 
+/// AES-256 in GCM-SIV, RFC 8452, with a nonce of 96 bits and a tag of 128 bits.
+///
+/// Two messages under one nonce show whether they are equal and nothing else about
+/// their texts. Sealing passes over the text twice, and every message expands a key
+/// of its own.
+///
+/// ```
+/// use thin_rust_aes::{Aes256GcmSiv, Error};
+///
+/// let cipher = Aes256GcmSiv::new(&[7; 32]);
+/// let mut text = *b"pay 5 to Ada";
+/// let tag = cipher.encrypt_in_place_detached(&[1; 12], b"", &mut text)?;
+/// cipher.decrypt_in_place_detached(&[1; 12], b"", &mut text, &tag)?;
+/// assert_eq!(text, *b"pay 5 to Ada");
+/// # Ok::<(), Error>(())
+/// ```
+pub struct Aes256GcmSiv(Siv);
+
+// Section 6: P_MAX and A_MAX are 2³⁶ bytes.
+aead!(Aes256GcmSiv, Siv, 1 << 36, 1 << 36);
+
 #[cfg(test)]
 mod tests {
-    use super::{Aes256Gcm, check, limit};
+    use super::{Aes256Gcm, Aes256GcmSiv, check, limit};
     use crate::Error;
 
     /// The limits are those of the specifications, and one byte more is refused.
@@ -175,12 +196,18 @@ mod tests {
     fn lengths_beyond_the_limits_are_refused() {
         assert_eq!(Aes256Gcm::P_MAX, limit(68_719_476_704));
         assert_eq!(Aes256Gcm::A_MAX, limit(2_305_843_009_213_693_951));
-        let (a_max, p_max) = (Aes256Gcm::A_MAX, Aes256Gcm::P_MAX);
-        assert_eq!(check(a_max, a_max, p_max, p_max), Ok(()));
-        #[cfg(target_pointer_width = "64")]
-        {
-            assert_eq!(check(a_max + 1, a_max, 0, p_max), Err(Error::Length));
-            assert_eq!(check(0, a_max, p_max + 1, p_max), Err(Error::Length));
+        assert_eq!(Aes256GcmSiv::P_MAX, limit(68_719_476_736));
+        assert_eq!(Aes256GcmSiv::A_MAX, limit(68_719_476_736));
+        for (a_max, p_max) in [
+            (Aes256Gcm::A_MAX, Aes256Gcm::P_MAX),
+            (Aes256GcmSiv::A_MAX, Aes256GcmSiv::P_MAX),
+        ] {
+            assert_eq!(check(a_max, a_max, p_max, p_max), Ok(()));
+            #[cfg(target_pointer_width = "64")]
+            {
+                assert_eq!(check(a_max + 1, a_max, 0, p_max), Err(Error::Length));
+                assert_eq!(check(0, a_max, p_max + 1, p_max), Err(Error::Length));
+            }
         }
     }
 }

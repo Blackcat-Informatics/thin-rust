@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The published vectors of GCM, on every backend of this processor.
+//! The published vectors of both modes, on every backend of this processor.
 
 #![forbid(unsafe_code)]
 
 mod vectors;
 
-use thin_rust_aes::{Aes256Gcm, Backend, Error};
+use thin_rust_aes::{Aes256Gcm, Aes256GcmSiv, Backend, Error};
 use thin_rust_testkit::vectors::{EMPTY_FIELD, VectorFile};
 use vectors::cavp::CAVP;
+use vectors::rfc8452::RFC_8452;
 
 const BACKENDS: [Backend; 4] = [
     Backend::Portable,
@@ -71,4 +72,9 @@ macro_rules! check {
 #[test]
 fn the_validation_vectors_of_gcm_hold() {
     check!(Aes256Gcm, CAVP, 100);
+}
+
+#[test]
+fn the_vectors_of_rfc_8452_hold() {
+    check!(Aes256GcmSiv, RFC_8452, 26);
 }
