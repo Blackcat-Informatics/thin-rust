@@ -17,7 +17,9 @@ and inherit the metadata and lints in
 the [workspace](../Cargo.toml). Include a README, the three complete code
 license texts at the crate root and the reviewed source. A package can
 use relative symlinks to the root license texts. Verify their contents in
-the archive. Keep separately licensed data outside the crate.
+the archive. Keep separately licensed data outside the crate. A crate with
+[tables from Unicode data](../LICENSING.md#generated-tables-from-unicode-data)
+states its own license expression and adds `LICENSE-UNICODE`.
 
 Check the original files against the [provenance requirements](../PROVENANCE.md#library-contributions).
 Create `provenance/<crate>.json` with the first contribution. The local
@@ -26,12 +28,13 @@ hook and CI check the file against the checkout before release.
 | Field | Required value |
 | --- | --- |
 | `crate`, `version` | Package name and version as strings |
-| `license` | The exact [code license expression](../LICENSING.md#code) |
+| `license` | The exact [code license expression](../LICENSING.md#code), or that of a crate with [tables from Unicode data](../LICENSING.md#generated-tables-from-unicode-data) |
 | `origin` | For moved source, the donor repository, revision and paths. For rewritten source, the authorship and approved references. Evidence of rights in both cases |
 | `review` | The review record for those claims |
 | `files` | An object mapping each reviewed archive path to its lowercase SHA-256 digest |
 | `unshipped` | An optional object mapping each reviewed package file excluded from the archive to its lowercase SHA-256 digest, including excluded tests and benchmarks |
 | `generated` | An object mapping each generated source path to evidence of its inputs, terms and generator. Use `{}` when there are none. |
+| `data` | For a crate with tables from Unicode data, an object mapping each tracked data file, by its path in the repository, to its lowercase SHA-256 digest. Absent for every other crate |
 | `dependencies` | An object mapping direct and transitive crate names to verified archive digests. Use `{}` for a leaf. Add each dependency's SHA-256 digest when published. Release checks require an exact match to the packaged lockfile. |
 
 Use paths relative to the package root. List `Cargo.toml.orig` with the

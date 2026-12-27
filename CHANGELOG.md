@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
+  expressions, where one search takes time linear in the text, and read the resolved
+  syntax tree of a pattern.
 - Add raw process reports, fallible windows, separate resize counts and checked
   resident memory readings in `thin-rust-alloc-probe` 0.1.1. Closing a process
   window now includes both halves of each admitted resize.
