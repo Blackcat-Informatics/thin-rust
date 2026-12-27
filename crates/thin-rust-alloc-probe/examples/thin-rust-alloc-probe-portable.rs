@@ -21,6 +21,7 @@ fn main() {
     assert_eq!(measured.retained_bytes, i64::from(BYTES));
 
     let window = CurrentThreadWindow::open();
+    assert!(CurrentThreadWindow::try_open().is_err());
     let total: u64 = buffer.iter().map(|byte| u64::from(*byte)).sum();
     let measured = window.close();
     assert_eq!(black_box(total), 0);
