@@ -31,6 +31,8 @@
   in `thin-rust-blake3` 0.1.1.
 - Add checked slices, borrowed frame parts, fallible labelled writes and
   single-pass text framing in `thin-rust-frame` 0.1.1.
+- `thin-rust-multiset` 0.1.1 — Check population changes for whole slices
+  and check order for borrowed streams and slices with fallible sinks.
 
 - Establish the project goals, origin rule and licensing policy.
 - Add workspace checks, documentation builds and a per-crate release workflow.

@@ -28,12 +28,20 @@ fn every_operation_allocates_nothing() {
         set.remove(members[0]),
         Multiset256::default().remove(members[0]),
     ];
+    set.insert_slice(black_box(&members)).expect("add three");
+    set.remove_slice(black_box(&members)).expect("remove three");
     let parts = (black_box(*set.sum()), black_box(set.population()));
     let mut taken = 0;
     set.accounting_preimage_with(ROWS, &mut |part| taken += black_box(part).len());
     sorted_preimage_with(ROWS, black_box(members), &mut |part| {
         taken += black_box(part).len();
     });
+    let mut accept = |part: &[u8]| {
+        taken += black_box(part).len();
+        Ok::<_, ()>(())
+    };
+    thin_rust_multiset::try_sorted_preimage_with(ROWS, &members, &mut accept).expect("ordered");
+    thin_rust_multiset::try_sorted_slice_with(ROWS, &members, accept).expect("ordered");
     assert_eq!(window.close(), Measurement::default());
     assert!(inserted.iter().all(Result::is_ok));
     assert_eq!(
@@ -41,5 +49,5 @@ fn every_operation_allocates_nothing() {
         [true, true, true, false]
     );
     assert_eq!(parts, ([4; 32], 2));
-    assert_eq!(taken, (23 + 48) + (23 + 96 + 16));
+    assert_eq!(taken, (23 + 48) + 3 * (23 + 96 + 16));
 }

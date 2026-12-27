@@ -628,6 +628,10 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-frame`, which holds the `Domain` type, and
 `thin-rust-sha2` for the digests of the rows.
 
+Apply a group of changes with `insert_slice` or `remove_slice`. Send
+sorted members to a fallible writer with `try_sorted_preimage_with`.
+Use `try_sorted_slice_with` to refuse a descending pair before writing.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-multiset/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`

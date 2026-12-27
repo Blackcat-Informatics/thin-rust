@@ -7,7 +7,10 @@
 
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 use thin_rust_frame::Domain;
-use thin_rust_multiset::{Multiset256, MultisetError, sorted_preimage_with};
+use thin_rust_multiset::{
+    Multiset256, MultisetError, SortedError, sorted_preimage_with, try_sorted_preimage_with,
+    try_sorted_slice_with,
+};
 
 const ROWS: Domain = Domain::new(b"example/rows/v1");
 
@@ -121,6 +124,89 @@ fn the_sorted_preimage_separates_multisets_with_one_sum() {
 #[should_panic(expected = "ascending order")]
 fn a_debug_build_refuses_members_out_of_order() {
     sorted_preimage_with(ROWS, [[2; 32], [1; 32]], &mut |_| {});
+}
+
+#[test]
+fn slice_updates_propagate_carries_and_check_the_whole_population_first() {
+    let mut one = [0; 32];
+    one[0] = 1;
+    let members = [[0xff; 32], one, one, [0; 32]];
+    let mut sum = Multiset256::default();
+    for n in 0..=members.len() {
+        let part = &members[..n];
+        sum.insert_slice(part).expect("the slice fits");
+        assert_eq!(sum, total(part));
+        sum.remove_slice(part).expect("all members are present");
+        assert_eq!(sum, Multiset256::default());
+    }
+    let before = Multiset256::from_parts(one, u128::MAX - 3);
+    let mut full = before;
+    assert_eq!(
+        full.insert_slice(&members),
+        Err(MultisetError::Overflow {
+            before: u128::MAX - 3,
+            added: 4,
+        })
+    );
+    assert_eq!(full, before);
+    let before = Multiset256::from_parts(one, 3);
+    let mut few = before;
+    assert_eq!(
+        few.remove_slice(&members),
+        Err(MultisetError::Underflow {
+            before: 3,
+            removed: 4,
+        })
+    );
+    assert_eq!(few, before);
+
+    // A stored partial sum can have a zero count and nonzero bytes.
+    let partial = Multiset256::from_parts(one, 0);
+    sum.combine(partial).expect("zero population change");
+    assert_eq!(sum, partial);
+    sum.subtract(partial).expect("zero population change");
+    assert_eq!(sum, Multiset256::default());
+}
+
+#[test]
+fn checked_order_controls_which_prefix_reaches_the_sink() {
+    let members = [[1; 32], [2; 32], [2; 32], [0; 32], [1; 32]];
+    for n in 0..=3 {
+        let prefix = &members[..n];
+        let expected = identity(prefix);
+        let mut bytes = Vec::new();
+        try_sorted_slice_with(ROWS, prefix, |part| {
+            bytes.extend_from_slice(part);
+            Ok::<_, ()>(())
+        })
+        .expect("ordered");
+        assert_eq!(bytes, expected);
+        bytes.clear();
+        try_sorted_preimage_with(ROWS, prefix, |part| {
+            bytes.extend_from_slice(part);
+            Ok::<_, ()>(())
+        })
+        .expect("ordered");
+        assert_eq!(bytes, expected);
+    }
+    let error = Err(SortedError::Descending { index: 3 });
+    let mut bytes = Vec::new();
+    let mut write = |part: &[u8]| {
+        bytes.extend_from_slice(part);
+        Ok::<_, ()>(())
+    };
+    assert_eq!(try_sorted_slice_with(ROWS, &members, &mut write), error);
+    assert_eq!(try_sorted_preimage_with(ROWS, &members, write), error);
+    let complete = identity(&members[..3]);
+    assert_eq!(bytes, complete[..complete.len() - 16]);
+
+    let mut calls = 0;
+    let result = try_sorted_preimage_with(ROWS, &members, |_| {
+        calls += 1;
+        if calls == 4 { Err("closed") } else { Ok(()) }
+    });
+    assert_eq!(result, Err(SortedError::Sink("closed")));
+    assert_eq!(calls, 4);
 }
 
 /// The code and the integer fields of one refusal, in order.
