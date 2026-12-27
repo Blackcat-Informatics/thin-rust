@@ -3,27 +3,27 @@
 
 # Optimizing with `thin-rust-aes`
 
-This version holds the portable block cipher and has no public operation, so
-it states no measurement.
+This version has the portable form alone and states no measurement.
 
 ## Automatic
 
-- The cipher works on eight blocks in one pass, as bit planes. A pass costs the same
-  for one block and for eight.
+- The cipher works on sixteen blocks in one pass, as bit planes, and on up to four in a
+  pass of its own at the end of a text.
+- The hash takes one product of integers for each block, without a table.
 
 ## Opt-in
 
-- There is no choice to make.
+- Make a key once and use it for many messages. `new` expands the key.
 
 ## Maximum throughput
 
-- Not measured: no public operation reaches the cipher.
+- Not measured.
 
 ## Minimum memory
 
-- No operation allocates. An expanded key takes 960 bytes.
+- No operation allocates.
 
 ## Trade-offs
 
-- The planes hold no table that secret bytes index, so the time does not depend on
-  them. A table would take fewer operations for a single block.
+- Nothing is looked up at a place that depends on secret bytes. A table would take
+  fewer operations and show the bytes through the cache.

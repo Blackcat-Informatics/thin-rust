@@ -20,43 +20,18 @@
 //! of rows `r`, `r+1`, `r+2` and `r+3` in one column. Between `R⁻ᵏ` and `Rᵏ` it
 //! takes the byte of row `r+j` from the column `j k` further on, in every row
 //! alike. That is one rotation of the plane and one inside its fields. The keys
-//! are stored as `R⁻ᵏ(K)`, and `R¹⁴ = R²` puts the last state right.
+//! are stored as `R⁻ᵏ(K)`. The last round has no `MixColumns`, so `R¹⁴ = R²` puts
+//! the state right before its key.
 
 use core::array::from_fn;
-use core::ops::{BitAnd, BitXor};
 
 use thin_rust_block::SecretArray;
-
-/// The words of a plane.
-const LANES: usize = 2;
-
-/// The number of blocks that one pass encrypts.
-pub(crate) const BATCH: usize = 4 * LANES;
 
 /// The rounds of AES with a key of 256 bits.
 const ROUNDS: usize = 14;
 
-/// One bit of every byte of a batch.
-#[derive(Clone, Copy)]
-struct Plane([u64; LANES]);
-
-impl BitXor for Plane {
-    type Output = Self;
-
-    #[inline]
-    fn bitxor(self, other: Self) -> Self {
-        Self(from_fn(|lane| self.0[lane] ^ other.0[lane]))
-    }
-}
-
-impl BitAnd for Plane {
-    type Output = Self;
-
-    #[inline]
-    fn bitand(self, other: Self) -> Self {
-        Self(from_fn(|lane| self.0[lane] & other.0[lane]))
-    }
-}
+/// The planes of `4 LANES` blocks: one word of a plane holds four of them.
+type State<const LANES: usize> = [[u64; LANES]; 8];
 
 /// The round keys as planes of four equal blocks.
 ///
@@ -76,38 +51,56 @@ impl Schedule {
                 if round > 0 && 0x63 >> bit & 1 == 1 {
                     *plane = !*plane;
                 }
-                *plane = shift_rows_back(*plane, round);
+                // The state is itself again after the last round.
+                *plane = shift_rows_back(*plane, if round == ROUNDS { 0 } else { round });
             }
         }
         Self(planes)
     }
 
-    /// Encrypts the blocks, each the little-endian number of its bytes.
+    /// Encrypts the blocks, each the little-endian number of its bytes. The work
+    /// depends on `LANES` alone.
     #[inline]
-    pub(crate) fn encrypt(&self, blocks: &mut [u128; BATCH]) {
+    pub(crate) fn encrypt<const LANES: usize>(&self, blocks: &mut [[u128; 4]; LANES]) {
         let keys = self.0.as_chunks::<8>().0;
-        let mut state = [Plane([0; LANES]); 8];
-        for (lane, blocks) in blocks.as_chunks::<4>().0.iter().enumerate() {
-            let planes = pack(&blocks.map(columns));
-            for (plane, word) in state.iter_mut().zip(planes) {
-                plane.0[lane] = word;
+        let mut state = [[0; LANES]; 8];
+        for (lane, blocks) in blocks.iter().enumerate() {
+            let words = pack(&blocks.map(columns));
+            for ((plane, word), key) in state.iter_mut().zip(words).zip(&keys[0]) {
+                plane[lane] = word ^ key;
             }
         }
-        add_key(&mut state, &keys[0]);
         for (keys, turn) in keys[1..ROUNDS].iter().zip([1, 2, 3, 0].into_iter().cycle()) {
-            state = substitute(state);
-            state = match turn {
-                0 => mix::<0>(state),
-                1 => mix::<1>(state),
-                2 => mix::<2>(state),
-                _ => mix::<3>(state),
-            };
-            add_key(&mut state, keys);
+            match turn {
+                0 => round(&mut state, keys, mix::<0>),
+                1 => round(&mut state, keys, mix::<1>),
+                2 => round(&mut state, keys, mix::<2>),
+                _ => round(&mut state, keys, mix::<3>),
+            }
         }
-        state = substitute(state);
-        add_key(&mut state, &keys[ROUNDS]);
-        for (lane, blocks) in blocks.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            *blocks = unpack(state.map(|plane| shift_rows_twice(plane.0[lane])));
+        round(&mut state, &keys[ROUNDS], |state| {
+            state.map(shift_rows_twice)
+        });
+        for (lane, blocks) in blocks.iter_mut().enumerate() {
+            *blocks = unpack(from_fn(|bit| state[bit][lane]));
+        }
+    }
+}
+
+/// `SubBytes`, a linear step and the key, on every lane.
+///
+/// The body is one loop over the lanes without a call or a branch, so the compiler
+/// puts several lanes into a vector where the target has them.
+#[inline]
+fn round<const LANES: usize>(
+    state: &mut State<LANES>,
+    keys: &[u64; 8],
+    linear: impl Fn([u64; 8]) -> [u64; 8],
+) {
+    for lane in 0..LANES {
+        let words = linear(substitute(from_fn(|bit| state[bit][lane])));
+        for bit in 0..8 {
+            state[bit][lane] = words[bit] ^ keys[bit];
         }
     }
 }
@@ -143,17 +136,12 @@ fn expand(key: &[u8; 32]) -> SecretArray<u32, 60> {
 }
 
 /// `SubWord`, on planes that hold bit `i` of byte `k` at `8 k`.
+#[expect(clippy::cast_possible_truncation, reason = "the upper half is zero")]
 fn substitute_word(word: u32) -> u32 {
+    let word = u64::from(word);
     let planes = substitute(from_fn(|bit| word >> bit & 0x0101_0101));
     let joined = planes.iter().rev().fold(0, |all, plane| all << 1 | plane);
-    joined ^ 0x6363_6363
-}
-
-#[inline]
-fn add_key(state: &mut [Plane; 8], keys: &[u64; 8]) {
-    for (plane, key) in state.iter_mut().zip(keys) {
-        *plane = *plane ^ Plane([*key; LANES]);
-    }
+    joined as u32 ^ 0x6363_6363
 }
 
 /// Puts zeros between the bytes of a word.
@@ -237,44 +225,37 @@ fn shift_rows_twice(plane: u64) -> u64 {
 /// Moves the byte that stands `ROWS` rows and `COLUMNS` columns further on to each
 /// place.
 #[inline]
-fn further<const ROWS: u32, const COLUMNS: u32>(plane: Plane) -> Plane {
-    Plane(plane.0.map(|word| {
-        let word = word.rotate_right(16 * ROWS);
-        let stay = 0x0001_0001_0001_0001 * (0xffff >> (4 * COLUMNS));
-        match COLUMNS {
-            0 => word,
-            _ => word >> (4 * COLUMNS) & stay | word << (16 - 4 * COLUMNS) & !stay,
-        }
-    }))
+const fn further<const ROWS: u32, const COLUMNS: u32>(plane: u64) -> u64 {
+    let word = plane.rotate_right(16 * ROWS);
+    let stay = 0x0001_0001_0001_0001 * (0xffff >> (4 * COLUMNS));
+    if COLUMNS == 0 {
+        word
+    } else {
+        word >> (4 * COLUMNS) & stay | word << (16 - 4 * COLUMNS) & !stay
+    }
 }
 
 /// `MixColumns` where a column goes `TURN` places on with each row.
 ///
 /// With `u = s_r + s_{r+1}`, the new row is `2 u + s_{r+1} + u_{r+2}`.
 #[inline]
-fn mix<const TURN: u32>(state: [Plane; 8]) -> [Plane; 8] {
-    let next = state.map(|plane| match TURN {
-        0 => further::<1, 0>(plane),
-        1 => further::<1, 1>(plane),
-        2 => further::<1, 2>(plane),
-        _ => further::<1, 3>(plane),
+fn mix<const TURN: u32>(state: [u64; 8]) -> [u64; 8] {
+    let next = state.map(match TURN {
+        0 => further::<1, 0>,
+        1 => further::<1, 1>,
+        2 => further::<1, 2>,
+        _ => further::<1, 3>,
     });
-    let sums: [Plane; 8] = from_fn(|bit| state[bit] ^ next[bit]);
-    from_fn(|bit| {
-        let sum = sums[bit];
-        let far = if TURN.is_multiple_of(2) {
-            further::<2, 0>(sum)
-        } else {
-            further::<2, 2>(sum)
-        };
-        let rest = next[bit] ^ far;
-        // Twice a byte moves its bits up, and bit 7 comes back as `0x1b`.
-        match bit {
-            0 => rest ^ sums[7],
-            1 | 3 | 4 => rest ^ sums[bit - 1] ^ sums[7],
-            _ => rest ^ sums[bit - 1],
-        }
-    })
+    let sums: [u64; 8] = from_fn(|bit| state[bit] ^ next[bit]);
+    let far = sums.map(if TURN.is_multiple_of(2) {
+        further::<2, 0>
+    } else {
+        further::<2, 2>
+    });
+    // Twice a byte moves its bits up, and bit 7 comes back as `0x1b`.
+    let [s0, s1, s2, s3, s4, s5, s6, s7] = sums;
+    let doubled = [s7, s0 ^ s7, s1, s2 ^ s7, s3 ^ s7, s4, s5, s6];
+    from_fn(|bit| doubled[bit] ^ next[bit] ^ far[bit])
 }
 
 /// `SubBytes` without the constant `0x63`, on planes from bit 0 to bit 7.
@@ -294,7 +275,7 @@ fn mix<const TURN: u32>(state: [Plane; 8]) -> [Plane; 8] {
 /// every byte.
 #[inline]
 #[expect(clippy::too_many_lines, reason = "one gate stands on each line")]
-fn substitute<P: Copy + BitAnd<Output = P> + BitXor<Output = P>>(planes: [P; 8]) -> [P; 8] {
+const fn substitute(planes: [u64; 8]) -> [u64; 8] {
     let [x0, x1, x2, x3, x4, x5, x6, x7] = planes;
     // The coordinates of a and b, their sums, and the squares in the norm.
     let t1 = x1 ^ x4;
@@ -425,7 +406,7 @@ pub(crate) mod tests {
 
     use thin_rust_testkit::rng::Xoshiro256;
 
-    use super::{BATCH, Schedule, expand, substitute_word};
+    use super::{Schedule, expand, substitute_word};
 
     /// The product in GF(256) by its definition, FIPS 197, section 4.2.
     fn product(a: u8, b: u8) -> u8 {
@@ -526,13 +507,13 @@ pub(crate) mod tests {
         let mut rng = Xoshiro256::from_seed(0x0061_6573);
         for _ in 0..4 {
             let key: [u8; 32] = core::array::from_fn(|_| rng.next_u64().to_le_bytes()[0]);
-            let blocks: [u128; BATCH] = core::array::from_fn(|_| {
-                u128::from(rng.next_u64()) << 64 | u128::from(rng.next_u64())
+            let blocks = [(); 3].map(|()| {
+                [(); 4].map(|()| u128::from(rng.next_u64()) << 64 | u128::from(rng.next_u64()))
             });
             let mut found = blocks;
             Schedule::new(&key).encrypt(&mut found);
-            let expected = blocks.map(|block| cipher(&key, block.to_le_bytes()));
-            assert_eq!(found.map(u128::to_le_bytes), expected);
+            let expected = blocks.map(|four| four.map(|block| cipher(&key, block.to_le_bytes())));
+            assert_eq!(found.map(|four| four.map(u128::to_le_bytes)), expected);
         }
     }
 }

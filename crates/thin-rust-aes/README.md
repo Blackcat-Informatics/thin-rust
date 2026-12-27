@@ -3,8 +3,12 @@
 
 # thin-rust-aes
 
-Authenticated encryption with AES-256. This version holds the portable block
-cipher and has no public operation.
+Authenticated encryption with AES-256 in GCM. `Aes256Gcm` encrypts
+a buffer in place and decrypts it if its tag matches. A failed opening clears the
+buffer. This version has the portable form alone, which runs in time independent of
+the key and the text.
+
+Never use one nonce twice with a key.
 
 ## License
 

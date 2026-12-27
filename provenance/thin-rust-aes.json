@@ -2,16 +2,28 @@
   "crate": "thin-rust-aes",
   "version": "0.1.0",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
-  "origin": "Written for this repository under the rewrite procedure of PLAN.md, from specifications. FIPS 197, updated on May 9, 2023, https://doi.org/10.6028/NIST.FIPS.197-upd1, retrieved on 2026-12-27 with the SHA-256 62c86eb567f13edb8f71826e985da870b04ef6381634f303cdb16e84d47becd1 for the PDF file: sections 4 and 5 for the field, the S-box, the rounds and the key expansion, and appendices A.3 and B for the examples. Blackcat Informatics Inc. holds the copyright in the source and offers it under the three code licenses. README.md and OPTIMIZATIONS.md are offered under CC-BY-4.0.",
-  "review": "The circuit of the S-box is derived from the definition in FIPS 197: a program written for this crate searched the representations of GF(256) over GF(16) and GF(4) for the one with the fewest gates, and formed sums that occur twice once. No published circuit and no implementation of AES was read to write it. A unit test compares the circuit with the definition on every byte. The representation of the state and the rounds without ShiftRows are derived in the documentation of src/bitslice.rs. The expected values of the tests are facts published in the standard, or come from a second form of the cipher in the test module that follows the standard step by step.",
+  "origin": "Written for this repository under the rewrite procedure of PLAN.md, from specifications. FIPS 197, updated on May 9, 2023, https://doi.org/10.6028/NIST.FIPS.197-upd1, retrieved on 2026-12-27 with the SHA-256 62c86eb567f13edb8f71826e985da870b04ef6381634f303cdb16e84d47becd1 for the PDF file: sections 4 and 5 for the field, the S-box, the rounds and the key expansion, and appendices A.3 and B for the examples. NIST SP 800-38D, November 2007, https://doi.org/10.6028/NIST.SP.800-38D, retrieved on 2026-12-27 with the SHA-256 d99f3921ccebca049e7522426553aba071dae14ec3d5b6041e8c111a6cb57bba for the PDF file: sections 5 to 7 for GCM and its limits. RFC 8452, April 2019, https://www.rfc-editor.org/rfc/rfc8452.txt, retrieved on 2026-12-27 with the SHA-256 ca48ec466b401ce5d68d6d1628127a1800adcc16f2573646aaa3d7df284d3c17: section 3 for the field of POLYVAL, and appendix A for GHASH through that field and the worked example. The validation vectors of GCM are facts from the file gcmtestvectors.zip of the NIST Cryptographic Algorithm Validation Program, CAVS 14.0 of August 31, 2012, https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/cavp-testing-block-cipher-modes, retrieved on 2026-12-27 with the SHA-256 f9fc479e134cde2980b3bb7cddbcb567b2cd96fd753835243ed067699f26a023. NIST made them as a work of the United States government, which has no copyright in the United States. Blackcat Informatics Inc. holds the copyright in the source and offers it under the three code licenses. README.md and OPTIMIZATIONS.md are offered under CC-BY-4.0.",
+  "review": "The public contract was fixed before the implementation: the items, the refusals, the limits, no allocation, no environment variable and no generation of nonces or keys. No implementation of AES, GCM, GHASH, POLYVAL or GCM-SIV was read to write the crate. The circuit of the S-box is derived from the definition in FIPS 197: a program written for this crate searched the representations of GF(256) over GF(16) and GF(4) for the one with the fewest gates, and formed sums that occur twice once. No published circuit was read. A unit test compares the circuit with the definition on every byte. The representation of the state and the rounds without ShiftRows are derived in the documentation of src/bitslice.rs, and the products and the reduction of the hash in that of src/field.rs, from the polynomial that RFC 8452 states. Unit tests compare both with a second form that follows the definition step by step.",
   "files": {
-    "Cargo.toml.orig": "4f568bcd610ea9ce72ac5e89cc0ec669f3aae89dba2cd2f6a577a364b71f1c44",
-    "OPTIMIZATIONS.md": "7e29f6d96cadab6209bb01d4ba5c61ef01736e6b67bb813193a3612abe5bd75e",
-    "README.md": "39fbde6a8ba20c7216093bdd9f9e8e6ca91f9942fcdaa0e149177b6af14efe03",
-    "src/bitslice.rs": "d445d0830b0b6901d1a9c932d87111c169840e2a1ad2c8c5ce49803b06d27613",
-    "src/lib.rs": "7f56bd1300bddc03d2519bf39079e874f191f76e47321f3587eb8c2bfb25799a"
+    "Cargo.toml.orig": "950f978f0abae529d7571ec81e6c07bc540177c1d240410fa6e8f186671d9ccd",
+    "OPTIMIZATIONS.md": "500f94e7e1aaf54126c63507b96332052e77a40fbc722dc9c81f2ee9e79bf3ac",
+    "README.md": "2f08f8499af2bbcff57f31b57df793257a8decf5f749bb3346774e42b00262fd",
+    "src/aead.rs": "0fd27f7dbe4e27347fb6b88b87492014a2c625cef24140b4ad628b481889bb05",
+    "src/backend.rs": "5d3d4c405691239a30e7ea8cac30f6285b966b19e786c1ff3783269a502839d3",
+    "src/bitslice.rs": "a0ace0a99fdb55a806c4a316fd656d6c7bd9449512828fe50136062c08ba7606",
+    "src/error.rs": "394dfa3c892c267e2cda6d85f0e27ea775c463641dae5488311e0a793d1fa6db",
+    "src/field.rs": "0cb2f12675cf6eb1fc49738c507a297d9257a497c9b7f1639abcd057ce0f96d7",
+    "src/kernel.rs": "9e410dd1d30cc22949e347a644407078e538086604203ec1bce68371503b2916",
+    "src/lib.rs": "f94e60439a832be46e748bf9dfb25a99e7bfc9a086c25db7fd1bb77c57ac0dcd",
+    "src/modes.rs": "9a4fba37ff3b72d1a01081ce510868357a803a8f6adbb947b3e811c0b83d2d61",
+    "src/portable.rs": "c0643ccc4da475378c37be2a2057b4cbb9f00ba78229895d30ddecf3f801416b",
+    "tests/published_vectors.rs": "c1adf07d5b1f911f47641e859a7b9521b81a542cfe6fe7b40fd687711caee145",
+    "tests/vectors/cavp.rs": "3d2cb1cb6ff7d8759fbbaa4a88874fddcfc242410737b96118ccd49c4fbe3af5",
+    "tests/vectors/mod.rs": "745d09f319aece2472a4aca31f4dceb17f821ec84de45167da8a31ca51ae0565"
   },
-  "generated": {},
+  "generated": {
+    "tests/vectors/cavp.rs": "100 of the 750 records with a key of 256 bits, a nonce of 96 bits and a tag of 128 bits in gcmEncryptExtIV256.rsp and gcmDecrypt256.rsp, chosen by the rule in the head of the file and written one on a line by a program for this crate."
+  },
   "dependencies": {
     "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
     "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
