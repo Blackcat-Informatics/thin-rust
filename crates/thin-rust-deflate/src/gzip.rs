@@ -377,14 +377,14 @@ impl GzipDecoder {
     /// The status is [`MemberStatus::Header`] once for each member, before any
     /// byte of its content is decoded, and [`MemberStatus::End`] once after its
     /// trailer. Each comes from the call that takes the last byte of the header
-    /// or trailer, however the input is divided. A header or trailer whose
-    /// last byte a `feed` took is not reported. [`MemberProgress::consumed`]
+    /// or trailer, however the input is divided. [`MemberProgress::consumed`]
     /// then ends there: go on with the rest of `input`, or leave it. Where the
     /// input ends with a member, [`finish`](Self::finish) accepts it.
     ///
     /// Calls to this method and to `feed` can take turns on one decoder. A
     /// `feed` after `Header` decodes the content and goes on through later
-    /// members.
+    /// members. A header or trailer whose last byte a `feed` took is not
+    /// reported.
     ///
     /// ```
     /// use thin_rust_deflate::{Error, GzipDecoder, Level, MemberStatus, gzip};
