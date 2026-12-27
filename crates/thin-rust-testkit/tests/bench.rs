@@ -137,6 +137,15 @@ fn a_seeded_bootstrap_is_reproducible() {
     );
 }
 
+fn estimates_keep_the_order_of_the_original_samples() {
+    let samples = [1000.0, 1.0, 0.0, 2.0, 4.0, 2.0, 5.0, 9.0, 3.0, 7.0];
+    let estimates = Estimates::from_samples(samples.to_vec(), 2, None, 17);
+    assert_eq!(estimates.samples, samples);
+    assert_eq!((estimates.median, estimates.mad), (3.5, 2.0));
+    assert_eq!((estimates.ci_low, estimates.ci_high), (1.5, 7.0));
+    assert_eq!(estimates.outliers.high_severe, 1);
+}
+
 fn a_change_between_constant_samples_is_exact() {
     let (point, interval) = stats::bootstrap_change(&[4.0; 12], &[2.0; 12], 500, 0.95, 3);
     assert_eq!(point, 1.0);
@@ -695,6 +704,7 @@ thin_rust_testkit::harness_main!(
     a_bootstrap_of_identical_samples_is_a_point,
     a_bootstrap_of_two_values_spans_both,
     a_seeded_bootstrap_is_reproducible,
+    estimates_keep_the_order_of_the_original_samples,
     a_change_between_constant_samples_is_exact,
     verdicts_read_the_interval_against_the_noise_band,
     times_and_rates_print_with_four_significant_digits,

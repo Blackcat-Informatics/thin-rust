@@ -15,7 +15,7 @@ use crate::sponge::{Sponge, extract};
 ///
 /// [`finalize`](Self::finalize) consumes it, so that no input follows output.
 /// No method allocates or panics. A clone continues from the same message on
-/// its own. The state is overwritten by `finalize` and on drop.
+/// its own. The state is overwritten on finalization and on drop.
 ///
 /// FIPS 202 defines no other strength, and a sponge of one does not build:
 ///
@@ -24,7 +24,8 @@ use crate::sponge::{Sponge, extract};
 /// ```
 #[derive(Clone)]
 pub struct Shake<const SECURITY: usize> {
-    sponge: Sponge,
+    // The largest extendable-output rate is that of `Shake128`.
+    sponge: Sponge<168>,
 }
 
 /// `SHAKE128` computes `KECCAK[256](M || 1111, d)` (FIPS 202 §6.2).
@@ -33,6 +34,10 @@ pub type Shake128 = Shake<128>;
 pub type Shake256 = Shake<256>;
 
 impl<const SECURITY: usize> Shake<SECURITY> {
+    // FIPS 202 §6.2 and B.2 encode the suffix bits 1111 and the first bit
+    // of the padding as 0x1f.
+    const SUFFIX: u8 = 0x1f;
+
     /// The rate in bytes, the bytes that one run of the permutation takes in
     /// or gives out. Twice the security strength is reserved as capacity.
     pub const BLOCK_LEN: usize = 200 - SECURITY / 4;
@@ -64,9 +69,7 @@ impl<const SECURITY: usize> Shake<SECURITY> {
 
     /// The reader, with the absorbing state overwritten once it is copied.
     fn finish(&mut self) -> ShakeReader<SECURITY> {
-        // FIPS 202 §6.2 and B.2 encode the suffix bits 1111 and the first bit
-        // of the padding as 0x1f.
-        self.sponge.pad(Self::BLOCK_LEN, 0x1f);
+        self.sponge.pad(Self::BLOCK_LEN, Self::SUFFIX);
         let reader = ShakeReader {
             state: self.sponge.lanes.clone(),
             position: 0,
@@ -75,11 +78,20 @@ impl<const SECURITY: usize> Shake<SECURITY> {
         reader
     }
 
+    /// Writes the first `out.len()` bytes and overwrites the state, even
+    /// when `out` is empty. The next message starts empty, as with [`Self::new`].
+    /// Use [`Self::finalize`] to keep reading the same stream.
+    pub fn finalize_into_reset(&mut self, out: &mut [u8]) {
+        self.sponge.pad(Self::BLOCK_LEN, Self::SUFFIX);
+        ShakeReader::<SECURITY>::read(&mut self.sponge.lanes, 0, out);
+        self.sponge.clear();
+    }
+
     /// Writes the first `out.len()` output bytes for `data` into `out`.
     pub fn digest(data: &[u8], out: &mut [u8]) {
         let mut sponge = Self::new();
         sponge.update(data);
-        sponge.finalize().squeeze(out);
+        sponge.finalize_into_reset(out);
     }
 }
 
@@ -114,23 +126,29 @@ impl<const SECURITY: usize> ShakeReader<SECURITY> {
     /// An empty call does not advance the stream.
     #[inline]
     pub fn squeeze(&mut self, out: &mut [u8]) {
+        self.position = Self::read(&mut self.state, self.position, out);
+    }
+
+    /// Reads from the given lanes and returns the next position in the rate.
+    #[inline]
+    fn read(state: &mut [u64; LANES], mut position: usize, out: &mut [u8]) -> usize {
         // Keep the caller's fixed width visible for short sampler reads.
-        let available = Shake::<SECURITY>::BLOCK_LEN - self.position;
+        let available = Shake::<SECURITY>::BLOCK_LEN - position;
         if out.len() <= available {
-            extract(&self.state, self.position, out);
-            self.position += out.len();
-            return;
+            extract(state, position, out);
+            return position + out.len();
         }
 
         let (first, rest) = out.split_at_mut(available);
-        extract(&self.state, self.position, first);
+        extract(state, position, first);
         // Each nonempty chunk needs one permutation. A read ending exactly
         // at a rate boundary leaves the next permutation pending.
         for block in rest.chunks_mut(Shake::<SECURITY>::BLOCK_LEN) {
-            keccak_f1600(&mut self.state);
-            extract(&self.state, 0, block);
-            self.position = block.len();
+            keccak_f1600(state);
+            extract(state, 0, block);
+            position = block.len();
         }
+        position
     }
 }
 
@@ -166,6 +184,12 @@ mod tests {
             reader.squeeze(&mut out);
             copy.squeeze(&mut again);
             assert_eq!(out, again);
+            sponge.update(&[0xa5; 289][..length]);
+            sponge.finalize_into_reset(&mut again);
+            assert_eq!(out, again);
+            assert_eq!(*sponge.sponge.lanes, [0; 25]);
+            let (block, filled) = sponge.sponge.buffer.block_mut(136);
+            assert!(filled == 0 && block.iter().all(|&byte| byte == 0));
         }
     }
 

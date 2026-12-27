@@ -39,6 +39,9 @@
   and trees over the caller's workers.
 - Add `thin-rust-sha3`, the hash functions SHA3-224, SHA3-256, SHA3-384 and
   SHA3-512 and the extendable-output functions `SHAKE128` and `SHAKE256`.
+- Add `Sha3::finalize_reset` and `Shake::finalize_into_reset` in
+  `thin-rust-sha3` 0.1.1. Reduce the buffer for fixed digests and write
+  known-length SHAKE output directly into the supplied slice.
 - Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
   messages and streams.
 - Add `thin-rust-md5`, MD5 for the formats that require it, for whole messages
@@ -60,6 +63,9 @@
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.
+- Add borrowed vector iteration, reusable output and in-place shuffle in
+  `thin-rust-testkit` 0.1.1. Reduce allocations in recording, property
+  generation, replay encoding, benchmark statistics and hex dumps.
 - Let a crate state a higher requirement of another thin-rust crate than the
   workspace does, and refuse a lower one.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It

@@ -19,9 +19,12 @@ fn message(len: usize) -> Vec<u8> {
 fn hasher_splits<const OUT: usize>() {
     let rate = Sha3::<OUT>::BLOCK_LEN;
     let data = message(3 * rate + 3);
+    let mut reused = Sha3::<OUT>::new();
     for len in [0, 1, rate - 1, rate, rate + 1, 2 * rate, data.len()] {
         let data = &data[..len];
         let expected = Sha3::<OUT>::digest(data);
+        reused.update(data);
+        assert_eq!(reused.finalize_reset(), expected);
         for split in 0..=len {
             let mut hasher = Sha3::<OUT>::new();
             hasher.update(&data[..split]);
@@ -46,8 +49,21 @@ fn a_hasher_gives_the_one_shot_digest_at_every_split() {
 fn sponge_splits<const SECURITY: usize>() {
     let rate = Shake::<SECURITY>::BLOCK_LEN;
     let data = message(3 * rate + 3);
+    let mut reused = Shake::<SECURITY>::new();
     for len in [0, 1, rate - 1, rate, rate + 1, 2 * rate, data.len()] {
         let data = &data[..len];
+        let mut reference = Shake::<SECURITY>::new();
+        reference.update(data);
+        let mut stream = [0; 512];
+        reference.finalize().squeeze(&mut stream);
+        for size in [0, 1, rate - 1, rate, rate + 1, 2 * rate + 7] {
+            reused.update(data);
+            let mut bytes = [0xa5; 512];
+            let end = 1 + size;
+            reused.finalize_into_reset(&mut bytes[1..end]);
+            assert_eq!(bytes[1..end], stream[..size]);
+            assert_eq!((bytes[0], bytes[end]), (0xa5, 0xa5));
+        }
         let mut expected = [0; 64];
         Shake::<SECURITY>::digest(data, &mut expected);
         for split in 0..=len {

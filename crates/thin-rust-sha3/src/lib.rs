@@ -10,6 +10,7 @@
 //! | hash a message in parts | `new`, `update` and `finalize` of the same types |
 //! | take output of any length | [`Shake128`] and [`Shake256`], with [`Shake::digest`] |
 //! | take output in parts | [`Shake::finalize`] and [`ShakeReader::squeeze`] |
+//! | reuse storage for independent messages | [`Sha3::finalize_reset`] or [`Shake::finalize_into_reset`] |
 //!
 //! ```
 //! use thin_rust_sha3::Sha3_256;
@@ -23,9 +24,9 @@
 //! assert_eq!(hasher.finalize(), digest);
 //! ```
 //!
-//! An extendable-output function has two phases, which are two types. The
-//! sponge takes the message, and the reader that it turns into gives the
-//! output. The bytes do not depend on how they are asked for:
+//! An extendable-output function absorbs the message before giving output.
+//! Request a known length directly or turn the sponge into a reader for
+//! successive requests. Both give the same bytes.
 //!
 //! ```
 //! use thin_rust_sha3::Shake256;
@@ -70,15 +71,14 @@
 //! SHA3-512, 168 bytes for `SHAKE128` and 136 bytes for `SHAKE256`. A message
 //! of `n` bytes costs `n / rate + 1` runs, rounded down. A SHA-3 digest costs
 //! no further run. An output of `m > 0` bytes costs `(m - 1) / rate` further
-//! runs, rounded down. A hasher holds the state of 200 bytes and a buffer of
-//! 168 bytes for an incomplete block.
+//! runs, rounded down. Each absorbing state holds 200 bytes of lanes.
+//! The incomplete block takes 144 bytes for SHA-3 and 168 for SHAKE.
 //!
 //! # Secrets
 //!
-//! The state of a hasher, a sponge or a reader and the incomplete block are
-//! overwritten on drop, and a hasher and a sponge overwrite them as soon as
-//! `finalize` has read them. Each run
-//! of the permutation overwrites its workspace. The overwrite is that of
+//! Hashers, sponges and readers overwrite their state on drop. Both forms
+//! of finalization overwrite the absorbing state and incomplete block.
+//! Each run of the permutation overwrites its workspace. The overwrite is that of
 //! `thin_rust_block::SecretArray`: the array goes through `black_box` and a
 //! compiler fence follows, and `black_box` is best effort that does not bind
 //! the compiler. Copies that the compiler makes in registers or on the stack,

@@ -110,16 +110,28 @@ impl Choices {
         Self::with_source(Source::Random(Xoshiro256::from_seed(seed)), rejects_left)
     }
 
+    /// Starts the next case. Keep up to 64 KiB of draws between cases so
+    /// one long input cannot keep a large allocation alive for the run.
+    pub(crate) fn restart_random(&mut self, seed: u64, rejects_left: u32) {
+        const RETAINED_DRAWS: usize = 64 * 1024 / size_of::<Draw>();
+        if self.record.capacity() > RETAINED_DRAWS {
+            self.record = Vec::new();
+        } else {
+            self.record.clear();
+        }
+        self.source = Source::Random(Xoshiro256::from_seed(seed));
+        self.rejects_left = rejects_left;
+        self.reject_reason = None;
+    }
+
     /// Replay `bytes` (see the type's documentation for the encoding).
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Self {
-        Self::with_source(
-            Source::Bytes {
-                bytes: bytes.to_vec(),
-                next: 0,
-            },
-            REPLAY_REJECTS,
-        )
+        Self::replay_bytes(bytes.to_vec())
+    }
+
+    fn replay_bytes(bytes: Vec<u8>) -> Self {
+        Self::with_source(Source::Bytes { bytes, next: 0 }, REPLAY_REJECTS)
     }
 
     /// Replay a hexadecimal choice sequence, as printed by a failing property.
@@ -130,7 +142,7 @@ impl Choices {
     /// A character that is not a hexadecimal digit, and an odd number of
     /// digits.
     pub fn from_hex(hex: &str) -> Result<Self, HexError> {
-        Ok(Self::from_bytes(&choice_bytes(hex)?))
+        choice_bytes(hex).map(Self::replay_bytes)
     }
 
     pub(crate) fn replay_values(values: Vec<u64>, rejects_left: u32) -> Self {
@@ -295,14 +307,22 @@ impl Choices {
         self.record.iter().map(|draw| draw.value).collect()
     }
 
+    fn encoded_len(&self) -> usize {
+        self.record.iter().map(|draw| byte_width(draw.max)).sum()
+    }
+
+    fn encode(&self, mut write: impl FnMut(&[u8])) {
+        for draw in &self.record {
+            let width = byte_width(draw.max);
+            write(&draw.value.to_be_bytes()[8 - width..]);
+        }
+    }
+
     /// The record in the byte encoding [`Choices::from_bytes`] replays.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(self.record.len());
-        for draw in &self.record {
-            let width = byte_width(draw.max);
-            bytes.extend_from_slice(&draw.value.to_be_bytes()[8 - width..]);
-        }
+        let mut bytes = Vec::with_capacity(self.encoded_len());
+        self.encode(|part| bytes.extend_from_slice(part));
         bytes
     }
 
@@ -310,7 +330,19 @@ impl Choices {
     /// prints and [`Choices::from_hex`] reads.
     #[must_use]
     pub fn to_hex(&self) -> String {
-        thin_rust_hex::encode(&self.to_bytes())
+        let mut out = String::new();
+        self.write_hex(&mut out);
+        out
+    }
+
+    /// Appends the lowercase digits of [`Self::to_hex`] to `out`.
+    ///
+    /// # Panics
+    ///
+    /// If the resulting string exceeds [`isize::MAX`] bytes.
+    pub fn write_hex(&self, out: &mut String) {
+        out.reserve(2 * self.encoded_len());
+        self.encode(|part| thin_rust_hex::encode_into(part, out));
     }
 }
 
@@ -331,11 +363,15 @@ const fn reduce(raw: u64, max: u64) -> u64 {
 /// digits ignored, read by [`thin_rust_hex::decode`] and refused in this
 /// module's words.
 fn choice_bytes(hex: &str) -> Result<Vec<u8>, HexError> {
-    let digits: String = hex
-        .chars()
-        .filter(|character| !matches!(character, ' ' | '\t' | '\n' | '\r'))
-        .collect();
-    thin_rust_hex::decode(&digits).map_err(|error| match error {
+    let whitespace = |character| matches!(character, ' ' | '\t' | '\n' | '\r');
+    let filtered;
+    let digits = if hex.contains(whitespace) {
+        filtered = hex.chars().filter(|&c| !whitespace(c)).collect::<String>();
+        filtered.as_str()
+    } else {
+        hex
+    };
+    thin_rust_hex::decode(digits).map_err(|error| match error {
         thin_rust_hex::HexError::InvalidDigit { byte, .. } => HexError(format!(
             "`{}` is not a hexadecimal digit",
             char::from(byte).escape_default()

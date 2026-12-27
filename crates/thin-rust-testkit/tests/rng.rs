@@ -10,7 +10,7 @@
 mod support;
 
 use thin_rust_testkit::rng::{
-    LCG64_MMIX_INCREMENT, SplitMix64, Xoshiro256, lcg64_next, permute, signed_unit_stream,
+    LCG64_MMIX_INCREMENT, SplitMix64, Xoshiro256, lcg64_next, permute, shuffle, signed_unit_stream,
     splitmix64_bytes, splitmix64_next, xorshift64_next, xoshiro256_bytes,
 };
 
@@ -42,6 +42,10 @@ fn below_reduces_the_splitmix64_stream_modulo_the_bound() {
 fn permute_is_a_deterministic_permutation_that_reaches_every_arrangement() {
     let items: Vec<u32> = (0..6).collect();
     let a = permute(&items, 7);
+    let mut in_place = [0, 1, 2, 3, 4, 5];
+    shuffle(&mut in_place, 7);
+    assert_eq!(in_place, [3, 5, 1, 2, 4, 0]);
+    assert_eq!(a, in_place);
     assert_eq!(a, permute(&items, 7), "the same seed, the same order");
     let mut sorted = a;
     sorted.sort_unstable();

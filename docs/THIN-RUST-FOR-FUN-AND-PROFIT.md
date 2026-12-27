@@ -373,6 +373,8 @@ example. The others were not compiled or run for this guide.
   draws are accepted.
 - Make a digest of a chosen length: call `Shake128::digest` with an output of
   that length.
+- Process independent messages on one hasher with `Sha3::finalize_reset`.
+  Use `Shake::finalize_into_reset` for a fixed amount of SHAKE output.
 - Resume from a common prefix: `clone` a hasher or a sponge that has absorbed
   it.
 
@@ -639,6 +641,10 @@ example. The others were not compiled or run for this guide.
 - Replace an implementation and prove that no answer changed: write the old
   answers with `vectors::Recorder`, delete the old code and check the new one
   with `VectorFile::replay`.
+- Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
+  records. Use `into_indexed` for further passes that need random access.
+- Reorder a fixture in place with `rng::shuffle`. Use `rng::permute` for a
+  separate copy in the same seeded order.
 - Grade the numeric answers of an exercise: `exact::Rational::to_f64` gives the
   one correct rounding.
 - Find the edit that breaks a game rule: describe the moves with

@@ -11,7 +11,7 @@
 
 use thin_rust_testkit::exact::Rational;
 use thin_rust_testkit::rng::SplitMix64;
-use thin_rust_testkit::vectors::{Recorder, VectorError, VectorFile};
+use thin_rust_testkit::vectors::{Recorder, VectorError, VerifiedVectors};
 
 /// Numerals with four decimals. The seed alone decides them.
 fn numerals(seed: u64) -> Vec<String> {
@@ -48,7 +48,9 @@ fn main() -> Result<(), VectorError> {
     }
     let file = recorder.render();
 
-    let vectors = VectorFile::parse(&file)?;
+    let checked = VerifiedVectors::parse(&file)?;
+    assert!(checked.records().all(|record| record.fields().count() == 2));
+    let vectors = checked.into_indexed();
     let replayed = vectors.replay(1, |fields| vec![parsed_bits(fields[0]).unwrap_or_default()]);
     assert_eq!(replayed.ok(), Some(64));
 
@@ -62,7 +64,7 @@ fn main() -> Result<(), VectorError> {
     // One changed answer in the file no longer matches its digest.
     let edited = file.replacen(&inputs[0], "0.0001", 1);
     assert!(matches!(
-        VectorFile::parse(&edited),
+        VerifiedVectors::parse(&edited),
         Err(VectorError::DigestMismatch { .. })
     ));
     Ok(())
