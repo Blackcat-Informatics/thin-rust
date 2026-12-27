@@ -41,13 +41,14 @@
 //! # Cost
 //!
 //! Nothing allocates. The work is one pass over the bytes, and a [`Crc32`]
-//! holds a register and its path and buffers nothing. The pass runs on
-//! [`Crc32Backend::selected`]:
+//! holds a register and its path and buffers nothing. The default path
+//! depends on the target and the length of each input.
 //!
 //! * x86-64 folds 256 bytes at a time with `vpclmulqdq` on AVX-512, or 64 at
-//!   a time with `pclmulqdq`, from inputs of 16 bytes on;
-//! * 64-bit Arm runs the `crc32` instructions, eight bytes in each;
-//! * everything else, WebAssembly included, runs the portable path: sixteen
+//!   a time with `pclmulqdq`, from inputs of 16 bytes on. Shorter inputs
+//!   use the portable tables directly.
+//! * 64-bit Arm runs the `crc32` instructions, eight bytes in each.
+//! * Other targets, WebAssembly included, run the portable path. Sixteen
 //!   lookup tables of 1 KiB, computed from the polynomial at compile time,
 //!   take sixteen bytes at a time.
 //!

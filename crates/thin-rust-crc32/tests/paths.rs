@@ -23,6 +23,11 @@ fn every_path_agrees_at_every_length() {
         // The second start is never aligned.
         for data in [&input[..len], &input[1..=len]] {
             let expected = by_definition(data);
+            assert_eq!(
+                Crc32::checksum(data),
+                expected,
+                "whole slice of {len} bytes"
+            );
             for path in Crc32Backend::all_available() {
                 let found = path.checksum(data);
                 assert_eq!(found, Some(expected), "{} {len}", path.name());

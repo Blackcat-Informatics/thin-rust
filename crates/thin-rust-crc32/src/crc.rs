@@ -11,6 +11,17 @@ use crate::kernel::Crc32Update;
 const INIT: u32 = 0xFFFF_FFFF;
 const XOROUT: u32 = 0xFFFF_FFFF;
 
+// Both x86-64 kernels use the tables below one 16-byte fold. Take that
+// path before resolving the kernel. Arm can use instructions even for one byte.
+#[inline]
+fn update_register(register: u32, data: &[u8], resolve: impl FnOnce() -> Crc32Update) -> u32 {
+    #[cfg(target_arch = "x86_64")]
+    if data.len() < 16 {
+        return crate::portable::update(register, data);
+    }
+    resolve()(register, data)
+}
+
 // Multiply a reflected register by a polynomial in ordinary coefficient
 // order. A right shift of the register multiplies by x modulo the generator.
 const fn advance(mut register: u32, mut factor: u32) -> u32 {
@@ -88,8 +99,7 @@ impl Crc32 {
     /// ```
     #[must_use]
     pub fn checksum(data: &[u8]) -> u32 {
-        let (_, update) = Crc32Backend::selected_update();
-        update(INIT, data) ^ XOROUT
+        update_register(INIT, data, || Crc32Backend::selected_update().1) ^ XOROUT
     }
 
     /// Combine the finalized checksums of consecutive byte strings in order.
@@ -117,7 +127,7 @@ impl Crc32 {
     /// Absorbs the next bytes.
     #[inline]
     pub fn update(&mut self, data: &[u8]) {
-        self.register = (self.update)(self.register, data);
+        self.register = update_register(self.register, data, || self.update);
     }
 
     /// The CRC of everything absorbed. The state is a copy and can absorb more.

@@ -57,8 +57,9 @@ Seal the registry packages when running the check. State the complete
 feature set of each sealed package as the consumer enables it. A crate
 without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
 `thin-rust-blake3`, `thin-rust-sha1`, `thin-rust-sha2`, `thin-rust-crc32`,
-`thin-rust-deflate` and `thin-rust-frame` have the default feature `std`. A
-consumer that builds without the standard library states an empty set for them.
+`thin-rust-deflate`, `thin-rust-frame` and `thin-rust-ed25519` have the default
+feature `std`. A consumer that builds without the standard library states an
+empty set for them.
 
 ```sh
 cargo raf-census check \
@@ -79,6 +80,7 @@ cargo raf-census check \
   --registry-features thin-rust-mix= \
   --registry-features thin-rust-frame=default,std \
   --registry-features thin-rust-multiset= \
+  --registry-features thin-rust-ed25519=default,std \
   --registry-features thin-rust-testkit=
 ```
 
@@ -107,6 +109,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-deflate` | `flate2`, `libdeflater`, `libz-sys`, `miniz_oxide`, `zlib-rs`, `zune-inflate` |
 | `thin-rust-xxh64` | `twox-hash`, `xxhash-c`, `xxhash-rust` |
 | `thin-rust-fnv` | `fnv`, `fnv_rs`, `const-fnv1a-hash` |
+| `thin-rust-ed25519` | `curve25519-dalek`, `ed25519`, `ed25519-compact`, `ed25519-dalek`, `ed25519-zebra`, `x25519-dalek` |
 | `thin-rust-testkit` | `criterion`, `divan`, `expect-test`, `goldenfile`, `insta`, `libtest-mimic`, `proptest`, `quickcheck`, `tempfile`, `wasm-bindgen-test` |
 
 ### Ban local alternatives
