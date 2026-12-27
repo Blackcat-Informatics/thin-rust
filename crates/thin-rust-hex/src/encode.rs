@@ -254,8 +254,25 @@ pub fn encode_upper_into(bytes: &[u8], out: &mut String) {
 #[inline]
 fn append<const UPPER: bool>(bytes: &[u8], out: &mut String) {
     out.reserve(2 * bytes.len());
-    // `String`'s `fmt::Write` never fails.
-    let _ = write_chars::<UPPER>(out, bytes, usize::MAX);
+    if bytes.len() < 256 {
+        // Writing to a String always succeeds.
+        let _ = write_chars::<UPPER>(out, bytes, usize::MAX);
+    } else {
+        append_long::<UPPER>(bytes, out);
+    }
+}
+
+/// Keep the larger scratch buffer off the short append path.
+#[cfg(feature = "std")]
+#[inline(never)]
+fn append_long<const UPPER: bool>(bytes: &[u8], out: &mut String) {
+    let mut buffer = [0; 1024];
+    for chunk in bytes.chunks(buffer.len() / 2) {
+        out.push_str(kernel::encode_text::<UPPER>(
+            chunk,
+            &mut buffer[..2 * chunk.len()],
+        ));
+    }
 }
 
 /// Writes the lowercase base16 rendering of `bytes` into the first

@@ -15,7 +15,7 @@ targets that have `core` and `alloc` only. It contains no unsafe code.
 
 ```toml
 [dependencies]
-thin-rust-deflate = "0.1"
+thin-rust-deflate = "0.1.1"
 ```
 
 ## Example
@@ -58,6 +58,8 @@ assert_eq!(text, "line\n");
 | --- | --- | --- |
 | Compress a slice | `gzip::compress` | `deflate::compress` |
 | Compress in parts | `GzipWriter` | `Deflater` |
+| Reuse an encoder | `gzip::append_member` | `Deflater::restart` |
+| Bound the output and reserve room | `gzip::compress_bound`, `gzip::try_reserve` | `deflate::compress_bound`, `deflate::try_reserve` |
 | Decompress a slice | `gzip::decompress`, `gzip::decompress_with_limit` | `inflate::decompress`, `inflate::decompress_with_limit`, `inflate::decompress_into` |
 | Decompress in parts | `GzipDecoder`, `GzipReader` | `Inflater` |
 
@@ -116,12 +118,40 @@ The bytes are not those of another encoder.
 
 `Level` runs from 0, which stores the input, to 9. The default is 6.
 
+To write several members to one file, reuse the encoder and append to the
+same vector. This example reserves the working storage and the output before
+each is used.
+
+```rust
+use thin_rust_deflate::{Deflater, Level, gzip};
+
+let mut encoder = Deflater::try_new(Level::DEFAULT)?;
+let mut file = Vec::new();
+for record in [b"one ".as_slice(), b"two"] {
+    gzip::try_reserve(&mut file, record.len())?;
+    gzip::append_member(&mut encoder, record, &mut file)?;
+}
+assert_eq!(gzip::decompress(&file)?, b"one two");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+For raw streams, call `finish` before `restart`. A restart keeps the level
+and buffers and clears the match history and byte count. A gzip append takes
+a new, restarted or finished encoder and leaves it finished. Both operations
+return `UnfinishedStream` if a raw stream is in progress, even after an
+empty `sync_flush`. A refusal preserves the stream and output.
+
+The output bounds cover one complete stream or member without explicit
+flushes. They return `None` if the bound exceeds `usize`. Each `try_reserve`
+reserves additional room after existing bytes. It reports a capacity or
+allocation failure as `TryReserveError`.
+
 ## The `std` feature
 
 | Form | Dependency line | Holds |
 | --- | --- | --- |
-| Default | `thin-rust-deflate = "0.1"` | Everything |
-| `core` and `alloc` | `thin-rust-deflate = { version = "0.1", default-features = false }` | Everything but the items below |
+| Default | `thin-rust-deflate = "0.1.1"` | Everything |
+| `core` and `alloc` | `thin-rust-deflate = { version = "0.1.1", default-features = false }` | Everything but the items below |
 
 The feature adds `GzipReader`, `GzipWriter` and the conversion to
 `std::io::Error`. With it, the checksum asks the processor which instructions
@@ -132,7 +162,9 @@ it has. It changes no result. The crate reads no environment variable.
 - A decoder holds a window of 128 KiB and its code tables, at most
   `Inflater::max_live_heap_bytes` together. It keeps them for later members,
   so a warm decoder that writes to a buffer with room allocates nothing.
-- An encoder holds at most 480 KiB, whatever the length of the input.
+- `Deflater::max_live_heap_bytes(level)` bounds the encoder's buffers.
+  `new` grows token storage as needed and `try_new` reserves the full amount.
+- At level zero, compressing a whole slice allocates only its result.
 - A returned `Vec` grows as needed.
 
 [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.

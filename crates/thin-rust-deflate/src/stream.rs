@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 use thin_rust_crc32::Crc32;
 
 use crate::deflate::{Deflater, Level};
-use crate::gzip::{GzipDecoder, HEADER, WRITE_CHUNK};
+use crate::gzip::{GzipDecoder, HEADER};
 
 /// A reader that decodes the gzip file it reads from `R`.
 ///
@@ -118,6 +118,9 @@ impl<R: Read> Read for GzipReader<R> {
 }
 
 // --- Write adapter -----------------------------------------------------------
+
+/// Input encoded before the output it gave is passed on.
+const WRITE_CHUNK: usize = 16 * 1024;
 
 /// A writer that writes what it takes to `W` as one gzip member.
 ///

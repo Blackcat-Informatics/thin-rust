@@ -6,11 +6,12 @@
 //!
 //! | Operation | Items |
 //! |---|---|
-//! | frame a field into a buffer | `frame_le` |
+//! | frame a field into a buffer | `frame_le`, [`frame_le_into`] |
 //! | frame a field into a digest or any other sink | [`frame_le_with`], [`try_frame_le_with`] |
-//! | frame text that is rendered on the way | [`frame_le_display_with`] |
+//! | submit all pieces together | [`frame_le_parts`], [`frame_be_labelled_parts`] |
+//! | frame text that is rendered on the way | [`frame_le_display_with`], [`frame_le_display_into`], `frame_le_display` |
 //! | write the length alone | [`prefix`] |
-//! | frame a label and a value with big-endian lengths | `frame_be_labelled`, [`frame_be_labelled_with`], [`frame_be_labelled_len`] |
+//! | frame a label and a value with big-endian lengths | `frame_be_labelled`, [`frame_be_labelled_into`], [`frame_be_labelled_with`], [`try_frame_be_labelled_with`], [`frame_be_labelled_len`] |
 //! | name a family of preimages | [`Domain`] |
 //!
 //! ```
@@ -115,9 +116,9 @@
 //! # The `std` feature
 //!
 //! The crate links `core` only and depends on nothing. The default feature
-//! `std` adds `frame_le` and `frame_be_labelled`, which append to a `Vec`. It
-//! changes no other item. Every target runs the same code, and no environment
-//! variable is read.
+//! `std` adds `frame_le`, `frame_le_display` and `frame_be_labelled`, which
+//! append to a `Vec`, and the `AppendError` type. Every target runs the same
+//! code, and no environment variable is read.
 
 #![forbid(unsafe_code)]
 #![no_std]
@@ -133,6 +134,107 @@ use std::vec::Vec;
 use core::fmt;
 
 pub use domain::Domain;
+
+/// A refusal when framing into a slice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FrameError {
+    /// The frame length in bytes exceeds `usize`.
+    LengthOverflow,
+    /// The destination slice is too short.
+    OutputTooShort {
+        /// Bytes required, including the prefix. For rendered text this
+        /// counts through the first write that did not fit.
+        needed: usize,
+        /// Length of the destination slice in bytes.
+        available: usize,
+    },
+    /// The value's [`fmt::Display`] implementation failed.
+    Format,
+}
+
+impl fmt::Display for FrameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LengthOverflow => f.write_str("frame length exceeds usize"),
+            Self::OutputTooShort { needed, available } => {
+                write!(f, "frame needs at least {needed} bytes, got {available}")
+            }
+            Self::Format => f.write_str("cannot format the field"),
+        }
+    }
+}
+
+impl core::error::Error for FrameError {}
+
+impl From<fmt::Error> for FrameError {
+    fn from(_: fmt::Error) -> Self {
+        Self::Format
+    }
+}
+
+/// A refusal when appending a formatted field to a vector.
+#[cfg(feature = "std")]
+#[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AppendError {
+    /// A vector could not grow to hold the next part.
+    Reserve(std::collections::TryReserveError),
+    /// The value's [`fmt::Display`] implementation failed.
+    Format,
+}
+
+#[cfg(feature = "std")]
+impl fmt::Display for AppendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Reserve(error) => error.fmt(f),
+            Self::Format => f.write_str("cannot format the field"),
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+impl core::error::Error for AppendError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Reserve(error) => Some(error),
+            Self::Format => Some(&fmt::Error),
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+impl From<fmt::Error> for AppendError {
+    fn from(_: fmt::Error) -> Self {
+        Self::Format
+    }
+}
+
+fn space(out: &mut [u8], needed: usize) -> Result<&mut [u8], FrameError> {
+    let available = out.len();
+    out.get_mut(..needed)
+        .ok_or(FrameError::OutputTooShort { needed, available })
+}
+
+#[inline]
+fn copy_parts<'a, const N: usize>(
+    out: &'a mut [u8],
+    parts: [&[u8]; N],
+) -> Result<&'a mut [u8], FrameError> {
+    let needed = parts
+        .iter()
+        .try_fold(0_usize, |len, part| len.checked_add(part.len()))
+        .ok_or(FrameError::LengthOverflow)?;
+    let frame = space(out, needed)?;
+    let mut start = 0;
+    for part in parts {
+        let end = start + part.len();
+        frame[start..end].copy_from_slice(part);
+        start = end;
+    }
+    Ok(frame)
+}
 
 /// The length of a field of `len` bytes as its little-endian frame states it:
 /// eight bytes, the least significant first.
@@ -174,6 +276,29 @@ pub fn frame_le(out: &mut Vec<u8>, bytes: &[u8]) {
     frame_le_with(bytes, &mut |part| out.extend_from_slice(part));
 }
 
+/// Writes the little-endian frame of `bytes` at the start of `out`.
+/// Returns the written region. Leaves the rest untouched.
+///
+/// # Errors
+///
+/// Returns [`FrameError::OutputTooShort`] before writing anything when
+/// the length and field do not fit.
+#[inline]
+pub fn frame_le_into<'a>(out: &'a mut [u8], bytes: &[u8]) -> Result<&'a mut [u8], FrameError> {
+    frame_le_parts(bytes, |parts| copy_parts(out, parts))
+}
+
+/// Calls `send` once with the little-endian length and borrowed field, in
+/// that order, and returns its result. The caller handles short writes.
+///
+/// # Panics
+///
+/// Only if `send` panics.
+#[inline]
+pub fn frame_le_parts<R>(bytes: &[u8], send: impl FnOnce([&[u8]; 2]) -> R) -> R {
+    send([&prefix(bytes.len()), bytes])
+}
+
 /// Hands the little-endian frame of `bytes` to `append` in two calls: the
 /// length, then the bytes from where they lie.
 ///
@@ -193,8 +318,7 @@ pub fn frame_le(out: &mut Vec<u8>, bytes: &[u8]) {
 /// ```
 #[inline]
 pub fn frame_le_with(bytes: &[u8], append: &mut impl FnMut(&[u8])) {
-    append(&prefix(bytes.len()));
-    append(bytes);
+    frame_le_parts(bytes, |parts| parts.into_iter().for_each(append));
 }
 
 /// [`frame_le_with`] for a destination that can refuse a part.
@@ -219,10 +343,9 @@ pub fn frame_le_with(bytes: &[u8], append: &mut impl FnMut(&[u8])) {
 #[inline]
 pub fn try_frame_le_with<E>(
     bytes: &[u8],
-    mut append: impl FnMut(&[u8]) -> Result<(), E>,
+    append: impl FnMut(&[u8]) -> Result<(), E>,
 ) -> Result<(), E> {
-    append(&prefix(bytes.len()))?;
-    append(bytes)
+    frame_le_parts(bytes, |parts| parts.into_iter().try_for_each(append))
 }
 
 /// Hands the little-endian frame of a text to `append` while the text is
@@ -243,37 +366,123 @@ pub fn try_frame_le_with<E>(
 /// When the text is not `length` bytes long, or its `Display` fails. `append`
 /// has then taken the length and part of the text, so the caller discards what
 /// it holds. It never takes more than `length` bytes of text.
-///
-/// `Display` has to pass on an error of its formatter, as [`core::fmt::Error`]
-/// states. The refusal of a text that is too long relies on it.
 pub fn frame_le_display_with(
     length: usize,
     value: &(impl fmt::Display + ?Sized),
     append: &mut impl FnMut(&[u8]),
 ) -> fmt::Result {
-    struct Field<'a, F> {
-        append: &'a mut F,
-        remaining: usize,
-    }
-
-    impl<F: FnMut(&[u8])> fmt::Write for Field<'_, F> {
-        fn write_str(&mut self, text: &str) -> fmt::Result {
-            self.remaining = self.remaining.checked_sub(text.len()).ok_or(fmt::Error)?;
-            (self.append)(text.as_bytes());
-            Ok(())
-        }
-    }
-
     append(&prefix(length));
-    let mut field = Field {
-        append,
-        remaining: length,
-    };
-    fmt::write(&mut field, format_args!("{value}"))?;
-    if field.remaining == 0 {
+    let mut remaining = length;
+    render(value, |bytes| {
+        remaining = remaining.checked_sub(bytes.len()).ok_or(fmt::Error)?;
+        append(bytes);
+        Ok::<_, fmt::Error>(())
+    })?;
+    if remaining == 0 {
         Ok(())
     } else {
         Err(fmt::Error)
+    }
+}
+
+/// Renders the field once into `out` after eight bytes for its length.
+/// Writes the little-endian length on success and returns the entire frame.
+/// The unused suffix stays untouched.
+///
+/// # Errors
+///
+/// Returns [`FrameError::OutputTooShort`] if a write does not fit,
+/// [`FrameError::LengthOverflow`] if its end exceeds `usize`, and
+/// [`FrameError::Format`] if the value fails to render. A slice shorter
+/// than eight bytes is refused before rendering. On failure the prefix
+/// stays unchanged, but bytes after it may hold part of the text.
+///
+/// # Panics
+///
+/// Only if the value's formatter panics.
+pub fn frame_le_display_into<'a>(
+    out: &'a mut [u8],
+    value: &(impl fmt::Display + ?Sized),
+) -> Result<&'a mut [u8], FrameError> {
+    space(out, 8)?;
+    let mut end = 8_usize;
+    render(value, |bytes| {
+        let next = end
+            .checked_add(bytes.len())
+            .ok_or(FrameError::LengthOverflow)?;
+        space(out, next)?[end..].copy_from_slice(bytes);
+        end = next;
+        Ok::<_, FrameError>(())
+    })?;
+    out[..8].copy_from_slice(&prefix(end - 8));
+    Ok(&mut out[..end])
+}
+
+/// Appends the little-endian frame of `value` in one formatting pass.
+/// The vector can grow at each write. Reserve room first to avoid growth.
+///
+/// # Errors
+///
+/// Returns [`AppendError::Reserve`] if the vector cannot grow and
+/// [`AppendError::Format`] if the value fails to render. In either case
+/// the original length and contents are restored. Capacity can increase.
+///
+/// # Panics
+///
+/// Only if the value's formatter panics.
+#[cfg(feature = "std")]
+pub fn frame_le_display(
+    out: &mut Vec<u8>,
+    value: &(impl fmt::Display + ?Sized),
+) -> Result<(), AppendError> {
+    let start = out.len();
+    out.try_reserve(8).map_err(AppendError::Reserve)?;
+    out.extend_from_slice(&[0; 8]);
+    let body = out.len();
+    let result = render(value, |bytes| {
+        out.try_reserve(bytes.len()).map_err(AppendError::Reserve)?;
+        out.extend_from_slice(bytes);
+        Ok(())
+    });
+    if result.is_err() {
+        out.truncate(start);
+    } else {
+        let length = out.len() - body;
+        out[start..body].copy_from_slice(&prefix(length));
+    }
+    result
+}
+
+/// Preserve the sink's first error through the formatter's unit error.
+fn render<E: From<fmt::Error>>(
+    value: &(impl fmt::Display + ?Sized),
+    append: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), E> {
+    struct Field<F, E> {
+        append: F,
+        failure: Option<E>,
+    }
+
+    impl<F: FnMut(&[u8]) -> Result<(), E>, E> fmt::Write for Field<F, E> {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            if self.failure.is_some() {
+                return Err(fmt::Error);
+            }
+            (self.append)(text.as_bytes()).map_err(|error| {
+                self.failure = Some(error);
+                fmt::Error
+            })
+        }
+    }
+
+    let mut field = Field {
+        append,
+        failure: None,
+    };
+    let result = fmt::write(&mut field, format_args!("{value}"));
+    match field.failure {
+        Some(error) => Err(error),
+        None => result.map_err(E::from),
     }
 }
 
@@ -318,6 +527,44 @@ pub fn frame_be_labelled(out: &mut Vec<u8>, label: &str, value: &[u8]) {
     frame_be_labelled_with(label, value, &mut |part| out.extend_from_slice(part));
 }
 
+/// Writes the labelled frame at the start of `out`. Returns the written
+/// region and leaves the rest untouched.
+///
+/// # Errors
+///
+/// Returns [`FrameError::LengthOverflow`] if the frame exceeds `usize`
+/// and [`FrameError::OutputTooShort`] if it exceeds the slice. Neither
+/// refusal changes `out`.
+#[inline]
+pub fn frame_be_labelled_into<'a>(
+    out: &'a mut [u8],
+    label: &str,
+    value: &[u8],
+) -> Result<&'a mut [u8], FrameError> {
+    frame_be_labelled_parts(label, value, |parts| copy_parts(out, parts))
+}
+
+/// Calls `send` once with the label length, label bytes, value length and
+/// value, in order. Both lengths are big-endian. The fields are borrowed.
+/// Returns the result of `send`. The caller handles short writes.
+///
+/// # Panics
+///
+/// Only if `send` panics.
+#[inline]
+pub fn frame_be_labelled_parts<R>(
+    label: &str,
+    value: &[u8],
+    send: impl FnOnce([&[u8]; 4]) -> R,
+) -> R {
+    send([
+        &(label.len() as u64).to_be_bytes(),
+        label.as_bytes(),
+        &(value.len() as u64).to_be_bytes(),
+        value,
+    ])
+}
+
 /// Hands the labelled frame of `label` and `value` to `append` in four calls:
 /// a length, the label, a length and the value. It allocates nothing.
 ///
@@ -330,10 +577,26 @@ pub fn frame_be_labelled(out: &mut Vec<u8>, label: &str, value: &[u8]) {
 /// ```
 #[inline]
 pub fn frame_be_labelled_with(label: &str, value: &[u8], append: &mut impl FnMut(&[u8])) {
-    append(&(label.len() as u64).to_be_bytes());
-    append(label.as_bytes());
-    append(&(value.len() as u64).to_be_bytes());
-    append(value);
+    frame_be_labelled_parts(label, value, |parts| parts.into_iter().for_each(append));
+}
+
+/// [`frame_be_labelled_with`] for a destination that can refuse a part.
+///
+/// # Errors
+///
+/// Returns the first error from `append`. Earlier parts stay where the
+/// sink put them and no later part is offered.
+///
+/// # Panics
+///
+/// Only if `append` panics.
+#[inline]
+pub fn try_frame_be_labelled_with<E>(
+    label: &str,
+    value: &[u8],
+    append: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), E> {
+    frame_be_labelled_parts(label, value, |parts| parts.into_iter().try_for_each(append))
 }
 
 /// Compiles the examples of the README as documentation tests.

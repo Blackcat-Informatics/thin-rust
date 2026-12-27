@@ -9,6 +9,9 @@
 //! usage error, and the typed command a [`Node`] or [`Subcommands`] builds from the
 //! parsed values.
 //!
+//! Use [`Spec::prepare`] to validate once and reuse a declaration for owned
+//! or borrowed parses. [`PreparedSpec::help_into`] appends to an existing string.
+//!
 //! Parsing reads only its arguments. It never reads the environment, the filesystem or
 //! the terminal, so the same arguments produce the same outcome on every host. A refusal
 //! is an [`Outcome::Usage`] carrying the complete diagnostic; the binary writes it to
@@ -24,5 +27,7 @@ mod spec;
 
 pub use error::{UsageError, UsageKind};
 pub use matches::{ArgError, Matches, Occurrence, ValueChoice, parse_number};
-pub use parse::{Meta, Outcome, parse, parse_spec};
+pub use parse::{
+    BorrowedOccurrence, BorrowedParsed, Meta, Outcome, PreparedSpec, parse, parse_spec,
+};
 pub use spec::{Arg, Check, Group, Kind, Node, Parsed, Spec, Subcommands, Variant};

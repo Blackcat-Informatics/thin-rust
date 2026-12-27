@@ -12,8 +12,8 @@ use crate::compress::{BLOCK_LEN, INITIAL, compress};
 /// A streaming MD5 hasher.
 ///
 /// However the message is split over the calls of [`update`](Self::update),
-/// the digest is that of [`digest`](Self::digest) for the whole. No method
-/// allocates or panics. A clone continues from the same message on its own.
+/// the digest is that of [`digest`](Self::digest) for the whole. The hasher
+/// allocates nothing. A clone continues from the same message on its own.
 ///
 /// The specification takes the length of the message in bits modulo 2^64. The
 /// hasher counts that far on every target.
@@ -65,6 +65,21 @@ impl Md5 {
         hasher.finalize()
     }
 
+    /// Hashes the concatenation of borrowed parts in order, with no
+    /// separators. An empty iterator hashes the empty message.
+    ///
+    /// # Panics
+    ///
+    /// Only if the iterator panics.
+    #[must_use]
+    pub fn digest_parts<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> [u8; Self::OUTPUT_LEN] {
+        let mut hasher = Self::new();
+        for part in parts {
+            hasher.update(part);
+        }
+        hasher.finalize()
+    }
+
     /// Absorbs the next bytes of the message.
     #[inline]
     pub fn update(&mut self, data: &[u8]) {
@@ -83,13 +98,20 @@ impl Md5 {
     /// starts anew.
     pub fn finalize_reset(&mut self) -> [u8; Self::OUTPUT_LEN] {
         let digest = self.finish();
-        self.reset();
+        // BlockBuffer::finish has already cleared the block.
+        self.restart();
         digest
     }
 
     /// Discards everything absorbed and returns to the initial state.
     pub fn reset(&mut self) {
-        *self = Self::new();
+        self.buffer.clear();
+        self.restart();
+    }
+
+    fn restart(&mut self) {
+        self.state = INITIAL;
+        self.length = 0;
     }
 
     #[inline]
@@ -117,5 +139,25 @@ impl Default for Md5 {
 impl fmt::Debug for Md5 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Md5").finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Md5;
+
+    /// The encoded bit count wraps at 2^64 bits. Crossing the byte
+    /// counter's own limit must preserve that rule, even on reuse.
+    #[test]
+    fn the_padding_length_wraps_in_bits_and_bytes() {
+        let mut hasher = Md5::new();
+        hasher.length = 1 << 61;
+        hasher.update(b"abc");
+        assert_eq!(hasher.finalize_reset(), Md5::digest(b"abc"));
+        hasher.length = u64::MAX - 63;
+        hasher.update(&[1; 64]);
+        assert_eq!(hasher.length, 0);
+        hasher.reset();
+        assert_eq!(hasher.finalize(), Md5::digest(b""));
     }
 }

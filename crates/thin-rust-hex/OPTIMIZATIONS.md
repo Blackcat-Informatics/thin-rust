@@ -120,15 +120,52 @@ make bench CRATE=thin-rust-hex
 The benchmark warms up, doubles the calls in a batch until it takes 4 ms and
 then times 25 batches. It prints each path that the machine can run.
 
+### Repeated string append
+
+For an empty string with room for the result, the table gives median
+nanoseconds per lowercase append, with the minimum and maximum.
+
+| Input bytes | 128-byte chunks in 0.1.0 | 512-byte chunks from 256 bytes |
+| ---: | ---: | ---: |
+| 32 | 19.6 (14.2 to 21.0) | 20.1 (19.7 to 21.1) |
+| 256 | 50.5 (50.0 to 51.0) | 48.6 (48.2 to 74.0) |
+| 4,096 | 779.7 (766.7 to 790.9) | 388.7 (385.3 to 406.4) |
+| 1,048,576 | 175,850 (174,273 to 178,840) | 88,450 (87,933 to 153,159) |
+
+The caller clears the string and appends bytes counting from zero modulo
+256. It checks the result after each batch. Two warm-ups precede seven
+batches of 8,000,000 divided by the input length, rounded down and clamped
+to 16 through 30,000 calls. One thread runs on a busy Ryzen AI Max+ 395,
+93 GiB, x86-64 Linux, Rust `1.103.0-nightly` (`47a8f579a`), optimization
+level 3 with default target features and the workspace dependencies.
+The short path is unchanged. With 512-byte chunks, selecting the encoder
+once for 4,096 bytes gave 359 ns against 394 ns for selection per chunk
+in this run. An earlier run gave 244 ns against 215 ns. The dispatch
+choice stays with each chunk because the advantage changed direction.
+Doubling scratch to 2,048 bytes helped the longest inputs but cost more at
+256 bytes. The formatter keeps its smaller buffer.
+
 ## Minimum memory
 
-- Reading in place needs half the length of the text. `decoded_len` checks
-  the text and gives the length first.
+- `decode_in_place` compacts pairs into a disposable byte slice. It needs
+  no additional output buffer. Use `decode_canonical_in_place` to require
+  lowercase. A refusal preserves the entire slice.
+- `decoded_bytes` and `decoded_bytes_canonical` check once. Get the exact
+  length from the iterator before extending a vector or reading a prefix.
+- A long string append uses 1,024 bytes of scratch for 512 input bytes at
+  a time. Inputs shorter than 256 bytes use the formatting buffer.
 - `Lower` and `Upper` use 256 bytes of stack for a value of any length.
 - A returned `String` or `Vec` takes one allocation of its exact size, and a
   refused read none. `encode_into` takes at most one, which can be larger
   than the text. `tests/allocations.rs` holds the counts.
 - `Digest32` is 32 bytes, where its text is 64.
+
+In separate thread windows on the append comparison host, decoding
+`ab` repeated 1, 32 or 4,096 times with `decode` requested and retained
+1, 32 or 4,096 bytes in one call. In each case `decode_to_slice`, consuming
+`decoded_bytes`, and `decode_in_place` each recorded zero calls, zero
+requested bytes and zero retained bytes. `thin-rust-alloc-probe` excludes
+fixture and buffer setup from these counts.
 
 ## Trade-offs
 

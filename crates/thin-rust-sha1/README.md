@@ -30,7 +30,7 @@ for targets that have `core` only.
 
 ```toml
 [dependencies]
-thin-rust-sha1 = "0.1"
+thin-rust-sha1 = "0.1.1"
 ```
 
 ```rust
@@ -49,17 +49,24 @@ assert_eq!(hasher.finalize_reset(), digest);
 // The same hasher takes the next message.
 hasher.update(b"abc");
 assert_eq!(hasher.finalize(), digest);
+
+// Independent messages, in order.
+let mut out = [[0; Sha1::OUTPUT_LEN]; 2];
+assert_eq!(Sha1::digest_many_into(&[b"abc", b""], &mut out), Ok(()));
+assert_eq!(out, [digest, Sha1::digest(b"")]);
 ```
 
 The crate hashes the bytes it is given and adds no prefix, length or label.
-Hashing cannot fail.
+`digest_many_into` selects the execution path once and leaves spare slots
+untouched. A short destination returns `OutputTooShort` before any write.
+`Sha1Backend::digest_many_into` returns `None` for an unavailable path.
 
 ## The `std` feature
 
 | Form | Dependency line | Paths |
 | --- | --- | --- |
-| Default | `thin-rust-sha1 = "0.1"` | Those the processor has, asked at run time |
-| `core` only | `thin-rust-sha1 = { version = "0.1", default-features = false }` | Those the build target enables |
+| Default | `thin-rust-sha1 = "0.1.1"` | Those the processor has, asked at run time |
+| `core` only | `thin-rust-sha1 = { version = "0.1.1", default-features = false }` | Those the build target enables |
 
 Both forms have the same items and give the same digests.
 

@@ -99,17 +99,17 @@ impl Estimates {
         throughput: Option<Throughput>,
         seed: u64,
     ) -> Self {
-        let median = stats::median(&samples);
+        let (median, mad, outliers) = stats::summarize(&samples);
         let interval = stats::bootstrap_median(&samples, RESAMPLES, CONFIDENCE, seed);
         Self {
             median,
-            mad: stats::median_absolute_deviation(&samples, median),
+            mad,
             ci_low: interval.low,
             ci_high: interval.high,
             confidence: CONFIDENCE,
             resamples: RESAMPLES as u64,
             iterations_per_sample,
-            outliers: stats::classify_outliers(&samples),
+            outliers,
             samples,
             throughput,
         }

@@ -16,7 +16,7 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 /// The empty message, one inside a block and several blocks with a rest.
 const LENGTHS: [usize; 3] = [0, 71, 1000];
 
-/// `new`, `default`, `digest`, `update`, `clone` and `finalize`.
+/// `new`, `default`, `digest`, `update`, `clone` and both finalizers.
 fn hasher<const OUT: usize>(data: &[u8]) {
     let window = CurrentThreadWindow::open();
     let expected = Sha3::<OUT>::digest(black_box(data));
@@ -25,12 +25,13 @@ fn hasher<const OUT: usize>(data: &[u8]) {
             hasher.update(part);
         }
         assert_eq!(hasher.clone().finalize(), expected);
-        assert_eq!(hasher.finalize(), expected);
+        assert_eq!(hasher.finalize_reset(), expected);
+        assert_eq!(hasher.finalize(), Sha3::<OUT>::digest(&[]));
     }
     assert_eq!(window.close(), Measurement::default());
 }
 
-/// `new`, `default`, `digest`, `update`, `finalize`, `squeeze` and the clones
+/// `new`, `default`, `digest`, `update`, both finalizers, `squeeze` and the clones
 /// of a sponge and a reader.
 fn sponge<const SECURITY: usize>(data: &[u8]) {
     let window = CurrentThreadWindow::open();
@@ -46,6 +47,9 @@ fn sponge<const SECURITY: usize>(data: &[u8]) {
             reader.squeeze(part);
         }
         assert_eq!(out, expected);
+        sponge.finalize_into_reset(&mut out);
+        assert_eq!(out, expected);
+        sponge.update(data);
         let mut last = sponge.finalize();
         last.clone().squeeze(&mut out);
         assert_eq!(out, expected);

@@ -10,6 +10,8 @@
 //! | render, uppercase | [`Upper`] (`Display`), [`encode_upper_to_slice`], `encode_upper`, `encode_upper_into` |
 //! | read, either case | [`decode_to_slice`], [`decoded_len`], [`decode_32`], [`nibble`], [`parse_u32`], `decode` |
 //! | read, canonical lowercase | [`decode_canonical_to_slice`], [`decode_32_canonical`], [`nibble_canonical`], `decode_canonical` |
+//! | validate once and iterate | [`decoded_bytes`], [`decoded_bytes_canonical`] |
+//! | reuse the input buffer | [`decode_in_place`], [`decode_canonical_in_place`] |
 //! | a 32-byte digest | [`Digest32`] |
 //! | run one named encoding path | [`HexBackend`] |
 //!
@@ -129,8 +131,9 @@ pub use backend::HexBackend;
 #[cfg(feature = "std")]
 pub use decode::{decode, decode_canonical};
 pub use decode::{
-    decode_32, decode_32_canonical, decode_canonical_to_slice, decode_to_slice, decoded_len,
-    nibble, nibble_canonical, parse_u32,
+    decode_32, decode_32_canonical, decode_canonical_in_place, decode_canonical_to_slice,
+    decode_in_place, decode_to_slice, decoded_bytes, decoded_bytes_canonical, decoded_len, nibble,
+    nibble_canonical, parse_u32,
 };
 pub use digest::Digest32;
 pub use encode::{Lower, SHORT_MAX, Upper, encode_to_slice, encode_upper_to_slice};

@@ -21,10 +21,38 @@ sink forms leave to the sink. See the [README](README.md) for the items.
 - Reserve the buffer once for many fields: eight bytes and the length of each.
 - Frame a number or another `Display` value whose length you know with
   `frame_le_display_with`, and leave out the string.
+- When the length is unknown, format once with `frame_le_display_into`
+  for a slice or `frame_le_display` for a vector. Both fill in the length
+  after the final write.
+- Submit all pieces in one call with `frame_le_parts` or
+  `frame_be_labelled_parts`. Use `try_frame_be_labelled_with` if a sink
+  can refuse an individual piece.
 - Start from a digest that has taken the domain, and clone it for each record,
   where the digest function allows it.
 
 ## Maximum throughput
+
+### Callback and copy counts
+
+With a 4,096-byte field and a two-byte UTF-8 label, a caller of 0.1.1
+observed the counts below. The callbacks of `frame_le_parts` and
+`frame_be_labelled_parts` checked that the payload pointer and length
+matched the input. Each slice writer copied the whole frame to its
+destination.
+
+| Format | Calls with `_with` | Calls with `_parts` | Field bytes copied by `_parts` | Bytes written by `_into` |
+| --- | --- | --- | --- | --- |
+| Little-endian | 2 | 1 | 0 | 4,104 |
+| Labelled | 4 | 1 | 0 | 4,114 |
+
+One thread on x86-64 Linux 7.3 used `CurrentThreadWindow` over the system
+allocator on an AMD Ryzen AI Max+ 395 with 93 GiB, rustc 1.103.0-nightly
+(`47a8f579a`, `-O`, default target features). Both forms, the slice writes
+and rendering `1234` once each into a slice and a reserved vector together
+requested zero heap bytes. These counts exclude work a host does to handle
+short writes.
+
+### Existing sink and vector operations
 
 The code comes from the framing module of PurRDF, and that module is the
 measure: "there" is that module and "here" this crate. The figures belong to the
@@ -132,7 +160,9 @@ make bench CRATE=thin-rust-frame
 
 - A length has eight bytes also for a short field. A shorter form would need
   more than one layout or a limit, and stored identities fix this one.
-- The length comes before the field. A field of unknown length has to be
-  counted or buffered first.
+- A forward-only sink needs the length before it accepts the field. Mutable
+  storage lets the formatter write the length last. A formatting failure
+  leaves the slice prefix untouched but can change bytes behind it. A vector
+  returns to its original contents and length and may retain extra capacity.
 - `frame_le_display_with` renders through the formatter of the standard
   library. For text that you already hold, `frame_le_with` is the cheaper form.

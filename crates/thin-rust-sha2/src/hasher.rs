@@ -7,8 +7,9 @@ use core::fmt;
 
 use thin_rust_block::{BlockBuffer, SecretBytes, length_block, pad};
 
-use crate::backend::{Sha256Backend, Sha512Backend};
-use crate::digest::Digest;
+use crate::backend::{Sha256Backend, Sha256BatchBackend, Sha512Backend};
+use crate::batch::{LANES, Sha256Batch};
+use crate::digest::{Digest, OutputTooShort};
 use crate::kernel::{self, Sha256Blocks, Sha512Blocks};
 use crate::portable::{IV224, IV256, IV384, IV512};
 
@@ -96,7 +97,9 @@ macro_rules! hasher {
                     length_block(&mut tail[$block..], &length);
                     blocks(&mut state, whole, &tail[..]);
                 }
-                Self::output(state)
+                let mut out = [0; $out];
+                Self::write_output(&state, &mut out);
+                out
             }
 
             /// Absorbs the next bytes of the message.
@@ -109,24 +112,39 @@ macro_rules! hasher {
             /// The digest of the whole message.
             #[must_use]
             pub fn finalize(mut self) -> [u8; $out] {
-                self.finish()
+                let mut out = [0; $out];
+                self.finish_into(&mut out);
+                out
             }
 
-            fn finish(&mut self) -> [u8; $out] {
+            /// Return the digest and start an empty message on the same path.
+            #[must_use]
+            pub fn finalize_reset_array(&mut self) -> [u8; $out] {
+                let mut out = [0; $out];
+                self.finish_and_reset(&mut out);
+                out
+            }
+
+            fn finish_and_reset(&mut self, out: &mut [u8]) {
+                self.finish_into(out);
+                // BlockBuffer::finish has already cleared its partial block.
+                self.state = $iv;
+                self.bytes = 0;
+            }
+
+            fn finish_into(&mut self, out: &mut [u8]) {
                 let length = self.bytes.wrapping_mul(8).to_be_bytes();
                 let (state, blocks) = (&mut self.state, self.blocks);
                 self.buffer.finish(&length, |whole| blocks(state, whole, &[]));
-                Self::output(*state)
+                Self::write_output(state, out);
             }
 
             /// The leading words of the state, all of them but for SHA-224 and
             /// SHA-384 (FIPS 180-4 §6.3 and §6.5).
-            fn output(state: [$word; 8]) -> [u8; $out] {
-                let mut out = [0; $out];
+            fn write_output(state: &[$word; 8], out: &mut [u8]) {
                 for (bytes, word) in out.as_chunks_mut::<$word_len>().0.iter_mut().zip(state) {
                     *bytes = word.to_be_bytes();
                 }
-                out
             }
         }
 
@@ -153,9 +171,7 @@ macro_rules! hasher {
             }
 
             fn finalize_reset(&mut self, out: &mut [u8]) -> usize {
-                let out = &mut out[..$out];
-                out.copy_from_slice(&self.finish());
-                self.reset();
+                self.finish_and_reset(&mut out[..$out]);
                 $out
             }
 
@@ -224,3 +240,83 @@ hasher!(
     Sha512Blocks,
     sha512
 );
+
+impl Sha256 {
+    /// Hash each borrowed message into the corresponding output slot.
+    /// Messages may have any length accepted by [`Self::digest`]. A group
+    /// containing a message above [`Sha256Batch::MAX_INPUT_LEN`] runs
+    /// serially. The returned count is the number of messages. Surplus slots
+    /// stay intact. No allocation.
+    ///
+    /// # Errors
+    /// Returns [`OutputTooShort`] without writing if there are fewer slots
+    /// than messages.
+    pub fn digest_many(inputs: &[&[u8]], out: &mut [[u8; 32]]) -> Result<usize, OutputTooShort> {
+        OutputTooShort::check(inputs.len(), out.len())?;
+        let blocks = Sha256Backend::selected_blocks();
+        let mut groups = inputs.chunks(LANES).zip(out.chunks_mut(LANES));
+        while let Some((messages, slots)) = groups.next() {
+            if let Some(path) = parallel_path(messages) {
+                Self::staged(blocks, messages, slots, path, groups);
+                break;
+            }
+            Self::serial(blocks, messages, slots);
+        }
+        Ok(inputs.len())
+    }
+
+    fn serial(blocks: Sha256Blocks, inputs: &[&[u8]], out: &mut [[u8; 32]]) {
+        for (message, slot) in inputs.iter().zip(out) {
+            *slot = Self::digest_on(blocks, message);
+        }
+    }
+
+    // Keep the lane buffer out of the stack frame of serial-only calls.
+    #[inline(never)]
+    fn staged<'a>(
+        blocks: Sha256Blocks,
+        first: &[&[u8]],
+        out: &mut [[u8; 32]],
+        path: Sha256BatchBackend,
+        rest: impl Iterator<Item = (&'a [&'a [u8]], &'a mut [[u8; 32]])>,
+    ) {
+        let mut batch = Sha256Batch::new();
+        let mut run = |messages: &[&[u8]], slots: &mut [[u8; 32]], path| {
+            for &input in messages {
+                if batch.push([input]).is_err() {
+                    unreachable!("a group contains at most sixteen checked messages");
+                }
+            }
+            let Some((digests, count)) = batch.finish_reset_with_backend(path) else {
+                unreachable!("the selected path is available");
+            };
+            slots[..count].copy_from_slice(&digests[..count]);
+        };
+        run(first, out, path);
+        for (messages, slots) in rest {
+            if let Some(path) = parallel_path(messages) {
+                run(messages, slots, path);
+            } else {
+                Self::serial(blocks, messages, slots);
+            }
+        }
+    }
+}
+
+fn parallel_path(messages: &[&[u8]]) -> Option<Sha256BatchBackend> {
+    if messages.len() < 2 || !Sha256Batch::is_parallel() {
+        return None;
+    }
+    let mut blocks = [0; LANES];
+    for (message, count) in messages.iter().zip(&mut blocks) {
+        if message.len() > Sha256Batch::MAX_INPUT_LEN {
+            return None;
+        }
+        // One marker and eight length bytes, for at most eight blocks.
+        *count = u8::try_from((message.len() + 9).div_ceil(64)).ok()?;
+    }
+    match Sha256BatchBackend::selected_for(&blocks) {
+        Sha256BatchBackend::Serial | Sha256BatchBackend::Portable => None,
+        path => Some(path),
+    }
+}

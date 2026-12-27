@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The two functions that append to a `Vec` allocate at most once, and no
-//! other operation allocates.
+//! The byte appenders `frame_le` and `frame_be_labelled` grow a vector at
+//! most once. A sink needs no allocation from the crate. The separate
+//! `frame_le_display` appender can grow a vector at each formatting write.
 
 #![forbid(unsafe_code)]
 

@@ -8,6 +8,7 @@
 //! |---|---|
 //! | Do two stores that change all the time hold the same rows, barring an attack? | [`Multiset256`], with [`Multiset256::accounting_preimage_with`] |
 //! | What is the identity of this multiset, also against an attack? | [`sorted_preimage_with`] |
+//! | Check sort order on a stream or before writing | [`try_sorted_preimage_with`], [`try_sorted_slice_with`] |
 //!
 //! ```
 //! use thin_rust_multiset::Multiset256;
@@ -104,9 +105,10 @@
 
 mod error;
 
-pub use error::MultisetError;
+pub use error::{MultisetError, SortedError};
 
-use thin_rust_frame::{Domain, frame_le_with};
+use core::borrow::Borrow;
+use thin_rust_frame::{Domain, frame_le_with, try_frame_le_with};
 
 /// The sum of 256-bit member digests modulo 2^256 and their exact number.
 ///
@@ -115,7 +117,8 @@ use thin_rust_frame::{Domain, frame_le_with};
 /// against chance and nothing against a party that chooses the members.
 ///
 /// Only the population can overflow, because the sum wraps by definition. No
-/// operation allocates, and the work of each is the same for every value.
+/// operation allocates. A slice update takes time proportional to its length.
+/// A scalar update takes constant time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Multiset256 {
     sum: [u8; 32],
@@ -149,6 +152,7 @@ impl Multiset256 {
     ///
     /// [`MultisetError::Overflow`] where the population is `u128::MAX`. The
     /// value is then unchanged.
+    #[inline]
     pub fn insert(&mut self, member: [u8; 32]) -> Result<(), MultisetError> {
         self.combine(Self::from_parts(member, 1))
     }
@@ -161,8 +165,32 @@ impl Multiset256 {
     ///
     /// [`MultisetError::Underflow`] where the population is zero. The value is
     /// then unchanged.
+    #[inline]
     pub fn remove(&mut self, member: [u8; 32]) -> Result<(), MultisetError> {
         self.subtract(Self::from_parts(member, 1))
+    }
+
+    /// Add every member in order, counting each duplicate. An empty
+    /// slice leaves the value unchanged.
+    ///
+    /// # Errors
+    /// Returns [`MultisetError::Overflow`] before changing the value if
+    /// the entire slice would exceed `u128::MAX`. `added` counts the slice.
+    #[inline]
+    pub fn insert_slice(&mut self, members: &[[u8; 32]]) -> Result<(), MultisetError> {
+        self.add(members, members.len() as u128)
+    }
+
+    /// Remove each member, including duplicates. The caller must know
+    /// that each occurrence is present. The sum cannot prove membership.
+    /// An empty slice leaves the value unchanged.
+    ///
+    /// # Errors
+    /// Returns [`MultisetError::Underflow`] before changing the value if
+    /// the slice exceeds the population. `removed` counts the entire slice.
+    #[inline]
+    pub fn remove_slice(&mut self, members: &[[u8; 32]]) -> Result<(), MultisetError> {
+        self.take(members, members.len() as u128)
     }
 
     /// Adds all members of `other`, without a visit to any of them.
@@ -186,15 +214,21 @@ impl Multiset256 {
     ///
     /// [`MultisetError::Overflow`] where the two populations exceed
     /// `u128::MAX`. The value is then unchanged.
+    #[inline]
     pub fn combine(&mut self, other: Self) -> Result<(), MultisetError> {
-        let population =
-            self.population
-                .checked_add(other.population)
-                .ok_or(MultisetError::Overflow {
-                    before: self.population,
-                    added: other.population,
-                })?;
-        self.update_sum(&other.sum, u64::carrying_add);
+        self.add(core::slice::from_ref(&other.sum), other.population)
+    }
+
+    #[inline]
+    fn add(&mut self, members: &[[u8; 32]], added: u128) -> Result<(), MultisetError> {
+        let population = self
+            .population
+            .checked_add(added)
+            .ok_or(MultisetError::Overflow {
+                before: self.population,
+                added,
+            })?;
+        self.update_sum(members, u64::carrying_add);
         self.population = population;
         Ok(())
     }
@@ -206,15 +240,21 @@ impl Multiset256 {
     ///
     /// [`MultisetError::Underflow`] where `other` has the greater population.
     /// The value is then unchanged.
+    #[inline]
     pub fn subtract(&mut self, other: Self) -> Result<(), MultisetError> {
-        let population =
-            self.population
-                .checked_sub(other.population)
-                .ok_or(MultisetError::Underflow {
-                    before: self.population,
-                    removed: other.population,
-                })?;
-        self.update_sum(&other.sum, u64::borrowing_sub);
+        self.take(core::slice::from_ref(&other.sum), other.population)
+    }
+
+    #[inline]
+    fn take(&mut self, members: &[[u8; 32]], removed: u128) -> Result<(), MultisetError> {
+        let population = self
+            .population
+            .checked_sub(removed)
+            .ok_or(MultisetError::Underflow {
+                before: self.population,
+                removed,
+            })?;
+        self.update_sum(members, u64::borrowing_sub);
         self.population = population;
         Ok(())
     }
@@ -222,13 +262,17 @@ impl Multiset256 {
     /// Runs the carry or the borrow from the least significant limb upward.
     /// The last one leaves the sum, which is taken modulo 2^256.
     #[inline]
-    fn update_sum(&mut self, other: &[u8; 32], op: impl Fn(u64, u64, bool) -> (u64, bool)) {
-        let mut carry = false;
-        let (limbs, _) = self.sum.as_chunks_mut::<8>();
-        for (lhs, rhs) in limbs.iter_mut().zip(other.as_chunks::<8>().0) {
-            let (word, next) = op(u64::from_le_bytes(*lhs), u64::from_le_bytes(*rhs), carry);
-            *lhs = word.to_le_bytes();
-            carry = next;
+    fn update_sum(&mut self, members: &[[u8; 32]], op: impl Fn(u64, u64, bool) -> (u64, bool)) {
+        let (words, _) = self.sum.as_chunks_mut::<8>();
+        let mut limbs: [u64; 4] = core::array::from_fn(|i| u64::from_le_bytes(words[i]));
+        for member in members {
+            let mut carry = false;
+            for (lhs, rhs) in limbs.iter_mut().zip(member.as_chunks::<8>().0) {
+                (*lhs, carry) = op(*lhs, u64::from_le_bytes(*rhs), carry);
+            }
+        }
+        for (dst, limb) in words.iter_mut().zip(limbs) {
+            *dst = limb.to_le_bytes();
         }
     }
 
@@ -303,19 +347,80 @@ pub fn sorted_preimage_with(
     members: impl IntoIterator<Item = [u8; 32]>,
     append: &mut impl FnMut(&[u8]),
 ) {
-    frame_le_with(domain.as_bytes(), append);
-    let mut population = 0_u128;
-    let mut previous: Option<[u8; 32]> = None;
-    for member in members {
-        debug_assert!(
-            previous.is_none_or(|before| before <= member),
-            "the members must be in ascending order"
-        );
-        previous = Some(member);
-        append(&member);
-        population += 1;
+    let result = write_sorted(domain, members, cfg!(debug_assertions), |part| {
+        append(part);
+        Ok::<_, core::convert::Infallible>(())
+    });
+    assert!(
+        result.is_ok(),
+        "the members must be in ascending order and fit the population"
+    );
+}
+
+/// Write the same bytes as [`sorted_preimage_with`] from borrowed members.
+/// Check lexicographic order in every build. Equal neighbors are valid.
+///
+/// # Errors
+/// Returns [`SortedError::Descending`] at the first member below its
+/// predecessor or [`SortedError::Overflow`] when the count exceeds
+/// `u128::MAX`. The framed domain and preceding members may already have
+/// reached the sink. Neither the offending member nor the final count is
+/// written on those errors. The first sink error returns [`SortedError::Sink`]
+/// immediately. The sink may retain any bytes it accepted.
+pub fn try_sorted_preimage_with<'a, E>(
+    domain: Domain,
+    members: impl IntoIterator<Item = &'a [u8; 32]>,
+    append: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), SortedError<E>> {
+    write_sorted(domain, members, true, append)
+}
+
+/// Check the entire slice before sending any bytes to the sink. Equal
+/// neighbors are valid. The encoding is that of [`sorted_preimage_with`].
+///
+/// # Errors
+/// [`SortedError::Descending`] gives the first descending index and leaves
+/// the sink untouched. [`SortedError::Sink`] returns the first sink error
+/// and may leave a prefix in the sink.
+pub fn try_sorted_slice_with<E>(
+    domain: Domain,
+    members: &[[u8; 32]],
+    append: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), SortedError<E>> {
+    if let Some(at) = members.windows(2).position(|pair| pair[0] > pair[1]) {
+        return Err(SortedError::Descending {
+            index: at as u128 + 1,
+        });
     }
-    append(&population.to_le_bytes());
+    write_sorted(domain, members, false, append)
+}
+
+#[inline]
+fn write_sorted<M: Borrow<[u8; 32]>, E>(
+    domain: Domain,
+    members: impl IntoIterator<Item = M>,
+    check_order: bool,
+    mut append: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), SortedError<E>> {
+    try_frame_le_with(domain.as_bytes(), &mut append).map_err(SortedError::Sink)?;
+    let mut population = 0_u128;
+    let mut previous: Option<M> = None;
+    for member in members {
+        if check_order
+            && previous
+                .as_ref()
+                .is_some_and(|before| before.borrow() > member.borrow())
+        {
+            return Err(SortedError::Descending { index: population });
+        }
+        if check_order && population == u128::MAX {
+            return Err(SortedError::Overflow);
+        }
+        append(member.borrow()).map_err(SortedError::Sink)?;
+        population += 1;
+        previous = Some(member);
+    }
+    append(&population.to_le_bytes()).map_err(SortedError::Sink)
 }
 
 /// Compiles the examples of the README as documentation tests.

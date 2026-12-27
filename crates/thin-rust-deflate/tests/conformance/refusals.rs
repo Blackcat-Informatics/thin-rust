@@ -576,6 +576,11 @@ fn a_header_with_every_optional_field_decodes() {
     let computed = u16::from_le_bytes([low, high]);
     let kind = ErrorKind::HeaderCrcMismatch { stored, computed };
     assert_eq!(refusal(gzip::decompress(&framed)), Some((kind, at as u64)));
+
+    // The extra field, name and comment also work without a header checksum.
+    framed[3] &= !2;
+    framed.drain(at..at + 2);
+    assert_eq!(gzip::decompress(&framed), Ok(payload.to_vec()));
 }
 
 #[test]

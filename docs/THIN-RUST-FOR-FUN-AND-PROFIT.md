@@ -140,8 +140,8 @@ command tree.
 portable example. The others were not compiled or run for this guide.
 
 - Parse arguments that never came from a process: build the `OsString`
-  slice in memory and call `parse_spec`, as a WebAssembly module or a test
-  does.
+  slice in memory and prepare the declaration. Use `parse` for an owned
+  tree or `parse_borrowed` while the arguments stay alive.
 - Parse the commands of a chat bot, a shell inside an application or a
   configuration line. The caller splits the line into tokens.
 - Generate documentation for a command tree by walking a `Spec` and its
@@ -187,6 +187,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-error`, whose visitor reads the code and the
 fields of a refusal.
 
+Feed a parser from `decoded_bytes`. Compact a disposable input with
+`decode_in_place` when a separate destination would cost too much.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
 
 ### `thin-rust-blake3`
@@ -211,8 +214,10 @@ portable example. The others were not compiled or run for this guide.
   for each purpose. Compare the tag in constant time.
 - Hash a large file on several machines: each takes the
   `subtree_chaining_value` of its piece, and one joins the values.
-- Fill a test file of any size with repeatable bytes: seek in an
-  `OutputReader` to the position you need.
+- Fill a test file with repeatable bytes. Seek in an `OutputReader` and
+  call `buffered()` for many reads within the same block.
+- Derive several keys from fragmented material. Prepare one
+  `DeriveKeyContext` and call `streaming()` for each key.
 - Prove that one block belongs to a file: keep the chaining values beside its
   path to the root and join them again.
 
@@ -267,7 +272,8 @@ serves the SPARQL `MD5()` function of that workspace.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
-- Hash many records with one hasher: call `finalize_reset` after each.
+- Hash many legacy records with one hasher. Call `finalize_reset` after each.
+  Use `Md5::digest_parts` when a record arrives as borrowed slices.
 - Check a file against a list from `md5sum` for accidental damage: call
   `update` with each part that you read. The caller supplies the parts and the
   list.
@@ -299,6 +305,8 @@ workspace. The form without the standard library was added here.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
+- Hash a batch of independent records with `Sha1::digest_many_into` and
+  keep their 20-byte digests in caller storage.
 - Name a file as Git does: hash the header `blob`, a space, the length, a zero
   byte and then the content. The caller supplies the header.
 - Compute an OpenPGP version 4 fingerprint over the framed key packet. The
@@ -344,6 +352,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
 back.
 
+Hash independent borrowed slices with `Sha256::digest_many`. Use
+`finalize_reset_array` to start a new message on the same path.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
 
 ### `thin-rust-sha3`
@@ -368,6 +379,8 @@ example. The others were not compiled or run for this guide.
   draws are accepted.
 - Make a digest of a chosen length: call `Shake128::digest` with an output of
   that length.
+- Process independent messages on one hasher with `Sha3::finalize_reset`.
+  Use `Shake::finalize_into_reset` for a fixed amount of SHAKE output.
 - Resume from a common prefix: `clone` a hasher or a sponge that has absorbed
   it.
 
@@ -426,11 +439,13 @@ the compressed graph files of that workspace. The offset of every refusal, the
 form without the standard library and the safe forms of its copy and hash loops
 were added here.
 
-**Alternative uses.** The first was compiled and run as the crate's portable
-example. The others were not compiled or run for this guide.
+**Alternative uses.** The crate's portable example exercises the first two.
+The others were not compiled or run for this guide.
 
-- Read a compressed upload in a browser as it arrives: give each part to
+- Read a compressed upload in a browser as it arrives. Give each part to
   `GzipDecoder::feed` and stop at the limit.
+- Append records to one gzip file with `gzip::append_member`. Keep one
+  `Deflater` and call `gzip::try_reserve` before each record.
 - Compare two texts by how well one helps to compress the other: take the
   lengths of `deflate::compress` for each and for both together.
 - Keep one compressed file for one content: the bytes hold no time and no
@@ -564,8 +579,12 @@ manifests of that workspace frame their fields with it.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
-- Pack fields into a message of a fixed size: give `try_frame_le_with` a closure
-  that refuses what does not fit.
+- Pack fields into a message of a fixed size. Use `frame_le_into` to leave
+  the remaining slice untouched on refusal. Use `frame_le_display_into` to
+  format a value once and fill in its length on success.
+- Submit a label and payload together with `frame_be_labelled_parts`. When
+  the destination takes one piece at a time, `try_frame_be_labelled_with`
+  stops at the first error.
 - Sign a request of a web service: frame the method, the path and the body into
   the signed bytes, behind a `Domain`. The caller supplies the signature.
 - Key a cache on several texts: `frame_le_with` hands each framed text to the
@@ -609,6 +628,10 @@ example. The others were not compiled or run for this guide.
 
 **Pairs with.** `thin-rust-frame`, which holds the `Domain` type, and
 `thin-rust-sha2` for the digests of the rows.
+
+Apply a group of changes with `insert_slice` or `remove_slice`. Send
+sorted members to a fallible writer with `try_sorted_preimage_with`.
+Use `try_sorted_slice_with` to refuse a descending pair before writing.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-multiset/OPTIMIZATIONS.md)
 
@@ -668,6 +691,10 @@ example. The others were not compiled or run for this guide.
 - Replace an implementation and prove that no answer changed: write the old
   answers with `vectors::Recorder`, delete the old code and check the new one
   with `VectorFile::replay`.
+- Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
+  records. Use `into_indexed` for further passes that need random access.
+- Reorder a fixture in place with `rng::shuffle`. Use `rng::permute` for a
+  separate copy in the same seeded order.
 - Grade the numeric answers of an exercise: `exact::Rational::to_f64` gives the
   one correct rounding.
 - Find the edit that breaks a game rule: describe the moves with

@@ -11,8 +11,9 @@
 use std::collections::BTreeMap;
 
 use thin_rust_frame::{
-    Domain, frame_be_labelled_len, frame_be_labelled_with, frame_le_display_with, frame_le_with,
-    prefix, try_frame_le_with,
+    Domain, FrameError, frame_be_labelled_into, frame_be_labelled_len, frame_be_labelled_parts,
+    frame_be_labelled_with, frame_le_display_into, frame_le_display_with, frame_le_into,
+    frame_le_parts, frame_le_with, prefix, try_frame_be_labelled_with, try_frame_le_with,
 };
 
 /// The little-endian frame of `field` from every form that takes a sink. The
@@ -142,6 +143,78 @@ fn no_part_follows_a_refusal() {
         Err::<(), _>("full")
     });
     assert_eq!((refused, calls), (Err("full"), 1));
+    for stop in 0..4 {
+        let mut accepted = Vec::new();
+        let mut calls = 0;
+        let refused = try_frame_be_labelled_with("é", b"v", |part| {
+            calls += 1;
+            if calls == stop + 1 {
+                return Err(stop);
+            }
+            accepted.extend_from_slice(part);
+            Ok(())
+        });
+        assert_eq!((refused, calls), (Err(stop), stop + 1));
+        assert_eq!(accepted, labelled("é", b"v")[..[0, 8, 10, 18][stop]]);
+    }
+}
+
+/// The scatter/gather form borrows the fields, including an empty field,
+/// and hands all pieces to the destination in one call.
+#[test]
+fn all_pieces_reach_the_sink_together_in_wire_order() {
+    let field = [0x5a; 256];
+    let label = "é";
+    let mut calls = 0;
+    let little_parts = frame_le_parts(&field, |parts| {
+        calls += 1;
+        assert!(core::ptr::eq(parts[1], field.as_slice()));
+        parts.concat()
+    });
+    assert_eq!(little_parts, little(&field));
+    let labelled_parts = frame_be_labelled_parts(label, &field, |parts| {
+        calls += 1;
+        assert!(core::ptr::eq(parts[1], label.as_bytes()));
+        assert!(core::ptr::eq(parts[3], field.as_slice()));
+        parts.concat()
+    });
+    assert_eq!(labelled_parts, labelled(label, &field));
+    assert_eq!(calls, 2);
+    assert_eq!(
+        frame_be_labelled_parts("", &[], |parts| parts.concat()),
+        [0; 16]
+    );
+}
+
+/// A known length gets an all-or-nothing write even if the prefix fits.
+#[test]
+fn slices_admit_only_complete_frames() {
+    let mut out = [0x5a; 20];
+    assert_eq!(
+        frame_le_into(&mut out[..8], b"x"),
+        Err(FrameError::OutputTooShort {
+            needed: 9,
+            available: 8
+        })
+    );
+    assert_eq!(
+        frame_be_labelled_into(&mut out[..18], "é", b"x"),
+        Err(FrameError::OutputTooShort {
+            needed: 19,
+            available: 18
+        })
+    );
+    assert_eq!(out, [0x5a; 20]);
+    assert_eq!(
+        frame_le_into(&mut out[..8], b"").expect("prefix fits"),
+        &[0; 8]
+    );
+    assert_eq!(
+        frame_be_labelled_into(&mut out, "é", b"x").expect("fits"),
+        labelled("é", b"x")
+    );
+    assert_eq!(out[19], 0x5a);
+    assert_eq!(prefix(usize::MAX), (usize::MAX as u64).to_le_bytes());
 }
 
 /// Text that arrives in pieces, with a scalar of four bytes and a NUL.
@@ -161,6 +234,68 @@ fn rendered_text_has_the_frame_of_its_bytes() {
     frame_le_display_with(10, &Pieces, &mut |part| out.extend_from_slice(part))
         .expect("the text has ten bytes");
     assert_eq!(out, *b"\x0a\0\0\0\0\0\0\0-123\xf0\x9f\x90\x88\0x");
+    let mut storage = [0xff; 19];
+    assert_eq!(
+        frame_le_display_into(&mut storage, &Pieces).expect("fits"),
+        out
+    );
+    assert_eq!(storage[18], 0xff);
+    #[cfg(feature = "std")]
+    {
+        let mut appended = vec![0xa5];
+        thin_rust_frame::frame_le_display(&mut appended, &Pieces).expect("fits");
+        assert_eq!(appended[0], 0xa5);
+        assert_eq!(appended[1..], out);
+    }
+}
+
+/// A failed write leaves no new length in the slice. A vector can
+/// withdraw the entire field, including bytes already formatted.
+#[test]
+fn failed_formatting_never_publishes_a_new_prefix() {
+    struct Fails(core::cell::Cell<usize>);
+    impl std::fmt::Display for Fails {
+        fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            self.0.set(self.0.get() + 1);
+            out.write_str("é")?;
+            Err(std::fmt::Error)
+        }
+    }
+    let value = Fails(core::cell::Cell::new(0));
+    let mut out = [0x5a; 12];
+    assert_eq!(
+        frame_le_display_into(&mut out[..7], &value),
+        Err(FrameError::OutputTooShort {
+            needed: 8,
+            available: 7
+        })
+    );
+    assert_eq!(value.0.get(), 0);
+    assert_eq!(
+        frame_le_display_into(&mut out, &Pieces),
+        Err(FrameError::OutputTooShort {
+            needed: 16,
+            available: 12
+        })
+    );
+    assert_eq!(out[..8], [0x5a; 8]);
+    assert_eq!(&out[8..], b"-123");
+    assert_eq!(
+        frame_le_display_into(&mut out, &value),
+        Err(FrameError::Format)
+    );
+    assert_eq!(value.0.get(), 1);
+    assert_eq!(out[..8], [0x5a; 8]);
+    #[cfg(feature = "std")]
+    {
+        let mut earlier = b"prior".to_vec();
+        assert_eq!(
+            thin_rust_frame::frame_le_display(&mut earlier, &value),
+            Err(thin_rust_frame::AppendError::Format)
+        );
+        assert_eq!(value.0.get(), 2);
+        assert_eq!(earlier, b"prior");
+    }
 }
 
 /// A text one byte shorter or longer than stated is refused, and the sink

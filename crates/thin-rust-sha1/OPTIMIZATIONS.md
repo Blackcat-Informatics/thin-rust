@@ -13,6 +13,9 @@ padded message. See the [README](README.md) for the items.
   once, and each later hasher reads its stored answer.
 - Whole blocks are read where they lie. A hasher copies only what does not
   fill a block.
+- Construction keeps the function found during path selection.
+  `finalize_reset` restores the five words and length after the last
+  compression clears the block. A standalone reset still wipes the block.
 
 ## Opt-in
 
@@ -20,11 +23,39 @@ padded message. See the [README](README.md) for the items.
 - Clone a hasher that has absorbed a common prefix, in place of hashing the
   prefix again.
 - Keep one hasher and call `finalize_reset` for one message after another.
+- Give `Sha1::digest_many_into` one borrowed slice and one 20-byte slot per
+  independent message. A short output fails before the first write.
 - Without the `std` feature, state the processor features in the build
   target, such as `-C target-feature=+sha,+sse4.1,+ssse3` for x86-64 or
   `-C target-feature=+sha2` for 64-bit Arm.
 
 ## Maximum throughput
+
+### Reusing one path across a batch
+
+In 0.1.1 the following times cover 16 messages and 16 caller slots. The
+first column of times uses a fresh `Sha1::digest` for each slot. The second
+uses one `Sha1::digest_many_into`. Each cell gives the median in nanoseconds
+with the minimum and maximum over 25 alternating pairs after five warm-ups.
+
+| Bytes per message | Fresh | Batch |
+| --- | --- | --- |
+| 32 | 1,297 (1,150 to 1,411) | 973 (952 to 993) |
+| 4,096 | 43,760 (43,425 to 78,833) | 43,720 (43,247 to 44,467) |
+
+Each sample repeats the group 1,000 times for short messages or 32 times
+for long ones. Each input is a slice of repeated `0x5a`. The caller uses
+`black_box` on the inputs and results. One thread runs `X86Sha` on an AMD
+Ryzen AI Max+ 395 with 93 GiB, x86-64 Linux 7.3 and rustc 1.103.0-nightly
+(`47a8f579a`, `-O`, default target features). Other work shares the host.
+The short cases separate here. The long cases overlap. Neither batch
+requests any heap bytes under `CurrentThreadWindow`.
+
+In the optimized LLVM output of `finalize_reset` the same compiler emits
+one 64-byte clear in 0.1.1 and two in 0.1.0. This counts buffer writes,
+separate from padding.
+
+### Single digests
 
 These are medians in nanoseconds for one call of the one-shot function, with
 the least and the greatest of 101 batches in brackets. The build is release
@@ -120,8 +151,8 @@ make bench CRATE=thin-rust-sha1
 
 ## Minimum memory
 
-- No operation allocates. `tests/allocations.rs` holds the count at zero for
-  each of them.
+- No operation allocates. `tests/allocations.rs` checks single messages
+  and stream reuse.
 - A hasher holds its state, one partial block, two counts and one function
   pointer.
 - Build without the `std` feature for a target that has the features of one

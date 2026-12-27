@@ -15,155 +15,140 @@ use crate::spec::{Arg, Kind, Spec};
 
 const INDENT: &str = "          ";
 
-/// The paragraphs of a doc comment, each with its lines joined by one space.
-fn paragraphs(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current: Vec<&str> = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
+fn has_paragraphs(text: &str) -> bool {
+    let mut lines = text.lines().map(str::trim).skip_while(|s| s.is_empty());
+    lines.any(str::is_empty) && lines.any(|s| !s.is_empty())
+}
+
+// Append trimmed lines directly. Only a summary drops its last single period.
+fn push_text(out: &mut String, text: &str, verbose: bool, indent: &str) -> bool {
+    let full = verbose && has_paragraphs(text);
+    let start = out.len();
+    let mut gap = false;
+    for line in text.lines().map(str::trim) {
         if line.is_empty() {
-            if !current.is_empty() {
-                out.push(current.join(" "));
-                current.clear();
-            }
+            gap = out.len() != start;
         } else {
-            current.push(line);
+            if gap {
+                if !full {
+                    break;
+                }
+                out.extend(["\n", indent, "\n", indent]);
+                gap = false;
+            } else if out.len() > start {
+                out.push(' ');
+            } else {
+                out.push_str(indent);
+            }
+            out.push_str(line);
         }
     }
-    if !current.is_empty() {
-        out.push(current.join(" "));
+    let appended = &out.as_bytes()[start..];
+    if !full && appended.ends_with(b".") && !appended.ends_with(b"..") {
+        out.pop();
+        if out.len() == start + indent.len() {
+            out.truncate(start);
+        }
     }
+    out.len() > start
+}
+
+fn is_verbose(arg: &Arg) -> bool {
+    has_paragraphs(arg.help) || (arg.possible)().iter().any(|(_, doc)| !doc.is_empty())
+}
+
+pub(crate) fn usage_line(path: &str, spec: &Spec) -> String {
+    let mut out = String::new();
+    push_usage(&mut out, path, spec);
     out
 }
 
-/// The summary of a doc comment: its first paragraph without a trailing period.
-pub(crate) fn summary(text: &str) -> String {
-    let first = paragraphs(text).into_iter().next().unwrap_or_default();
-    match first.strip_suffix('.') {
-        Some(stripped) if !stripped.ends_with('.') => stripped.to_owned(),
-        _ => first,
-    }
-}
-
-/// The full text of a doc comment when it holds more than one paragraph.
-fn full(text: &str) -> Option<Vec<String>> {
-    let all = paragraphs(text);
-    (all.len() > 1).then_some(all)
-}
-
-/// Whether `arg` has a full text longer than its summary or described choices.
-fn is_verbose(arg: &Arg) -> bool {
-    full(arg.help).is_some() || has_docs(arg)
-}
-
-fn has_docs(arg: &Arg) -> bool {
-    (arg.possible)().iter().any(|(_, doc)| !doc.is_empty())
-}
-
-/// Whether the command's own text, subcommand or arguments have a full form.
-fn has_full_form(text: &str, spec: &Spec, globals: &[&Arg]) -> bool {
-    full(text).is_some()
-        || spec
-            .args
-            .iter()
-            .chain(globals.iter().copied())
-            .any(is_verbose)
-}
-
-/// The usage line of a command: its path, its options and positionals, and its subcommand
-/// placeholder.
-pub(crate) fn usage_line(path: &str, spec: &Spec) -> String {
-    let mut line = format!("Usage: {path}");
-    // Every command accepts `--help`, so the options placeholder is always present.
-    line.push_str(" [OPTIONS]");
+fn push_usage(out: &mut String, path: &str, spec: &Spec) {
+    out.extend(["Usage: ", path, " [OPTIONS]"]);
     for arg in spec
         .args
         .iter()
-        .filter(|arg| arg.kind != Kind::Positional && arg.required)
+        .filter(|a| a.kind != Kind::Positional && a.required)
     {
-        line.push(' ');
-        line.push_str(&arg.display());
+        out.push(' ');
+        arg.push_display(out);
     }
     for group in spec.groups.iter().filter(|group| group.required) {
-        let members: Vec<String> = group
+        out.push_str(" <");
+        for (i, arg) in group
             .ids
             .iter()
             .filter_map(|id| spec.args.iter().find(|arg| arg.id == *id))
-            .map(Arg::display)
-            .collect();
-        line.extend([" <", &members.join("|"), ">"]);
+            .enumerate()
+        {
+            if i > 0 {
+                out.push('|');
+            }
+            arg.push_display(out);
+        }
+        out.push('>');
     }
     for arg in spec.args.iter().filter(|arg| arg.kind == Kind::Positional) {
-        line.extend([" ", &positional_name(arg)]);
+        out.push(' ');
+        positional(out, arg);
     }
     if spec.subcommands.is_some() {
-        line.push_str(" <COMMAND>");
+        out.push_str(" <COMMAND>");
     }
-    line
 }
 
-/// The complete `--help` (`long`) or `-h` text of a command.
-pub(crate) fn help_text(
+pub(crate) fn help_text(path: &str, text: &str, spec: &Spec, root: &[Arg], long: bool) -> String {
+    let mut out = String::new();
+    help_into(&mut out, path, text, spec, root, long);
+    out
+}
+
+pub(crate) fn help_into(
+    out: &mut String,
     path: &str,
     text: &str,
     spec: &Spec,
-    globals: &[&Arg],
+    root: &[Arg],
     long: bool,
-) -> String {
-    let has_full = has_full_form(text, spec, globals);
+) {
+    let args = spec.args.iter().chain(root.iter().filter(|arg| arg.global));
+    let has_full = has_paragraphs(text) || args.clone().any(is_verbose);
     let verbose = long && has_full;
-    let mut out = String::new();
-    let about = if verbose {
-        full(text).map_or_else(|| summary(text), |all| all.join("\n\n"))
-    } else {
-        summary(text)
-    };
-    if !about.is_empty() {
-        out.extend([about.as_str(), "\n\n"]);
+    if push_text(out, text, verbose, "") {
+        out.push_str("\n\n");
     }
-    out.push_str(&usage_line(path, spec));
+    push_usage(out, path, spec);
     out.push('\n');
     if let Some(variants) = &spec.subcommands {
-        let help_name = "help";
         let width = variants
             .iter()
-            .map(|variant| variant.name.len())
-            .chain([help_name.len()])
+            .map(|v| v.name.len())
+            .chain(["help".len()])
             .max()
             .unwrap_or(0);
         out.push_str("\nCommands:\n");
         for variant in variants {
-            push_command(&mut out, variant.name, &summary(variant.summary), width);
+            push_command(out, variant.name, variant.summary, width);
         }
         push_command(
-            &mut out,
-            help_name,
+            out,
+            "help",
             "Show help for this command or a named subcommand",
             width,
         );
     }
-    let positionals: Vec<&Arg> = spec
-        .args
-        .iter()
-        .filter(|arg| arg.kind == Kind::Positional)
-        .collect();
-    if !positionals.is_empty() {
+    let positionals = spec.args.iter().filter(|arg| arg.kind == Kind::Positional);
+    if let Some(width) = positionals
+        .clone()
+        .map(|arg| arg.value_name.len() + 2 + 3 * usize::from(arg.many))
+        .max()
+    {
         out.push_str("\nArguments:\n");
-        let width = positionals
-            .iter()
-            .map(|arg| positional_name(arg).len())
-            .max()
-            .unwrap_or(0);
-        push_entries(&mut out, &positionals, verbose, Some(width));
+        push_entries(out, positionals, verbose, Some(width));
     }
     out.push_str("\nOptions:\n");
-    let options: Vec<&Arg> = spec
-        .args
-        .iter()
-        .chain(globals.iter().copied())
-        .filter(|arg| arg.kind != Kind::Positional)
-        .collect();
-    push_entries(&mut out, &options, verbose, None);
+    let options = args.filter(|arg| arg.kind != Kind::Positional);
+    let any_options = push_entries(out, options, verbose, None);
     let print_help = if has_full && !verbose {
         "Show the short help text. Use --help for the full text"
     } else if verbose {
@@ -171,7 +156,7 @@ pub(crate) fn help_text(
     } else {
         "Show this help text"
     };
-    if verbose && !options.is_empty() {
+    if verbose && any_options {
         out.push('\n');
     }
     out.extend(["  -h, --help\n", INDENT, print_help, "\n"]);
@@ -179,94 +164,117 @@ pub(crate) fn help_text(
         out.push('\n');
     }
     out.extend(["  -V, --version\n", INDENT, "Print the program version\n"]);
-    out
 }
 
 fn push_command(out: &mut String, name: &str, summary: &str, width: usize) {
-    let pad = " ".repeat(width.saturating_sub(name.len()));
-    out.extend(["  ", name, &pad, "  ", summary, "\n"]);
+    out.extend(["  ", name]);
+    out.extend(std::iter::repeat_n(' ', width - name.len() + 2));
+    push_text(out, summary, false, "");
+    out.push('\n');
 }
 
-fn positional_name(arg: &Arg) -> String {
-    let more = if arg.many { "..." } else { "" };
-    if arg.required {
-        format!("<{}>{more}", arg.value_name)
-    } else {
-        format!("[{}]{more}", arg.value_name)
+fn positional(out: &mut String, arg: &Arg) {
+    let (open, close) = if arg.required { ("<", ">") } else { ("[", "]") };
+    out.extend([open, arg.value_name, close]);
+    if arg.many {
+        out.push_str("...");
     }
 }
 
-fn option_name(arg: &Arg) -> String {
-    let long = arg.long.unwrap_or_default();
-    let lead = arg
-        .short
-        .map_or_else(|| "      ".to_owned(), |short| format!("  -{short}, "));
-    match arg.kind {
-        Kind::Switch => format!("{lead}--{long}"),
-        Kind::Optional => format!("{lead}--{long}[=<{}>]", arg.value_name),
-        _ => format!("{lead}--{long} <{}>", arg.value_name),
-    }
-}
-
-/// The bracketed notes that follow an argument's help: its default and its choices.
-fn notes(arg: &Arg, with_choices: bool) -> Vec<String> {
-    let mut notes = Vec::new();
-    if let Some(default) = arg.default {
-        notes.push(format!("[used when not given: {default}]"));
-    }
-    let possible = (arg.possible)();
-    if with_choices && !possible.is_empty() {
-        let names: Vec<&str> = possible.iter().map(|(name, _)| *name).collect();
-        notes.push(format!("allowed: {}", names.join(", ")));
-    }
-    notes
-}
-
-fn push_entries(out: &mut String, args: &[&Arg], verbose: bool, inline_width: Option<usize>) {
-    for (index, arg) in args.iter().enumerate() {
-        if verbose && index > 0 {
+fn push_entries<'a>(
+    out: &mut String,
+    args: impl Iterator<Item = &'a Arg>,
+    verbose: bool,
+    width: Option<usize>,
+) -> bool {
+    let mut any = false;
+    for arg in args {
+        if verbose && any {
             out.push('\n');
         }
-        let name = if arg.kind == Kind::Positional {
-            format!("  {}", positional_name(arg))
+        any = true;
+        out.push_str("  ");
+        let start = out.len();
+        if arg.kind == Kind::Positional {
+            positional(out, arg);
         } else {
-            option_name(arg)
-        };
+            if let Some(letter) = arg.short {
+                out.push('-');
+                out.push(letter);
+                out.push_str(", ");
+            } else {
+                out.push_str("    ");
+            }
+            arg.push_display(out);
+        }
         if verbose {
-            push_verbose(out, &name, arg);
-            continue;
-        }
-        let line = std::iter::once(summary(arg.help))
-            .chain(notes(arg, true))
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        if let Some(width) = inline_width {
-            let pad = " ".repeat(width.saturating_sub(name.len() - 2));
-            out.extend([name.as_str(), &pad, "  ", &line, "\n"]);
+            out.push('\n');
+            push_verbose(out, arg);
         } else {
-            out.extend([name.as_str(), "\n", INDENT, &line, "\n"]);
+            if let Some(width) = width {
+                out.extend(std::iter::repeat_n(' ', width - (out.len() - start) + 2));
+            } else {
+                out.extend(["\n", INDENT]);
+            }
+            let has_text = push_text(out, arg.help, false, "");
+            let choices = (arg.possible)();
+            push_notes(out, arg, &choices, has_text, false);
+            out.push('\n');
         }
+    }
+    any
+}
+
+fn push_notes(out: &mut String, arg: &Arg, choices: &[(&str, &str)], body: bool, verbose: bool) {
+    if arg.default.is_none() && choices.is_empty() {
+        if verbose && !body {
+            out.extend([INDENT, "\n"]);
+        }
+        return;
+    }
+    if body {
+        if verbose {
+            out.extend([INDENT, "\n"]);
+        } else {
+            out.push(' ');
+        }
+    }
+    if verbose {
+        out.push_str(INDENT);
+    }
+    if let Some(default) = arg.default {
+        out.extend(["[used when not given: ", default, "]"]);
+        if !choices.is_empty() {
+            if verbose {
+                out.extend(["\n", INDENT]);
+            } else {
+                out.push(' ');
+            }
+        }
+    }
+    if !choices.is_empty() {
+        out.push_str("allowed: ");
+        for (i, (name, _)) in choices.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(name);
+        }
+    }
+    if verbose {
+        out.push('\n');
     }
 }
 
-fn push_verbose(out: &mut String, name: &str, arg: &Arg) {
-    out.extend([name, "\n"]);
-    let body: Vec<String> = full(arg.help)
-        .unwrap_or_else(|| vec![summary(arg.help)])
-        .into_iter()
-        .filter(|paragraph| !paragraph.is_empty())
-        .collect();
-    for (index, paragraph) in body.iter().enumerate() {
-        if index > 0 {
-            out.extend([INDENT, "\n"]);
-        }
-        out.extend([INDENT, paragraph, "\n"]);
+fn push_verbose(out: &mut String, arg: &Arg) {
+    let body = push_text(out, arg.help, true, INDENT);
+    if body {
+        out.push('\n');
     }
     let possible = (arg.possible)();
-    let listed = has_docs(arg);
+    let listed = possible.iter().any(|(_, doc)| !doc.is_empty());
     if listed {
-        if !body.is_empty() {
+        if body {
             out.push('\n');
         }
         out.extend([INDENT, "Accepted values:\n"]);
@@ -276,25 +284,20 @@ fn push_verbose(out: &mut String, name: &str, arg: &Arg) {
             .max()
             .unwrap_or(0);
         for (value, doc) in &possible {
-            if doc.is_empty() {
-                out.extend([INDENT, "- ", value, "\n"]);
-            } else {
-                let pad = " ".repeat(width - value.len());
-                out.extend([INDENT, "- ", value, ":", &pad, " ", doc, "\n"]);
+            out.extend([INDENT, "- ", value]);
+            if !doc.is_empty() {
+                out.push(':');
+                out.extend(std::iter::repeat_n(' ', width - value.len() + 1));
+                out.push_str(doc);
             }
+            out.push('\n');
         }
     }
-    let notes = notes(arg, !listed);
-    if notes.is_empty() {
-        if body.is_empty() && !listed {
-            out.extend([INDENT, "\n"]);
-        }
-        return;
-    }
-    if !body.is_empty() || listed {
-        out.extend([INDENT, "\n"]);
-    }
-    for note in notes {
-        out.extend([INDENT, &note, "\n"]);
-    }
+    push_notes(
+        out,
+        arg,
+        if listed { &[] } else { &possible },
+        body || listed,
+        true,
+    );
 }

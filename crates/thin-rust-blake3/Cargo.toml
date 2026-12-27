@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-blake3"
 description = "BLAKE3 hashing, keyed hashing, key derivation and extendable output, one-shot, streaming and in batches: no allocation, no thread, hardware paths beside a portable one"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

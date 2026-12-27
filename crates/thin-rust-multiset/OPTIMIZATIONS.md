@@ -17,6 +17,10 @@ items.
 
 ## Opt-in
 
+- Give a whole slice to `insert_slice` or `remove_slice` for one
+  population check. Keep the scalar operations when members arrive singly.
+- Use `try_sorted_preimage_with` for a checked stream. Use
+  `try_sorted_slice_with` to reject a descending pair before writing.
 - Keep one `Multiset256` for each worker or each part of a store, and join them
   with `combine`. No member is read twice.
 - Compare the values themselves where both sides hold them. The digest of the
@@ -111,6 +115,36 @@ The benchmark of the crate times this crate alone.
 make bench CRATE=thin-rust-multiset
 ```
 
+### Whole-slice changes
+
+A separate test compares building one value from an empty set by
+repeated insertion and by one call to `insert_slice`. Each cell gives the
+median nanoseconds per set and the least and greatest time.
+
+| Members | Scalar 0.1.0 | Scalar 0.1.1 | Slice 0.1.1 |
+| ---: | ---: | ---: | ---: |
+| 1 | 17.51 (16.73 to 19.02) | 7.77 (7.14 to 9.46) | 7.98 (7.57 to 13.83) |
+| 4 | 46.48 (44.16 to 51.46) | 9.33 (8.14 to 10.65) | 8.90 (7.84 to 9.58) |
+| 64 | 624.05 (614.78 to 662.18) | 60.63 (45.17 to 84.28) | 51.07 (31.70 to 52.22) |
+| 1,024 | 9,746.51 (9,102.62 to 10,255.32) | 840.21 (695.53 to 911.54) | 725.37 (596.86 to 805.05) |
+
+The caller rotates the order of three operations. Two warm-ups precede
+eleven batches of 262,144 members. Byte `j` of member `i` is
+`(11 * i + 7 * j) mod 256`. The caller checks both sum and population,
+then times separate functions with inputs and results passed through
+`black_box`. One thread ran on a busy Ryzen AI Max+ 395 with 93 GiB,
+x86-64 Linux, Rust `1.103.0-nightly` (`47a8f579a`), optimization level 3,
+default target features and separate library builds without cross-crate
+link-time optimization. Inlining scalar updates into the caller accounts
+for much of the difference from 0.1.0 in this build. The earlier comparison
+with link-time optimization has different call costs.
+
+In the compiled slice loop, four words of the sum stay in registers.
+Each member contributes four loads and a chain of four additions. The
+general case checks the population before the loop and stores the sum
+once on exit. When the initial set is known to be empty, as in this
+caller, the compiler omits the population check.
+
 ## Minimum memory
 
 - No operation allocates. `tests/allocations.rs` holds the count at zero.
@@ -122,8 +156,8 @@ make bench CRATE=thin-rust-multiset
 
 - The sum gives up the strength of an identity for its constant work. The
   documentation of the crate states what each value proves.
-- The sum is stored as bytes, so each change reads and writes four words in the
-  order of the encoding. A loop over many members keeps no other form between
-  the changes.
-- A build with debug assertions compares each member with the one before it. A
-  build without them leaves the order to the caller.
+- A slice update reads the original sum as four little-endian words and
+  writes it back as bytes once. The sum alone cannot prove membership.
+- `sorted_preimage_with` checks order in debug builds. The checked
+  functions compare adjacent members in every build. Prevalidating a
+  slice reads it once more on success.

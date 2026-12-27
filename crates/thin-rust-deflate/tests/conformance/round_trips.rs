@@ -4,9 +4,10 @@
 //! What the encoder writes, the decoder reads back, at every level, around
 //! every window limit and however input and output are split.
 
-use crate::support::{Random, decode, lines, text};
+use crate::support::{Bits, Random, decode, lines, text};
 use thin_rust_deflate::{
-    Deflater, GzipDecoder, Inflater, Level, Status, common_prefix_len, deflate, gzip, inflate,
+    Deflater, GzipDecoder, Inflater, Level, Status, UnfinishedStream, common_prefix_len, deflate,
+    gzip, inflate,
 };
 
 const SIZES: [usize; 13] = [
@@ -30,6 +31,7 @@ fn every_level_round_trips_around_the_window_limits() {
         for level in (0..=9).filter_map(Level::new) {
             let raw = deflate::compress(&data, level);
             assert_eq!(inflate::decompress(&raw).as_ref(), Ok(&data), "{level:?}");
+            assert!(deflate::compress_bound(data.len()).is_some_and(|bound| raw.len() <= bound));
             // Stored blocks bound the size of input that does not compress.
             assert!(
                 raw.len() <= data.len() + data.len() / 1000 + 16,
@@ -37,6 +39,7 @@ fn every_level_round_trips_around_the_window_limits() {
             );
         }
         let framed = gzip::compress(&data, Level::DEFAULT);
+        assert!(gzip::compress_bound(data.len()).is_some_and(|bound| framed.len() <= bound));
         assert_eq!(gzip::decompress(&framed), Ok(data));
     }
 }
@@ -48,19 +51,86 @@ fn the_output_does_not_depend_on_how_the_input_is_split() {
         let mut random = Random::new(99);
         let mut deflater = Deflater::new(level);
         let mut out = Vec::new();
+        assert_eq!(deflater.restart(), Err(UnfinishedStream));
         let mut rest = data.as_slice();
         while !rest.is_empty() {
             let (part, after) = rest.split_at(random.below(5000).min(rest.len()));
             deflater.write(part, &mut out);
             rest = after;
         }
+        assert_eq!(deflater.restart(), Err(UnfinishedStream));
+        assert_eq!(
+            gzip::append_member(&mut deflater, b"x", &mut out),
+            Err(UnfinishedStream)
+        );
         deflater.finish(&mut out);
         let len = out.len();
         deflater.finish(&mut out);
         assert_eq!(out.len(), len, "a second finish writes nothing");
         assert_eq!(deflater.total_in(), data.len() as u64);
         assert_eq!(out, deflate::compress(&data, level), "{level:?}");
+        assert_eq!(deflater.restart(), Ok(()));
+        assert_eq!(deflater.total_in(), 0);
+        out.clear();
+        deflater.write(&data[..4096], &mut out);
+        deflater.finish(&mut out);
+        assert_eq!(out, deflate::compress(&data[..4096], level));
     }
+}
+
+/// Stored blocks wait for 261 bytes of lookahead. An exact cut leaves the
+/// final flag for the empty block that follows it.
+#[test]
+fn stored_cuts_and_flush_markers_keep_their_bytes() {
+    let data = Random::new(9).bytes(65_536);
+    let mut encoder = Deflater::new(Level::NONE);
+    let mut out = Vec::new();
+    encoder.sync_flush(&mut out);
+    assert_eq!(
+        gzip::append_member(&mut encoder, b"x", &mut out),
+        Err(UnfinishedStream)
+    );
+    let mut expected = Bits::default();
+    expected.stored(&[], false);
+    encoder.write(&data[..33_028], &mut out);
+    assert_eq!(out.len(), 5);
+    encoder.write(&data[33_028..33_029], &mut out);
+    expected.stored(&data[..32_768], false);
+    assert_eq!(out.len(), 32_778);
+    encoder.write(&data[33_029..], &mut out);
+    encoder.finish(&mut out);
+    expected.stored(&data[32_768..], false);
+    expected.stored(&[], true);
+    assert_eq!(out, expected.finish());
+}
+
+#[test]
+fn a_member_appends_to_the_previous_output_and_uses_its_own_history() {
+    let data = text(40_000, 1);
+    let mut encoder = Deflater::try_new(Level::DEFAULT).expect("room for an encoder");
+    let mut out = vec![0xab];
+    for part in [data.as_slice(), b"", &data[..200]] {
+        let start = out.len();
+        gzip::try_reserve(&mut out, part.len()).expect("room for a member");
+        let capacity = out.capacity();
+        assert_eq!(gzip::append_member(&mut encoder, part, &mut out), Ok(()));
+        assert_eq!(out.capacity(), capacity);
+        assert_eq!(out[start..], gzip::compress(part, Level::DEFAULT));
+        assert_eq!(encoder.total_in(), part.len() as u64);
+    }
+    assert_eq!(out[0], 0xab);
+    let plain = [data.as_slice(), &data[..200]].concat();
+    assert_eq!(gzip::decompress(&out[1..]), Ok(plain));
+}
+
+#[test]
+fn an_impossible_reservation_preserves_existing_bytes() {
+    let mut out = vec![0xab];
+    assert_eq!(deflate::compress_bound(usize::MAX), None);
+    assert_eq!(gzip::compress_bound(usize::MAX), None);
+    assert!(deflate::try_reserve(&mut out, usize::MAX).is_err());
+    assert!(gzip::try_reserve(&mut out, isize::MAX as usize).is_err());
+    assert_eq!(out, [0xab]);
 }
 
 #[test]

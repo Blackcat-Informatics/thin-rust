@@ -9,12 +9,12 @@ The list `ab`, `c` and the list `a`, `bc` stay apart, whatever bytes the fields
 hold.
 
 The crate has no dependency and no unsafe code. It needs `core` only and builds
-for `wasm32-unknown-unknown`. The default feature `std` adds the two functions
-that append to a `Vec` and changes nothing else.
+for `wasm32-unknown-unknown`. The default feature `std` adds the vector
+functions and their `AppendError` type.
 
 ```toml
 [dependencies]
-thin-rust-frame = "0.1"
+thin-rust-frame = "0.1.1"
 ```
 
 ## Example
@@ -42,6 +42,22 @@ assert_eq!(sink, preimage);
 
 With a digest, the closure is `|part| digest.update(part)`.
 
+For a bounded destination, write directly into the available slice. For
+a scatter/gather write, borrow all parts together for one callback.
+
+```rust
+use thin_rust_frame::{frame_be_labelled_parts, frame_le_display_into};
+
+let mut storage = [0; 12];
+let frame = frame_le_display_into(&mut storage, &1234)?;
+assert_eq!(frame, b"\x04\0\0\0\0\0\0\x001234");
+let length = frame_be_labelled_parts("id", frame, |parts| {
+    parts.iter().map(|part| part.len()).sum::<usize>()
+});
+assert_eq!(length, 30);
+# Ok::<(), thin_rust_frame::FrameError>(())
+```
+
 ## The bytes
 
 | Frame | Bytes |
@@ -63,12 +79,19 @@ little-endian frame for a new one.
 | Item | Contract |
 | --- | --- |
 | `frame_le(out, field)` | Appends the little-endian frame to a `Vec`. Needs the feature `std`. |
+| `frame_le_into(out, field)` | Writes the frame to a slice and returns the written region. A short slice stays unchanged. |
+| `frame_le_parts(field, send)` | Passes the length and field to one callback. |
 | `frame_le_with(field, sink)` | Hands the same bytes to a closure, in two parts. |
 | `try_frame_le_with(field, sink)` | The same for a closure that can refuse a part. The first refusal ends the call. |
 | `frame_le_display_with(length, value, sink)` | Frames the text of a `Display` value while it is rendered. Refuses a text of another length. |
+| `frame_le_display_into(out, value)` | Renders once into the slice and fills in the length on success. An error leaves the prefix untouched and can leave text after it. |
+| `frame_le_display(out, value)` | Renders once into a `Vec`. On failure restores its length and contents. Needs `std`. |
 | `prefix(length)` | The eight bytes of a length, for a field that another writer produces. |
 | `frame_be_labelled(out, label, value)` | Appends the labelled frame to a `Vec`. Needs the feature `std`. |
+| `frame_be_labelled_into(out, label, value)` | Writes a whole labelled frame to a slice. On refusal all bytes stay unchanged. |
+| `frame_be_labelled_parts(label, value, send)` | Passes both lengths and fields to one callback in wire order. |
 | `frame_be_labelled_with(label, value, sink)` | Hands the same bytes to a closure, in four parts. |
+| `try_frame_be_labelled_with(label, value, sink)` | Stops at the first refusal. Parts accepted earlier stay with the sink. |
 | `frame_be_labelled_len(label, value)` | The length of the labelled frame, or `None` where it exceeds `usize`. |
 | `Domain` | The text that names one family of preimages. |
 
@@ -83,8 +106,10 @@ little-endian frame for a new one.
 
 ## Cost
 
-Eight bytes for each length. The sink forms copy no field and allocate nothing.
-The `Vec` forms allocate at most once, and not where the buffer has room.
+Each length costs eight bytes. The sink forms borrow the fields and allocate
+nothing. The vector forms allocate nothing when the buffer has room. Byte
+fields need at most one growth. Formatted text can grow the vector with
+each write, even when a later write fails.
 [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
 
 ## License
