@@ -224,8 +224,9 @@ Both errors implement `StructuredError` of `thin-rust-error`.
   `x?`, and `x{n,}` as `n` times `x` with one `+`, or as `x*` for zero.
 - **One search.** `try_is_match` takes at most `I * (n + 2) + 1` steps for `I`
   instructions and a text of `n` bytes. The other searches do the same work without
-  counting it, and may first look for a required character and try one pass. A program with more offsets
-  of groups than one pass holds repeats the search for each block of them.
+  counting it, and may first look for a required character and try one pass. A program
+  with more offsets of groups than one pass holds repeats the search for each block of
+  them.
 - **All matches.** Each match of an iterator, of `split` and of a replacement is a
   search of its own, so the time for all of them can reach the number of matches times
   the length of the text. With `[^z]*z|a` on a run of `a` it does, because each search

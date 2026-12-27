@@ -320,6 +320,8 @@ fn every_refusal_names_its_reason_and_offset() {
     }
     let allowed = format!("{}{}", "(?:".repeat(250), ")".repeat(250));
     assert!(Regex::new(&allowed).is_ok());
+    let allowed = format!("{}{}", "[a".repeat(250), "]".repeat(250));
+    assert!(Regex::new(&allowed).is_ok());
 }
 
 /// The size of a program is refused with the limit, at build and before the
