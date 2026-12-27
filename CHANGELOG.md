@@ -11,6 +11,8 @@
 - `thin-rust-block` 0.1.2 — Finish a partial block at a runtime width.
 - `thin-rust-fnv` 0.1.1 — Fold borrowed parts or independent suffixes.
 - `thin-rust-mix` 0.1.1 — Draw by counter index or fill final word and number slices.
+- `thin-rust-crc32` 0.1.2 — Use the tables directly for x86-64 checksums
+  and updates shorter than 16 bytes.
 - `thin-rust-crc32` 0.1.1 — Combine finalized checksums with a 64-bit suffix length.
 - `thin-rust-xxh64` 0.1.1 — Finish a borrowed suffix without consuming the prefix.
 - `thin-rust-error` 0.1.2 — Skip the work of computing omitted lists and records.

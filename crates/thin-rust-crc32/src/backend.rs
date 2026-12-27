@@ -55,8 +55,9 @@ impl Crc32Backend {
         Self::Portable,
     ];
 
-    /// The path [`Crc32::new`] and [`Crc32::checksum`] run on this build and
-    /// processor: the first available one of [`ALL`](Self::ALL).
+    /// The default path for this build and processor, the first available
+    /// one of [`ALL`](Self::ALL). Every x86-64 path uses the portable tables
+    /// for slices shorter than 16 bytes.
     #[must_use]
     pub fn selected() -> Self {
         Self::selected_update().0
