@@ -177,12 +177,16 @@ machine, in a build for the default target, the times are:
 
 | Operation | Portable | `Aarch64Aes` | Portable over kernel |
 | --- | ---: | ---: | ---: |
-| GCM, seal, 16,384 bytes | 111.3 µs | 4.633 µs | 24.0 |
-| GCM, open, 16,384 bytes | 111.2 µs | 4.872 µs | 22.8 |
-| GCM-SIV, seal, 16,384 bytes | 112.1 µs | 4.426 µs | 25.3 |
-| GCM-SIV, open, 16,384 bytes | 112.7 µs | 4.816 µs | 23.4 |
-| GCM, new key | 1,074 ns | 113.6 ns | 9.5 |
-| GCM-SIV, new key | 704.3 ns | 90.53 ns | 7.8 |
+| GCM, seal, 16 bytes | 432.5 ns | 21.22 ns | 20.4 |
+| GCM, open, 16 bytes | 436.8 ns | 21.48 ns | 20.3 |
+| GCM, seal, 16,384 bytes | 112.1 µs | 4.722 µs | 23.7 |
+| GCM, open, 16,384 bytes | 112.4 µs | 4.912 µs | 22.9 |
+| GCM-SIV, seal, 16 bytes | 2.217 µs | 94.56 ns | 23.4 |
+| GCM-SIV, open, 16 bytes | 2.219 µs | 92.04 ns | 24.1 |
+| GCM-SIV, seal, 16,384 bytes | 112.6 µs | 4.258 µs | 26.4 |
+| GCM-SIV, open, 16,384 bytes | 112.6 µs | 4.674 µs | 24.1 |
+| GCM, new key | 1,097 ns | 82.23 ns | 13.3 |
+| GCM-SIV, new key | 728.8 ns | 60.73 ns | 12.0 |
 
 The hosted machine is shared and its processor is not recorded, so the ratios stand and
 the times are a guide.
