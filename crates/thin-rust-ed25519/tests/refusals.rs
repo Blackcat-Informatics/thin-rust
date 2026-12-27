@@ -102,14 +102,20 @@ fn off_the_curve() -> [u8; 32] {
 }
 
 fn both(key: &[u8; 32], signature: &Signature) -> (Option<Refusal>, Option<Encoded>) {
+    let parts = [&MESSAGE[..3], &MESSAGE[3..]];
     let strict = VerifyingKey::from_bytes(key)
         .and_then(|key| {
             let strict = key.verify_strict(MESSAGE, signature);
             assert_eq!(key.verify(MESSAGE, signature), strict);
+            assert_eq!(key.prepare().verify_strict_parts(&parts, signature), strict);
             strict
         })
         .err();
     let encoded = VerifyingKey::verify_encoded_strict(key, MESSAGE, signature).err();
+    assert_eq!(
+        VerifyingKey::verify_encoded_strict_parts(key, &parts, signature).err(),
+        encoded
+    );
     (strict, encoded)
 }
 

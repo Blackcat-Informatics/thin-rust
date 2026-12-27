@@ -40,6 +40,41 @@ assert_eq!(
 # Ok::<(), SignatureError>(())
 ```
 
+### Separate buffers and repeated checks
+
+Use `sign_parts` when a message spans several slices. Both signing passes
+read the same immutable list. The signature covers exactly the bytes in
+order. An empty list signs the empty message. If field boundaries matter,
+include lengths or other framing in the bytes.
+
+```rust
+use thin_rust_ed25519::{SignatureError, SigningKey, VerifyingKey};
+
+let key = SigningKey::from_bytes(&[7; 32]);
+let payload = b"data";
+let length = (payload.len() as u64).to_le_bytes();
+let parts: [&[u8]; 2] = [&length, payload];
+let signature = key.sign_parts(&parts);
+let wire = signature.as_bytes();
+assert_eq!(wire[..32], *signature.r_bytes());
+
+let public = key.as_verifying_key();
+public.verify_strict_parts(&parts, &signature)?;
+assert_eq!(
+    VerifyingKey::verify_encoded_strict_parts(public.as_bytes(), &parts, &signature),
+    Ok(()),
+);
+let prepared = public.prepare();
+prepared.verify_strict_parts(&parts, &signature)?;
+prepared.verify_strict(b"next", &key.sign(b"next"))?;
+# Ok::<(), SignatureError>(())
+```
+
+Use `verify_encoded_strict_parts` to keep the refusals of
+`verify_encoded_strict`. A prepared key instead uses the refusals of
+`verify_strict`. Each check is independent. Preparation uses more inline
+storage and lets a series of checks under the same key share the setup.
+
 `x25519` gives a public key for the coordinate 9, and a shared secret for the
 public key of the other party. Refuse a result of zeros where the protocol
 requires a contribution of both sides, and hash the result before use as a key.

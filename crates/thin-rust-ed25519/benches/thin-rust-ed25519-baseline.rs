@@ -22,6 +22,8 @@ fn ed25519(c: &mut Bench) {
     let key = SigningKey::from_bytes(&seed);
     let public = key.verifying_key();
     let signature = key.sign(short);
+    let parts = [&short[..16], &short[16..]];
+    let prepared = public.prepare();
     let mut base = [0; 32];
     base[0] = 9;
     let other = x25519(&[8; 32], &base);
@@ -29,6 +31,9 @@ fn ed25519(c: &mut Bench) {
     // Each timed result is checked here, outside the timed region.
     assert!(VerifyingKey::from_bytes(public.as_bytes()).is_ok());
     assert!(public.verify_strict(short, &signature).is_ok());
+    assert_eq!(key.sign_parts(&parts), signature);
+    assert!(prepared.verify_strict_parts(&parts, &signature).is_ok());
+    assert!(prepared.verify_strict(short, &signature).is_ok());
     assert!(VerifyingKey::verify_encoded_strict(public.as_bytes(), short, &signature).is_ok());
     assert!(public.verify_strict(&message[..63], &signature).is_err());
     let shared = x25519(&seed, &other);
@@ -43,11 +48,21 @@ fn ed25519(c: &mut Bench) {
         b.iter(|| SigningKey::from_bytes(black_box(&seed)));
     });
     group.bench_function("sign", |b| b.iter(|| key.sign(black_box(short))));
+    group.bench_function("sign parts", |b| {
+        b.iter(|| key.sign_parts(black_box(&parts)));
+    });
+    group.bench_function("prepare", |b| b.iter(|| black_box(&public).prepare()));
     group.bench_function("read key", |b| {
         b.iter(|| VerifyingKey::from_bytes(black_box(public.as_bytes())));
     });
     group.bench_function("verify", |b| {
         b.iter(|| public.verify_strict(black_box(short), &signature));
+    });
+    group.bench_function("verify prepared", |b| {
+        b.iter(|| prepared.verify_strict(black_box(short), &signature));
+    });
+    group.bench_function("verify prepared parts", |b| {
+        b.iter(|| prepared.verify_strict_parts(black_box(&parts), &signature));
     });
     group.bench_function("verify encoded", |b| {
         let key = public.as_bytes();
