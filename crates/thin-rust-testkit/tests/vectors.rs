@@ -65,12 +65,21 @@ fn borrowed_records_keep_physical_lines_and_require_the_whole_file() {
     let checked = VerifiedVectors::parse(&text).expect("valid digest");
     assert_eq!(checked.header("source"), Some("test"));
     assert_eq!(checked.len(), 2);
+    let compact = checked.clone().into_compact();
+    assert_eq!(compact.header("source"), Some("test"));
+    assert_eq!(compact.len(), 2);
     let indexed = VectorFile::load(&text);
     for ((record, row), line) in checked.records().zip(indexed.records()).zip([5, 7]) {
         assert_eq!((record.line, row.line), (line, line));
         assert!(record.fields().eq(row.fields.iter().copied()));
     }
     assert_eq!(checked.records().count(), 2);
+    for (position, row) in indexed.records().iter().enumerate().rev() {
+        let record = compact.get(position).expect("body record");
+        assert_eq!(record.line, row.line);
+        assert_eq!(record.fields, row.fields);
+    }
+    assert!(compact.get(2).is_none());
     let digest = checked.header(vectors::DIGEST_KEY).expect("digest");
     let uppercase = digest.to_ascii_uppercase();
     assert_eq!(
@@ -91,6 +100,32 @@ fn borrowed_records_keep_physical_lines_and_require_the_whole_file() {
         VerifiedVectors::parse(&format!("{text}# source: extra")).expect_err("duplicate at end"),
         VectorError::DuplicateHeader("source".to_owned())
     );
+}
+
+fn compact_replay_preserves_ragged_rows_and_reports_short_inputs() {
+    let mut recorder = Recorder::new();
+    let empty = recorder.render();
+    let index = VerifiedVectors::parse(&empty)
+        .expect("empty file")
+        .into_compact();
+    assert!(index.get(0).is_none());
+    assert_eq!(index.replay(1, |_| panic!("no records")), Ok(0));
+
+    recorder.record(&["first"]).expect("short row");
+    recorder.record(&["a", "b", "ab"]).expect("complete row");
+    recorder.record(&["last", "row"]).expect("no answer");
+    let text = recorder.render();
+    let compact = VerifiedVectors::parse(&text)
+        .expect("verified")
+        .into_compact();
+    assert_eq!(compact.get(1).expect("middle row").fields, ["a", "b", "ab"]);
+    let answer = |fields: &[&str]| vec![format!("{}{}", fields[0], fields[1])];
+    let error = compact
+        .replay(2, answer)
+        .expect_err("first and last differ");
+    assert_eq!(error.first_line(), 3);
+    assert_eq!(error.mismatches(), 2);
+    assert_eq!(VectorFile::load(&text).replay(2, answer), Err(error));
 }
 
 fn the_digest_is_the_sha256_of_the_body_lines() {
@@ -274,6 +309,7 @@ fn the_recorder_refuses_unencoded_fields_and_accepts_encoded_ones() {
 thin_rust_testkit::harness_main!(
     a_recorded_file_parses_and_replays,
     borrowed_records_keep_physical_lines_and_require_the_whole_file,
+    compact_replay_preserves_ragged_rows_and_reports_short_inputs,
     the_digest_is_the_sha256_of_the_body_lines,
     every_one_byte_edit_of_the_body_fails_the_self_hash_check,
     a_removed_record_fails_the_count_and_an_unedited_file_passes,

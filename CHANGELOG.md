@@ -72,9 +72,10 @@
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.
-- Add borrowed vector iteration, reusable output and in-place shuffle in
-  `thin-rust-testkit` 0.1.1. Reduce allocations in recording, property
-  generation, replay encoding, benchmark statistics and hex dumps.
+- Add borrowed vector iteration, a compact index for lookup and replay,
+  reusable output and in-place shuffle in `thin-rust-testkit` 0.1.1.
+  Reduce allocations in recording, property generation, replay encoding,
+  benchmark statistics and hex dumps.
 - Let a crate state a higher requirement of another thin-rust crate than the
   workspace does, and refuse a lower one.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It

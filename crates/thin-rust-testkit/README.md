@@ -75,9 +75,10 @@ and which errors it returns.
 
 For one pass over a vector file, `vectors::VerifiedVectors::parse` checks
 the headers, count and digest before yielding any row. Each row borrows
-the file and splits its encoded fields on demand. Use
-`vectors::VectorFile::parse` for indexing or replay, or switch to it with
-`into_indexed` after inspection.
+the file and splits its encoded fields on demand. For repeated lookups,
+call `into_compact` to share one field table across all rows. Use
+`into_indexed` or `vectors::VectorFile::parse` when you need a slice of
+`Record` values with a field vector per record. Both indexes support replay.
 
 ```rust
 use thin_rust_testkit::vectors::{Recorder, VerifiedVectors};
@@ -90,7 +91,10 @@ let file = VerifiedVectors::parse(&text)?;
 for record in file.records() {
     assert!(record.fields().eq(["abc", "ABC"]));
 }
-assert_eq!(file.into_indexed().records()[0].line, 3);
+let compact = file.into_compact();
+let row = compact.get(0).expect("first body record");
+assert_eq!(row.line, 3);
+assert_eq!(row.fields, ["abc", "ABC"]);
 # Ok::<(), thin_rust_testkit::vectors::VectorError>(())
 ```
 

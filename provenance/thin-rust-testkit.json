@@ -6,10 +6,10 @@
   "review": "Origin review at the donor revision: the revision history of the moved paths shows one author in 80 revisions; the source depends on the Rust standard library and first-party crates of the donor, except that src/host.rs and src/bin/wasm_host_fixture.rs declare their WebAssembly imports with the outside package wasm-bindgen; a search for markers of a port or a translation found none; it holds no table derived from outside data. The donor provenance record of the crate names outside material for the meta-schemas alone, and the donor license inventory lists only them under the path. No file was found doubtful. The imports in those two files are written anew: src/host.rs declares them in the own form of Rust with a calling convention of this crate, and the fixture takes its two reads from the same module. The donor files were consulted for the names and the meaning of the host functions. Nothing here depends on wasm-bindgen or holds text of it. Sources that the files name, consulted and not copied: the generator xoshiro256** of Blackman and Vigna, \"Scrambled Linear Pseudorandom Number Generators\"; the shifts 13, 7 and 17 of Marsaglia, \"Xorshift RNGs\", Journal of Statistical Software 8(14), 2003; the generators SplitMix64 and MMIX through thin-rust-mix; the definitions of rounding in IEEE 754, XML Schema 1.1 and XPath and XQuery Functions and Operators 3.1; the observed console output and options of libtest; the fences of Tukey and quantile definition 7; and the control protocol of Linux perf. Expected values: tests/seeds.rs pins the cases, the shrunk failures and the streams that the donor printed for fixed seeds. The program of that test was built against the donor crate, in a copy of the donor revision to which only that program was added, with cargo run --locked --release, and its output is the pinned text. The original moved cases retain the donor's expected values. The borrowed vector view, shared field validation, reusable output, draw record reuse, shared statistics scratch, dump row formatting, in-place shuffle and their tests are original work in this repository. Expected values for the added seeded cases come from the local 0.1.0 implementation. Changes after the move. The copyright line drops the contact address; names, paths, variables, program names and documentation name this crate; each public item states its errors and panics. The imports from the JavaScript host come from two import modules with a stated calling convention, in place of functions that a binding generator makes, and the runner is two JavaScript files under tools/ in place of a shell script that calls that generator. On WebAssembly prop reads its two variables from the host, and a panic inside a property reports the seed and the input. On Windows workspace_root_from returns the absolute path in place of the canonical one, and a file over an existing directory is a name collision. ErrorValue::Term has no counterpart in thin-rust-error, so its arm is gone. VectorFile::parse hashes the body line by line, hex_dump writes into one buffer of known size, and harness::run is split in functions. An outlier count beyond the size of memory is an error of the estimates file, and a vector of inputs or outputs has no more than a usize counts. Generators, shrinking, statistics, rounding, encodings and console text are unchanged. Tests of public items stand under tests/ and end in harness_main!, so they also run on WebAssembly. Cases that match text against a pattern are dropped or use collections.",
   "files": {
     "Cargo.toml.orig": "bf159b0142de0848a3e2ec370e62fb0679a1bfbb8c4d38453f07e72310953aa2",
-    "OPTIMIZATIONS.md": "8e38349b7241b335244dc70a514cf46200f4987b7c178dddd467f1fc3973b587",
-    "README.md": "e48b8dc1f7c13ede9283c05daae4dd704523c29bb7fd5b26cb6f269c519c297b",
+    "OPTIMIZATIONS.md": "d3dab9906855b4eaa4a1cf39b18e522e46d997eb10213e9215b9d80a87993d10",
+    "README.md": "c0bd92c3a737ed5b653bbcaeec5a5574d870b92e8fec8a31cb031c6c0fc158c7",
     "benches/thin-rust-testkit-baseline.rs": "152aa2821d7c7fd8315a08919ef9c95bb96d2399e636715a945e11c912dc5f29",
-    "examples/thin-rust-testkit-portable.rs": "2c3bd8b58a445b60ebeaa3a7e56a25025bdedb1b04661afb3686e215692ed9a0",
+    "examples/thin-rust-testkit-portable.rs": "d255e69a7a40da1c1944e89aeec3e4712d80b3e51037c943b0d51e62bd786e16",
     "src/bench/args.rs": "f5d8910a6e245195ac3e70d099a86b180d55f1e68e18c4ebdc3b9855d707b1c9",
     "src/bench/counter.rs": "cb6a3d56bd18dd733abec1ec6738082369b1c19b73da04f6ab572224d7f5a85c",
     "src/bench/estimates.rs": "6f17cae790425417370e8bc41237ce2516200054da4e9118b3c144cf5c89276d",
@@ -40,7 +40,7 @@
     "src/scalars.rs": "6820415dab8248e12f4b5a90273099c242bc34448e9143d6212bbefcc67084aa",
     "src/temp.rs": "58f3028d159ea7f80d60db851e4243877e27962fce1f0050c3c4f11fb595c666",
     "src/text.rs": "84a471d20530b378297722e7de91c27df806f0006379315871a9a5e41d2f064c",
-    "src/vectors.rs": "23997dab7fe742fc07727c49702c1183bdacc940961477b340ef31ff2fde4916",
+    "src/vectors.rs": "0e53d41cdf36d7924958fa6998d0b928db731913c6032d4e52078bafd51a424e",
     "tests/bench.rs": "68fe4ec9a742abdcc538efd6e5a5069d42dd7e6ecbb8bdfc9a13d3afaa4c1473",
     "tests/choices.rs": "340babf3a007a6cd7724c0a3a65acb482e1b4d3ee815f544161f02cbf277bca5",
     "tests/counter.rs": "151a5825771f221767f2a104fcc09815e9de20ff63abab9bd122cfa90feae4fc",
@@ -57,7 +57,7 @@
     "tests/support/mod.rs": "f45a1f33d0872d432558f5412d511756cb27966de0bd2c34cbc94bc68e8bb279",
     "tests/temp.rs": "51d9a3d29d30a5a7f4ec3bfa67cf2b363f9a0aa4911dd49bfc550a68a81096fd",
     "tests/text.rs": "cd30838a0f91562dd30f50ecfd99cee4b256f1cfc6ad851523249f14bba778a4",
-    "tests/vectors.rs": "1f7f4061657702e2aa49cc17751152a3dcc11a1b811e546d50b120f011080c2a"
+    "tests/vectors.rs": "666d41d640f7c215e1fce1d9d5bd44c347a2898c392018a1b2649920259ee349"
   },
   "unshipped": {
     "tests/golden/macro_probe.txt": "cf445599aa986066d0877150ee72e2f6bb15327ff5c0c150b83c19e6777afcea"

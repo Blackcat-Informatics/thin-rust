@@ -263,6 +263,36 @@ impl<'a> VerifiedVectors<'a> {
         })
     }
 
+    /// Builds a random-access index for lookup and replay without checking
+    /// the digest again. The index borrows the encoded fields from the file
+    /// and keeps them together in one table.
+    ///
+    /// # Panics
+    ///
+    /// If either index table would exceed [`isize::MAX`] bytes.
+    #[must_use]
+    pub fn into_compact(self) -> CompactVectors<'a> {
+        // Count only body separators. Header comments may also contain tabs.
+        let field_count = self
+            .records()
+            .map(|record| 1 + record.text.bytes().filter(|&byte| byte == b'\t').count())
+            .sum();
+        let mut fields = Vec::with_capacity(field_count);
+        let mut rows = Vec::with_capacity(self.len());
+        for record in self.records() {
+            rows.push(Row {
+                line: record.line,
+                start: fields.len(),
+            });
+            fields.extend(record.fields());
+        }
+        CompactVectors {
+            headers: self.headers,
+            fields,
+            rows,
+        }
+    }
+
     /// Indexes the records for repeated access and replay, reusing the
     /// verified headers and digest check.
     #[must_use]
@@ -283,6 +313,96 @@ fn find_header<'a>(headers: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
     headers
         .iter()
         .find_map(|(seen, value)| (*seen == key).then_some(*value))
+}
+
+/// A record in a [`CompactVectors`] index. The slice borrows the index,
+/// and each field borrows the original file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexedRecord<'index, 'text> {
+    /// The 1-based line number in the file, counting headers and comments.
+    pub line: usize,
+    /// The record's fields in order, still encoded.
+    pub fields: &'index [&'text str],
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Row {
+    line: usize,
+    start: usize,
+}
+
+/// A verified file with constant-time row and field lookup. Build it with
+/// [`VerifiedVectors::into_compact`]. As with [`VectorFile`], use [`decode_str`]
+/// or [`decode_bytes`] to check the encoding of a field.
+#[derive(Debug, Clone)]
+pub struct CompactVectors<'a> {
+    headers: Vec<(&'a str, &'a str)>,
+    rows: Vec<Row>,
+    fields: Vec<&'a str>,
+}
+
+impl<'a> CompactVectors<'a> {
+    /// The value of the header field `key`.
+    #[must_use]
+    pub fn header(&self, key: &str) -> Option<&'a str> {
+        find_header(&self.headers, key)
+    }
+
+    /// The number of body records.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// Whether the body contains no records.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// The record at zero-based body position `index`, or [`None`] past the end.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<IndexedRecord<'_, 'a>> {
+        (index < self.len()).then(|| self.row(index))
+    }
+
+    /// Yields records in file order without allocating or scanning the text.
+    pub fn records(
+        &self,
+    ) -> impl ExactSizeIterator<Item = IndexedRecord<'_, 'a>> + DoubleEndedIterator {
+        (0..self.len()).map(|index| self.row(index))
+    }
+
+    fn row(&self, index: usize) -> IndexedRecord<'_, 'a> {
+        let row = self.rows[index];
+        let end = self
+            .rows
+            .get(index + 1)
+            .map_or(self.fields.len(), |next| next.start);
+        IndexedRecord {
+            line: row.line,
+            fields: &self.fields[row.start..end],
+        }
+    }
+
+    /// Replays encoded fields as in [`VectorFile::replay`], passing the first
+    /// `inputs` fields of each complete record to `answer`. Returns the
+    /// number of records on success.
+    ///
+    /// # Errors
+    ///
+    /// Reports the first disagreement and the total number of mismatches.
+    /// A record shorter than `inputs` counts as a mismatch and skips `answer`.
+    ///
+    /// # Panics
+    ///
+    /// Propagates a panic from `answer`.
+    pub fn replay<F>(&self, inputs: usize, answer: F) -> Result<usize, ReplayMismatch>
+    where
+        F: FnMut(&[&str]) -> Vec<String>,
+    {
+        replay_records(self.records(), inputs, answer)
+    }
 }
 
 /// A parsed, digest-verified vector file.
@@ -337,54 +457,72 @@ impl<'a> VectorFile<'a> {
     /// # Errors
     ///
     /// The first record that differs, with the count of all that do.
-    pub fn replay<F>(&self, inputs: usize, mut answer: F) -> Result<usize, ReplayMismatch>
+    /// A record shorter than `inputs` counts as a mismatch and skips `answer`.
+    ///
+    /// # Panics
+    ///
+    /// Propagates a panic from `answer`.
+    pub fn replay<F>(&self, inputs: usize, answer: F) -> Result<usize, ReplayMismatch>
     where
         F: FnMut(&[&str]) -> Vec<String>,
     {
-        let mut first: Option<FirstMismatch> = None;
-        let mut mismatches = 0usize;
-        for record in &self.records {
-            if record.fields.len() < inputs {
-                mismatches += 1;
-                first.get_or_insert_with(|| FirstMismatch {
-                    line: record.line,
-                    inputs: record
-                        .fields
-                        .iter()
-                        .map(|&field| field.to_owned())
-                        .collect(),
-                    expected: Vec::new(),
-                    actual: vec![format!(
-                        "<the record has {} fields, fewer than the {inputs} inputs>",
-                        record.fields.len()
-                    )],
-                });
-                continue;
-            }
-            let (given, expected) = record.fields.split_at(inputs);
-            let actual = answer(given);
-            if actual
-                .iter()
-                .map(String::as_str)
-                .ne(expected.iter().copied())
-            {
-                mismatches += 1;
-                first.get_or_insert_with(|| FirstMismatch {
-                    line: record.line,
-                    inputs: given.iter().map(|&field| field.to_owned()).collect(),
-                    expected: expected.iter().map(|&field| field.to_owned()).collect(),
-                    actual,
-                });
-            }
+        let records = self.records.iter().map(|record| IndexedRecord {
+            line: record.line,
+            fields: &record.fields,
+        });
+        replay_records(records, inputs, answer)
+    }
+}
+
+fn replay_records<'index, 'text: 'index>(
+    records: impl ExactSizeIterator<Item = IndexedRecord<'index, 'text>>,
+    inputs: usize,
+    mut answer: impl FnMut(&[&str]) -> Vec<String>,
+) -> Result<usize, ReplayMismatch> {
+    let count = records.len();
+    let mut first: Option<FirstMismatch> = None;
+    let mut mismatches = 0usize;
+    for record in records {
+        if record.fields.len() < inputs {
+            mismatches += 1;
+            first.get_or_insert_with(|| FirstMismatch {
+                line: record.line,
+                inputs: record
+                    .fields
+                    .iter()
+                    .map(|&field| field.to_owned())
+                    .collect(),
+                expected: Vec::new(),
+                actual: vec![format!(
+                    "<the record has {} fields, fewer than the {inputs} inputs>",
+                    record.fields.len()
+                )],
+            });
+            continue;
         }
-        match first {
-            None => Ok(self.records.len()),
-            Some(first) => Err(ReplayMismatch {
-                first,
-                mismatches,
-                records: self.records.len(),
-            }),
+        let (given, expected) = record.fields.split_at(inputs);
+        let actual = answer(given);
+        if actual
+            .iter()
+            .map(String::as_str)
+            .ne(expected.iter().copied())
+        {
+            mismatches += 1;
+            first.get_or_insert_with(|| FirstMismatch {
+                line: record.line,
+                inputs: given.iter().map(|&field| field.to_owned()).collect(),
+                expected: expected.iter().map(|&field| field.to_owned()).collect(),
+                actual,
+            });
         }
+    }
+    match first {
+        None => Ok(count),
+        Some(first) => Err(ReplayMismatch {
+            first,
+            mismatches,
+            records: count,
+        }),
     }
 }
 

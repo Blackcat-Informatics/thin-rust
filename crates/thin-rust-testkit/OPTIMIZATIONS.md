@@ -37,9 +37,11 @@ for the modules.
   machine says little.
 - For sequential access, call `vectors::VerifiedVectors::parse` once and
   iterate `records()`. Use `record.fields()` to split each row on demand.
-  Call `into_indexed` for subsequent random access or replay without
-  hashing the file again. Start with `VectorFile::parse` if you know you
-  need the index.
+  For random access and replay, call `into_compact`. Its `get` takes
+  a zero-based record index and returns a line number and a field slice.
+  Use `into_indexed` for a slice of `Record` values with a field vector
+  per row. Both reuse the verified headers and digest check.
+  `VectorFile::parse` verifies and builds the latter index in one call.
 - Reuse a string with `Recorder::render_into` and `Choices::write_hex`.
   Both append. Clear the string first to replace its contents.
   Send a dump directly to a formatter with `text::write_hex_dump`.
@@ -104,9 +106,22 @@ include reallocations. Peak is the span of live bytes in the window.
 
 Both files have just the required headers. Verifying either file with
 `VerifiedVectors` takes one allocation of 128 bytes for headers, all
-retained. Iterating every field takes none. Rendering into an empty string
-with sufficient capacity, writing the replay digits and writing either dump
-to such a string also take no allocations.
+retained. Iterating every field takes none. A separate caller uses the same
+compiler and fixtures. Verifying either file and building `CompactVectors`
+takes three allocations. The headers take 128 bytes, the row index takes
+2,048 bytes and the 384 field references take 6,144 bytes. Requested,
+retained and peak bytes each total 8,320. A forward pass and reverse
+lookups allocate nothing. A file with only the required headers takes
+one allocation of 128 bytes with either index.
+
+For 128 rows of `f` with widths cycling from one to nine fields, parsing
+with `VectorFile` takes 214 calls and requests 24,960 bytes. Retained
+and peak bytes are both 18,688. Verifying and building `CompactVectors`
+takes three calls and 12,304 bytes requested, retained and at peak.
+
+Rendering into an empty string with sufficient capacity, writing the
+replay digits and writing either dump to such a string also take no
+allocations.
 
 The property draws from `0u64..33`. The replay draws use `u64::MAX` as
 their bound. Both use seed 17. A separate window from the first draw until
@@ -121,8 +136,10 @@ The dumps use bytes of value 42. These counts give no timing estimate.
 ## Trade-offs
 
 - Verification scans the complete file before exposing a record. Lazy
-  iteration scans it again on each pass. The index pays for one such
-  pass and retains a vector of fields per row.
+  iteration scans it again on each pass. `VectorFile` indexes in one
+  extra pass and retains a vector of fields per row. `CompactVectors`
+  first counts fields to size the shared table, then fills both tables.
+  Both indexes borrow the file for as long as the index lives.
 - Shrinking replays a property up to 8,192 times. Lower
   `Config::max_shrink_iters` for a slow property and accept a larger
   counterexample.
