@@ -49,6 +49,10 @@ the items.
   budget first. Explicit flushes fall outside that bound.
 - Choose level 1 for speed. Choose level 9 only for data that is written once
   and read often.
+- Call `GzipDecoder::feed` to read a whole file. Call `feed_member` where the
+  caller must decide about each member: it returns twice more for each one.
+- Set `set_name_limit` and `set_comment_limit` for input that you do not trust.
+  The decoder then stops at the limit instead of reading to the end of the text.
 - Use raw DEFLATE where another layer already checks the data. It saves the
   checksum.
 - Call `sync_flush` only where a reader waits for the bytes. Each call ends a
@@ -111,6 +115,34 @@ the default `x86_64-unknown-linux-gnu` target. One thread ran on an AMD
 Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3.8 and rustc
 1.103.0-nightly (`47a8f579a`). The installed Cargo was 1.103.0-nightly
 (`27b02cce6`).
+
+### Members and header limits
+
+These are ratios of the time of `GzipDecoder` in 0.1.2 to that in 0.1.1, for a
+`reset` and one call with the whole file. A value below 1 means that 0.1.2
+takes less time. Each cell is the median over 121 pairs of batches with its
+quartiles in brackets. Both versions ran in turn in one process, and both gave
+the same bytes. The inputs are those of the next table at level 6. The last row
+is a file of stored members, half of them with a name of 18 bytes.
+
+| Input | Length | `feed` | `feed_to_vec` |
+| --- | --- | --- | --- |
+| words | 512 bytes | 0.95 (0.93 to 0.98) | 0.95 (0.93 to 0.97) |
+| lines | 512 bytes | 0.93 (0.91 to 0.95) | 0.94 (0.92 to 0.96) |
+| noise | 512 bytes | 0.90 (0.89 to 0.92) | 0.94 (0.93 to 0.96) |
+| words | 4 KiB | 1.00 (0.97 to 1.02) | 0.99 (0.97 to 1.01) |
+| lines | 4 KiB | 0.97 (0.94 to 0.98) | 0.97 (0.95 to 0.98) |
+| noise | 4 KiB | 1.00 (0.97 to 1.01) | 0.97 (0.95 to 0.98) |
+| words | 1 MiB | 1.00 (0.98 to 1.01) | 1.00 (0.97 to 1.03) |
+| lines | 1 MiB | 0.98 (0.97 to 1.00) | 0.99 (0.92 to 1.07) |
+| noise | 1 MiB | 0.97 (0.95 to 0.99) | 0.98 (0.92 to 1.04) |
+| 100 members | 64 bytes each | 0.84 (0.82 to 0.87) | 0.90 (0.87 to 0.94) |
+
+The same comparison of 0.1.1 with itself gave medians of 0.99 to 1.03. A
+standalone caller compiled both in one release build for the default
+`x86_64-unknown-linux-gnu` target, on the machine named below, under load. It
+also compared the gzip members that both versions write for the three kinds of
+input at six lengths and all ten levels. They were equal.
 
 ### Baseline for 0.1.0
 

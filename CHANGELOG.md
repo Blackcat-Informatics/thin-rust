@@ -11,6 +11,11 @@
 - Add raw process reports, fallible windows, separate resize counts and checked
   resident memory readings in `thin-rust-alloc-probe` 0.1.1. Closing a process
   window now includes both halves of each admitted resize.
+- `thin-rust-deflate` 0.1.2 — Stop after the header and at the end of each gzip
+  member with `GzipDecoder::feed_member`, which reports whether the header has
+  an extra field, a name, a comment or a time. Bound the length of each of the
+  three fields. A decoder without these limits accepts what it accepted before,
+  and encoded bytes stay the same.
 - `thin-rust-block` 0.1.2 — Finish a partial block at a runtime width.
 - `thin-rust-fnv` 0.1.1 — Fold borrowed parts or independent suffixes.
 - `thin-rust-mix` 0.1.1 — Draw by counter index or fill final word and number slices.

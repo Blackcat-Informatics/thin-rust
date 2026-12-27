@@ -40,7 +40,7 @@ impl fmt::Display for Alphabet {
 /// A refused DEFLATE or gzip stream: the [kind](Self::kind) of refusal and its
 /// [offset](Self::offset) in the input.
 ///
-/// Both are properties of the input bytes and of the caller's limit, never of
+/// Both are properties of the input bytes and of the caller's limits, never of
 /// how the input was split into chunks. A decoder that has returned an error
 /// keeps returning it. Making, copying and inspecting an error allocate
 /// nothing.
@@ -78,7 +78,9 @@ impl Error {
     ///   not accept: the refused field or symbol itself, or what follows it
     ///   where only the whole shows the fault, as with a set of code lengths
     ///   or a distance.
-    /// * In a gzip header or trailer, the first byte of the refused field. For
+    /// * In a gzip header or trailer, the first byte of the refused field, also
+    ///   where the field is longer than the caller's limit. An extra field
+    ///   begins with its length, `XLEN`. For
     ///   [`TrailingGarbage`](ErrorKind::TrailingGarbage), the first byte after
     ///   the last member.
     /// * For [`Truncated`](ErrorKind::Truncated) and
@@ -176,6 +178,21 @@ pub enum ErrorKind {
         /// The `FLG` byte.
         flags: u8,
     },
+    /// The extra field of a gzip member is longer than the caller's limit.
+    ExtraLimitExceeded {
+        /// The limit, in bytes after the length field.
+        limit: u64,
+    },
+    /// The name in a gzip header is longer than the caller's limit.
+    NameLimitExceeded {
+        /// The limit, in bytes before the zero byte.
+        limit: u64,
+    },
+    /// The comment in a gzip header is longer than the caller's limit.
+    CommentLimitExceeded {
+        /// The limit, in bytes before the zero byte.
+        limit: u64,
+    },
     /// The 16-bit header checksum (`FHCRC`) does not match the header bytes.
     HeaderCrcMismatch {
         /// The checksum the header carries.
@@ -243,6 +260,9 @@ impl StructuredError for ErrorKind {
         NotGzip => "gzip-not-gzip" {},
         UnsupportedMethod { method } => "gzip-unsupported-method" { "method" => Unsigned(u128::from(*method)) },
         ReservedFlags { flags } => "gzip-reserved-flags" { "flags" => Unsigned(u128::from(*flags)) },
+        ExtraLimitExceeded { limit } => "gzip-extra-limit-exceeded" { "limit" => ByteCount(u128::from(*limit)) },
+        NameLimitExceeded { limit } => "gzip-name-limit-exceeded" { "limit" => ByteCount(u128::from(*limit)) },
+        CommentLimitExceeded { limit } => "gzip-comment-limit-exceeded" { "limit" => ByteCount(u128::from(*limit)) },
         HeaderCrcMismatch { stored, computed } => "gzip-header-crc-mismatch" {
             "stored" => Unsigned(u128::from(*stored)), "computed" => Unsigned(u128::from(*computed)),
         },
@@ -264,6 +284,7 @@ impl fmt::Display for Error {
 }
 
 impl fmt::Display for ErrorKind {
+    #[expect(clippy::too_many_lines, reason = "one arm for each kind")]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidBlockType => f.write_str("reserved block type 11"),
@@ -315,6 +336,15 @@ impl fmt::Display for ErrorKind {
             }
             Self::ReservedFlags { flags } => {
                 write!(f, "gzip FLG {flags:#04x} sets reserved bits")
+            }
+            Self::ExtraLimitExceeded { limit } => {
+                write!(f, "gzip extra field exceeds the {limit}-byte limit")
+            }
+            Self::NameLimitExceeded { limit } => {
+                write!(f, "gzip name exceeds the {limit}-byte limit")
+            }
+            Self::CommentLimitExceeded { limit } => {
+                write!(f, "gzip comment exceeds the {limit}-byte limit")
             }
             Self::HeaderCrcMismatch { stored, computed } => write!(
                 f,

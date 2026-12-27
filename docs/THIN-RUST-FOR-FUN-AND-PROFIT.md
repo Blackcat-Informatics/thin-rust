@@ -441,11 +441,14 @@ the compressed graph files of that workspace. The offset of every refusal, the
 form without the standard library and the safe forms of its copy and hash loops
 were added here.
 
-**Alternative uses.** The crate's portable example exercises the first two.
+**Alternative uses.** The crate's portable example exercises the first three.
 The others were not compiled or run for this guide.
 
 - Read a compressed upload in a browser as it arrives. Give each part to
   `GzipDecoder::feed` and stop at the limit.
+- Read one gzip member from a file that goes on with other data:
+  `GzipDecoder::feed_member` stops at the end of the member and says how much
+  input it took.
 - Append records to one gzip file with `gzip::append_member`. Keep one
   `Deflater` and call `gzip::try_reserve` before each record.
 - Compare two texts by how well one helps to compress the other: take the

@@ -38,7 +38,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-deflate"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-crc32",
