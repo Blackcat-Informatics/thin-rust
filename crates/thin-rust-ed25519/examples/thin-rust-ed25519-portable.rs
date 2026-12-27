@@ -26,11 +26,15 @@ fn run() -> Result<(), SignatureError> {
     assert_eq!(key.verifying_key().to_bytes(), public);
     assert_eq!(key.sign(b"").to_bytes()[..4], SIGNATURE_START);
 
-    let signature = key.sign(b"pay 5 to Ada");
+    let parts: [&[u8]; 3] = [b"pay ", b"5", b" to Ada"];
+    let signature = key.sign_parts(&parts);
+    assert_eq!(signature.as_bytes(), key.sign(b"pay 5 to Ada").as_bytes());
     let reader = VerifyingKey::from_bytes(&public)?;
+    let prepared = reader.prepare();
+    prepared.verify_strict_parts(&parts, &signature)?;
     assert_eq!(reader.verify_strict(b"pay 5 to Ada", &signature), Ok(()));
     assert_eq!(
-        reader.verify_strict(b"pay 9 to Ada", &signature),
+        prepared.verify_strict(b"pay 9 to Ada", &signature),
         Err(SignatureError::Mismatch)
     );
 

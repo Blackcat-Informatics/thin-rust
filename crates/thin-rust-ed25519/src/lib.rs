@@ -6,9 +6,10 @@
 //! | Operation | Items |
 //! |---|---|
 //! | make a key from 32 secret random bytes | [`SigningKey::from_bytes`] |
-//! | sign a message | [`SigningKey::sign`] |
+//! | sign a message | [`SigningKey::sign`] or [`SigningKey::sign_parts`] |
 //! | read a public key | [`VerifyingKey::from_bytes`] |
-//! | check a signature | [`VerifyingKey::verify_strict`] |
+//! | check a signature | [`VerifyingKey::verify_strict`] or [`VerifyingKey::verify_strict_parts`] |
+//! | reuse a public key for repeated checks | [`VerifyingKey::prepare`] |
 //! | check one in a single call from the bytes of the key | [`VerifyingKey::verify_encoded_strict`] |
 //! | agree on a secret | [`x25519()`] |
 //!
@@ -101,7 +102,7 @@ mod tables;
 mod x25519;
 
 pub use error::{EncodedVerificationError, SignatureError};
-pub use key::{SigningKey, VerifyingKey};
+pub use key::{PreparedVerifyingKey, SigningKey, VerifyingKey};
 pub use signature::Signature;
 pub use x25519::x25519;
 

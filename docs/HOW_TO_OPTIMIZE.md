@@ -51,5 +51,5 @@ the guides and the table together.
 | [`thin-rust-fixed-hash`](../crates/thin-rust-fixed-hash/OPTIMIZATIONS.md) | Give `FixedState` to a map or call `hash_one`, and hash a slice that is the whole key with `hash_terminal`. |
 | [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Feed a digest with `frame_le_with`, submit both pieces with `frame_le_parts`, or check capacity with `frame_le_into`. |
 | [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Use `insert_slice` or `remove_slice` for atomic population changes. Check a stream with `try_sorted_preimage_with`. |
-| [`thin-rust-ed25519`](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) | Read a key once with `VerifyingKey::from_bytes` and check every signature under it with `verify_strict`. |
+| [`thin-rust-ed25519`](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) | Use `sign_parts` and `verify_strict_parts` for separate buffers. Use `VerifyingKey::prepare` to reuse setup under one key. |
 | [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Read sequentially with `VerifiedVectors`. Index with `into_compact` for shared field storage or `into_indexed` for a vector per row. Reuse output with `render_into`, `write_hex` and `write_hex_dump`. |

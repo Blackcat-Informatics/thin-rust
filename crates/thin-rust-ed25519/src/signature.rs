@@ -15,47 +15,48 @@ use crate::{SIGNATURE_LENGTH, SignatureError};
 /// `Debug` shows the 64 bytes in lowercase hexadecimal.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Signature {
-    r: [u8; 32],
-    s: [u8; 32],
+    bytes: [u8; SIGNATURE_LENGTH],
 }
 
 impl Signature {
     /// Takes the 64 bytes `R ‖ S`.
     #[must_use]
-    pub fn from_bytes(bytes: &[u8; SIGNATURE_LENGTH]) -> Self {
-        let mut signature = Self::from_components([0; 32], [0; 32]);
-        let (r, s) = bytes.split_at(32);
-        signature.r.copy_from_slice(r);
-        signature.s.copy_from_slice(s);
-        signature
+    pub const fn from_bytes(bytes: &[u8; SIGNATURE_LENGTH]) -> Self {
+        Self { bytes: *bytes }
     }
 
     /// Takes `R` and `S`.
     #[must_use]
     pub const fn from_components(r: [u8; 32], s: [u8; 32]) -> Self {
-        Self { r, s }
+        let mut bytes = [0; SIGNATURE_LENGTH];
+        let (first, last) = bytes.split_at_mut(32);
+        first.copy_from_slice(&r);
+        last.copy_from_slice(&s);
+        Self { bytes }
     }
 
     /// The 64 bytes `R ‖ S`.
     #[must_use]
-    pub fn to_bytes(&self) -> [u8; SIGNATURE_LENGTH] {
-        let mut bytes = [0; SIGNATURE_LENGTH];
-        let (r, s) = bytes.split_at_mut(32);
-        r.copy_from_slice(&self.r);
-        s.copy_from_slice(&self.s);
-        bytes
+    pub const fn to_bytes(&self) -> [u8; SIGNATURE_LENGTH] {
+        self.bytes
+    }
+
+    /// Borrows the 64 bytes `R ‖ S` in wire order.
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; SIGNATURE_LENGTH] {
+        &self.bytes
     }
 
     /// The encoded point `R`.
     #[must_use]
     pub const fn r_bytes(&self) -> &[u8; 32] {
-        &self.r
+        &self.bytes.as_chunks::<32>().0[0]
     }
 
     /// The integer `S` in little-endian order.
     #[must_use]
     pub const fn s_bytes(&self) -> &[u8; 32] {
-        &self.s
+        &self.bytes.as_chunks::<32>().0[1]
     }
 }
 
@@ -71,7 +72,7 @@ impl TryFrom<&[u8]> for Signature {
 
 impl fmt::Debug for Signature {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Signature({}{})", Lower(&self.r), Lower(&self.s))
+        write!(f, "Signature({})", Lower(self.as_bytes()))
     }
 }
 

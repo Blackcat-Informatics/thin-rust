@@ -698,6 +698,11 @@ portable example. The others were not compiled or run for this guide.
   caller supplies the message.
 - Agree on a secret in a browser: call `x25519` with 32 bytes from the host's
   random source. The caller refuses a result of zeros and hashes the rest.
+- Sign a header and a payload in separate buffers with `sign_parts`. Include
+  lengths in the header when the field boundaries matter. Use
+  `verify_strict_parts` to check the same bytes in any partition.
+- Check many records under one public key with `VerifyingKey::prepare`.
+  Keep the smaller `VerifyingKey` when storage matters more than setup.
 - Sign the root of a log or a manifest: call `SigningKey::sign` on a digest
   framed by `thin-rust-frame` under a domain name. The caller supplies the
   domain and keeps the key.
