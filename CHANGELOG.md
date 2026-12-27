@@ -88,6 +88,9 @@
 - Sign and verify borrowed message parts in `thin-rust-ed25519` 0.1.1.
   Reuse a prepared public key across checks and borrow the signature bytes
   or the public key of a signing key.
+- Add `thin-rust-aes`, authenticated encryption with AES-256 in GCM and GCM-SIV,
+  written from FIPS 197, NIST SP 800-38D and RFC 8452. It has a constant-time
+  portable form and kernels for x86-64 and 64-bit Arm.
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.

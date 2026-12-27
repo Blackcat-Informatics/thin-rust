@@ -42,6 +42,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Hash or send several fields without a doubt about where one ends | [`thin-rust-frame`](#thin-rust-frame) |
 | Compare two sets of rows that change all the time, in any order | [`thin-rust-multiset`](#thin-rust-multiset) |
 | Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
+| Encrypt a buffer in place and refuse it if anyone changed it | [`thin-rust-aes`](#thin-rust-aes) |
 | Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
@@ -721,6 +722,46 @@ preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
 
 **Performance page.**
 [OPTIMIZATIONS](../crates/thin-rust-ed25519/OPTIMIZATIONS.md)
+
+### `thin-rust-aes`
+
+**What it is.** Authenticated encryption with AES-256 in GCM by NIST SP 800-38D and
+in GCM-SIV by RFC 8452. It encrypts a buffer in place and returns the tag. An
+opening with a tag that does not match clears the buffer.
+
+**Why use it.** Every target has a portable form without tables, so its time shows
+nothing of the key or the text. x86-64 and 64-bit Arm take the instructions of the
+processor. The default feature `std` finds them at run time. Without it the crate
+takes the ones that the build target states, and the portable form where it states
+none. It needs only `core` and two crates of this family, allocates nothing and
+clears its keys. It makes no nonce and no key, so the host keeps the choice of both.
+
+**Where it came from.** Written for this project from FIPS 197, NIST SP 800-38D and
+RFC 8452.
+
+**Alternative uses.** The first two were compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Bind a ciphertext to its place: give the name of a record or its number to
+  `encrypt_in_place_detached` as associated data. The caller stores the tag and the
+  nonce beside the text.
+- Compare a backend with another in the caller's own program:
+  `Aes256Gcm::with_backend` takes `Backend::Portable` everywhere.
+- Encrypt records in a browser: the caller supplies the nonce from the host's random
+  source, or from a counter that never gives a value twice under one key. A counter
+  that starts again after a reload repeats nonces, and a repeated nonce under GCM
+  shows the difference of two texts and lets tags be forged.
+- Seal from several writers under one key that share no counter: `Aes256GcmSiv` shows
+  only the equality of two messages if two of them draw the same nonce.
+- Authenticate without encrypting: seal an empty buffer with the message as
+  associated data. The nonce rules stay the same.
+- Seal in a program without an allocator: every method works on the caller's buffer.
+
+**Pairs with.** `thin-rust-ed25519`, whose `x25519` gives two parties a secret,
+`thin-rust-sha2`, which makes a key from it, and `thin-rust-frame`, which gives
+several fields of associated data one unambiguous encoding.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-aes/OPTIMIZATIONS.md)
 
 ### `thin-rust-regex`
 

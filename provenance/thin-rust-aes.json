@@ -1,0 +1,43 @@
+{
+  "crate": "thin-rust-aes",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for this repository under the rewrite procedure of PLAN.md, from specifications. FIPS 197, updated on May 9, 2023, https://doi.org/10.6028/NIST.FIPS.197-upd1, retrieved on 2026-12-27 with the SHA-256 62c86eb567f13edb8f71826e985da870b04ef6381634f303cdb16e84d47becd1 for the PDF file: sections 4 and 5 for the field, the S-box, the rounds and the key expansion, and appendices A.3 and B for the examples. NIST SP 800-38D, November 2007, https://doi.org/10.6028/NIST.SP.800-38D, retrieved on 2026-12-27 with the SHA-256 d99f3921ccebca049e7522426553aba071dae14ec3d5b6041e8c111a6cb57bba for the PDF file: sections 5 to 7 for GCM and its limits. RFC 8452, April 2019, https://www.rfc-editor.org/rfc/rfc8452.txt, retrieved on 2026-12-27 with the SHA-256 ca48ec466b401ce5d68d6d1628127a1800adcc16f2573646aaa3d7df284d3c17: section 3 for the field of POLYVAL, sections 4 to 6 for GCM-SIV and its limits, and appendix A for GHASH through that field and the worked example. The documentation of core::arch in the Rust standard library: the processor instructions. The validation vectors of GCM are facts from the file gcmtestvectors.zip of the NIST Cryptographic Algorithm Validation Program, CAVS 14.0 of August 31, 2012, https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/cavp-testing-block-cipher-modes, retrieved on 2026-12-27 with the SHA-256 f9fc479e134cde2980b3bb7cddbcb567b2cd96fd753835243ed067699f26a023. NIST made them as a work of the United States government, which has no copyright in the United States. The values in tests/vectors/rfc8452.rs are the hexadecimal values of the examples in RFC 8452, appendices C.2 and C.3. The IETF Trust and the persons identified as the authors hold the copyright in the RFC, 2019, under BCP 78 and the Trust Legal Provisions; no text and no code component of it is copied. Blackcat Informatics Inc. holds the copyright in the source and offers it under the three code licenses. README.md and OPTIMIZATIONS.md are offered under CC-BY-4.0.",
+  "review": "The public contract was fixed before the implementation: the items, the refusals, the limits, no allocation, no environment variable and no generation of nonces or keys. No implementation of AES, GCM, GHASH, POLYVAL or GCM-SIV was read to write the crate. The circuit of the S-box is derived from the definition in FIPS 197: a program written for this crate searched the representations of GF(256) over GF(16) and GF(4) for the one with the fewest gates, and formed sums that occur twice once. No published circuit was read. A unit test compares the circuit with the definition on every byte. The representation of the state and the rounds without ShiftRows are derived in the documentation of src/bitslice.rs, and the products and the reduction of the hash in that of src/field.rs, from the polynomial that RFC 8452 states. Unit tests compare both with a second form that follows the definition step by step. The kernels in src/kernel.rs use the same reduction, and unit tests compare each one that the processor can run with the portable form.",
+  "files": {
+    "Cargo.toml.orig": "51c391d0fd5d1ab5f608910e79c5024f717f5c0f6ba2dbbbd7d8e262f19f73c0",
+    "OPTIMIZATIONS.md": "c2f6187dd608e811ad5a147f241077ef7f37e7ac097bea721f4df48025c494e6",
+    "README.md": "e4af16de04ddd8860600805b82c54a6c4ef4cbfcddf94a7969b53cb00916a8c3",
+    "benches/thin-rust-aes-baseline.rs": "556617728df5a3108c1584ec69fd32d56d016e27bd03b30ce2f67d464e7045eb",
+    "examples/thin-rust-aes-portable.rs": "cbf2145b55e220e1bfd63bdabe15af9ee72399ac85dc89d9020df2bc33df72e3",
+    "src/aead.rs": "1625971d5425d36f62975e3e4957390ea1cc5b358883edfbff95c60208284281",
+    "src/backend.rs": "5bdceb007ff3062a3471f26482545cc31bd5ef0122dd904841ef9ab8853f7d47",
+    "src/bitslice.rs": "514fb7732627d3f54281dee5b3e6880e026d382fa7e829d9169f9abd27e3f7b0",
+    "src/error.rs": "394dfa3c892c267e2cda6d85f0e27ea775c463641dae5488311e0a793d1fa6db",
+    "src/field.rs": "3d42c0589358cccb38de460b9e19edb74b4da92f82c981c3a4a98eadc026a096",
+    "src/kernel.rs": "7335a1ad275546bb396019249a1c807f46ba1c388185f4c1bb8c760c89d1f038",
+    "src/lib.rs": "23ca348ab16cd1556de2ecc8ded62c8f4abcb2d2d986e659163f772bcf86c0dc",
+    "src/modes.rs": "f4edddd084c6b5a3b0be98dcc79eb2a0e8a66c3aca6f62146748b0758e461f85",
+    "src/portable.rs": "2d76f4d72ebf56ed6ae6e06f6089c201dca46bc378b9edcc658e6930738625ac",
+    "tests/allocations.rs": "21892cf4122d686629d0106b57e76ae08c7e04428b91ad161314a6ffd4051aa9",
+    "tests/published_vectors.rs": "0ba2bc8d956ebbf3dd25754a4aa5b016a3d121ddf09e152ad2b4418017158381",
+    "tests/refusals.rs": "ba075794929d19a0b7f5f7fb6aa333f006690f212ac17c569229929499a40f90",
+    "tests/vectors/cavp.rs": "3d2cb1cb6ff7d8759fbbaa4a88874fddcfc242410737b96118ccd49c4fbe3af5",
+    "tests/vectors/mod.rs": "5783224b87a88ace58c89866f757a263d4af0764c5512e094e598abb8cfe9661",
+    "tests/vectors/rfc8452.rs": "f0e152be140ee56e83a792a92a9d34481d72ad6d6d366719d0e5081a2b5fec60"
+  },
+  "generated": {
+    "tests/vectors/cavp.rs": "100 of the 750 records with a key of 256 bits, a nonce of 96 bits and a tag of 128 bits in gcmEncryptExtIV256.rsp and gcmDecrypt256.rsp, chosen by the rule in the head of the file and written one on a line by a program for this crate.",
+    "tests/vectors/rfc8452.rs": "The values of the 26 examples in RFC 8452, appendices C.2 and C.3, joined over the lines and pages of the RFC and written one on a line by a program for this crate."
+  },
+  "dependencies": {
+    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
+    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
+    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
+    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
+    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
+    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+  }
+}
