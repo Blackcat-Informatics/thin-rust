@@ -569,9 +569,10 @@ Fill a disjoint range directly with `fill_splitmix64` or
 take as their state. It gives no protection against someone who chooses the keys
 of a map.
 
-**Why use it.** One key gives one hash in every run and on every target, so a
-failure that depends on the order of a map can be made again, and a WebAssembly
-module needs no source of random seeds. The AES instructions of x86-64 and 64-bit
+**Why use it.** One key gives one hash in every run of a program, so a failure that
+depends on the order of a map can be made again, and a WebAssembly module needs no
+source of random seeds. The hash is the same on every target where the `Hash`
+implementation of the key makes the same calls there. The AES instructions of x86-64 and 64-bit
 Arm compute it, and tables give the same value elsewhere. The crate can do without
 the standard library and allocates nothing.
 
@@ -585,8 +586,11 @@ example. The others were not compiled or run for this guide.
 - Bound the work on one long key: `FixedHasher::try_write` asks the caller before
   each block of at most 64 bytes. The caller supplies the budget.
 - Split items among workers by a hash that every worker computes for itself:
-  take `hash_one` of the item, and the remainder by the number of workers. The
-  caller runs one release of the program on all of them, on any mix of processors.
+  encode the item as bytes in one fixed order, take `FixedHasher::hash_terminal` of
+  them, and the remainder by the number of workers. The caller runs one release of
+  the program on all of them, on any mix of processors. `hash_one` of the item
+  serves only where its `Hash` implementation passes the same values on every
+  target: a slice of `u16` passes its bytes in the order of the target.
 - Intern texts in a table of indexes: `FixedHasher::hash_terminal` takes the text
   and a tag for its kind. The caller supplies the table and compares the texts.
 - Hash a code of two short fields as one integer: `pack_short_bytes` packs each,

@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashMap;
-use std::hash::Hasher;
+use std::hash::{Hash, Hasher};
 
 use thin_rust_fixed_hash::{FixedHasher, FixedState, hash_one, pack_short_bytes};
 
@@ -23,6 +23,12 @@ fn main() {
     // One value for each way that a key is taken, the same on every target.
     assert_eq!(hash_one(&1_u64), 0x0317_b726_10c3_9957);
     assert_eq!(hash_one(&u128::MAX), 0x3ce4_725f_6f89_b744);
+    // A negative `isize` keeps its sign where it has 32 bits.
+    assert_eq!(hash_one(&-1_i64), 0x7dcc_0a7d_d765_062a);
+    assert_eq!(hash_one(&-1_isize), 0x7dcc_0a7d_d765_062a);
+    let mut driven = FixedHasher::default();
+    (-1_isize).hash(&mut driven);
+    assert_eq!(driven.finish(), 0x7dcc_0a7d_d765_062a);
     let mut key = [0; 100];
     for (byte, value) in key.iter_mut().zip(0..) {
         *byte = value;

@@ -9,7 +9,8 @@
 //! target states them. Two builds compare a kernel with the tables.
 //! `hash` makes one hash of each key, and `find` looks each key up in a map that
 //! holds it. The keys are names of 26 bytes, whole numbers that count up, and
-//! triples of numbers.
+//! triples of numbers. Before a group is timed, its lookups and hashes are checked,
+//! those of the crate against recorded answers.
 
 #![forbid(unsafe_code)]
 
@@ -37,9 +38,18 @@ fn compare<K: Hash + Eq + Clone, S: BuildHasher + Default>(
     hasher: &str,
     kind: &str,
     keys: &[K],
+    last: Option<u64>,
 ) {
     let state = S::default();
     let map: HashMap<K, u32, S> = keys.iter().cloned().zip(0..).collect();
+    for (key, value) in keys.iter().zip(0..) {
+        assert_eq!(map.get(key), Some(&value), "find {kind}, {hasher}");
+        assert_eq!(state.hash_one(key), state.hash_one(key.clone()));
+    }
+    if let Some(last) = last {
+        let hash = keys.last().map(|key| state.hash_one(key));
+        assert_eq!(hash, Some(last), "hash {kind}, {hasher}");
+    }
     let mut group = c.benchmark_group("fixed-hash");
     group.sample_size(25);
     group.warm_up_time(Duration::from_millis(100));
@@ -67,20 +77,27 @@ fn hashers(c: &mut Bench) {
         .collect();
     let numbers: Vec<u64> = (0..KEYS.into()).collect();
     let triples: Vec<(u32, u32, u32)> = (0..KEYS).map(|n| (n / 16, n % 7, n)).collect();
-    compare::<_, FixedState>(c, FORM, "names", &names);
-    compare::<_, RandomState>(c, "standard", "names", &names);
-    compare::<_, FixedState>(c, FORM, "numbers", &numbers);
-    compare::<_, RandomState>(c, "standard", "numbers", &numbers);
-    compare::<_, FixedState>(c, FORM, "triples", &triples);
-    compare::<_, RandomState>(c, "standard", "triples", &triples);
+    compare::<_, FixedState>(c, FORM, "names", &names, Some(0xa018_9ece_3d01_6236));
+    compare::<_, RandomState>(c, "standard", "names", &names, None);
+    compare::<_, FixedState>(c, FORM, "numbers", &numbers, Some(0x9bc7_5fc1_dce9_4390));
+    compare::<_, RandomState>(c, "standard", "numbers", &numbers, None);
+    compare::<_, FixedState>(c, FORM, "triples", &triples, Some(0xd72c_22b2_31cd_dfcc));
+    compare::<_, RandomState>(c, "standard", "triples", &triples, None);
 
     let mut group = c.benchmark_group("fixed-hash");
     group.sample_size(25);
     group.warm_up_time(Duration::from_millis(100));
     group.measurement_time(Duration::from_millis(200));
     let bytes: Vec<u8> = (0..=u8::MAX).cycle().take(4096).collect();
-    for len in [16, 26, 64, 256, 4096] {
+    for (len, hash) in [
+        (16, 0xb9ff_accd_2ca4_c58d),
+        (26, 0xa2b0_e7cb_5d1c_9061),
+        (64, 0xa3ff_fb77_12d3_7de6),
+        (256, 0x21aa_01b3_fbfc_1cb1),
+        (4096, 0xbe3c_684a_96ff_8f6d),
+    ] {
         let key = &bytes[..len];
+        assert_eq!(FixedHasher::hash_terminal(0, key), hash, "{len} bytes");
         group.throughput(Throughput::Bytes(len as u64));
         group.bench_with_input(
             BenchmarkId::new(format!("whole key {len}"), FORM),

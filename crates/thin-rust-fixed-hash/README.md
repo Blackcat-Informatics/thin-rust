@@ -5,7 +5,8 @@
 
 A fast hasher with fixed keys, for maps and sets in memory whose behavior must
 not depend on a random seed. The standard maps and sets take it as their state.
-It gives the same value for the same key in every run and on every target.
+It gives the same value for the same calls of `Hasher` methods in every run and on
+every target.
 
 Its only dependency is `thin-rust-mix`, for one constant. The default feature
 `std` finds the AES instructions of the processor at run time. Without it the
@@ -68,14 +69,14 @@ that a key of several short fields costs one write.
 Every target and every build of one release gives the same values, with the AES
 instructions and without them. The same calls of `Hasher` methods with the same
 values give the same result, on 32-bit and on big-endian targets too. A `usize`
-counts as a `u64`.
+counts as a `u64` and an `isize` as an `i64`.
 
 - **Across releases** the function may change. Values are a property of one
   release and must not be stored. No format, message or identity may depend on
   one. For a fixed function take `thin-rust-xxh64` or `thin-rust-fnv`.
 - **Across versions of the standard library** the calls that a type makes in its
   `Hash` implementation may change. A slice of integers wider than a byte passes
-  its bytes in the order of the target.
+  its bytes in the order and the width of the target.
 - **The order of iteration** of a standard map also depends on its capacity, its
   history and the version of the standard library. It repeats in two runs of one
   program that make the same calls. Sort where the order itself matters.

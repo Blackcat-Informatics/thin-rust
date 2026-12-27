@@ -35,15 +35,15 @@
 //! There is one function, and each way to compute it gives the same value. The same
 //! calls of [`Hasher`] methods with the same values give the same result in every
 //! run, in every build and on every target of one release, 32-bit and big-endian
-//! targets included. A `usize` counts as a `u64`.
+//! targets included. A `usize` counts as a `u64` and an `isize` as an `i64`.
 //!
 //! * A later release may compute another function. Never store a hash, send it or
 //!   use it as the identity of data. `thin-rust-xxh64` and `thin-rust-fnv` hold
 //!   functions that a specification fixes, and `thin-rust-sha2` one that also
 //!   resists an opponent.
 //! * The `Hash` implementation of a type chooses the calls. The standard library
-//!   passes a slice of integers wider than a byte as bytes in the order of the
-//!   target, and may change its calls in any release.
+//!   passes a slice of integers wider than a byte as bytes in the order and the
+//!   width of the target, and may change its calls in any release.
 //! * The iteration order of a standard map also depends on its capacity, its
 //!   history and the version of the standard library. It is the same in two runs
 //!   of one program that make the same calls. Sort where the order itself matters.
@@ -54,7 +54,8 @@
 //! AES (FIPS 197) with a fixed round key, after an exclusive or with the input.
 //!
 //! * An integer of any width is one round. It is extended with zeros, so equal
-//!   numbers of two widths count as the same.
+//!   numbers of two widths count as the same, unless they are negative: a signed
+//!   integer counts as the unsigned one with its bits.
 //! * A slice brings its length with it. One of up to 16 bytes is one round and one
 //!   of up to 32 bytes two. A longer one runs through four lanes, with one round in
 //!   each lane for every 64 bytes, and then into the state.

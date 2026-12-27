@@ -26,6 +26,17 @@ fn every_width_of_an_integer_is_one_word() {
     }
 }
 
+/// The sign of an `isize` reaches the upper half of the word on a 32-bit target
+/// too, in the driven hasher and in the one behind `hash_one`.
+#[test]
+fn an_isize_counts_as_an_i64() {
+    for value in [isize::MIN, -1, 0, 1, isize::MAX] {
+        let word = one(|h| h.write_i64(value as i64));
+        assert_eq!(one(|h| h.write_isize(value)), word, "{value}");
+        assert_eq!(hash_one(&value), word, "{value}");
+    }
+}
+
 /// A field of bytes keeps the integers on both sides and its own length apart,
 /// the empty field included.
 #[test]

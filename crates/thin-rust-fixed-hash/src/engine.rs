@@ -68,6 +68,13 @@ macro_rules! hasher {
         fn write_usize(&mut $self, value: usize) {
             $self.write_u64(value as u64);
         }
+
+        // The default method goes through `usize`, which loses the sign on a
+        // 32-bit target.
+        #[inline]
+        fn write_isize(&mut $self, value: isize) {
+            $self.write_i64(value as i64);
+        }
     };
 }
 pub(crate) use hasher;
