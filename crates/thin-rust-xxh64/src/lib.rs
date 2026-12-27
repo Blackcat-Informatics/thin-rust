@@ -7,7 +7,8 @@
 //! | Operation | Item |
 //! |---|---|
 //! | hash one slice | [`hash`] |
-//! | hash bytes in parts | [`Xxh64`] |
+//! | hash an iterator of borrowed parts | [`hash_parts`] |
+//! | keep a stream or reuse a prefix | [`Xxh64`] |
 //!
 //! ```
 //! use thin_rust_xxh64::{Xxh64, hash};
@@ -30,9 +31,9 @@
 //!
 //! # Cost
 //!
-//! Nothing allocates, fails or panics. Whole stripes of 32 bytes are read
-//! where they lie. [`Xxh64`] is a value of 80 bytes and copies only what does
-//! not fill a stripe.
+//! Hashing allocates nothing and cannot fail or panic. A caller's iterator
+//! may allocate or panic. Whole stripes of 32 bytes are read where they lie.
+//! [`Xxh64`] holds 80 bytes and buffers incomplete stripes.
 //!
 //! The crate links `core` only, has no dependency and no feature, and reads no
 //! environment variable. It contains no unsafe code.
@@ -221,6 +222,48 @@ pub fn hash(seed: u64, input: &[u8]) -> u64 {
     let mut accumulators = initial(seed);
     accumulate(&mut accumulators, stripes);
     finalize(converge(&accumulators), length, rest)
+}
+
+/// Hashes borrowed parts in order under `seed`, as if concatenated without
+/// separators. Empty parts contribute no bytes. An empty iterator gives
+/// [`hash`] of the empty slice. No allocation is needed by the hash.
+/// Use [`Xxh64::finish_with`] to keep one prefix for several suffixes.
+///
+/// # Panics
+///
+/// Propagates a panic from the iterator.
+///
+/// # Examples
+///
+/// ```
+/// use thin_rust_xxh64::{hash, hash_parts};
+///
+/// let parts: &[&[u8]] = &[b"a", b"", b"bc"];
+/// assert_eq!(hash_parts(5, parts.iter().copied()), hash(5, b"abc"));
+/// ```
+#[must_use]
+pub fn hash_parts<'a>(seed: u64, parts: impl IntoIterator<Item = &'a [u8]>) -> u64 {
+    let mut parts = parts.into_iter();
+    let Some(first) = parts.next() else {
+        return hash(seed, &[]);
+    };
+    let Some(mut last) = parts.next() else {
+        return hash(seed, first);
+    };
+    let mut state = Xxh64::with_seed(seed);
+    state.update(first);
+    for part in parts {
+        state.update(last);
+        last = part;
+    }
+    // An aligned prefix can borrow the tail. Otherwise complete the
+    // pending stripe in the buffer we already own.
+    if state.filled() == 0 {
+        state.finish_with(last)
+    } else {
+        state.update(last);
+        state.finish()
+    }
 }
 
 const fn initial(seed: u64) -> [u64; 4] {

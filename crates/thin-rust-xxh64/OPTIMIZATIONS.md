@@ -21,9 +21,13 @@ Use `finish_with` for the last slice or when several suffixes share a
 prefix. An aligned prefix needs no boundary copy. A partial stripe
 uses at most 32 bytes of scratch. The rest of the suffix stays borrowed,
 including its final tail. An ordinary stream still uses `update` and
-`finish` for a prefix that must keep growing. For a multipart message,
-call `update` on each earlier part and pass the last to `finish_with`.
-A separate iterator wrapper would still have to identify the last part.
+`finish` for a prefix that must keep growing.
+
+Use `hash_parts(seed, parts)` to consume borrowed fragments once. It takes
+an iterator without collecting the parts. Zero or one fragment goes straight
+to `hash`. With more fragments it borrows the last slice when the preceding
+bytes end on a stripe boundary. Otherwise it completes the partial stripe
+in the existing buffer.
 
 In a caller with a 32-byte prefix and 47-byte suffix, cloning the state,
 updating and finishing takes a median 24.8 ns (24.7–25.5), and
@@ -34,6 +38,26 @@ on a Ryzen AI Max+ 395, x86-64 Linux, Rust `1.103.0-nightly`
 (`47a8f579a`, optimization level 3). The seed is 5 and each byte is
 seven times its index modulo 256. The caller checks against `hash`
 outside timing. The host carries other work.
+
+The next comparison uses the same machine, compiler, target, seed and
+byte pattern. The input is a slice of borrowed parts. One caller uses
+`update` for each part and calls `finish`. The other passes
+`parts.iter().copied()` to `hash_parts`. Each row gives the median and
+range in nanoseconds for one message over 21 batches after two warm-ups.
+Each batch hashes 10,000 messages shorter than 100 bytes or 1,000 longer
+messages. Both callers match `hash` and allocate nothing. A single part
+and a prefix of 32 bytes favor the iterator here. For many small parts
+the intervals overlap.
+
+| Part lengths in bytes | Repeated updates | `hash_parts` |
+| --- | --- | --- |
+| 47 | 29.7 (25.7–32.4) | 19.9 (14.1–20.7) |
+| 1 and 2 | 23.7 (13.8–25.1) | 24.1 (13.3–25.5) |
+| 32 and 47 | 30.1 (29.1–38.5) | 23.0 (22.0–34.7) |
+| 33 and 47 | 41.4 (32.4–44.7) | 40.2 (32.7–44.7) |
+| 32 parts of 1 | 163.0 (107.9–216.5) | 174.4 (108.9–207.9) |
+| 60 parts of 17 | 433.1 (397.2–612.3) | 409.6 (400.4–578.6) |
+| 64, 1,024 and 2,048 | 198.9 (197.9–271.3) | 202.8 (198.7–255.0) |
 
 - Hash bytes that you hold whole with one call of `hash`.
 - Give a stream parts of a few hundred bytes or more. Parts shorter than a

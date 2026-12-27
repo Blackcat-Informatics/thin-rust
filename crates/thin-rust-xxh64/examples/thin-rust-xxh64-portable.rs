@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use thin_rust_xxh64::{Xxh64, hash};
+use thin_rust_xxh64::{Xxh64, hash, hash_parts};
 
 /// The low four bytes of the hash, as a Zstandard frame stores them.
 fn checksum(content: &[u8]) -> [u8; 4] {
@@ -28,7 +28,9 @@ fn main() {
         for part in content.chunks(size) {
             state.update(part);
         }
-        assert_eq!(state.finish(), hash(9, &content));
+        let whole = hash(9, &content);
+        assert_eq!(state.finish(), whole);
+        assert_eq!(hash_parts(9, content.chunks(size)), whole);
     }
 
     let stored = checksum(&content);

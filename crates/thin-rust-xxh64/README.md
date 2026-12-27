@@ -19,14 +19,16 @@ thin-rust-xxh64 = "0.1"
 ## Example
 
 ```rust
-use thin_rust_xxh64::{Xxh64, hash};
+use thin_rust_xxh64::{Xxh64, hash, hash_parts};
 
 // At once, under the seed zero.
 let whole = hash(0, b"abc");
 assert_eq!(whole, 0x44bc_2cf5_ad77_0999);
 
-// In parts. The split does not change the hash, and asking for the hash of
-// a prefix does not change the state.
+// One pass over borrowed parts, without joining them.
+assert_eq!(hash_parts(0, b"abc".chunks(2)), whole);
+
+// Keep a stream to inspect a prefix and continue.
 let mut state = Xxh64::with_seed(0);
 state.update(b"a");
 assert_eq!(state.finish(), hash(0, b"a"));
@@ -39,9 +41,10 @@ assert_eq!((whole as u32).to_le_bytes(), [0x99, 0x09, 0x77, 0xad]);
 
 ## What it computes
 
-`hash(seed, input)` and `Xxh64` give the same 64-bit word for the same seed
-and bytes, on every target. The word has no byte order of its own. The format
-that stores it states one.
+`hash`, `hash_parts` and `Xxh64` give the same 64-bit word for the same seed
+and bytes on every target. Parts contribute their bytes in order without
+separators. The word has no byte order of its own. The format that stores
+it states one.
 
 `Xxh64` also implements `core::hash::Hasher`. The integer methods of that
 trait pass bytes in the order of the target. For a result that is equal
@@ -60,7 +63,8 @@ when it is dropped. Give it no secrets.
 
 ## Cost
 
-- No operation allocates, fails or panics.
+- Hashing needs no allocation and cannot fail or panic. An iterator passed
+  to `hash_parts` may itself allocate or panic.
 - Whole stripes of 32 bytes are read where they lie. An `Xxh64` holds 80
   bytes, of which 32 are for an incomplete stripe.
 - An input shorter than one stripe skips the four accumulators.
