@@ -26,8 +26,8 @@ including its final tail. An ordinary stream still uses `update` and
 Use `hash_parts(seed, parts)` to consume borrowed fragments once. It takes
 an iterator without collecting the parts. Zero or one fragment goes straight
 to `hash`. With more fragments it borrows the last slice when the preceding
-bytes end on a stripe boundary. Otherwise it completes the partial stripe
-in the existing buffer.
+bytes end on a stripe boundary. Otherwise it uses the existing buffer
+for the partial stripe.
 
 In a caller with a 32-byte prefix and 47-byte suffix, cloning the state,
 updating and finishing takes a median 24.8 ns (24.7–25.5), and
