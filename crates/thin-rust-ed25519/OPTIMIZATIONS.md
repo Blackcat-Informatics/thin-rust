@@ -16,7 +16,7 @@ items.
   that is computed at compile time: 64 additions and four doublings.
 - Verification computes `S·B − k·A` in one pass, with one doubling for both
   scalars. It holds 64 odd multiples of `B` in a constant table and makes eight
-  odd multiples of `A` on the stack.
+  odd multiples of `A` per check unless the caller prepares them once.
 - Verification decodes `R` only to name the reason of a refusal. A signature
   that holds costs one inversion and no square root for it.
 - `x25519` takes the table of the base point for the coordinate 9.
@@ -29,6 +29,13 @@ items.
   it with `verify_strict`. `verify_encoded_strict` reads the key on each call,
   which adds about a tenth.
 - Keep one `SigningKey`. Each `from_bytes` costs nearly as much as a signature.
+- Sign a header and a payload with `sign_parts`. Both passes read the same
+  immutable list of slices. Use `verify_strict_parts` on a decoded key or
+  `verify_encoded_strict_parts` with its bytes. The concatenation is literal,
+  so include any required framing.
+- Use `VerifyingKey::prepare` to keep the eight public multiples across
+  checks. Each signature still has its own strict verdict. Keep the decoded
+  key alone for a single check or when space is tight.
 - Sign and verify on several threads by sharing the keys, which are `Sync`.
 - Build for the processor at hand with `-C target-cpu=native` where the program
   stays on it. This takes a fifth to a quarter of the instructions away.
@@ -97,6 +104,47 @@ operation.
 make bench CRATE=thin-rust-ed25519
 ```
 
+### Borrowed messages and prepared keys
+
+These measurements compare 0.1.0 at `45a9a10e` with the 0.1.1 sources on
+the same machine and toolchain. A single native caller links both builds.
+It uses one thread, `-C target-cpu=x86-64`, one code generation unit,
+optimization level 3, no LTO and the default features. Both builds link
+the same four dependencies from that revision. The workspace lockfile
+changes only the version of this crate for this comparison. The direct
+`rustc` builds do not read it.
+
+The seed is 32 copies of 7. Message bytes count from zero modulo 256.
+For two parts the split is at 16 bytes or the end, whichever comes first.
+The caller checks the signatures and verdicts against the whole message
+before timing. The table gives median microseconds per call and the range
+of 11 batches of 200 calls with rotating order. Each batch follows three
+warm-up calls and a separate allocation check.
+
+| Operation | 64 bytes | 4,096 bytes |
+| --- | ---: | ---: |
+| Sign a single slice, 0.1.0 | 14.65 (12.69–24.19) | 31.41 (29.80–45.85) |
+| Sign a single slice, 0.1.1 | 15.14 (12.67–18.66) | 31.41 (29.67–40.61) |
+| Join two parts and sign | 15.05 (12.41–19.18) | 32.30 (29.14–34.54) |
+| Sign two borrowed parts | 15.56 (11.79–20.03) | 32.27 (30.31–34.76) |
+| Verify a single slice, 0.1.0 | 46.16 (37.09–49.17) | 55.85 (53.29–56.53) |
+| Verify a single slice, 0.1.1 | 47.46 (39.46–49.48) | 55.60 (50.42–56.57) |
+| Verify with a prepared key | 45.58 (38.23–47.87) | 54.95 (51.74–56.66) |
+| Verify two parts with a prepared key | 46.02 (38.20–59.70) | 54.83 (51.51–96.91) |
+
+The ranges overlap under concurrent host load. Preparing the decoded key
+once took 1.41 µs (1.10–1.51) in the 64-byte comparison. The time for
+each prepared check excludes this step.
+
+For the 64-byte message, `perf stat -e instructions:u` counted three
+pairs of runs per case. Subtracting 2,000 calls from 4,000 removes the
+common setup. Median instructions per verification were 482,829 in 0.1.0,
+484,790 in 0.1.1 and 470,181 with preparation. Preparation itself took
+14,621 instructions. One check with setup therefore cost about as much
+as an ordinary check. The saving comes from repeating the check under
+the same key. Signing a single slice took 161,970 and 162,003 instructions
+respectively, and signing two parts took 162,111.
+
 ## Minimum memory
 
 - No operation allocates. `tests/allocations.rs` holds the count at zero for each
@@ -105,7 +153,16 @@ make bench CRATE=thin-rust-ed25519
   with ten limbs. Signing uses the first and verification the second, and the
   linker leaves out a table that no code reaches.
 - Verification holds its eight multiples and the digits of both scalars on the
-  stack, less than 2 KiB.
+  stack, less than 2 KiB, or borrows the multiples from a prepared key.
+- On the measured target a prepared key occupies 1,056 bytes inline. The
+  decoded key stays at 160 bytes, a signing key at 256 and a signature at 64.
+  Use `SigningKey::as_verifying_key` and `Signature::as_bytes` to borrow
+  values that the caller would otherwise take by value.
+- A `thin-rust-alloc-probe` current-thread window around one call found no
+  allocations or resizes for the borrowed and prepared forms. Joining the
+  two slices with `concat` before signing requested and briefly held 64 or
+  4,096 bytes in one allocation. No bytes remained after the call. The
+  empty message required no allocation in either form.
 
 ## Trade-offs
 

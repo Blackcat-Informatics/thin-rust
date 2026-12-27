@@ -75,10 +75,9 @@ fn pick(row: &[AffineAddend; 8], digit: i8) -> AffineAddend {
 /// Both scalars are written with few digits that are not zero. From the highest
 /// place down, one doubling serves both sums, and a digit adds or subtracts an
 /// odd multiple from a table.
-pub(crate) fn difference_public(s: &[u64; 4], k: &[u64; 4], key: Extended) -> Projective {
+pub(crate) fn difference_public(s: &[u64; 4], k: &[u64; 4], key: &OddMultiples) -> Projective {
     let of_base = Sparse::new(s, ODD_WIDTH);
     let of_key = Sparse::new(k, POINT_WIDTH);
-    let key = odd_multiples(key);
 
     let mut sum = Projective::NEUTRAL;
     for place in (0..of_base.len.max(of_key.len)).rev() {
@@ -94,9 +93,11 @@ pub(crate) fn difference_public(s: &[u64; 4], k: &[u64; 4], key: Extended) -> Pr
     sum
 }
 
-/// The width of the digits for the key, whose multiples are made for each
-/// signature.
+/// The width of the digits for the key.
 const POINT_WIDTH: usize = 5;
+
+/// The public addends used by every verification under the same key.
+pub(crate) type OddMultiples = [Addend; 1 << (POINT_WIDTH - 2)];
 
 #[inline]
 fn step(sum: Extended, addend: Addend, plus: bool) -> Factors {
@@ -117,7 +118,7 @@ fn step_affine(sum: Extended, addend: AffineAddend, plus: bool) -> Factors {
 }
 
 /// The multiples 1, 3, 5 and so on of a point.
-fn odd_multiples(point: Extended) -> [Addend; 1 << (POINT_WIDTH - 2)] {
+pub(crate) fn odd_multiples(point: Extended) -> OddMultiples {
     let twice = point.projective().double().extended().addend();
     let mut multiple = point;
     let mut addends = [point.addend(); 1 << (POINT_WIDTH - 2)];
@@ -272,12 +273,12 @@ mod tests {
                 key = key.add(quarter.addend()).extended();
             }
             let expected = slowly(s, BASE).subtract(slowly(k, key).addend());
-            let found = difference_public(s, k, key);
+            let found = difference_public(s, k, &odd_multiples(key));
             assert_eq!(found.encode(), encoded(expected.extended()));
         }
         // −B + B is the neutral point.
         assert_eq!(
-            difference_public(&oracle::ONE, &oracle::ONE, BASE).encode(),
+            difference_public(&oracle::ONE, &oracle::ONE, &odd_multiples(BASE)).encode(),
             encoded(Extended::NEUTRAL)
         );
     }

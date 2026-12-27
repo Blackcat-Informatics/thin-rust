@@ -22,23 +22,40 @@ fn every_operation_allocates_nothing() {
         let again = SigningKey::from_bytes(key.as_bytes());
         assert_eq!(key.to_bytes(), again.to_bytes());
         let signature = key.sign(black_box(&message));
+        let parts = [&message[..63], &message[63..64], &[], &message[64..]];
+        assert_eq!(key.sign_parts(black_box(&parts)), signature);
 
         let public = VerifyingKey::from(&key);
+        let prepared = key.as_verifying_key().prepare();
         assert_eq!(VerifyingKey::from_bytes(public.as_bytes()), Ok(public));
         assert_eq!(VerifyingKey::try_from(&public.to_bytes()[..]), Ok(public));
         assert!(!public.is_weak());
 
-        let copy = Signature::from_bytes(&signature.to_bytes());
+        let copy = Signature::from_bytes(signature.as_bytes());
         let parts = Signature::from_components(*copy.r_bytes(), *copy.s_bytes());
         assert_eq!(Signature::try_from(&parts.to_bytes()[..]), Ok(signature));
 
         for (message, holds) in [(&message[..], true), (&message[1..], false)] {
+            let parts = [&message[..96], &message[96..]];
+            assert_eq!(prepared.verify_strict(message, &signature).is_ok(), holds);
+            assert_eq!(
+                prepared.verify_strict_parts(&parts, &signature).is_ok(),
+                holds
+            );
+            assert_eq!(
+                public.verify_strict_parts(&parts, &signature).is_ok(),
+                holds
+            );
+            let multipart =
+                VerifyingKey::verify_encoded_strict_parts(public.as_bytes(), &parts, &signature);
+            assert_eq!(multipart.is_ok(), holds);
             assert_eq!(public.verify_strict(message, &signature).is_ok(), holds);
             assert_eq!(public.verify(message, &signature).is_ok(), holds);
             let encoded =
                 VerifyingKey::verify_encoded_strict(public.as_bytes(), message, &signature);
             assert_eq!(encoded.is_ok(), holds);
         }
+        assert_eq!(prepared.verify_strict(&[], &key.sign_parts(&[])), Ok(()));
         assert!(VerifyingKey::from_bytes(&[0xff; 32]).is_err());
         assert!(VerifyingKey::try_from(&message[..]).is_err());
         assert!(Signature::try_from(&message[..]).is_err());

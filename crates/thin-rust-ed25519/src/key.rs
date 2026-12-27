@@ -85,24 +85,43 @@ impl VerifyingKey {
         message: &[u8],
         signature: &Signature,
     ) -> Result<(), SignatureError> {
-        let s = words(signature.s_bytes());
-        if !scalar::is_reduced_public(s) {
-            return Err(SignatureError::NonCanonicalS);
+        self.verify_strict_parts(&[message], signature)
+    }
+
+    /// Checks the literal concatenation of the parts, in order, with no separators.
+    /// All inputs are public. Parts may be empty and an empty list means an
+    /// empty message. Part boundaries do not contribute to the signature.
+    ///
+    /// # Errors
+    ///
+    /// The same refusals in the same order as [`Self::verify_strict`].
+    pub fn verify_strict_parts(
+        &self,
+        parts: &[&[u8]],
+        signature: &Signature,
+    ) -> Result<(), SignatureError> {
+        verify_strict_with(&self.encoded, signature, |s, r| self.check(s, r, parts))
+    }
+
+    /// Prepares an independent public key for repeated strict verification.
+    /// The returned key holds extra storage inline and can outlive this key.
+    /// Preparing a weak key leaves every signature under it invalid.
+    #[must_use]
+    pub fn prepare(&self) -> PreparedVerifyingKey {
+        PreparedVerifyingKey {
+            encoded: self.encoded,
+            multiples: multiply::odd_multiples(self.point),
         }
-        let r = signature.r_bytes();
-        let small = self.is_weak() || has_small_order(r);
-        if !small && equation_holds(&s, r, self, message) {
-            // The bytes of R equal the encoding of a point, so R is one.
-            return Ok(());
-        }
-        // Only a refusal needs the decoded R, to name its reason.
-        Err(if Extended::decode_public(r).is_none() {
-            SignatureError::InvalidR
-        } else if small {
-            SignatureError::SmallOrder
-        } else {
-            SignatureError::Mismatch
-        })
+    }
+
+    fn check(&self, s: &[u64; 4], r: &[u8; 32], parts: &[&[u8]]) -> bool {
+        equation_holds(
+            s,
+            r,
+            &self.encoded,
+            &multiply::odd_multiples(self.point),
+            parts,
+        )
     }
 
     /// The same as [`Self::verify_strict`]. There is one rule.
@@ -145,6 +164,21 @@ impl VerifyingKey {
         message: &[u8],
         signature: &Signature,
     ) -> Result<(), EncodedVerificationError> {
+        Self::verify_encoded_strict_parts(public_key, &[message], signature)
+    }
+
+    /// Checks the literal concatenation of the parts under an encoded public key.
+    /// All inputs are public. Empty parts contribute no bytes. The empty list
+    /// is an empty message.
+    ///
+    /// # Errors
+    ///
+    /// The same refusals in the same order as [`Self::verify_encoded_strict`].
+    pub fn verify_encoded_strict_parts(
+        public_key: &[u8; PUBLIC_KEY_LENGTH],
+        parts: &[&[u8]],
+        signature: &Signature,
+    ) -> Result<(), EncodedVerificationError> {
         let s = words(signature.s_bytes());
         if !scalar::is_reduced_public(s) {
             return Err(EncodedVerificationError::NonCanonicalScalar);
@@ -156,26 +190,111 @@ impl VerifyingKey {
             return Err(EncodedVerificationError::SmallOrderNonce);
         }
         match Self::from_bytes(public_key) {
-            Ok(key) if equation_holds(&s, signature.r_bytes(), &key, message) => Ok(()),
+            Ok(key) if key.check(&s, signature.r_bytes(), parts) => Ok(()),
             _ => Err(EncodedVerificationError::EquationFailed),
         }
     }
 }
 
+/// A public key with reusable storage for repeated strict verification.
+///
+/// Each signature is checked independently under the rule of
+/// [`VerifyingKey::verify_strict`]. Create one with [`VerifyingKey::prepare`].
+pub struct PreparedVerifyingKey {
+    encoded: [u8; PUBLIC_KEY_LENGTH],
+    multiples: multiply::OddMultiples,
+}
+
+impl PreparedVerifyingKey {
+    /// Checks one signature. All inputs are public and the time depends on them.
+    ///
+    /// # Errors
+    ///
+    /// The same refusals in the same order as [`VerifyingKey::verify_strict`].
+    pub fn verify_strict(
+        &self,
+        message: &[u8],
+        signature: &Signature,
+    ) -> Result<(), SignatureError> {
+        self.verify_strict_parts(&[message], signature)
+    }
+
+    /// Checks the literal concatenation of public parts with no separators.
+    /// Empty parts contribute no bytes. The empty list is an empty message.
+    ///
+    /// # Errors
+    ///
+    /// The same refusals in the same order as [`VerifyingKey::verify_strict`].
+    pub fn verify_strict_parts(
+        &self,
+        parts: &[&[u8]],
+        signature: &Signature,
+    ) -> Result<(), SignatureError> {
+        verify_strict_with(&self.encoded, signature, |s, r| {
+            equation_holds(s, r, &self.encoded, &self.multiples, parts)
+        })
+    }
+}
+
+impl fmt::Debug for PreparedVerifyingKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "PreparedVerifyingKey({})", Lower(&self.encoded))
+    }
+}
+
+// The two decoded forms share every check. Defer work on the message and
+// the public multiples until the scalar and small-order checks pass.
+fn verify_strict_with(
+    key: &[u8; 32],
+    signature: &Signature,
+    matches: impl FnOnce(&[u64; 4], &[u8; 32]) -> bool,
+) -> Result<(), SignatureError> {
+    let s = words(signature.s_bytes());
+    if !scalar::is_reduced_public(s) {
+        return Err(SignatureError::NonCanonicalS);
+    }
+    let r = signature.r_bytes();
+    let small = has_small_order(key) || has_small_order(r);
+    if !small && matches(&s, r) {
+        // The bytes of R equal the encoding of a point, so R is one.
+        return Ok(());
+    }
+    // Only a refusal needs the decoded R, to name its reason.
+    Err(if Extended::decode_public(r).is_none() {
+        SignatureError::InvalidR
+    } else if small {
+        SignatureError::SmallOrder
+    } else {
+        SignatureError::Mismatch
+    })
+}
+
 /// Whether the encoding of `S·B − k·A` is the 32 bytes of `R`. Bytes that encode
 /// no point equal no encoding.
-fn equation_holds(s: &[u64; 4], r: &[u8; 32], key: &VerifyingKey, message: &[u8]) -> bool {
-    let k = challenge(r, &key.encoded, message);
-    multiply::difference_public(s, &k, key.point).encode() == *r
+fn equation_holds(
+    s: &[u64; 4],
+    r: &[u8; 32],
+    key: &[u8; 32],
+    multiples: &multiply::OddMultiples,
+    parts: &[&[u8]],
+) -> bool {
+    let k = challenge(r, key, parts);
+    multiply::difference_public(s, &k, multiples).encode() == *r
 }
 
 /// `SHA-512(R ‖ A ‖ M) mod L`.
-fn challenge(r: &[u8; 32], key: &[u8; 32], message: &[u8]) -> [u64; 4] {
+fn challenge(r: &[u8; 32], key: &[u8; 32], parts: &[&[u8]]) -> [u64; 4] {
     let mut hasher = Sha512::new();
     hasher.update(r);
     hasher.update(key);
-    hasher.update(message);
+    update_parts(&mut hasher, parts);
     scalar::from_digest(&hasher.finalize())
+}
+
+fn update_parts(hasher: &mut Sha512, parts: &[&[u8]]) {
+    for part in parts {
+        hasher.update(part);
+    }
 }
 
 /// Refuses a slice of another length than 32 bytes with
@@ -270,17 +389,33 @@ impl SigningKey {
         self.public
     }
 
+    /// Borrows the public key for the lifetime of this signing key.
+    #[must_use]
+    pub const fn as_verifying_key(&self) -> &VerifyingKey {
+        &self.public
+    }
+
     /// Signs a message by RFC 8032, section 5.1.6. The same key and message
     /// always give the same signature.
     #[must_use]
     pub fn sign(&self, message: &[u8]) -> Signature {
+        self.sign_parts(&[message])
+    }
+
+    /// Signs the literal concatenation of the parts, in order, under RFC 8032.
+    ///
+    /// Both passes read the same immutable slices. Empty parts contribute no
+    /// bytes. An empty list signs the empty message. The signature covers no
+    /// part boundaries, so supply framing if the boundaries carry meaning.
+    #[must_use]
+    pub fn sign_parts(&self, parts: &[&[u8]]) -> Signature {
         let mut hasher = Sha512::new();
         hasher.update(&*self.prefix);
-        hasher.update(message);
+        update_parts(&mut hasher, parts);
         let digest = SecretArray::from_array(hasher.finalize());
         let nonce = SecretArray::from_array(scalar::from_digest(&digest));
         let r = multiply::base(&nonce).normalized().encode_normalized();
-        let k = challenge(&r, &self.public.encoded, message);
+        let k = challenge(&r, &self.public.encoded, parts);
         let s = scalar::mul_add(&k, &self.scalar, &nonce);
         Signature::from_components(r, bytes(s))
     }
@@ -331,7 +466,7 @@ mod tests {
         let nonce = [r, 0, 0, 0];
         let encoded = multiply::base(&nonce).add(of_r.addend()).extended();
         let encoded = encoded.normalized().encode_normalized();
-        let k = challenge(&encoded, &key.encoded, MESSAGE);
+        let k = challenge(&encoded, &key.encoded, &[MESSAGE]);
         let s = scalar::mul_add(&k, &secret, &nonce);
         let signature = Signature::from_components(encoded, bytes(s));
 

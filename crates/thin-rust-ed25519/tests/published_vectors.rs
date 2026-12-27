@@ -103,10 +103,26 @@ fn rfc_8032_keys_and_signatures() {
         let key = SigningKey::from_bytes(&hex32(secret));
         assert_eq!(key.verifying_key().to_bytes(), public);
 
-        let expected = Signature::try_from(&*hex(signature)).expect("64 bytes");
+        let wire = hex(signature);
+        let expected = Signature::try_from(&*wire).expect("64 bytes");
         assert_eq!(key.sign(&message), expected);
+        let (first, last) = message.split_at(message.len().min(95));
+        let parts = [first, &[], last];
+        let parts = if message.is_empty() {
+            &[][..]
+        } else {
+            &parts[..]
+        };
+        assert_eq!(key.sign_parts(parts).as_bytes().as_slice(), wire);
 
         let read = VerifyingKey::from_bytes(&public).expect("a point");
+        assert_eq!(key.as_verifying_key(), &read);
+        assert_eq!(read.verify_strict_parts(parts, &expected), Ok(()));
+        assert_eq!(read.prepare().verify_strict_parts(parts, &expected), Ok(()));
+        assert_eq!(
+            VerifyingKey::verify_encoded_strict_parts(&public, parts, &expected),
+            Ok(())
+        );
         assert_eq!(read.verify_strict(&message, &expected), Ok(()));
         assert_eq!(read.verify(&message, &expected), Ok(()));
         let encoded = VerifyingKey::verify_encoded_strict(&public, &message, &expected);
