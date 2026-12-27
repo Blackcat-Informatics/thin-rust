@@ -26,6 +26,15 @@ fn ed25519(c: &mut Bench) {
     base[0] = 9;
     let other = x25519(&[8; 32], &base);
 
+    // Each timed result is checked here, outside the timed region.
+    assert!(VerifyingKey::from_bytes(public.as_bytes()).is_ok());
+    assert!(public.verify_strict(short, &signature).is_ok());
+    assert!(VerifyingKey::verify_encoded_strict(public.as_bytes(), short, &signature).is_ok());
+    assert!(public.verify_strict(&message[..63], &signature).is_err());
+    let shared = x25519(&seed, &other);
+    assert_ne!(shared, [0; 32]);
+    assert_eq!(shared, x25519(&[8; 32], &x25519(&seed, &base)));
+
     let mut group = c.benchmark_group("ed25519");
     group.sample_size(25);
     group.warm_up_time(Duration::from_millis(100));
@@ -51,6 +60,7 @@ fn ed25519(c: &mut Bench) {
     for len in [0, 1024, 1 << 16] {
         let message = &message[..len];
         let signature = key.sign(message);
+        assert!(public.verify_strict(message, &signature).is_ok());
         group.throughput(Throughput::Bytes(len as u64));
         group.bench_with_input(
             BenchmarkId::new("verify message", len),
