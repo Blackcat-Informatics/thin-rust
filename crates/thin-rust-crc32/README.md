@@ -80,7 +80,8 @@ adds no item and changes no result. The crate reads no environment variable.
   buffers no input.
 - The work is one pass over the bytes on the first path the processor has:
   carry-less multiplication on 512-bit and then on 128-bit vectors on x86-64,
-  the `crc32` instructions on 64-bit Arm, or portable code.
+  the `crc32` instructions on 64-bit Arm, or portable code. On x86-64,
+  inputs shorter than 16 bytes go directly to the tables.
 - The portable path uses 16 KiB of tables, computed when the crate is
   compiled. WebAssembly has no instruction for this work and runs this path.
 - `Crc32Backend` can gain paths, so a `match` on it needs a wildcard arm.
