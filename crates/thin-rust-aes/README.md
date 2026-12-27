@@ -5,8 +5,8 @@
 
 Authenticated encryption with AES-256 in GCM and GCM-SIV. `Aes256Gcm` and `Aes256GcmSiv` encrypt
 a buffer in place and decrypt it if its tag matches. A failed opening clears the
-buffer. This version has the portable form alone, which runs in time independent of
-the key and the text.
+buffer. The portable form runs in time independent of the key and the text. x86-64 and
+64-bit Arm use the instructions of the processor where it has them.
 
 Never use one nonce twice with a key.
 

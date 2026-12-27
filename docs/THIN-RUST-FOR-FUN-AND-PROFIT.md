@@ -720,8 +720,9 @@ preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
 
 ### `thin-rust-aes`
 
-**What it is.** Authenticated encryption with AES-256 in GCM and GCM-SIV, in a portable
-form that runs in time independent of the key and the text.
+**What it is.** Authenticated encryption with AES-256 in GCM and GCM-SIV, in processor
+instructions, or in a portable form that runs in time independent of the key and
+the text.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-aes/OPTIMIZATIONS.md)
 

@@ -3,13 +3,13 @@
 
 # Optimizing with `thin-rust-aes`
 
-This version has the portable form alone and states no measurement.
+This version states no measurement.
 
 ## Automatic
 
-- The cipher works on sixteen blocks in one pass, as bit planes, and on up to four in a
+- The portable cipher works on sixteen blocks in one pass, as bit planes, and on up to four in a
   pass of its own at the end of a text.
-- The hash takes one product of integers for each block, without a table.
+- The portable hash takes one product of integers for each block, without a table.
 
 ## Opt-in
 

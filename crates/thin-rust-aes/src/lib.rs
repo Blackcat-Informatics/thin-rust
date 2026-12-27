@@ -3,10 +3,62 @@
 
 //! Authenticated encryption with AES-256 in GCM and GCM-SIV.
 //!
-//! This version has the portable form alone. It runs in time independent of the key
-//! and the text and allocates nothing.
+//! [`Aes256Gcm`] follows NIST SP 800-38D and [`Aes256GcmSiv`] follows RFC 8452, both
+//! with a key of 256 bits, a nonce of 96 bits and a tag of 128 bits. Each encrypts a
+//! buffer in place and returns the tag. An opening checks the tag, and a failed one
+//! clears the buffer.
+//!
+//! ```
+//! use thin_rust_aes::{Aes256Gcm, Error};
+//!
+//! let cipher = Aes256Gcm::new(&[7; 32]);
+//! let mut text = *b"pay 5 to Ada";
+//! let tag = cipher.encrypt_in_place_detached(&[1; 12], b"order 17", &mut text)?;
+//! cipher.decrypt_in_place_detached(&[1; 12], b"order 17", &mut text, &tag)?;
+//! assert_eq!(text, *b"pay 5 to Ada");
+//! # Ok::<(), Error>(())
+//! ```
+//!
+//! # What the caller supplies
+//!
+//! The crate makes no key and no nonce and keeps no count of messages. A key is 32
+//! secret random bytes. A nonce serves one message under a key:
+//!
+//! - In GCM a repeated nonce shows the difference of two texts and lets an opponent
+//!   forge tags. Count the messages, or keep to at most 2³² random nonces under one key,
+//!   the limit of SP 800-38D, section 8.3.
+//! - In GCM-SIV a repeated nonce shows only whether two messages are equal. RFC 8452,
+//!   section 9, states how many messages a key can serve.
+//!
+//! # Secrets
+//!
+//! No branch and no address depends on the key or the text. The portable form computes
+//! with logical operations and integer products, and the kernels with processor
+//! instructions that take the same time for every value. The products need a processor
+//! whose multiplication does the same. Tags are compared without an early end.
+//!
+//! The expanded keys are overwritten when their owner is dropped. Values in registers
+//! and working values on the stack are not cleared. The caller clears its own copy of
+//! the key.
+//!
+//! An opening decrypts while it checks. The buffer holds text that nobody has
+//! authenticated until the call returns, and zeros after a failure.
+//!
+//! # Backends
+//!
+//! [`Aes256Gcm::new`] takes the fastest [`Backend`] of the processor, once for the key.
+//! With the default feature `std` it asks the standard library what the processor has.
+//! Without `std` it takes what the build target states. Every backend gives the same
+//! results.
+//!
+//! All unsafe code stands in one module that calls the processor instructions. A
+//! WebAssembly build has the portable form alone and contains none. The crate does not
+//! build for x86-64 targets without hardware floating point, such as
+//! `x86_64-unknown-none`, because the compiler refuses the vector types there.
+//!
+//! No operation allocates, panics or reads an environment variable.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![no_std]
 
 #[cfg(any(test, feature = "std"))]
@@ -17,6 +69,16 @@ mod backend;
 mod bitslice;
 mod error;
 mod field;
+#[cfg_attr(
+    any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_endian = "little")
+    ),
+    expect(
+        unsafe_code,
+        reason = "the optimal form beside a safe base path: each block carries its proof"
+    )
+)]
 mod kernel;
 mod modes;
 mod portable;
