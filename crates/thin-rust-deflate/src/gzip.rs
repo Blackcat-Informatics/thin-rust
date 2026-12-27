@@ -135,6 +135,9 @@ pub enum MemberStatus {
     /// The header of a member has ended and was accepted, with its checksum if
     /// it has one. The call took no byte after the header and wrote nothing of
     /// the member's content. The next call begins with the content.
+    ///
+    /// The limit of [`GzipDecoder::set_limit`] is already fixed for this
+    /// member: a value set at this stop applies from the next member.
     Header(MemberHeader),
     /// The member has ended, its trailer was accepted and all its output was
     /// given. The call took no byte after the trailer. The next call begins
@@ -374,7 +377,8 @@ impl GzipDecoder {
     /// The status is [`MemberStatus::Header`] once for each member, before any
     /// byte of its content is decoded, and [`MemberStatus::End`] once after its
     /// trailer. Each comes from the call that takes the last byte of the header
-    /// or trailer, however the input is divided. [`MemberProgress::consumed`]
+    /// or trailer, however the input is divided. A header or trailer whose
+    /// last byte a `feed` took is not reported. [`MemberProgress::consumed`]
     /// then ends there: go on with the rest of `input`, or leave it. Where the
     /// input ends with a member, [`finish`](Self::finish) accepts it.
     ///

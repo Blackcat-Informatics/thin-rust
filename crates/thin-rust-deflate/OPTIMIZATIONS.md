@@ -138,11 +138,27 @@ is a file of stored members, half of them with a name of 18 bytes.
 | noise | 1 MiB | 0.97 (0.95 to 0.99) | 0.98 (0.92 to 1.04) |
 | 100 members | 64 bytes each | 0.84 (0.82 to 0.87) | 0.90 (0.87 to 0.94) |
 
-The same comparison of 0.1.1 with itself gave medians of 0.99 to 1.03. A
-standalone caller compiled both in one release build for the default
-`x86_64-unknown-linux-gnu` target, on the machine named below, under load. It
-also compared the gzip members that both versions write for the three kinds of
-input at six lengths and all ten levels. They were equal.
+The `feed` column used one output buffer that both versions share. With a
+buffer for each version, `noise` at 512 bytes gave 1.01 (0.99 to 1.03), and
+1.06 when the same program ran again. The same comparison of 0.1.1 with itself
+gave medians of 0.99 to 1.03.
+
+Only the last row is a gain that holds in every build measured. Three other
+builds of the same two sources gave 0.77 to 0.91 for files of many stored
+members. For one member at 512 bytes and at 4 KiB the ratio follows the build
+and not the source. A default Cargo release build gave 1.05 for `words`, 1.06
+for `lines` and 0.88 for `noise` at 512 bytes. A build with link-time
+optimization gave 1.01, 1.01 and 0.93. With 24 placements of the buffers the
+first build stayed slower for `words` (1.02 to 1.07) and faster for `noise`
+(0.86 to 0.91), so placement is not the cause. A difference of about 7 percent
+either way in those rows is therefore no gain and no loss. In four builds
+0.1.2 executes no more instructions than 0.1.1 on any of ten inputs, with
+ratios of 0.91 to 1.00.
+
+A standalone caller compiled both versions in one release build for the
+default `x86_64-unknown-linux-gnu` target, on the machine named below, under
+load. It also compared the gzip members that both versions write for the three
+kinds of input at six lengths and all ten levels. They were equal.
 
 ### Baseline for 0.1.0
 
