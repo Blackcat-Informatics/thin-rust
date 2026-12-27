@@ -138,7 +138,9 @@ proved.
 The machine is a hosted CI runner of the type `ubuntu-24.04-arm` with the image
 `ubuntu24-arm64/20261213.212`, on one thread with rustc 1.103.0-nightly
 (6f5af70d5) and the default build target, which does not state the instructions. The log
-does not name the processor. The figures are from run `52033164022`. The CI job
+does not name the processor. The figures are from run `52033164022`, which ran before
+the form under "Where a long slice loads its keys"; the Arm code of a whole hash has the
+same instruction counts after it. The CI job
 `NEON kernels` compares the paths and times them again on every change, in one benchmark
 run with `std` and one without it.
 
@@ -246,11 +248,16 @@ this function costs where it loses.
 | Whole key, 64 bytes | 0.65 to 0.70 | 0.57 to 0.86 | 6.66 to 6.76 | 3.46 to 3.70 |
 | Whole key, 400 bytes | 0.38 to 0.41 | 0.38 to 0.41 | 6.12 to 6.55 | 2.90 to 2.95 |
 
+The column of the stated target is from `native` builds with 16 units. With one unit a
+chain of `u64` takes 1.54 to 1.55 times the time, a chain of 16 bytes 1.31 times and a
+chain of 26 bytes 1.09 times.
+
 With the instructions, texts win and dependent work loses:
 
 - A lookup of a name takes 62 to 82 percent of the time.
 - A lookup of a `u64` takes 16 to 21 percent more time where the instructions are found
-  at run time and 10 to 14 percent more where the target states them.
+  at run time, 10 to 14 percent more on `native`, and 21 percent more with `+aes` alone on
+  the baseline target.
 - A chain takes as much time or more for every key but that of 400 bytes: up to 1.63 times at run
   time and up to 1.51 times where the target states the instructions.
 - A hash of a `u64` takes 1.72 to 2.01 times the time, and a caller that drives a hasher
@@ -286,6 +293,27 @@ So a lookup of a name gains, and a loop that does nothing but hash keys of 16 or
 bytes loses. A chain of short keys takes the same time in both forms. With the long path
 in a function of its own, a lookup gained as much, and a hash of 64 bytes took 1.76 to
 1.99 times the time.
+
+One loss to the donor's implementation of this function stays. Both were built with the
+same flags and timed in alternating pairs, with 16 units and with one:
+
+| Work | `native`, time | `native`, instructions | `+aes`, time | `+aes`, instructions |
+| --- | --- | --- | --- | --- |
+| Find, name | 1.09 (1.05 to 1.11) | 75.1 against 68.1 | 0.93 | 79.1 against 76.1 |
+| Find, `u64` | 1.00 | – | 0.99 | – |
+| Hash, 8 bytes | 0.88 | 31 against 34 | 0.94 | 31 against 34 |
+| Hash, 16 bytes | 0.95 | 27 against 29 | 0.92 | 27 against 29 |
+| Hash, 26 bytes | 0.96 | 22 against 21 | 0.97 | 25 against 24 |
+| Hash, 64 bytes | 0.85 | 58 against 65 | 0.97 | 65 against 66 |
+| Chain, `u64` | 1.00 | 8.4 against 8.4 | 1.00 | 10.5 against 10.5 |
+| Driven, `u64` | 1.00 | 13 against 13 | 1.00 | 14 against 14 |
+
+A lookup of a name on `native` takes 1.09 times the donor's time, where it took 1.23
+times with the keys as plain constants. Every other row takes the same time or less.
+The donor calls its long path as a function. That form removes the loss of the lookup
+here as well, at 0.99 times, and then a hash of 16 bytes takes 1.24 times the donor's
+time and one of 26 bytes 1.82 times. The form kept loses 9 percent on one row and no
+other.
 
 ### Retired instructions
 
