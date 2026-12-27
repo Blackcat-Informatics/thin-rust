@@ -11,12 +11,10 @@ The cost of a checksum is one pass over the bytes. See the
 - Below 16 bytes on x86-64, `checksum` goes straight to the tables
   before selecting a kernel and `update` skips the cached kernel call.
   All x86-64 paths use the same tables at those lengths.
-- On x86-64 an input of 128 bytes or more runs on 512-bit carry-less
-  multiplication, which folds 64 bytes at a time and from 256 bytes on 256 at a
-  time. An input of 16 bytes or more, or a processor without AVX-512, takes the
-  128-bit form, which folds 16 or 64 bytes at a time.
-- The last bytes that fill no block of 16 are folded as well. No length stands
-  out just below a block.
+- The x86-64 folding paths start at 16 bytes. The 128-bit path folds
+  16 or 64 bytes at a time. The AVX-512 path uses the 128-bit path below
+  128 bytes, then folds 64 bytes at a time and from 256 bytes on folds
+  256 at a time. Both fold any partial block at the end.
 - 64-bit Arm runs the `crc32` instructions, eight bytes in each, and one of
   four, two and one for the rest.
 - Every other input runs on sixteen tables, which take sixteen bytes at a
@@ -237,8 +235,9 @@ then times 25 batches. It prints each path that the machine can run.
 - No operation allocates. `tests/allocations.rs` holds the count at zero for
   each of them.
 - A `Crc32` holds a register and its path, and no input.
-- The portable path reads 16 KiB of constant tables. On x86-64 only inputs
-  below 16 bytes use them, and only the first half.
+- The portable path uses 16 KiB of constant tables at all input lengths.
+  With an x86-64 folding backend, only inputs below 16 bytes use the
+  tables and they use only the first half.
 
 ## Trade-offs
 
