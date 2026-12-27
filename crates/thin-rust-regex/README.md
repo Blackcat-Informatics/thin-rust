@@ -214,9 +214,10 @@ Both errors implement `StructuredError` of `thin-rust-error`.
 ## Bounds
 
 - **Compilation.** The instructions and sets of a program take at most the bytes of
-  `RegexBuilder::size_limit`, 10 MiB at first. The parser spends at most 32 MiB on
-  the source, the nodes and the sets. Both count the sizes of the target, so a
-  pattern near a limit can pass on a 32-bit target and not on a 64-bit one.
+  `RegexBuilder::size_limit`, 10 MiB at first. The parser counts at most 32 MiB for
+  the source, the nodes and the sets; the memory in use can be about twice that while
+  a list grows. Both count the sizes of the target, so a pattern near a limit can pass
+  on a 32-bit target and not on a 64-bit one.
 - **Instructions.** A program has at most one instruction for each character, set or
   condition, two for each numbered group, one for each `|`, `+`, `?` and `*`, one more
   for a `*` whose operand can match the empty text, and one for the end. Alternatives
@@ -224,8 +225,9 @@ Both errors implement `StructuredError` of `thin-rust-error`.
   `x?`, and `x{n,}` as `n` times `x` with one `+`, or as `x*` for zero.
 - **One search.** `try_is_match` takes at most `I * (n + 2) + 1` steps for `I`
   instructions and a text of `n` bytes. The other searches do the same work without
-  counting it, and may first look for a required character and try one pass. A program with more offsets
-  of groups than one pass holds repeats the search for each block of them.
+  counting it, and may first look for a required character and try one pass. A program
+  with more offsets of groups than one pass holds repeats the search for each block of
+  them.
 - **All matches.** Each match of an iterator, of `split` and of a replacement is a
   search of its own, so the time for all of them can reach the number of matches times
   the length of the text. With `[^z]*z|a` on a run of `a` it does, because each search
