@@ -6,6 +6,7 @@ version = 4
 name = "thin-rust-aes"
 version = "0.1.0"
 dependencies = [
+ "thin-rust-alloc-probe",
  "thin-rust-block",
  "thin-rust-error",
  "thin-rust-hex",

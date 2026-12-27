@@ -201,6 +201,7 @@ jobs:
           make bench CRATE=thin-rust-crc32
           make bench CRATE=thin-rust-deflate
           make bench CRATE=thin-rust-fixed-hash
+          make bench CRATE=thin-rust-aes
           cargo bench --locked --package thin-rust-fixed-hash --bench thin-rust-fixed-hash-baseline --no-default-features
 
   windows:

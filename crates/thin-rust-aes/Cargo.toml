@@ -23,8 +23,13 @@ thin-rust-block = { version = "0.1.1", path = "../thin-rust-block" }
 thin-rust-error.workspace = true
 
 [dev-dependencies]
+thin-rust-alloc-probe.workspace = true
 thin-rust-hex.workspace = true
 thin-rust-testkit.workspace = true
+
+[[bench]]
+name = "thin-rust-aes-baseline"
+harness = false
 
 [lints]
 workspace = true
