@@ -46,7 +46,9 @@ fn one_shot_and_streaming_allocate_nothing_on_any_path() {
                         let mut out = [0; MAX_OUTPUT_LEN];
                         let written = hasher.clone().finalize_reset(&mut out);
                         assert_eq!(out[..written], expected);
-                        assert_eq!(hasher.finalize(), expected);
+                        assert_eq!(hasher.finalize_reset_array(), expected);
+                        hasher.update(b"next");
+                        assert_eq!(hasher.finalize(), $hasher::digest(b"next"));
                     }
                 });
             }
@@ -61,6 +63,12 @@ fn one_shot_and_streaming_allocate_nothing_on_any_path() {
 #[test]
 fn a_batch_allocates_nothing_on_any_path() {
     assert_free(|| {
+        let mut out = [[0; 32]; 17];
+        assert_eq!(
+            Sha256::digest_many(&[black_box(b"abc".as_slice()); 17], &mut out),
+            Ok(17)
+        );
+        assert_eq!(out, [Sha256::digest(b"abc"); 17]);
         let mut batch = Sha256Batch::new();
         for path in Sha256BatchBackend::all_available() {
             for _ in 0..Sha256Batch::CAPACITY {

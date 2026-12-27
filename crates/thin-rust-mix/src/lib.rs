@@ -46,7 +46,7 @@
 //!
 //! # Cost
 //!
-//! A few arithmetic instructions for each call. Nothing allocates, fails or
+//! A few arithmetic instructions per draw. Nothing allocates, fails or
 //! panics. The crate links `core` only, has no dependency and no feature, and
 //! reads no environment variable. It contains no unsafe code.
 
@@ -96,6 +96,39 @@ pub const fn splitmix64_next(state: &mut u64) -> u64 {
 #[must_use]
 pub const fn splitmix64_step(state: u64) -> u64 {
     splitmix64_finalize(state.wrapping_add(GOLDEN_GAMMA))
+}
+
+/// The word at zero-based `index` in the counter stream from `seed`.
+/// Index zero gives the first [`splitmix64_next`] draw. The counter wraps
+/// modulo 2^64. This does not follow the feedback stream of [`splitmix64_step`].
+#[must_use]
+pub const fn splitmix64_at(seed: u64, index: u64) -> u64 {
+    splitmix64_step(seed.wrapping_add(index.wrapping_mul(GOLDEN_GAMMA)))
+}
+
+/// Fill `out` in order, advancing `state` once per word as [`splitmix64_next`] does.
+#[inline]
+pub fn fill_splitmix64(state: &mut u64, out: &mut [u64]) {
+    for word in out {
+        *word = splitmix64_next(state);
+    }
+}
+
+/// Fill `out` directly with successive [`signed_unit_next`] draws.
+#[inline]
+pub fn fill_signed_unit(state: &mut u64, out: &mut [f64]) {
+    for number in out {
+        *number = signed_unit_next(state);
+    }
+}
+
+/// Fill `out` as [`signed_unit_next_nonzero`] does, replacing each zero
+/// with the supplied value, including its sign and payload bits.
+#[inline]
+pub fn fill_signed_unit_nonzero(state: &mut u64, out: &mut [f64], substitute: f64) {
+    for number in out {
+        *number = signed_unit_next_nonzero(state, substitute);
+    }
 }
 
 /// A number from −1 to below 1, from a word that a generator drew.

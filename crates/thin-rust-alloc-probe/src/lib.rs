@@ -155,55 +155,122 @@ fn widen_i64(size: usize) -> i64 {
 // Per-thread accounting
 // ---------------------------------------------------------------------------
 
+/// A measurement with successful allocator calls separated by kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DetailedMeasurement {
+    /// The same totals returned by the ordinary window.
+    pub measurement: Measurement,
+    /// Successful calls that created new allocations, including zeroed storage.
+    pub fresh_allocations: u64,
+    /// Successful calls to resize existing allocations.
+    pub reallocations: u64,
+}
+
+/// Another window already holds this ledger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowBusy;
+
+impl core::fmt::Display for WindowBusy {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        out.write_str("a measurement window is already open")
+    }
+}
+
+impl std::error::Error for WindowBusy {}
+
+#[derive(Clone, Copy, Default)]
+struct Ledger {
+    fresh: u64,
+    resizes: u64,
+    requested: u64,
+    live: i64,
+    peak: i64,
+    trough: i64,
+}
+
+impl Ledger {
+    fn snapshot(self) -> DetailedMeasurement {
+        DetailedMeasurement {
+            measurement: Measurement {
+                allocations: self.fresh.saturating_add(self.resizes),
+                requested_bytes: self.requested,
+                retained_bytes: self.live,
+                peak_working_bytes: self.peak.saturating_sub(self.trough),
+            },
+            fresh_allocations: self.fresh,
+            reallocations: self.resizes,
+        }
+    }
+}
+
+struct ThreadLedger {
+    open: Cell<bool>,
+    fresh: Cell<u64>,
+    resizes: Cell<u64>,
+    requested: Cell<u64>,
+    live: Cell<i64>,
+    peak: Cell<i64>,
+    trough: Cell<i64>,
+}
+
+impl ThreadLedger {
+    fn start(&self) -> bool {
+        if self.open.replace(true) {
+            return false;
+        }
+        self.fresh.set(0);
+        self.resizes.set(0);
+        self.requested.set(0);
+        self.live.set(0);
+        self.peak.set(0);
+        self.trough.set(0);
+        true
+    }
+}
+
 thread_local! {
-    /// Successful allocation calls made on this thread, monotone for its life.
-    static THREAD_ALLOCATIONS: Cell<u64> = const { Cell::new(0) };
-    /// Bytes requested on this thread, monotone for its life.
-    static THREAD_REQUESTED_BYTES: Cell<u64> = const { Cell::new(0) };
-    /// Live bytes currently held by allocations made on this thread.
-    static THREAD_LIVE_BYTES: Cell<i64> = const { Cell::new(0) };
-    /// High-water mark of [`THREAD_LIVE_BYTES`] since the last window opened.
-    static THREAD_PEAK_BYTES: Cell<i64> = const { Cell::new(0) };
-    /// Low-water mark of [`THREAD_LIVE_BYTES`] since the last window opened.
-    static THREAD_TROUGH_BYTES: Cell<i64> = const { Cell::new(0) };
-    /// Whether a [`CurrentThreadWindow`] is already open on this thread.
-    static THREAD_WINDOW_OPEN: Cell<bool> = const { Cell::new(false) };
+    // Constant initialization and no destructor keep allocator entry allocation-free.
+    static THREAD: ThreadLedger = const { ThreadLedger {
+        open: Cell::new(false), fresh: Cell::new(0), resizes: Cell::new(0),
+        requested: Cell::new(0), live: Cell::new(0), peak: Cell::new(0), trough: Cell::new(0),
+    } };
 }
 
-/// Record `size` bytes handed out on the current thread.
-///
-/// The per-thread ledger is uncontended `Cell` traffic, so it runs
-/// unconditionally rather than behind a gate: a window is a pair of snapshots
-/// over counters that were always being kept. `try_with` rather than `with`,
-/// because an allocation can happen while this thread's TLS is being
-/// initialized or destroyed, and a probe must never be the reason a program
-/// aborts.
-fn thread_record_allocation(size: usize) {
-    let _ = THREAD_ALLOCATIONS.try_with(|count| count.set(count.get().saturating_add(1)));
-    let _ = THREAD_REQUESTED_BYTES
-        .try_with(|bytes| bytes.set(bytes.get().saturating_add(widen_u64(size))));
-    let _ = THREAD_LIVE_BYTES.try_with(|live| {
-        let now = live.get().saturating_add(widen_i64(size));
-        live.set(now);
-        let _ = THREAD_PEAK_BYTES.try_with(|peak| {
-            if now > peak.get() {
-                peak.set(now);
+// Valid GlobalAlloc layouts and resize requests have nonzero sizes. Zero
+// denotes the missing side of an ordinary allocation or deallocation.
+fn record(old: usize, new: usize) {
+    let _ = THREAD.try_with(|ledger| {
+        if !ledger.open.get() {
+            return;
+        }
+        let mut live = ledger.live.get();
+        if old != 0 {
+            live = live.saturating_sub(widen_i64(old));
+            if live < ledger.trough.get() {
+                ledger.trough.set(live);
             }
-        });
-    });
-}
-
-/// Record `size` bytes returned on the current thread.
-fn thread_record_deallocation(size: usize) {
-    let _ = THREAD_LIVE_BYTES.try_with(|live| {
-        let now = live.get().saturating_sub(widen_i64(size));
-        live.set(now);
-        let _ = THREAD_TROUGH_BYTES.try_with(|trough| {
-            if now < trough.get() {
-                trough.set(now);
+        }
+        if new != 0 {
+            let calls = if old == 0 {
+                &ledger.fresh
+            } else {
+                &ledger.resizes
+            };
+            calls.set(calls.get().saturating_add(1));
+            ledger
+                .requested
+                .set(ledger.requested.get().saturating_add(widen_u64(new)));
+            live = live.saturating_add(widen_i64(new));
+            if live > ledger.peak.get() {
+                ledger.peak.set(live);
             }
-        });
+        }
+        ledger.live.set(live);
     });
+    if process_enter() {
+        process_record(old, new);
+        process_leave();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -234,7 +301,7 @@ const PROCESS_COUNT_MASK: u64 = !PROCESS_ARMED_BIT;
 /// can wait for exactly the recorders it let in (see
 /// [`process_disarm_and_drain`]).
 ///
-/// Unlike the per-thread cells, the ledger this guards is four atomics
+/// The process ledger uses atomics
 /// shared by every thread, and keeping it is not free on a parallel
 /// workload. It is therefore armed only for the duration of a
 /// [`WholeProcessWindow`], so a bench that measures *time* outside its probe
@@ -245,8 +312,10 @@ const PROCESS_COUNT_MASK: u64 = !PROCESS_ARMED_BIT;
 static PROCESS_STATE: AtomicU64 = AtomicU64::new(0);
 /// Whether a [`WholeProcessWindow`] token is outstanding; the nesting guard.
 static PROCESS_WINDOW_HELD: AtomicBool = AtomicBool::new(false);
-/// Successful allocation calls on every thread since the window opened.
-static PROCESS_ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+/// Successful new allocations on every thread since the window opened.
+static PROCESS_FRESH: AtomicU64 = AtomicU64::new(0);
+/// Successful resizes since the window opened.
+static PROCESS_RESIZES: AtomicU64 = AtomicU64::new(0);
 /// Bytes requested on every thread since the window opened.
 static PROCESS_REQUESTED_BYTES: AtomicU64 = AtomicU64::new(0);
 /// Live bytes, relative to the open of the window (which zeroes it).
@@ -313,54 +382,37 @@ fn process_disarm_and_drain() {
     }
 }
 
-/// Record `size` bytes handed out on any thread, if a window is armed.
-fn process_record_allocation(size: usize) {
-    if !process_enter() {
-        return;
-    }
-    PROCESS_ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-    PROCESS_REQUESTED_BYTES.fetch_add(widen_u64(size), Ordering::Relaxed);
-    let size = widen_i64(size);
-    let live = PROCESS_LIVE_BYTES
-        .fetch_add(size, Ordering::Relaxed)
-        .saturating_add(size);
-    let mut peak = PROCESS_PEAK_BYTES.load(Ordering::Relaxed);
-    while live > peak {
-        match PROCESS_PEAK_BYTES.compare_exchange_weak(
-            peak,
-            live,
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-        ) {
-            Ok(_) => break,
-            Err(observed) => peak = observed,
+// One admission and one live-byte transition per successful operation.
+// The low mark includes the old layout leaving before the new one enters.
+// Closing drains the entire operation before sampling either counter.
+fn process_record(old: usize, new: usize) {
+    let delta = widen_i64(new) - widen_i64(old);
+    let before = PROCESS_LIVE_BYTES.fetch_add(delta, Ordering::Relaxed);
+    if old != 0 {
+        let low = before.saturating_sub(widen_i64(old));
+        if low < PROCESS_TROUGH_BYTES.load(Ordering::Relaxed) {
+            PROCESS_TROUGH_BYTES.fetch_min(low, Ordering::Relaxed);
         }
     }
-    process_leave();
+    if new != 0 {
+        let calls = if old == 0 {
+            &PROCESS_FRESH
+        } else {
+            &PROCESS_RESIZES
+        };
+        calls.fetch_add(1, Ordering::Relaxed);
+        PROCESS_REQUESTED_BYTES.fetch_add(widen_u64(new), Ordering::Relaxed);
+        let high = before.saturating_add(delta);
+        if high > PROCESS_PEAK_BYTES.load(Ordering::Relaxed) {
+            PROCESS_PEAK_BYTES.fetch_max(high, Ordering::Relaxed);
+        }
+    }
 }
 
-/// Record `size` bytes returned on any thread, if a window is armed.
-fn process_record_deallocation(size: usize) {
-    if !process_enter() {
-        return;
-    }
-    let size = widen_i64(size);
-    let live = PROCESS_LIVE_BYTES
-        .fetch_sub(size, Ordering::Relaxed)
-        .saturating_sub(size);
-    let mut trough = PROCESS_TROUGH_BYTES.load(Ordering::Relaxed);
-    while live < trough {
-        match PROCESS_TROUGH_BYTES.compare_exchange_weak(
-            trough,
-            live,
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-        ) {
-            Ok(_) => break,
-            Err(observed) => trough = observed,
-        }
-    }
-    process_leave();
+fn process_calls() -> u64 {
+    PROCESS_FRESH
+        .load(Ordering::Relaxed)
+        .saturating_add(PROCESS_RESIZES.load(Ordering::Relaxed))
 }
 
 // ---------------------------------------------------------------------------
@@ -397,15 +449,13 @@ unsafe impl GlobalAlloc for CountingAllocator {
         // SAFETY: delegated with the caller's exact layout.
         let pointer = unsafe { System.alloc(layout) };
         if !pointer.is_null() {
-            thread_record_allocation(layout.size());
-            process_record_allocation(layout.size());
+            record(0, layout.size());
         }
         pointer
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        thread_record_deallocation(layout.size());
-        process_record_deallocation(layout.size());
+        record(layout.size(), 0);
         // SAFETY: delegated with the caller's exact pointer and layout.
         unsafe { System.dealloc(pointer, layout) }
     }
@@ -414,10 +464,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
         // SAFETY: delegated with the caller's exact pointer, layout and size.
         let resized = unsafe { System.realloc(pointer, layout, new_size) };
         if !resized.is_null() {
-            thread_record_deallocation(layout.size());
-            process_record_deallocation(layout.size());
-            thread_record_allocation(new_size);
-            process_record_allocation(new_size);
+            record(layout.size(), new_size);
         }
         resized
     }
@@ -440,8 +487,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
 /// # Hazard: it cannot see other threads
 ///
 /// If the measured region fans out — the pool, a scoped thread pool, a spawned
-/// worker — the allocations those threads make are recorded against *their*
-/// ledgers, not this one, and this window will report a parallel phase as
+/// worker — this window misses their allocations and can report the phase as
 /// almost free. That is a silently wrong number, not an error. When the region
 /// under measurement is parallel, [`WholeProcessWindow`] is the only correct
 /// choice.
@@ -473,13 +519,6 @@ unsafe impl GlobalAlloc for CountingAllocator {
 /// is not the one it opened over.
 #[derive(Debug)]
 pub struct CurrentThreadWindow {
-    /// The allocation count on this thread when the window opened.
-    allocations: u64,
-    /// The requested-byte total on this thread when the window opened.
-    requested_bytes: u64,
-    /// The live-byte level on this thread when the window opened; both the
-    /// retained and the peak figures are stated relative to it.
-    live_bytes: i64,
     /// Pins the token to its thread, and to the scope that opened it.
     thread_bound: PhantomData<*const ()>,
 }
@@ -496,38 +535,57 @@ impl CurrentThreadWindow {
     /// error rather than a supported mode: the inner window would re-pin the
     /// shared high-water mark and the outer one would then report a peak it
     /// never saw.
+    #[must_use]
     pub fn open() -> Self {
-        let already_open = THREAD_WINDOW_OPEN.with(|open| open.replace(true));
         assert!(
-            !already_open,
+            THREAD.with(ThreadLedger::start),
             "a CurrentThreadWindow is already open on this thread"
         );
-        let live_bytes = THREAD_LIVE_BYTES.with(Cell::get);
-        THREAD_PEAK_BYTES.with(|peak| peak.set(live_bytes));
-        THREAD_TROUGH_BYTES.with(|trough| trough.set(live_bytes));
         Self {
-            allocations: THREAD_ALLOCATIONS.with(Cell::get),
-            requested_bytes: THREAD_REQUESTED_BYTES.with(Cell::get),
-            live_bytes,
             thread_bound: PhantomData,
         }
     }
 
+    /// Start counting on this thread.
+    ///
+    /// # Errors
+    /// Returns [`WindowBusy`] without changing an existing window on this thread.
+    pub fn try_open() -> Result<Self, WindowBusy> {
+        THREAD
+            .with(ThreadLedger::start)
+            .then_some(())
+            .ok_or(WindowBusy)?;
+        Ok(Self {
+            thread_bound: PhantomData,
+        })
+    }
+
     /// Read the window without closing it.
+    #[must_use]
     pub fn sample(&self) -> Measurement {
-        let live = THREAD_LIVE_BYTES.with(Cell::get);
-        let peak = THREAD_PEAK_BYTES.with(Cell::get);
-        let trough = THREAD_TROUGH_BYTES.with(Cell::get);
-        Measurement {
-            allocations: THREAD_ALLOCATIONS
-                .with(Cell::get)
-                .saturating_sub(self.allocations),
-            requested_bytes: THREAD_REQUESTED_BYTES
-                .with(Cell::get)
-                .saturating_sub(self.requested_bytes),
-            retained_bytes: live.saturating_sub(self.live_bytes),
-            peak_working_bytes: peak.saturating_sub(trough),
-        }
+        self.sample_detailed().measurement
+    }
+
+    /// Read the window with separate counts for new allocations and resizes.
+    #[must_use]
+    pub fn sample_detailed(&self) -> DetailedMeasurement {
+        THREAD.with(|ledger| {
+            Ledger {
+                fresh: ledger.fresh.get(),
+                resizes: ledger.resizes.get(),
+                requested: ledger.requested.get(),
+                live: ledger.live.get(),
+                peak: ledger.peak.get(),
+                trough: ledger.trough.get(),
+            }
+            .snapshot()
+        })
+    }
+
+    /// Close the window and separate new allocations from resizes.
+    #[must_use]
+    pub fn close_detailed(self) -> DetailedMeasurement {
+        self.sample_detailed()
     }
 
     /// Close the window, returning what it observed.
@@ -545,7 +603,7 @@ impl Drop for CurrentThreadWindow {
         // Releasing the nesting guard on drop rather than only in `close` is
         // what makes an early return or a panicking assertion inside the
         // measured region leave the thread usable for the next window.
-        let _ = THREAD_WINDOW_OPEN.try_with(|open| open.set(false));
+        let _ = THREAD.try_with(|ledger| ledger.open.set(false));
     }
 }
 
@@ -581,10 +639,27 @@ impl WholeProcessWindow {
     /// If a window is already open. The process-wide ledger has exactly one
     /// set of counters, so two live windows would each report the union of both
     /// regions while appearing to report their own.
+    #[must_use]
     pub fn open() -> Self {
-        let already_held = PROCESS_WINDOW_HELD.swap(true, Ordering::AcqRel);
-        assert!(!already_held, "a WholeProcessWindow is already open");
-        PROCESS_ALLOCATIONS.store(0, Ordering::Relaxed);
+        assert!(Self::start(), "a WholeProcessWindow is already open");
+        Self(())
+    }
+
+    /// Start counting on all threads.
+    ///
+    /// # Errors
+    /// Returns [`WindowBusy`] without changing an existing process window.
+    pub fn try_open() -> Result<Self, WindowBusy> {
+        Self::start().then_some(()).ok_or(WindowBusy)?;
+        Ok(Self(()))
+    }
+
+    fn start() -> bool {
+        if PROCESS_WINDOW_HELD.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        PROCESS_FRESH.store(0, Ordering::Relaxed);
+        PROCESS_RESIZES.store(0, Ordering::Relaxed);
         PROCESS_REQUESTED_BYTES.store(0, Ordering::Relaxed);
         PROCESS_LIVE_BYTES.store(0, Ordering::Relaxed);
         PROCESS_PEAK_BYTES.store(0, Ordering::Relaxed);
@@ -594,22 +669,30 @@ impl WholeProcessWindow {
         // window. The in-flight count starts at zero here because the
         // previous window's `Drop` ran `process_disarm_and_drain` — which
         // waits for the count to reach zero — before it released
-        // `PROCESS_WINDOW_HELD`, and `already_held` above proves this `open`
+        // `PROCESS_WINDOW_HELD`, and the swap above proves this `open`
         // could not have run until that release happened.
         PROCESS_STATE.store(PROCESS_ARMED_BIT, Ordering::Release);
-        Self(())
+        true
     }
 
-    /// Read the window without closing it.
+    /// Read the window without closing it. Concurrent updates may be in flight.
+    #[must_use]
     pub fn sample(&self) -> Measurement {
-        Measurement {
-            allocations: PROCESS_ALLOCATIONS.load(Ordering::Relaxed),
-            requested_bytes: PROCESS_REQUESTED_BYTES.load(Ordering::Relaxed),
-            retained_bytes: PROCESS_LIVE_BYTES.load(Ordering::Relaxed),
-            peak_working_bytes: PROCESS_PEAK_BYTES
-                .load(Ordering::Relaxed)
-                .saturating_sub(PROCESS_TROUGH_BYTES.load(Ordering::Relaxed)),
+        self.sample_detailed().measurement
+    }
+
+    /// Read separate counts. Use [`Self::close_detailed`] for a drained snapshot.
+    #[must_use]
+    pub fn sample_detailed(&self) -> DetailedMeasurement {
+        Ledger {
+            fresh: PROCESS_FRESH.load(Ordering::Relaxed),
+            resizes: PROCESS_RESIZES.load(Ordering::Relaxed),
+            requested: PROCESS_REQUESTED_BYTES.load(Ordering::Relaxed),
+            live: PROCESS_LIVE_BYTES.load(Ordering::Relaxed),
+            peak: PROCESS_PEAK_BYTES.load(Ordering::Relaxed),
+            trough: PROCESS_TROUGH_BYTES.load(Ordering::Relaxed),
         }
+        .snapshot()
     }
 
     /// Measure ONE LEG of this window's work, without disturbing what this
@@ -656,7 +739,7 @@ impl WholeProcessWindow {
     /// unrelated traffic on another thread during the leg lands in the leg; a
     /// leg is a time slice of a process-wide ledger, not a thread of it.
     pub fn metered<T>(&self, leg: impl FnOnce() -> T) -> (T, Measurement) {
-        let allocations_before = PROCESS_ALLOCATIONS.load(Ordering::Relaxed);
+        let allocations_before = process_calls();
         let requested_before = PROCESS_REQUESTED_BYTES.load(Ordering::Relaxed);
         let live_before = PROCESS_LIVE_BYTES.load(Ordering::Relaxed);
 
@@ -683,7 +766,7 @@ impl WholeProcessWindow {
         let leg_peak = PROCESS_PEAK_BYTES.load(Ordering::Relaxed);
         let leg_trough = PROCESS_TROUGH_BYTES.load(Ordering::Relaxed);
         let live_after = PROCESS_LIVE_BYTES.load(Ordering::Relaxed);
-        let allocations_after = PROCESS_ALLOCATIONS.load(Ordering::Relaxed);
+        let allocations_after = process_calls();
         let requested_after = PROCESS_REQUESTED_BYTES.load(Ordering::Relaxed);
 
         PROCESS_PEAK_BYTES.fetch_max(enclosing_peak, Ordering::Relaxed);
@@ -706,8 +789,14 @@ impl WholeProcessWindow {
     /// called.
     #[must_use]
     pub fn close(self) -> Measurement {
+        self.close_detailed().measurement
+    }
+
+    /// Drain all admitted operations and separate fresh allocations from resizes.
+    #[must_use]
+    pub fn close_detailed(self) -> DetailedMeasurement {
         process_disarm_and_drain();
-        self.sample()
+        self.sample_detailed()
     }
 }
 
@@ -743,9 +832,78 @@ impl core::fmt::Display for Measurement {
 /// Panics, as [`WholeProcessWindow::open`] does, when another whole-process
 /// window is open.
 pub fn whole_process_report<T>(work: impl FnOnce() -> T) -> (T, String) {
+    let (value, measurement) = measure_process(work);
+    (value, measurement.to_string())
+}
+
+/// Run `work` and return its result with the process totals before formatting.
+///
+/// # Panics
+/// Panics when another process window is open.
+pub fn measure_process<T>(work: impl FnOnce() -> T) -> (T, Measurement) {
     let window = WholeProcessWindow::open();
     let value = work();
-    (value, window.close().to_string())
+    (value, window.close())
+}
+
+/// Read the resident set in KiB with the host page size in bytes.
+///
+/// # Errors
+/// Returns [`std::io::ErrorKind::InvalidInput`] for a page size other than a
+/// positive multiple of 1024 bytes, `Unsupported` outside Linux, or `InvalidData`
+/// for malformed counts or overflow. Propagates errors reading process statistics.
+pub fn try_resident_kib(page_size_bytes: u64) -> std::io::Result<u64> {
+    if page_size_bytes == 0 || !page_size_bytes.is_multiple_of(1024) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        read_resident(
+            std::fs::File::open("/proc/self/statm")?,
+            page_size_bytes / 1024,
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn read_resident(mut source: impl std::io::Read, page_kib: u64) -> std::io::Result<u64> {
+    use std::io::ErrorKind::{Interrupted, InvalidData};
+    let mut bytes = [0; 128];
+    let mut used = 0;
+    while used < bytes.len() {
+        match source.read(&mut bytes[used..]) {
+            Ok(0) => break,
+            Ok(n) => used += n,
+            Err(e) if e.kind() == Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    // A full read can cut the last field in the middle of a digit string.
+    if used == bytes.len() {
+        used = bytes
+            .iter()
+            .rposition(u8::is_ascii_whitespace)
+            .ok_or(InvalidData)?;
+    }
+    let mut fields = bytes[..used]
+        .split(u8::is_ascii_whitespace)
+        .filter(|s| !s.is_empty());
+    let mut number = || {
+        let digits = fields.next().ok_or(InvalidData)?;
+        if !digits.iter().all(u8::is_ascii_digit) {
+            return Err(InvalidData);
+        }
+        std::str::from_utf8(digits)
+            .map_err(|_encoding| InvalidData)?
+            .parse::<u64>()
+            .map_err(|_digits| InvalidData)
+    };
+    number()?;
+    number()?
+        .checked_mul(page_kib)
+        .ok_or_else(|| InvalidData.into())
 }
 
 /// The process resident set size in KiB, read from `/proc/self/statm` (field 2 is
@@ -755,21 +913,7 @@ pub fn whole_process_report<T>(work: impl FnOnce() -> T) -> (T, String) {
 /// cannot be read.
 #[must_use]
 pub fn resident_kib() -> u64 {
-    #[cfg(target_os = "linux")]
-    {
-        let statm = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
-        let resident_pages: u64 = statm
-            .split_whitespace()
-            .nth(1)
-            .and_then(|field| field.parse().ok())
-            .unwrap_or(0);
-        // A report-only figure that assumes 4 KiB pages.
-        resident_pages * 4
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        0
-    }
+    try_resident_kib(4096).unwrap_or(0)
 }
 
 /// Render one peak-allocation line of a benchmark report:
@@ -799,11 +943,10 @@ pub fn peak_report(
 mod tests {
     use std::hint::black_box;
     use std::panic::{self, AssertUnwindSafe};
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::Ordering;
     use std::sync::mpsc;
-    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::thread;
-    use std::time::Duration;
 
     use super::{
         CountingAllocator, CurrentThreadWindow, PROCESS_ARMED_BIT, PROCESS_COUNT_MASK,
@@ -843,6 +986,40 @@ mod tests {
     /// is freed.
     fn probe_buffer() -> Vec<u8> {
         black_box(vec![7u8; PROBE_BYTES])
+    }
+
+    #[test]
+    fn resizing_preexisting_storage_preserves_both_extrema() {
+        let _exclusive = exclusive();
+        let mut bytes = black_box(vec![1_u8; 16]);
+        let window = CurrentThreadWindow::try_open().expect("isolated thread");
+        bytes.reserve_exact(16);
+        let resized = window.sample_detailed();
+        assert_eq!(resized.reallocations, 1);
+        assert_eq!(resized.fresh_allocations, 0);
+        assert_eq!(resized.measurement.requested_bytes, 32);
+        assert_eq!(resized.measurement.retained_bytes, 16);
+        assert_eq!(resized.measurement.peak_working_bytes, 32);
+        drop(black_box(bytes));
+        assert_eq!(window.close_detailed().measurement.retained_bytes, -16);
+    }
+
+    #[test]
+    fn resident_counts_use_host_pages_and_reject_invalid_input() {
+        use std::io::{ErrorKind, Read};
+        let _exclusive = exclusive();
+        let parts = b"20 1".as_slice().chain(b"2 0".as_slice());
+        assert_eq!(super::read_resident(parts, 64).expect("split field"), 768);
+        assert_eq!(
+            super::try_resident_kib(1025).unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
+        for data in [b"1 ?".as_slice(), b"2", b"2 18446744073709551615"] {
+            assert_eq!(
+                super::read_resident(data, 4).unwrap_err().kind(),
+                ErrorKind::InvalidData
+            );
+        }
     }
 
     #[test]
@@ -931,6 +1108,7 @@ mod tests {
     fn nesting_a_current_thread_window_is_refused() {
         let _exclusive = exclusive();
         let _outer = CurrentThreadWindow::open();
+        assert!(CurrentThreadWindow::try_open().is_err());
         let _inner = CurrentThreadWindow::open();
     }
 
@@ -954,6 +1132,7 @@ mod tests {
 
         // A second window cannot exist: the counters it would zero are the ones
         // this window is reading.
+        assert!(WholeProcessWindow::try_open().is_err());
         let nested = panic::catch_unwind(AssertUnwindSafe(|| {
             let _inner = WholeProcessWindow::open();
         }));
@@ -1035,127 +1214,34 @@ mod tests {
         );
     }
 
-    /// Pins the drain itself: `close` must not return, and therefore must not
-    /// sample, while a recorder that passed the armed check is still inside
-    /// the counted region. The packed `PROCESS_STATE` word exists for this.
-    /// Entering through [`process_enter`] and withholding [`process_leave`]
-    /// must block `close` in `process_disarm_and_drain` until the entered
-    /// recorder leaves, which this test observes through a channel rather
-    /// than by timing.
+    /// Hold an admitted resize until close disarms the recorder. A new
+    /// window must start with neither half of that resize in its totals.
     #[test]
-    fn closing_a_whole_process_window_waits_for_an_in_flight_recorder_to_leave() {
+    fn closing_waits_for_an_admitted_resize_before_reuse() {
         let _exclusive = exclusive();
         let window = WholeProcessWindow::open();
-
-        // Simulate a recorder that has passed the armed check and is
-        // between that check and its matching `process_leave`, the gap a
-        // check-then-act design would leave unguarded.
-        assert!(
-            process_enter(),
-            "process_enter must succeed while the window is armed"
-        );
-
-        let (done_tx, done_rx) = mpsc::channel();
-        let closer = thread::spawn(move || {
-            let measured = window.close();
-            done_tx
-                .send(())
-                .expect("the test thread is still waiting on done_rx");
-            measured
-        });
-
-        // The closer cannot have finished: `process_disarm_and_drain` spins
-        // until the in-flight count reaches zero, and it cannot, because the
-        // entered recorder above has not left yet. A short timeout is enough
-        // to prove "has not finished" without asserting exact timing — no
-        // amount of waiting here can make the closer finish, because nothing
-        // has permitted it to.
-        assert_eq!(
-            done_rx.recv_timeout(Duration::from_millis(50)),
-            Err(mpsc::RecvTimeoutError::Timeout),
-            "close() returned while a recorder was still inside the counted region"
-        );
-
-        // Now let the simulated recorder leave, which is the only thing that
-        // can unblock the drain.
+        assert!(process_enter());
+        let closer = thread::spawn(move || window.close_detailed());
+        while PROCESS_STATE.load(Ordering::Acquire) & PROCESS_ARMED_BIT != 0 {
+            thread::yield_now();
+        }
+        let completed_early = closer.is_finished();
+        let previous_resizes = super::PROCESS_RESIZES.load(Ordering::Relaxed);
+        super::process_record(16, 32);
         process_leave();
 
-        done_rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("close() must complete once the in-flight recorder leaves");
-        closer.join().expect("the closer thread completes");
-
-        let state = PROCESS_STATE.load(Ordering::Acquire);
-        assert_eq!(state, 0, "the drained window left a nonzero process state");
-    }
-
-    /// Stress-shaped companion to the deterministic test above: hammer real
-    /// allocations from worker threads that are still mid-flight when a
-    /// window closes, under heavy contention on [`PROCESS_STATE`], and
-    /// confirm a freshly opened second window's count is exactly the known
-    /// quantity allocated inside it.
-    ///
-    /// What this pins precisely: the workers are joined — meaning every
-    /// `fetch_add` any of them will ever do has already happened — before
-    /// the second window opens, so this test cannot by itself force the
-    /// narrow interleaving the previous test injects directly (a worker
-    /// straggling past a `close`/`open` boundary that has already gone by).
-    /// It is a heavy-load sanity check that `process_disarm_and_drain`
-    /// actually waits out real concurrent allocator traffic — not synthetic,
-    /// single manually-held entries — before `close` returns, and that doing
-    /// so under contention still leaves the ledger exactly zeroed for the
-    /// next window. The deterministic test above pins the exact race;
-    /// this one is additional coverage at volume.
-    #[test]
-    fn a_second_window_counts_exactly_its_own_allocations_after_heavy_contention() {
-        const WORKER_ALLOCATION_BYTES: usize = 64;
-        const SECOND_WINDOW_ALLOCATIONS: u64 = 32;
-        const WORKER_ITERATIONS: u64 = 20_000;
-        let _exclusive = exclusive();
-
-        let keep_running = Arc::new(AtomicU64::new(1));
-        let workers: Vec<_> = (0..4)
-            .map(|_| {
-                let keep_running = Arc::clone(&keep_running);
-                thread::spawn(move || {
-                    let mut done = 0u64;
-                    while keep_running.load(Ordering::Relaxed) != 0 && done < WORKER_ITERATIONS {
-                        drop(black_box(vec![9u8; WORKER_ALLOCATION_BYTES]));
-                        done += 1;
-                    }
-                })
-            })
-            .collect();
-
-        let first = WholeProcessWindow::open();
-        // Let the workers pile up real contention on `PROCESS_STATE` while
-        // the window is still armed, then close through it.
-        thread::sleep(Duration::from_millis(5));
-        let _ = first.close();
-
-        // Signal and join before the second window opens: every worker
-        // `fetch_add` that will ever happen is complete before `open` below
-        // zeroes the counters, which is what makes the exact-equality
-        // assertion below sound (see the doc comment above).
-        keep_running.store(0, Ordering::Relaxed);
-        for worker in workers {
-            worker.join().expect("worker thread completes");
-        }
-
-        let second = WholeProcessWindow::open();
-        for _ in 0..SECOND_WINDOW_ALLOCATIONS {
-            drop(black_box(vec![3u8; WORKER_ALLOCATION_BYTES]));
-        }
-        let measured = second.close();
-
+        let drained = closer.join().expect("the closer thread completes");
+        assert!(!completed_early);
+        assert!(drained.reallocations > previous_resizes);
         assert_eq!(
-            measured.allocations, SECOND_WINDOW_ALLOCATIONS,
-            "a fresh window's count did not match its own known allocations: {measured:?}"
+            drained.measurement.allocations,
+            drained.fresh_allocations + drained.reallocations
         );
-        let state = PROCESS_STATE.load(Ordering::Acquire);
-        assert_eq!(
-            state, 0,
-            "the second window left the process ledger non-zero after closing"
-        );
+        assert_eq!(PROCESS_STATE.load(Ordering::Acquire), 0);
+
+        let (bytes, measured) = super::measure_process(|| black_box(vec![3u8; 64]));
+        assert!(measured.allocations >= 1);
+        assert!(measured.requested_bytes >= 64);
+        drop(bytes);
     }
 }

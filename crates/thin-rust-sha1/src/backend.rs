@@ -3,7 +3,8 @@
 
 //! The named execution paths.
 
-use crate::kernel;
+use crate::kernel::{self, Blocks};
+use crate::portable;
 
 /// An execution path of SHA-1.
 ///
@@ -45,10 +46,18 @@ impl Sha1Backend {
     /// SHA-1 instructions where it has them, the portable path otherwise.
     #[must_use]
     pub fn selected() -> Self {
-        [Self::X86Sha, Self::Aarch64Sha1]
-            .into_iter()
-            .find(|path| path.is_available())
-            .unwrap_or(Self::Portable)
+        Self::resolve().0
+    }
+
+    /// Pick the path and keep its checked entry point together.
+    #[inline]
+    pub(crate) fn resolve() -> (Self, Blocks) {
+        for &path in Self::ALL {
+            if let Some(blocks) = kernel::blocks(path) {
+                return (path, blocks);
+            }
+        }
+        (Self::Portable, portable::compress)
     }
 
     /// Every path this build and processor can run, in the order of

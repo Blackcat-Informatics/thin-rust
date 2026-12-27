@@ -36,7 +36,10 @@ See the [README](README.md) for the items.
   time.
 - Put many short messages into one `hash_batch`, with messages of like length
   next to each other.
-- Keep a `DeriveKeyContext` for many keys in one context.
+- Keep a `DeriveKeyContext` for many keys in one context. Its `streaming()`
+  method starts a `RecordHasher` or `Hasher` without hashing the context again.
+- For repeated short reads call `finalize_xof().buffered()`. Keep the
+  direct reader for a stream of whole blocks.
 - Implement `Join` with your own workers and pass it to `hash_with_join` for a
   message of several hundred KiB or more. A least piece of 256 KiB keeps every
   piece as long as AVX-512 takes at once.
@@ -46,6 +49,33 @@ See the [README](README.md) for the items.
 - Build for WebAssembly with `-C target-feature=+simd128`.
 
 ## Maximum throughput
+
+### Short and aligned output reads
+
+In 0.1.1, reading 64 consecutive bytes one at a time generates 64 output
+blocks with the direct reader and one with the buffered reader. A single
+64-byte read generates one block either way. An instrumented build counts
+zero for an empty read and for a second read within a saved block after
+a seek. A 64 KiB aligned read generates 1,024 blocks through the ordinary
+output path.
+
+The uninstrumented caller starts both readers at zero for `abc` and reads
+consecutive output without seeking. The times are median nanoseconds to
+fill one destination, with the least and greatest over 25 alternating
+pairs of samples after five warm-ups.
+
+| Reads per destination | Destinations per sample | Direct | Buffered |
+| --- | --- | --- | --- |
+| 64 of one byte | 1,000 | 7,370 (5,658 to 8,513) | 733 (420 to 865) |
+| One of 64 bytes | 10,000 | 120 (100 to 141) | 123 (105 to 141) |
+| One of 64 KiB | 64 | 21,077 (17,132 to 22,392) | 20,496 (16,862 to 22,620) |
+
+One thread runs `X86Avx512` with `black_box` on destinations and results,
+on a shared AMD Ryzen AI Max+ 395 with 93 GiB, x86-64 Linux 7.3 and rustc
+1.103.0-nightly (`47a8f579a`, `-O`, default target features). The ranges
+overlap for both aligned sizes.
+
+### Whole messages
 
 These are medians in nanoseconds for one call, with the least and the greatest
 of 25 batches in brackets. The build is release for the default `x86-64`
@@ -601,8 +631,10 @@ batches of calls. It covers each path that the machine can run.
 
 ## Minimum memory
 
-- No operation allocates. `tests/allocations.rs` holds the count at zero for
-  each of them.
+- The direct reader occupies 128 bytes on the x86-64 build above. The
+  buffered reader occupies 200, including a 64-byte block and its number.
+  `CurrentThreadWindow` records no allocations for a prepared context,
+  a stream of 4,096 bytes, 80 single-byte reads, a seek and a 2 KiB read.
 - A `RecordHasher` is about 3 KiB and a `Hasher` about 18 KiB. Both hold 54
   chaining values, enough for a message of any length.
 - The kernels keep their lanes on the stack. AVX-512 needs the most, about
@@ -620,6 +652,7 @@ batches of calls. It covers each path that the machine can run.
   differently.
 - Keyed hashing and key derivation overwrite what they hold on drop. That costs a
   hasher a few nanoseconds and the time to fill the bytes it has buffered.
+  The buffered reader also wipes saved output before replacing it.
   Hashing without a key holds no secret of the crate and overwrites nothing.
 - The buffer of a `Hasher` starts on a cache line, so the type has an alignment
   of 64 bytes.

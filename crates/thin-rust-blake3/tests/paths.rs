@@ -220,6 +220,52 @@ fn output_does_not_depend_on_how_it_is_read() {
     assert_eq!(out, whole[..200]);
 }
 
+/// Cached output spans partial blocks, a run long enough to use the lanes
+/// and a final partial block. A clone must keep its own position and bytes.
+#[test]
+fn buffered_output_tracks_keyed_bytes_across_seeks_and_clones() {
+    let mut hasher = RecordHasher::new_keyed(&KEY);
+    hasher.update(b"record");
+    let mut expected = [0; 1200];
+    hasher.finalize_xof().fill(&mut expected);
+    let mut reader = hasher.finalize_xof().buffered();
+    let mut first = [0; 64];
+    for byte in &mut first {
+        reader.fill(core::slice::from_mut(byte));
+    }
+    assert_eq!(first, expected[..64]);
+    reader.set_position(62);
+    reader.fill(&mut []);
+    let mut fork = reader.clone();
+    let mut across = [0; 1100];
+    reader.fill(&mut across);
+    assert_eq!(across, expected[62..1162]);
+    assert_eq!(reader.position(), 1162);
+    let mut pair = [0; 2];
+    fork.fill(&mut pair);
+    assert_eq!(pair, expected[62..64]);
+    fork.set_position(0);
+    fork.fill(&mut first);
+    assert_eq!(first, expected[..64]);
+    assert_eq!(
+        format!("{fork:?}"),
+        "BufferedOutputReader { position: 64, .. }"
+    );
+}
+
+/// Key material may arrive across several chunks after its context is gone.
+#[test]
+fn prepared_context_streams_outlive_the_context_and_reset_under_the_same_key() {
+    let data = message(2500);
+    let mut stream: RecordHasher = DeriveKeyContext::new(CONTEXT).streaming();
+    for part in data.chunks(333) {
+        stream.update(part);
+    }
+    assert_eq!(*stream.finalize().as_bytes(), derive_key(CONTEXT, &data));
+    stream.reset();
+    assert_eq!(*stream.finalize().as_bytes(), derive_key(CONTEXT, &[]));
+}
+
 #[cfg(feature = "std")]
 #[test]
 fn output_ends_after_its_last_byte() {
@@ -232,6 +278,28 @@ fn output_ends_after_its_last_byte() {
     assert_eq!(reader.position(), u64::MAX);
     assert_eq!(reader.read(&mut out).expect("reading cannot fail"), 0);
     reader.fill(&mut []);
+    let mut cached = reader.buffered();
+    cached.set_position(u64::MAX - 63);
+    let mut tail = [0; 64];
+    cached.fill(&mut tail[..1]);
+    assert_eq!(cached.read(&mut tail[1..]).expect("the rest"), 62);
+    assert_eq!(tail[..63], out[37..100]);
+    assert_eq!(cached.read(&mut tail).expect("end"), 0);
+    assert_eq!(cached.position(), u64::MAX);
+    cached.fill(&mut []);
+}
+
+/// Check the entire request before copying even the bytes already saved.
+#[test]
+fn a_buffered_fill_past_the_end_changes_nothing() {
+    let mut reader = RecordHasher::new().finalize_xof().buffered();
+    reader.set_position(u64::MAX - 65);
+    reader.fill(&mut [0; 1]);
+    let mut out = [0x7a; 65];
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reader.fill(&mut out)));
+    assert!(refused.is_err());
+    assert_eq!(reader.position(), u64::MAX - 64);
+    assert_eq!(out, [0x7a; 65]);
 }
 
 #[test]

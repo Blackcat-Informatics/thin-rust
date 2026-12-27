@@ -62,3 +62,26 @@ fn every_split_of_several_blocks_gives_the_digest_of_the_whole() {
     let message: Vec<u8> = (0..=u8::MAX).cycle().take(300).collect();
     check_every_split(&message, &digits(Md5::digest(&message)));
 }
+
+/// A split before the padding boundary or a full block must not add a
+/// separator. Reset also discards the bytes of an unfinished prefix.
+#[test]
+fn parts_and_forks_obey_the_same_padding_and_reset_rules() {
+    let bytes: Vec<u8> = (0..65).collect();
+    let mut prefix = Md5::new();
+    prefix.update(&bytes[..54]);
+    let mut stream = prefix.clone();
+    stream.reset();
+    assert_eq!(stream.finalize_reset(), Md5::digest_parts([]));
+    for end in [55, 56, 63, 64, 65] {
+        let tail = &bytes[54..end];
+        let expected = Md5::digest(&bytes[..end]);
+        let mut fork = prefix.clone();
+        fork.update(tail);
+        assert_eq!(fork.finalize(), expected);
+        assert_eq!(Md5::digest_parts([&bytes[..54], &[], tail]), expected);
+        stream.update(&bytes[..end]);
+        assert_eq!(stream.finalize_reset(), expected);
+        assert_eq!(stream.finalize_reset(), Md5::digest(b""));
+    }
+}

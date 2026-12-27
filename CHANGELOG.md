@@ -5,6 +5,38 @@
 
 ## Unreleased
 
+- Add raw process reports, fallible windows, separate resize counts and checked
+  resident memory readings in `thin-rust-alloc-probe` 0.1.1. Closing a process
+  window now includes both halves of each admitted resize.
+- `thin-rust-block` 0.1.2 — Finish a partial block at a runtime width.
+- `thin-rust-fnv` 0.1.1 — Fold borrowed parts or independent suffixes.
+- `thin-rust-mix` 0.1.1 — Draw by counter index or fill final word and number slices.
+- `thin-rust-crc32` 0.1.2 — Use the tables directly for x86-64 checksums
+  and updates shorter than 16 bytes.
+- `thin-rust-crc32` 0.1.1 — Combine finalized checksums with a 64-bit suffix length.
+- `thin-rust-xxh64` 0.1.1 — Hash borrowed fragments in order or finish a
+  borrowed suffix without consuming the prefix.
+- `thin-rust-error` 0.1.2 — Skip the work of computing omitted lists and records.
+- `thin-rust-args` 0.1.1 — Prepare declarations, borrow native arguments,
+  move or borrow match values and append help into reusable storage.
+- `thin-rust-hex` 0.1.1 — Iterate validated digits or decode in place.
+  Append long strings in larger chunks.
+- `thin-rust-sha2` 0.1.2 — Hash independent borrowed slices in order.
+  Finish and reset with a checked buffer or a fixed array.
+- In `thin-rust-deflate` 0.1.1, write stored blocks directly and skip gzip
+  header checksums when the header omits them. Add `Deflater::restart`,
+  `gzip::append_member`, encoder heap and output bounds, and fallible
+  reservation. Encoded bytes stay the same.
+- Add ordered message batches in `thin-rust-sha1` 0.1.1 and borrowed message
+  fragments in `thin-rust-md5` 0.1.1. Both legacy hashers reuse the cleared
+  block after finishing.
+- Add a buffered output reader and streams from prepared derivation contexts
+  in `thin-rust-blake3` 0.1.1.
+- Add checked slices, borrowed frame parts, fallible labelled writes and
+  single-pass text framing in `thin-rust-frame` 0.1.1.
+- `thin-rust-multiset` 0.1.1 — Check population changes for whole slices
+  and check order for borrowed streams and slices with fallible sinks.
+
 - Establish the project goals, origin rule and licensing policy.
 - Add workspace checks, documentation builds and a per-crate release workflow.
 - Define the first two library contracts, compatibility policy and measurements.
@@ -19,6 +51,9 @@
   and trees over the caller's workers.
 - Add `thin-rust-sha3`, the hash functions SHA3-224, SHA3-256, SHA3-384 and
   SHA3-512 and the extendable-output functions `SHAKE128` and `SHAKE256`.
+- Add `Sha3::finalize_reset` and `Shake::finalize_into_reset` in
+  `thin-rust-sha3` 0.1.1. Reduce the buffer for fixed digests and write
+  known-length SHAKE output directly into the supplied slice.
 - Add `thin-rust-sha1`, SHA-1 for the formats that require it, for whole
   messages and streams.
 - Add `thin-rust-md5`, MD5 for the formats that require it, for whole messages
@@ -40,9 +75,15 @@
   in which two different lists of fields never give the same bytes.
 - Add `thin-rust-multiset`, a sum over a multiset of 256-bit digests that
   members join and leave in any order, and the preimage of its identity.
+- Add `thin-rust-ed25519`, Ed25519 signatures under one strict verification
+  rule and the function X25519, written from RFC 8032 and RFC 7748.
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.
+- Add borrowed vector iteration, a compact index for lookup and replay,
+  reusable output and in-place shuffle in `thin-rust-testkit` 0.1.1.
+  Reduce allocations in recording, property generation, replay encoding,
+  benchmark statistics and hex dumps.
 - Let a crate state a higher requirement of another thin-rust crate than the
   workspace does, and refuse a lower one.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It

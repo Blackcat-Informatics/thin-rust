@@ -31,7 +31,7 @@ for `wasm32-unknown-unknown`.
 
 ```toml
 [dependencies]
-thin-rust-md5 = "0.1"
+thin-rust-md5 = "0.1.1"
 ```
 
 ```rust
@@ -40,6 +40,9 @@ use thin_rust_md5::Md5;
 // At once.
 let digest = Md5::digest(b"abc");
 assert_eq!(digest[..4], [0x90, 0x01, 0x50, 0x98]);
+
+// Borrow the fragments in order, including any empty ones.
+assert_eq!(Md5::digest_parts([b"a".as_slice(), b"", b"bc"]), digest);
 
 // In parts. The split does not change the digest.
 let mut hasher = Md5::new();

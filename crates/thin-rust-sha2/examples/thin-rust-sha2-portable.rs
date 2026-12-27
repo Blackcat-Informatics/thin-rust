@@ -70,6 +70,14 @@ fn paths_agree() {
 
 fn main() {
     assert_eq!(Sha256::digest(b"abc"), ABC);
+    let mut hasher = Sha256::new();
+    hasher.update(b"abc");
+    assert!(hasher.try_finalize_reset(&mut [0; 31]).is_err());
+    assert_eq!(hasher.finalize_reset_array(), ABC);
+    let mut slots = [[0; 32]; 1];
+    assert!(Sha256::digest_many(&[b"abc", b""], &mut slots).is_err());
+    assert_eq!(Sha256::digest_many(&[b"abc"], &mut slots), Ok(1));
+    assert_eq!(slots[0], ABC);
     paths_agree();
 
     let mut batch = Sha256Batch::new();

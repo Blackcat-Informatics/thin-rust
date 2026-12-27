@@ -7,7 +7,7 @@
 
 use std::ffi::OsString;
 
-use thin_rust_args::{Arg, Kind, Meta, Outcome, Spec, UsageKind, ValueChoice, parse_spec};
+use thin_rust_args::{Arg, Kind, Meta, Outcome, Spec, UsageKind, ValueChoice};
 
 #[derive(Clone, Copy)]
 enum Order {
@@ -50,7 +50,10 @@ fn main() {
     };
 
     let line = tokens(&["--key=a", "--key", "b", "-o", "falling", "--", "-o", "--"]);
-    let Ok(parsed) = parse_spec(&line, &meta, &declaration) else {
+    let Ok(prepared) = declaration.prepare() else {
+        unreachable!("valid declaration")
+    };
+    let Ok(parsed) = prepared.parse(&line, &meta) else {
         unreachable!("the line is accepted")
     };
     let found = &parsed.matches;
@@ -62,10 +65,10 @@ fn main() {
         found.choice::<Order>("order"),
         Ok(Some(Order::Falling))
     ));
-    assert_eq!(found.paths("file").len(), 2);
+    assert_eq!(found.paths_iter("file").count(), 2);
 
     let line = tokens(&["--key", "a", "--order=sideways"]);
-    let Err(Outcome::Usage(refusal)) = parse_spec(&line, &meta, &declaration) else {
+    let Err(Outcome::Usage(refusal)) = prepared.parse_borrowed(&line, &meta) else {
         unreachable!("an undeclared order is refused")
     };
     assert_eq!(refusal.index, Some(2));

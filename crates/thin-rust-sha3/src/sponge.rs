@@ -8,20 +8,17 @@ use thin_rust_block::{BlockBuffer, SecretArray};
 
 use crate::keccak::{LANES, keccak_f1600};
 
-/// The largest rate in bytes, that of `SHAKE128`.
-pub(crate) const MAX_RATE: usize = 168;
-
 /// A sponge that is taking its message in. The rate is passed to each call and
 /// is the same for the life of a sponge: a whole number of lanes, at most
-/// [`MAX_RATE`] bytes. The state and the incomplete block are overwritten on
+/// `MAX_RATE` bytes. The state and the incomplete block are overwritten on
 /// drop.
 #[derive(Clone)]
-pub(crate) struct Sponge {
+pub(crate) struct Sponge<const MAX_RATE: usize> {
     pub(crate) lanes: SecretArray<u64, LANES>,
     pub(crate) buffer: BlockBuffer<MAX_RATE>,
 }
 
-impl Sponge {
+impl<const MAX_RATE: usize> Sponge<MAX_RATE> {
     pub(crate) const fn new() -> Self {
         Self {
             lanes: SecretArray::from_array([0; LANES]),

@@ -41,6 +41,7 @@
 
 use std::fmt::{self, Write as _};
 
+use thin_rust_hex::Digest32;
 use thin_rust_sha2::Sha256;
 
 /// The header field naming the number of body records.
@@ -147,6 +148,263 @@ pub struct Record<'a> {
     pub fields: Vec<&'a str>,
 }
 
+/// A record borrowed from [`VerifiedVectors`]. Fields stay encoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordRef<'a> {
+    /// The 1-based line number in the file, counting headers and comments.
+    pub line: usize,
+    text: &'a str,
+}
+
+impl<'a> RecordRef<'a> {
+    /// Splits the encoded fields on demand, in file order.
+    #[must_use]
+    pub fn fields(&self) -> std::str::Split<'a, char> {
+        self.text.split('\t')
+    }
+}
+
+/// A vector file whose headers, record count and body digest have been
+/// checked. Only the header index takes heap space. Each pass through
+/// [`Self::records`] reads the original text again. As with [`VectorFile`],
+/// [`decode_str`] and [`decode_bytes`] check individual field encodings.
+#[derive(Debug, Clone)]
+pub struct VerifiedVectors<'a> {
+    headers: Vec<(&'a str, &'a str)>,
+    count: usize,
+    text: &'a str,
+}
+
+impl<'a> VerifiedVectors<'a> {
+    /// Parse `text` and verify its `vector-count` and `body-sha256` against
+    /// its body.
+    ///
+    /// # Errors
+    ///
+    /// A duplicate header, a missing required header, a malformed count or
+    /// a count or digest that disagrees with the body.
+    pub fn parse(text: &'a str) -> Result<Self, VectorError> {
+        let mut headers: Vec<(&'a str, &'a str)> = Vec::new();
+        let mut count = 0;
+        let mut body = Sha256::new();
+        for line in text.lines() {
+            if let Some(comment) = line.strip_prefix('#') {
+                if let Some((key, value)) = comment
+                    .strip_prefix(' ')
+                    .and_then(|field| field.split_once(": "))
+                    .filter(|(key, _)| is_header_key(key))
+                {
+                    if headers.iter().any(|(seen, _)| *seen == key) {
+                        return Err(VectorError::DuplicateHeader(key.to_owned()));
+                    }
+                    headers.push((key, value));
+                }
+                continue;
+            }
+            body.update(line.as_bytes());
+            body.update(b"\n");
+            count += 1;
+        }
+        let file = Self {
+            headers,
+            count,
+            text,
+        };
+        let declared_count = file
+            .header(COUNT_KEY)
+            .ok_or(VectorError::MissingHeader(COUNT_KEY))?;
+        let declared_count: usize = declared_count
+            .parse()
+            .map_err(|_error| VectorError::MalformedCount(declared_count.to_owned()))?;
+        if declared_count != count {
+            return Err(VectorError::CountMismatch {
+                declared: declared_count,
+                actual: count,
+            });
+        }
+        let declared_digest = file
+            .header(DIGEST_KEY)
+            .ok_or(VectorError::MissingHeader(DIGEST_KEY))?;
+        let actual_digest = Digest32::new(body.finalize());
+        if Digest32::from_hex(declared_digest) != Some(actual_digest) {
+            return Err(VectorError::DigestMismatch {
+                declared: declared_digest.to_owned(),
+                actual: actual_digest.to_hex(),
+            });
+        }
+        Ok(file)
+    }
+
+    /// The value of the header field `key`.
+    #[must_use]
+    pub fn header(&self, key: &str) -> Option<&'a str> {
+        find_header(&self.headers, key)
+    }
+
+    /// The verified number of body records.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.count
+    }
+
+    /// Whether the body contains no records.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// Yields borrowed records in file order without allocating.
+    pub fn records(&self) -> impl Iterator<Item = RecordRef<'a>> + use<'a> {
+        self.text.lines().enumerate().filter_map(|(index, text)| {
+            (!text.starts_with('#')).then_some(RecordRef {
+                line: index + 1,
+                text,
+            })
+        })
+    }
+
+    /// Builds a random-access index for lookup and replay without checking
+    /// the digest again. The index borrows the encoded fields from the file
+    /// and keeps them together in one table.
+    ///
+    /// # Panics
+    ///
+    /// If either index table would exceed [`isize::MAX`] bytes.
+    #[must_use]
+    pub fn into_compact(self) -> CompactVectors<'a> {
+        // Count only body separators. Header comments may also contain tabs.
+        let field_count = self
+            .records()
+            .map(|record| 1 + record.text.bytes().filter(|&byte| byte == b'\t').count())
+            .sum();
+        let mut fields = Vec::with_capacity(field_count);
+        let mut rows = Vec::with_capacity(self.len());
+        for record in self.records() {
+            rows.push(Row {
+                line: record.line,
+                start: fields.len(),
+            });
+            fields.extend(record.fields());
+        }
+        CompactVectors {
+            headers: self.headers,
+            fields,
+            rows,
+        }
+    }
+
+    /// Indexes the records for repeated access and replay, reusing the
+    /// verified headers and digest check.
+    #[must_use]
+    pub fn into_indexed(self) -> VectorFile<'a> {
+        let mut records = Vec::with_capacity(self.len());
+        records.extend(self.records().map(|record| Record {
+            line: record.line,
+            fields: record.fields().collect(),
+        }));
+        VectorFile {
+            headers: self.headers,
+            records,
+        }
+    }
+}
+
+fn find_header<'a>(headers: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find_map(|(seen, value)| (*seen == key).then_some(*value))
+}
+
+/// A record in a [`CompactVectors`] index. The slice borrows the index,
+/// and each field borrows the original file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexedRecord<'index, 'text> {
+    /// The 1-based line number in the file, counting headers and comments.
+    pub line: usize,
+    /// The record's fields in order, still encoded.
+    pub fields: &'index [&'text str],
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Row {
+    line: usize,
+    start: usize,
+}
+
+/// A verified file with constant-time row and field lookup. Build it with
+/// [`VerifiedVectors::into_compact`]. As with [`VectorFile`], use [`decode_str`]
+/// or [`decode_bytes`] to check the encoding of a field.
+#[derive(Debug, Clone)]
+pub struct CompactVectors<'a> {
+    headers: Vec<(&'a str, &'a str)>,
+    rows: Vec<Row>,
+    fields: Vec<&'a str>,
+}
+
+impl<'a> CompactVectors<'a> {
+    /// The value of the header field `key`.
+    #[must_use]
+    pub fn header(&self, key: &str) -> Option<&'a str> {
+        find_header(&self.headers, key)
+    }
+
+    /// The number of body records.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// Whether the body contains no records.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// The record at zero-based body position `index`, or [`None`] past the end.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<IndexedRecord<'_, 'a>> {
+        (index < self.len()).then(|| self.row(index))
+    }
+
+    /// Yields records in file order without allocating or scanning the text.
+    pub fn records(
+        &self,
+    ) -> impl ExactSizeIterator<Item = IndexedRecord<'_, 'a>> + DoubleEndedIterator {
+        (0..self.len()).map(|index| self.row(index))
+    }
+
+    fn row(&self, index: usize) -> IndexedRecord<'_, 'a> {
+        let row = self.rows[index];
+        let end = self
+            .rows
+            .get(index + 1)
+            .map_or(self.fields.len(), |next| next.start);
+        IndexedRecord {
+            line: row.line,
+            fields: &self.fields[row.start..end],
+        }
+    }
+
+    /// Replays encoded fields as in [`VectorFile::replay`], passing the first
+    /// `inputs` fields of each complete record to `answer`. Returns the
+    /// number of records on success.
+    ///
+    /// # Errors
+    ///
+    /// Reports the first disagreement and the total number of mismatches.
+    /// A record shorter than `inputs` counts as a mismatch and skips `answer`.
+    ///
+    /// # Panics
+    ///
+    /// Propagates a panic from `answer`.
+    pub fn replay<F>(&self, inputs: usize, answer: F) -> Result<usize, ReplayMismatch>
+    where
+        F: FnMut(&[&str]) -> Vec<String>,
+    {
+        replay_records(self.records(), inputs, answer)
+    }
+}
+
 /// A parsed, digest-verified vector file.
 #[derive(Debug, Clone)]
 pub struct VectorFile<'a> {
@@ -166,70 +424,20 @@ impl<'a> VectorFile<'a> {
         Self::parse(text).unwrap_or_else(|error| panic!("{error}"))
     }
 
-    /// Parse `text` and verify its `vector-count` and `body-sha256` against
-    /// its body.
+    /// Checks the file with [`VerifiedVectors::parse`] and indexes every
+    /// record and its encoded fields.
     ///
     /// # Errors
     ///
-    /// A required header that is missing, repeated or malformed, and a count
-    /// or digest that is not that of the body.
+    /// The header, count and digest errors of [`VerifiedVectors::parse`].
     pub fn parse(text: &'a str) -> Result<Self, VectorError> {
-        let mut headers: Vec<(&'a str, &'a str)> = Vec::new();
-        let mut records = Vec::new();
-        let mut body = Sha256::new();
-        for (index, line) in text.lines().enumerate() {
-            if let Some(comment) = line.strip_prefix('#') {
-                if let Some((key, value)) = comment
-                    .strip_prefix(' ')
-                    .and_then(|field| field.split_once(": "))
-                    .filter(|(key, _)| is_header_key(key))
-                {
-                    if headers.iter().any(|(seen, _)| *seen == key) {
-                        return Err(VectorError::DuplicateHeader(key.to_owned()));
-                    }
-                    headers.push((key, value));
-                }
-                continue;
-            }
-            body.update(line.as_bytes());
-            body.update(b"\n");
-            records.push(Record {
-                line: index + 1,
-                fields: line.split('\t').collect(),
-            });
-        }
-        let file = Self { headers, records };
-        let declared_count = file
-            .header(COUNT_KEY)
-            .ok_or(VectorError::MissingHeader(COUNT_KEY))?;
-        let declared_count: usize = declared_count
-            .parse()
-            .map_err(|_error| VectorError::MalformedCount(declared_count.to_owned()))?;
-        if declared_count != file.records.len() {
-            return Err(VectorError::CountMismatch {
-                declared: declared_count,
-                actual: file.records.len(),
-            });
-        }
-        let declared_digest = file
-            .header(DIGEST_KEY)
-            .ok_or(VectorError::MissingHeader(DIGEST_KEY))?;
-        let actual_digest = thin_rust_hex::encode(&body.finalize());
-        if declared_digest != actual_digest {
-            return Err(VectorError::DigestMismatch {
-                declared: declared_digest.to_owned(),
-                actual: actual_digest,
-            });
-        }
-        Ok(file)
+        VerifiedVectors::parse(text).map(VerifiedVectors::into_indexed)
     }
 
     /// The value of the header field `key`.
     #[must_use]
     pub fn header(&self, key: &str) -> Option<&'a str> {
-        self.headers
-            .iter()
-            .find_map(|(seen, value)| (*seen == key).then_some(*value))
+        find_header(&self.headers, key)
     }
 
     /// The body records, in file order.
@@ -249,54 +457,72 @@ impl<'a> VectorFile<'a> {
     /// # Errors
     ///
     /// The first record that differs, with the count of all that do.
-    pub fn replay<F>(&self, inputs: usize, mut answer: F) -> Result<usize, ReplayMismatch>
+    /// A record shorter than `inputs` counts as a mismatch and skips `answer`.
+    ///
+    /// # Panics
+    ///
+    /// Propagates a panic from `answer`.
+    pub fn replay<F>(&self, inputs: usize, answer: F) -> Result<usize, ReplayMismatch>
     where
         F: FnMut(&[&str]) -> Vec<String>,
     {
-        let mut first: Option<FirstMismatch> = None;
-        let mut mismatches = 0usize;
-        for record in &self.records {
-            if record.fields.len() < inputs {
-                mismatches += 1;
-                first.get_or_insert_with(|| FirstMismatch {
-                    line: record.line,
-                    inputs: record
-                        .fields
-                        .iter()
-                        .map(|&field| field.to_owned())
-                        .collect(),
-                    expected: Vec::new(),
-                    actual: vec![format!(
-                        "<the record has {} fields, fewer than the {inputs} inputs>",
-                        record.fields.len()
-                    )],
-                });
-                continue;
-            }
-            let (given, expected) = record.fields.split_at(inputs);
-            let actual = answer(given);
-            if actual
-                .iter()
-                .map(String::as_str)
-                .ne(expected.iter().copied())
-            {
-                mismatches += 1;
-                first.get_or_insert_with(|| FirstMismatch {
-                    line: record.line,
-                    inputs: given.iter().map(|&field| field.to_owned()).collect(),
-                    expected: expected.iter().map(|&field| field.to_owned()).collect(),
-                    actual,
-                });
-            }
+        let records = self.records.iter().map(|record| IndexedRecord {
+            line: record.line,
+            fields: &record.fields,
+        });
+        replay_records(records, inputs, answer)
+    }
+}
+
+fn replay_records<'index, 'text: 'index>(
+    records: impl ExactSizeIterator<Item = IndexedRecord<'index, 'text>>,
+    inputs: usize,
+    mut answer: impl FnMut(&[&str]) -> Vec<String>,
+) -> Result<usize, ReplayMismatch> {
+    let count = records.len();
+    let mut first: Option<FirstMismatch> = None;
+    let mut mismatches = 0usize;
+    for record in records {
+        if record.fields.len() < inputs {
+            mismatches += 1;
+            first.get_or_insert_with(|| FirstMismatch {
+                line: record.line,
+                inputs: record
+                    .fields
+                    .iter()
+                    .map(|&field| field.to_owned())
+                    .collect(),
+                expected: Vec::new(),
+                actual: vec![format!(
+                    "<the record has {} fields, fewer than the {inputs} inputs>",
+                    record.fields.len()
+                )],
+            });
+            continue;
         }
-        match first {
-            None => Ok(self.records.len()),
-            Some(first) => Err(ReplayMismatch {
-                first,
-                mismatches,
-                records: self.records.len(),
-            }),
+        let (given, expected) = record.fields.split_at(inputs);
+        let actual = answer(given);
+        if actual
+            .iter()
+            .map(String::as_str)
+            .ne(expected.iter().copied())
+        {
+            mismatches += 1;
+            first.get_or_insert_with(|| FirstMismatch {
+                line: record.line,
+                inputs: given.iter().map(|&field| field.to_owned()).collect(),
+                expected: expected.iter().map(|&field| field.to_owned()).collect(),
+                actual,
+            });
         }
+    }
+    match first {
+        None => Ok(count),
+        Some(first) => Err(ReplayMismatch {
+            first,
+            mismatches,
+            records: count,
+        }),
     }
 }
 
@@ -418,9 +644,12 @@ impl Recorder {
         }
         for field in fields {
             let field = field.as_ref();
-            if decode(field, Encoding::Text).is_err() {
-                decode(field, Encoding::Bytes)?;
-            }
+            parse_field(field, Encoding::Text, |_| {})
+                .or_else(|_text_reason| parse_field(field, Encoding::Bytes, |_| {}))
+                .map_err(|reason| VectorError::MalformedField {
+                    field: field.to_owned(),
+                    reason,
+                })?;
         }
         for (index, field) in fields.iter().enumerate() {
             if index > 0 {
@@ -437,7 +666,32 @@ impl Recorder {
     /// `body-sha256`, then the body.
     #[must_use]
     pub fn render(&self) -> String {
-        let mut text = String::with_capacity(self.body.len() + 256);
+        let mut text = String::new();
+        self.render_into(&mut text);
+        text
+    }
+
+    /// Appends the complete file to `text`, reusing spare capacity.
+    ///
+    /// # Panics
+    ///
+    /// If the resulting string exceeds [`isize::MAX`] bytes.
+    pub fn render_into(&self, text: &mut String) {
+        // Each field contributes "# ", ": " and a newline in addition to
+        // its key and value. Zero has one decimal digit.
+        let comments: usize = self
+            .comments
+            .iter()
+            .map(|line| if line.is_empty() { 2 } else { line.len() + 3 })
+            .sum();
+        let headers: usize = self
+            .headers
+            .iter()
+            .map(|(key, value)| key.len() + value.len() + 5)
+            .sum();
+        let digits = self.count.checked_ilog10().unwrap_or(0) as usize + 1;
+        let required = COUNT_KEY.len() + digits + DIGEST_KEY.len() + 64 + 10;
+        text.reserve(comments + headers + required + self.body.len());
         for comment in &self.comments {
             if comment.is_empty() {
                 text.push_str("#\n");
@@ -449,9 +703,9 @@ impl Recorder {
             let _ = writeln!(text, "# {key}: {value}");
         }
         let _ = writeln!(text, "# {COUNT_KEY}: {}", self.count);
-        let _ = writeln!(text, "# {DIGEST_KEY}: {}", sha256_hex(self.body.as_bytes()));
+        let digest = Digest32::new(Sha256::digest(self.body.as_bytes()));
+        let _ = writeln!(text, "# {DIGEST_KEY}: {digest}");
         text.push_str(&self.body);
-        text
     }
 }
 
@@ -543,70 +797,73 @@ enum Encoding {
     Bytes,
 }
 
-/// Decode a field. A byte its encoding escapes but the field carries raw, or
-/// one it writes raw but the field escapes, is refused, so every value has
-/// exactly one spelling.
 fn decode(field: &str, encoding: Encoding) -> Result<Vec<u8>, VectorError> {
+    let mut decoded = Vec::with_capacity(if field == EMPTY_FIELD { 0 } else { field.len() });
+    parse_field(field, encoding, |byte| decoded.push(byte)).map_err(|reason| {
+        VectorError::MalformedField {
+            field: field.to_owned(),
+            reason,
+        }
+    })?;
+    Ok(decoded)
+}
+
+/// Each encoding allows just one spelling per value. The recorder checks
+/// both encodings without collecting bytes or owning a rejected spelling.
+fn parse_field(
+    field: &str,
+    encoding: Encoding,
+    mut emit: impl FnMut(u8),
+) -> Result<(), &'static str> {
     if field == EMPTY_FIELD {
-        return Ok(Vec::new());
+        return Ok(());
     }
-    let malformed = |reason| VectorError::MalformedField {
-        field: field.to_owned(),
-        reason,
-    };
     if field.is_empty() {
-        return Err(malformed("the empty field is written `\\0`"));
+        return Err("the empty field is written `\\0`");
     }
     let bytes = field.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
         let byte = bytes[index];
         if byte != b'\\' {
             if escaped_in_text(byte) {
-                return Err(malformed(
-                    "a space, control, `#` or DEL byte must be `\\xHH`",
-                ));
+                return Err("a space, control, `#` or DEL byte must be `\\xHH`");
             }
             if byte >= 0x80 && encoding == Encoding::Bytes {
-                return Err(malformed("a byte-string field writes non-ASCII as `\\xHH`"));
+                return Err("a byte-string field writes non-ASCII as `\\xHH`");
             }
-            decoded.push(byte);
+            emit(byte);
             index += 1;
             continue;
         }
         match bytes.get(index + 1) {
             Some(b'\\') => {
-                decoded.push(b'\\');
+                emit(b'\\');
                 index += 2;
             }
             Some(b'x') => {
                 let digits = bytes
                     .get(index + 2..index + 4)
-                    .ok_or_else(|| malformed("`\\x` needs two hex digits"))?;
+                    .ok_or("`\\x` needs two hex digits")?;
                 let high = thin_rust_hex::nibble_canonical(digits[0])
-                    .ok_or_else(|| malformed("`\\x` needs lowercase hex digits"))?;
+                    .ok_or("`\\x` needs lowercase hex digits")?;
                 let low = thin_rust_hex::nibble_canonical(digits[1])
-                    .ok_or_else(|| malformed("`\\x` needs lowercase hex digits"))?;
+                    .ok_or("`\\x` needs lowercase hex digits")?;
                 let value = (high << 4) | low;
                 if value >= 0x80 && encoding == Encoding::Text {
-                    return Err(malformed(
-                        "a text field writes non-ASCII verbatim, not `\\xHH`",
-                    ));
+                    return Err("a text field writes non-ASCII verbatim, not `\\xHH`");
                 }
                 if value < 0x80 && !escaped_in_text(value) {
-                    return Err(malformed(
-                        "`\\xHH` spells a byte the encoding writes verbatim",
-                    ));
+                    return Err("`\\xHH` spells a byte the encoding writes verbatim");
                 }
-                decoded.push(value);
+                emit(value);
                 index += 4;
             }
-            Some(b'0') => return Err(malformed("`\\0` is only valid as the whole field")),
-            _ => return Err(malformed("unknown escape")),
+            Some(b'0') => return Err("`\\0` is only valid as the whole field"),
+            _ => return Err("unknown escape"),
         }
     }
-    Ok(decoded)
+    Ok(())
 }
 
 /// The lowercase hex SHA-256 of `data`.

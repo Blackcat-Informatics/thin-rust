@@ -52,7 +52,10 @@ failure. A producer serves both without change.
 - Under `inspect`, the visitor can skip a list or a record and can stop.
   It skips a borrowed cause or record by not visiting it. Stopping
   prevents every later event, including the cause, from any producer. A
-  producer may return early once `ErrorVisitor::is_stopped` is true. A
+  producer may return early once `ErrorVisitor::is_stopped` is true.
+  When `ErrorVisitor::is_skipping` is true, the producer may omit the
+  contents but still sends the matching end unless stopped. The default
+  answer is false. The adapter filters eager producers as well. A
   failure from the visitor returns to the caller unchanged. Inspection
   leaves the original error usable. Borrowed values can never outlive the
   data they reference.

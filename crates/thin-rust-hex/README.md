@@ -15,7 +15,7 @@ have `core` only.
 
 ```toml
 [dependencies]
-thin-rust-hex = "0.1"
+thin-rust-hex = "0.1.1"
 ```
 
 ## Example
@@ -51,11 +51,18 @@ assert_eq!(decode("666F6F"), Ok(b"foo".to_vec()));
 | Render | `encode_upper_to_slice`, `Upper`, `encode_upper`, `encode_upper_into` | `A` to `F` |
 | Read | `decode_to_slice`, `decoded_len`, `decode_32`, `nibble`, `parse_u32`, `decode` | Either case |
 | Read one spelling | `decode_canonical_to_slice`, `decode_32_canonical`, `nibble_canonical`, `decode_canonical` | `a` to `f` alone |
+| Validate and iterate | `decoded_bytes`, `decoded_bytes_canonical` | Either case, lowercase only respectively |
+| Compact in place | `decode_in_place`, `decode_canonical_in_place` | Either case, lowercase only respectively |
 | Hold a 32-byte digest | `Digest32` | Renders and reads `a` to `f` alone |
 
 A byte is two digits, high half first. No sign, prefix, white space or
 separator is accepted. `parse_u32` reads one number of any length with
 leading zeros and refuses a value above `u32::MAX`.
+
+The iterators check the entire string before returning. Use `len()` for
+the exact number of bytes still to read. In-place decoding takes a mutable
+byte slice and returns the decoded prefix. Its second half keeps the
+original digits. A refusal leaves the whole buffer unchanged.
 
 ## Refusals
 
@@ -76,8 +83,8 @@ instead.
 
 | Form | Dependency line | Holds |
 | --- | --- | --- |
-| Default | `thin-rust-hex = "0.1"` | Everything |
-| `core` only | `thin-rust-hex = { version = "0.1", default-features = false }` | Everything but the items below |
+| Default | `thin-rust-hex = "0.1.1"` | Everything |
+| `core` only | `thin-rust-hex = { version = "0.1.1", default-features = false }` | Everything but the items below |
 
 The feature adds the owned forms `encode`, `encode_upper`, `encode_into`,
 `encode_upper_into`, `decode`, `decode_canonical` and `Digest32::to_hex`.

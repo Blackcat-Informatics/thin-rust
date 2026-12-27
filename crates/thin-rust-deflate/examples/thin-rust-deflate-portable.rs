@@ -7,7 +7,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_deflate::{
-    Error, ErrorKind, GzipDecoder, Level, Status, common_prefix_len, deflate, gzip, inflate,
+    Deflater, Error, ErrorKind, GzipDecoder, Level, Status, common_prefix_len, deflate, gzip,
+    inflate,
 };
 
 /// The decoded bytes, taken in chunks of `chunk` and given in pieces of 64.
@@ -45,7 +46,18 @@ fn main() {
         assert_eq!(inflate::decompress(&raw).as_ref(), Ok(&message));
     }
 
-    let mut damaged = gzip::compress(&message, Level::DEFAULT);
+    let Ok(mut encoder) = Deflater::try_new(Level::DEFAULT) else {
+        unreachable!("room for one encoder")
+    };
+    let mut damaged = Vec::new();
+    for part in message.chunks(5_000) {
+        assert!(gzip::try_reserve(&mut damaged, part.len()).is_ok());
+        assert_eq!(
+            gzip::append_member(&mut encoder, part, &mut damaged),
+            Ok(())
+        );
+    }
+    assert_eq!(unpack(&damaged, 13, length).as_ref(), Ok(&message));
     let trailer = damaged.len() - 8;
     damaged[trailer] ^= 1;
     let found = unpack(&damaged, 4096, length).map_err(|error| error.offset());

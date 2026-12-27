@@ -21,6 +21,10 @@ fn a_recorded_sequence_replays_from_its_bytes() {
         .collect();
     assert_eq!(drawn, replayed);
     assert_eq!(replay.to_bytes(), random.to_bytes());
+    let mut digits = String::from("draws ");
+    random.write_hex(&mut digits);
+    assert_eq!(digits, "draws 0003012b000ca834af27f3d7a89660");
+    assert_eq!(replay.to_hex(), "0003012b000ca834af27f3d7a89660");
     // Exhausted replays answer 0.
     assert_eq!(replay.draw(1_000), Ok(0));
 }

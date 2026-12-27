@@ -64,3 +64,14 @@ fn a_constant_has_the_value_of_the_call() {
     const AT_COMPILE_TIME: u64 = fnv1a64(b"foobar");
     assert_eq!(AT_COMPILE_TIME, 0x8594_4171_f739_67e8);
 }
+
+#[test]
+fn batches_keep_equal_runs_and_scalar_neighbors_in_order() {
+    let inputs: &[&[u8]] = &[b"aa", b"ab", b"xy", b"aa", b"", b"end", b"z"];
+    let prefix = thin_rust_fnv::fnv1a64(b"prefix");
+    let mut out = [0; 7];
+    thin_rust_fnv::fold_many(prefix, inputs, &mut out).unwrap();
+    for (actual, bytes) in out.into_iter().zip(inputs) {
+        assert_eq!(actual, thin_rust_fnv::fold(prefix, bytes));
+    }
+}

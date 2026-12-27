@@ -14,7 +14,7 @@ and no unsafe code, needs `core` only, allocates nothing and builds for
 
 ```toml
 [dependencies]
-thin-rust-multiset = "0.1"
+thin-rust-multiset = "0.1.1"
 thin-rust-frame = "0.1"
 ```
 
@@ -31,9 +31,7 @@ const ROWS: Domain = Domain::new(b"example/rows/v1");
 let mut members = [[0x33; 32], [0x11; 32], [0x33; 32]];
 
 let mut set = Multiset256::default();
-for member in members {
-    set.insert(member)?;
-}
+set.insert_slice(&members)?;
 set.remove([0x11; 32])?;
 assert_eq!(set.population(), 2);
 assert_eq!(set.sum(), &[0x66; 32]);
@@ -78,6 +76,23 @@ values depend on them.
 
 Use a separate domain for each of the two. Under one domain, the sorted
 preimage of a single member can be equal to an accounting preimage.
+
+## Checked updates and ordered output
+
+`insert_slice` and `remove_slice` check the entire change in population
+before updating any part of the sum. The error reports the previous count
+and the total number of members supplied. An empty slice succeeds.
+A repeated member counts once for every occurrence.
+
+`try_sorted_preimage_with` accepts borrowed members. It returns
+`SortedError::Descending` with the zero-based index of the first member
+smaller than its predecessor. The sink may hold the framed domain and
+all preceding members. Equal members remain in the encoding. A count
+above `u128::MAX` returns `SortedError::Overflow`.
+
+Use `try_sorted_slice_with` to check order before sending any bytes.
+Both functions stop on the first sink error and return it inside
+`SortedError::Sink`. Any bytes the sink already accepted stay there.
 
 ## Limits
 

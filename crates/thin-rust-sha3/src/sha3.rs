@@ -23,7 +23,8 @@ use crate::sponge::{Sponge, extract};
 /// ```
 #[derive(Clone)]
 pub struct Sha3<const OUT: usize> {
-    sponge: Sponge,
+    // The largest fixed-output rate is that of `Sha3_224`.
+    sponge: Sponge<144>,
 }
 
 /// SHA3-224: `KECCAK[448](M || 01, 224)`.
@@ -63,7 +64,7 @@ impl<const OUT: usize> Sha3<OUT> {
     pub fn digest(data: &[u8]) -> [u8; OUT] {
         let mut hasher = Self::new();
         hasher.update(data);
-        hasher.finalize()
+        hasher.finalize_reset()
     }
 
     /// Absorbs the next bytes of the message.
@@ -74,11 +75,13 @@ impl<const OUT: usize> Sha3<OUT> {
     /// The digest of the whole message.
     #[must_use]
     pub fn finalize(mut self) -> [u8; OUT] {
-        self.finish()
+        self.finalize_reset()
     }
 
-    /// The digest, with the state overwritten as soon as it is read.
-    fn finish(&mut self) -> [u8; OUT] {
+    /// Returns the digest and overwrites the state. The next message starts
+    /// empty, as with [`Self::new`].
+    #[must_use]
+    pub fn finalize_reset(&mut self) -> [u8; OUT] {
         // FIPS 202 §6.1 and B.2 encode the suffix bits 01 and the first bit of
         // the padding as 0x06.
         self.sponge.pad(Self::BLOCK_LEN, 0x06);
@@ -114,7 +117,7 @@ mod tests {
     fn finalization_clears_the_state() {
         let mut hasher = Sha3_256::new();
         hasher.update(&[0xa5; 137]);
-        let digest = hasher.finish();
+        let digest = hasher.finalize_reset();
         assert_eq!(*hasher.sponge.lanes, [0; 25]);
         let (block, filled) = hasher.sponge.buffer.block_mut(Sha3_256::BLOCK_LEN);
         assert!(filled == 0 && block.iter().all(|&byte| byte == 0));

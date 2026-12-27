@@ -15,6 +15,7 @@
 //! | Operation | Items |
 //! |---|---|
 //! | hash one slice | [`Sha1::digest`] |
+//! | hash independent messages into caller storage | [`Sha1::digest_many_into`], [`Sha1Backend::digest_many_into`] |
 //! | hash a message in parts | [`Sha1::new`], [`Sha1::update`], [`Sha1::finalize`] |
 //! | reuse a hasher | [`Sha1::finalize_reset`], [`Sha1::reset`] |
 //! | run one named path | [`Sha1Backend`] |
@@ -35,8 +36,9 @@
 //! caller hashes, and how it separates one kind of message from another, stays
 //! with the caller: the crate adds no prefix, length or label.
 //!
-//! Hashing cannot fail and no function panics. An item that names an execution
-//! path answers `None` where that path cannot run.
+//! A short batch destination returns [`OutputTooShort`] before the first
+//! write. An item that names an execution path answers `None` where that
+//! path cannot run. No function panics.
 //!
 //! # The `std` feature
 //!
@@ -94,7 +96,7 @@ mod kernel;
 mod portable;
 
 pub use backend::Sha1Backend;
-pub use hasher::Sha1;
+pub use hasher::{OutputTooShort, Sha1};
 
 /// Compiles the examples of the README as documentation tests.
 #[cfg(doctest)]

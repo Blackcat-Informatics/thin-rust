@@ -9,7 +9,7 @@ use crate::kernel::{self, Kernel, Lanes};
 use crate::portable::{BLOCK_LEN, CHUNK_LEN};
 use crate::subtree::{ChainingValue, aligned, merged, subtree_value};
 use crate::tree::{HASH, Mode, hash_on};
-use crate::{Blake3Backend, Hash};
+use crate::{Blake3Backend, Hash, Streaming};
 
 /// The bytes of the longest message that a batch takes. The one-shot and the
 /// streaming functions take longer ones, and run them in lanes on their own.
@@ -91,6 +91,16 @@ impl DeriveKeyContext {
     #[must_use]
     pub fn derive(&self, material: &[u8]) -> [u8; 32] {
         hash_on(Blake3Backend::selected_kernel(), material, &self.0).0
+    }
+
+    /// Starts a stream of key material under this prepared context.
+    /// Choose [`RecordHasher`](crate::RecordHasher) or [`Hasher`](crate::Hasher)
+    /// for the result. The stream holds its own key and can outlive the
+    /// context. Reset keeps the same context.
+    #[inline]
+    #[must_use]
+    pub fn streaming<const BUFFER: usize>(&self) -> Streaming<BUFFER> {
+        Streaming::on(Blake3Backend::selected_kernel(), self.0.clone())
     }
 
     /// Derives 32 bytes from each of several materials, as [`hash_batch`]

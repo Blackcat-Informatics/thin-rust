@@ -14,7 +14,7 @@ thin-rust.
 
 ```toml
 [dev-dependencies]
-thin-rust-testkit = "0.1"
+thin-rust-testkit = "0.1.1"
 ```
 
 ## Example
@@ -70,6 +70,38 @@ input so far.
 
 A test fails by a panic. The documentation of each item says when it panics
 and which errors it returns.
+
+## Reading and writing without temporary copies
+
+For one pass over a vector file, `vectors::VerifiedVectors::parse` checks
+the headers, count and digest before yielding any row. Each row borrows
+the file and splits its encoded fields on demand. For repeated lookups,
+call `into_compact` to share one field table across all rows. Use
+`into_indexed` or `vectors::VectorFile::parse` when you need a slice of
+`Record` values with a field vector per record. Both indexes support replay.
+
+```rust
+use thin_rust_testkit::vectors::{Recorder, VerifiedVectors};
+
+let mut records = Recorder::new();
+records.record(&["abc", "ABC"])?;
+let mut text = String::new();
+records.render_into(&mut text);
+let file = VerifiedVectors::parse(&text)?;
+for record in file.records() {
+    assert!(record.fields().eq(["abc", "ABC"]));
+}
+let compact = file.into_compact();
+let row = compact.get(0).expect("first body record");
+assert_eq!(row.line, 3);
+assert_eq!(row.fields, ["abc", "ABC"]);
+# Ok::<(), thin_rust_testkit::vectors::VectorError>(())
+```
+
+`prop::Choices::write_hex` appends replay digits to an existing string.
+`text::write_hex_dump` writes rows to any `fmt::Write` destination.
+Use `rng::shuffle` to reorder a slice in place or `rng::permute` to
+keep the original order alongside the new one.
 
 ## Variables
 

@@ -90,6 +90,58 @@ fn a_clone_a_reset_and_a_longer_buffer_keep_the_message_apart() {
 }
 
 #[test]
+fn a_checked_finish_preserves_a_short_buffer_and_can_be_retried() {
+    let data = message(119);
+    for width in &WIDTHS {
+        let expected = (width.digest)(&data);
+        let len = expected.len();
+        for (_, mut hasher) in (width.hashers)() {
+            let mut out = [0xa5; 65];
+            hasher.update(&data);
+            let err = hasher
+                .try_finalize_reset(&mut out[..len - 1])
+                .expect_err("short output");
+            assert_eq!((err.needed, err.available), (len, len - 1));
+            assert_eq!(out, [0xa5; 65]);
+            assert_eq!(hasher.try_finalize_reset(&mut out), Ok(len));
+            assert_eq!(out[..len], expected);
+            assert!(out[len..].iter().all(|&byte| byte == 0xa5));
+            assert_eq!(hasher.try_finalize_reset(&mut out), Ok(len));
+            assert_eq!(out[..len], (width.digest)(b""));
+        }
+    }
+}
+
+#[test]
+fn borrowed_groups_keep_order_across_serial_and_parallel_boundaries() {
+    let data = message(2048);
+    let mut inputs = Vec::new();
+    for lengths in [[55; 16], [504; 16], [56; 16], [503; 16]] {
+        for (offset, len) in lengths.into_iter().enumerate() {
+            inputs.push(&data[offset..offset + len]);
+        }
+    }
+    inputs.extend([
+        &data[..1],
+        &data[..55],
+        &data[..56],
+        &data[..503],
+        &data[..0],
+    ]);
+    let mut out = vec![[0xa5; 32]; inputs.len() + 1];
+    let short = inputs.len() - 1;
+    let err = Sha256::digest_many(&inputs, &mut out[..short]).expect_err("one slot missing");
+    assert_eq!((err.needed, err.available), (inputs.len(), short));
+    assert!(out.iter().all(|v| *v == [0xa5; 32]));
+    assert_eq!(Sha256::digest_many(&[], &mut out), Ok(0));
+    assert_eq!(Sha256::digest_many(&inputs, &mut out), Ok(inputs.len()));
+    for (input, digest) in inputs.iter().zip(&out) {
+        assert_eq!(*digest, Sha256::digest(input));
+    }
+    assert_eq!(out[inputs.len()], [0xa5; 32]);
+}
+
+#[test]
 #[should_panic(expected = "range end index 32")]
 fn a_short_output_is_refused() {
     Sha256::new().finalize_reset(&mut [0; 31]);

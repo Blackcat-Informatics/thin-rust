@@ -11,11 +11,17 @@ for the modules.
 
 - `harness` runs cases on as many threads as the machine offers. A program with
   one case, or with one that a filter leaves, starts none.
-- A passing case of `prop` costs its draws, their record and the value made from
-  them. Shrinking runs only after a failure.
-- `vectors::VectorFile` borrows its fields from the file and hashes the body
-  while it reads. It copies no line.
-- `text::hex_dump` writes into one buffer of the right size.
+- The property runner reuses the draw record between cases. Each draw
+  contributes zero to eight bytes to a replay, according to its bound.
+  Shrinking runs only after a failure.
+- `vectors::Recorder` checks a whole row before appending it. It keeps the
+  encoded fields and discards no decoded copies. The readers check the
+  digest in fixed space, allocating diagnostic strings only on failure.
+- `text::hex_dump` sizes its buffer for the actual offset widths, including
+  the extra digits from offset `0x10000` onward.
+- `bench::Estimates` computes the median and outlier fences on one sorted
+  copy, then reuses it for absolute deviations. Bootstrap sampling still
+  reads the original order.
 - `bench` takes the seed of its bootstrap from the name of the benchmark, so the
   same samples give the same interval.
 
@@ -29,10 +35,21 @@ for the modules.
   benchmark before its full run.
 - Count instructions with `bench::counter` on Linux where the time of a busy
   machine says little.
+- For sequential access, call `vectors::VerifiedVectors::parse` once and
+  iterate `records()`. Use `record.fields()` to split each row on demand.
+  For random access and replay, call `into_compact`. Its `get` takes
+  a zero-based record index and returns a line number and a field slice.
+  Use `into_indexed` for a slice of `Record` values with a field vector
+  per row. Both reuse the verified headers and digest check.
+  `VectorFile::parse` verifies and builds the latter index in one call.
+- Reuse a string with `Recorder::render_into` and `Choices::write_hex`.
+  Both append. Clear the string first to replace its contents.
+  Send a dump directly to a formatter with `text::write_hex_dump`.
+- Use `rng::shuffle` to permute a mutable slice without cloning the items.
 
 ## Maximum throughput
 
-These are medians with their bootstrap intervals of 95 percent, over 100
+These are the 0.1.0 medians with their bootstrap intervals of 95 percent, over 100
 samples. The build is release for the default `x86-64` target, set with
 `RUSTFLAGS="-C target-cpu=x86-64"`.
 
@@ -57,13 +74,72 @@ make bench CRATE=thin-rust-testkit
 
 - A property holds one case at a time. The limits of its collections bound it.
 - A `prop::Choices` record grows with the draws of a case. A case that draws
-  without end stops with an error at a fixed limit.
+  without end stops with an error at a fixed limit. The runner releases a
+  record with capacity above 64 KiB before starting the next case.
 - A module on WebAssembly accepts at most 1 MiB for one text from its host, and
   refuses a longer one before it allocates.
 - `vectors::Recorder` keeps the whole body until it renders the file.
 
+### Allocation comparison
+
+The same single-threaded caller uses 0.1.0 at `5795849` and 0.1.1 with
+the same local dependencies. The machine is the one above, running
+Linux 7.3.8. Both builds use `rustc --edition=2024 -Copt-level=3` for the
+default x86-64 target. Each column gives **0.1.0 → 0.1.1**. A
+`thin-rust-alloc-probe` current-thread window covers the named operation,
+including any returned storage, with fixtures prepared beforehand. Calls
+include reallocations. Peak is the span of live bytes in the window.
+
+| Operation | Calls | Requested bytes | Retained bytes | Peak bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Record 128 rows of `a`, `b`, `c` | 392 → 8 | 2,424 → 2,040 | 1,024 → 1,024 | 1,025 → 1,024 |
+| Record 128 rows of `\0`, `\x80`, `é` | 521 → 9 | 5,880 → 4,088 | 2,048 → 2,048 | 2,056 → 2,048 |
+| Render the plain rows | 2 → 1 | 1,088 → 868 | 1,024 → 868 | 1,088 → 868 |
+| Parse and index the plain rows | 136 → 130 | 16,448 → 12,416 | 12,416 → 12,416 | 12,480 → 12,416 |
+| Run 128 passing cases with one draw each | 128 → 1 | 8,192 → 64 | 0 → 0 | 64 → 64 |
+| Encode 32 full-width draws to bytes | 4 → 1 | 480 → 256 | 256 → 256 | 256 → 256 |
+| Encode those draws to hex | 5 → 1 | 992 → 512 | 512 → 512 | 768 → 512 |
+| Median absolute deviation of 100 samples | 2 → 1 | 1,600 → 800 | 0 → 0 | 1,600 → 800 |
+| Estimates of the same samples | 7 → 3 | 164,000 → 81,600 | 0 → 0 | 160,800 → 80,800 |
+| Dump 65,536 bytes | 1 → 1 | 221,184 → 221,184 | 221,184 → 221,184 | 221,184 → 221,184 |
+| Dump 65,537 bytes | 2 → 1 | 663,579 → 221,194 | 442,386 → 221,194 | 442,386 → 221,194 |
+
+Both files have just the required headers. Verifying either file with
+`VerifiedVectors` takes one allocation of 128 bytes for headers, all
+retained. Iterating every field takes none. A separate caller uses the same
+compiler and fixtures. Verifying either file and building `CompactVectors`
+takes three allocations. The headers take 128 bytes, the row index takes
+2,048 bytes and the 384 field references take 6,144 bytes. Requested,
+retained and peak bytes each total 8,320. A forward pass and reverse
+lookups allocate nothing. A file with only the required headers takes
+one allocation of 128 bytes with either index.
+
+For 128 rows of `f` with widths cycling from one to nine fields, parsing
+with `VectorFile` takes 214 calls and requests 24,960 bytes. Retained
+and peak bytes are both 18,688. Verifying and building `CompactVectors`
+takes three calls and 12,304 bytes requested, retained and at peak.
+
+Rendering into an empty string with sufficient capacity, writing the
+replay digits and writing either dump to such a string also take no
+allocations.
+
+The property draws from `0u64..33`. The replay draws use `u64::MAX` as
+their bound. Both use seed 17. A separate window from the first draw until
+the next case starts measures 64 retained bytes for one draw, 65,536 for
+4,096 draws and zero for 4,097 draws. The last case peaks at 131,072 bytes
+before the runner releases that buffer.
+
+The samples are all 7.0. `Estimates::from_samples` takes ownership of the
+existing vector, with two iterations per sample, no throughput and seed 17.
+The dumps use bytes of value 42. These counts give no timing estimate.
+
 ## Trade-offs
 
+- Verification scans the complete file before exposing a record. Lazy
+  iteration scans it again on each pass. `VectorFile` indexes in one
+  extra pass and retains a vector of fields per row. `CompactVectors`
+  first counts fields to size the shared table, then fills both tables.
+  Both indexes borrow the file for as long as the index lives.
 - Shrinking replays a property up to 8,192 times. Lower
   `Config::max_shrink_iters` for a slow property and accept a larger
   counterexample.

@@ -364,15 +364,21 @@ impl Runner {
         #[cfg(target_arch = "wasm32")]
         let _running = running::enter(&self.name, self.seed);
         let mut stream = Xoshiro256::from_seed(self.seed);
-        let mut rejects_left = self.config.max_rejects;
+        let mut choices = Choices::random_with_budget(stream.next_u64(), self.config.max_rejects);
         let mut passed = 0u32;
-        while passed < self.config.cases {
-            let mut choices = Choices::random_with_budget(stream.next_u64(), rejects_left);
+        loop {
             let outcome = evaluate(strategy, &test, &mut choices);
-            rejects_left = choices.rejects_left();
+            let rejects_left = choices.rejects_left();
             let reason = match outcome {
                 Outcome::Pass => {
                     passed += 1;
+                    if passed == self.config.cases {
+                        return Ok(RunSummary {
+                            cases: passed,
+                            rejects: self.config.max_rejects - rejects_left,
+                        });
+                    }
+                    choices.restart_random(stream.next_u64(), rejects_left);
                     continue;
                 }
                 Outcome::Fail(message) => {
@@ -400,12 +406,8 @@ impl Runner {
                     reason,
                 });
             }
-            rejects_left -= 1;
+            choices.restart_random(stream.next_u64(), rejects_left - 1);
         }
-        Ok(RunSummary {
-            cases: passed,
-            rejects: self.config.max_rejects - rejects_left,
-        })
     }
 
     fn shrink<S, F>(

@@ -15,6 +15,29 @@ Each byte waits for the result of the one before. See the
 
 ## Opt-in
 
+Use `fold_parts` for fragments of one name and `fold_many` for several
+names with a shared prefix. Reusing a 12-byte prefix for eight names
+saves 84 byte steps. Both operations need only the input and final slots.
+Four adjacent equal lengths let the batch advance independent states
+together. Unequal lengths and the tail use the scalar fold.
+
+A local comparison uses eight 32-byte suffixes and a second set of
+lengths 0, 1, 3, 6, 12, 24, 48 and 96. On x86-64 Linux with a Ryzen AI
+Max+ 395 and Rust `1.103.0-nightly` (`47a8f579a`, optimization level 3),
+one thread runs seven batches of 5,000 calls after two warm-ups. Medians
+in ns per eight names with ranges follow. Inputs and outputs pass through
+`black_box`. The scalar caller maps `fold` over a fixed array.
+
+| Suffix lengths | Scalar caller | `fold_many` |
+| --- | --- | --- |
+| Equal | 139.9 (138.9–145.0) | 84.5 (84.0–87.4) |
+| Unequal | 158.4 (155.8–199.1) | 172.4 (171.3–194.7) |
+
+The batch function occupies 785 bytes of machine code in this executable.
+Interleaving even the common portion of unequal groups raises that to
+1,933 bytes in the trial. The unequal ranges overlap under shared load.
+Keep the scalar operation available for independent lengths.
+
 - Hash a name that the source knows in a constant. The program then holds the
   number and spends no time on it.
 - Keep the state after a common prefix and `fold` each rest from it.

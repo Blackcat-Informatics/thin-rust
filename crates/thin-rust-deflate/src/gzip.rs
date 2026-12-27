@@ -15,11 +15,12 @@
 
 use core::fmt;
 
+use alloc::collections::TryReserveError;
 use alloc::vec::Vec;
 
 use thin_rust_crc32::Crc32;
 
-use crate::deflate::{Deflater, Level};
+use crate::deflate::{self, Deflater, Level, UnfinishedStream};
 use crate::error::{Error, ErrorKind};
 use crate::inflate::{Inflater, Progress, Sink, SliceSink, Status, VecSink};
 
@@ -367,13 +368,15 @@ impl GzipDecoder {
                         continue;
                     }
                     self.flags = self.fixed[3];
-                    self.header_crc.reset();
-                    self.header_crc.update(&self.fixed);
+                    if self.flags & FHCRC != 0 {
+                        self.header_crc.reset();
+                        self.header_crc.update(&self.fixed);
+                    }
                     self.stage = self.after(FEXTRA - 1);
                 }
                 Stage::ExtraLength { have } => {
                     self.small[have] = input[ip];
-                    self.header_crc.update(&input[ip..=ip]);
+                    self.check_header(&input[ip..=ip]);
                     ip += 1;
                     self.total_in += 1;
                     if have == 0 {
@@ -389,7 +392,7 @@ impl GzipDecoder {
                 }
                 Stage::Extra { remaining } => {
                     let n = usize::from(remaining).min(input.len() - ip);
-                    self.header_crc.update(&input[ip..ip + n]);
+                    self.check_header(&input[ip..ip + n]);
                     ip += n;
                     self.total_in += n as u64;
                     let left = remaining - n as u16;
@@ -405,7 +408,7 @@ impl GzipDecoder {
                         .iter()
                         .position(|&b| b == 0)
                         .map_or((rest.len(), false), |z| (z + 1, true));
-                    self.header_crc.update(&rest[..n]);
+                    self.check_header(&rest[..n]);
                     ip += n;
                     self.total_in += n as u64;
                     if ended {
@@ -433,6 +436,12 @@ impl GzipDecoder {
                     }
                 }
             }
+        }
+    }
+
+    fn check_header(&mut self, bytes: &[u8]) {
+        if self.flags & FHCRC != 0 {
+            self.header_crc.update(bytes);
         }
     }
 
@@ -510,9 +519,6 @@ const fn need_input(consumed: usize, written: usize) -> Progress {
     }
 }
 
-/// Input encoded before the output it gave is passed on.
-pub(crate) const WRITE_CHUNK: usize = 16 * 1024;
-
 /// The decoded bytes of every member of a gzip file, without a limit.
 ///
 /// # Errors
@@ -548,31 +554,70 @@ pub fn decompress_with_limit(data: &[u8], limit: u64) -> Result<Vec<u8>, Error> 
     Ok(out)
 }
 
+const FRAMING: usize = HEADER.len() + 8;
+
+/// An upper bound in bytes on a gzip member for `input_len` bytes at any
+/// level, or `None` if the bound exceeds `usize`. Includes the header and
+/// trailer. It applies only without explicit flushes.
+#[must_use]
+pub const fn compress_bound(input_len: usize) -> Option<usize> {
+    match deflate::compress_bound(input_len) {
+        Some(len) => len.checked_add(FRAMING),
+        None => None,
+    }
+}
+
+/// Reserves space after the current contents of `out` for one member covered
+/// by [`compress_bound`]. The contents remain unchanged.
+///
+/// # Errors
+///
+/// [`TryReserveError`] if the bound or the new capacity is too large, or
+/// allocation fails.
+pub fn try_reserve(out: &mut Vec<u8>, input_len: usize) -> Result<(), TryReserveError> {
+    deflate::reserve(out, compress_bound(input_len))
+}
+
+/// Appends `data` as one complete gzip member at the level of `encoder`.
+/// The encoder must be new, restarted or finished. It ends finished and
+/// keeps its buffers for the next call. Earlier bytes in `out` are preserved.
+/// Use [`Deflater::try_new`] and [`try_reserve`] to allocate before appending.
+///
+/// # Errors
+///
+/// [`UnfinishedStream`] if the encoder has taken any bytes or flushed since
+/// being made or restarted and has yet to finish. Neither argument changes
+/// on refusal.
+///
+/// # Panics
+///
+/// If the resulting vector length would exceed `isize::MAX`.
+pub fn append_member(
+    encoder: &mut Deflater,
+    data: &[u8],
+    out: &mut Vec<u8>,
+) -> Result<(), UnfinishedStream> {
+    encoder.begin_member()?;
+    write_member(encoder, data, out);
+    Ok(())
+}
+
 /// `data` as one gzip member at `level`.
 ///
-/// It allocates the result, which grows as needed, and the buffers of a
-/// [`Deflater`] while it runs.
+/// At level zero the only allocation is the result. Other levels allocate
+/// the buffers of a [`Deflater`] and grow the result as needed.
 #[must_use]
 pub fn compress(data: &[u8], level: Level) -> Vec<u8> {
-    // A compressible large input must not reserve half its uncompressed size.
-    // Start with at most one output chunk plus framing slack; Vec growth
-    // remains amortized for incompressible streams.
-    let capacity = (data.len() / 2 + 64).min(64 * 1024 + 64);
-    let mut out = Vec::with_capacity(capacity);
-    out.extend_from_slice(&HEADER);
-    let mut deflater = Deflater::new(level);
-    let mut crc = Crc32::new();
-    // The complete input is already available: write into the result buffer
-    // directly, without the fallible writer adapter's pending-output buffer.
-    // Bounded chunks retain the streaming encoder's working-memory bound.
-    for chunk in data.chunks(WRITE_CHUNK) {
-        deflater.write(chunk, &mut out);
-        crc.update(chunk);
-    }
-    deflater.finish(&mut out);
-    out.extend_from_slice(&crc.finalize().to_le_bytes());
-    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    let mut out = Vec::with_capacity(deflate::output_capacity(data.len(), level, FRAMING));
+    write_member(&mut Deflater::for_slice(level), data, &mut out);
     out
+}
+
+fn write_member(deflater: &mut Deflater, data: &[u8], out: &mut Vec<u8>) {
+    out.extend_from_slice(&HEADER);
+    deflater.finish_with(data, out);
+    out.extend_from_slice(&Crc32::checksum(data).to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
 }
 
 #[cfg(test)]

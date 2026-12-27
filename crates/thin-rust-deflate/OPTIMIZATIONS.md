@@ -21,6 +21,13 @@ the items.
   positions in the stream, so a move of its window changes no entry.
 - Data that does not compress is stored, and a stored block is copied in one
   step in both directions.
+- Level zero writes stored spans without tokens or code tables. A whole
+  slice goes straight to its result. A stream cuts at 32,768 bytes and waits
+  for 261 further bytes before exposing the cut. A flush or finish releases
+  the pending bytes. A full block always leaves the final flag for the next
+  block, even when that block is empty.
+- The gzip decoder computes a header checksum only for members with `FHCRC`.
+  It checks the data checksum of every member.
 - Decoded bytes go to the vector of the caller with one copy from the window,
   and the encoder writes to that vector without a buffer between them.
 - With the `std` feature, `thin-rust-crc32` finds the checksum of a gzip
@@ -34,6 +41,12 @@ the items.
   one stream.
 - Reserve the output when you know its length, as `inflate::decompress_into`
   allows.
+- Keep a `Deflater` and call `restart` after finishing each raw stream.
+  For gzip, call `gzip::append_member` with the same encoder for each member.
+  Each new stream starts with an empty match history.
+- To reserve before encoding, use `Deflater::try_new` and the `try_reserve`
+  function of `deflate` or `gzip`. Compare `compress_bound` with your output
+  budget first. Explicit flushes fall outside that bound.
 - Choose level 1 for speed. Choose level 9 only for data that is written once
   and read often.
 - Use raw DEFLATE where another layer already checks the data. It saves the
@@ -44,6 +57,62 @@ the items.
   `thin-rust-crc32` needs in the build target.
 
 ## Maximum throughput
+
+### Stored output and reuse
+
+For 32 KiB of input, these are the times in nanoseconds for a new `Deflater`,
+one `write`, `finish` and drop. The caller reuses an output vector with
+32,896 bytes of capacity. The inputs are 32,768 copies of `a` and 32,768
+bytes of noise. To reproduce the noise, start a `u64` at one. For each byte
+multiply by `0x5851_f42d_4c95_7f2d`, add one modulo 2^64 and take bits
+33 through 40, with bit zero the least significant.
+
+| Level | Input | 0.1.0 median (range) | 0.1.1 median (range) |
+| --- | --- | --- | --- |
+| 0 | Repeated | 122,972 (76,858 to 147,871) | 1,315 (1,130 to 1,572) |
+| 0 | Noise | 125,201 (81,906 to 145,432) | 1,285 (1,152 to 1,361) |
+| 6 | Repeated | 72,936 (63,206 to 76,211) | 73,803 (62,888 to 90,495) |
+| 6 | Noise | 679,324 (497,646 to 728,621) | 651,062 (458,407 to 732,784) |
+
+The ranges at level 6 overlap. The comparison supports a speedup at level
+zero. The two versions ran in one process over 21 pairs of batches,
+alternating which ran first. Each version warmed up for 30 ms and used one
+sixth of that call count per batch, rounded down. The caller checked equal
+output outside the timing. Separate checks compared every level with 0.1.0
+across writes and explicit flushes. Python with zlib 1.3.1 decoded 2,490 raw
+streams and 690 files of three gzip members each.
+
+The allocation counts below come from separate calls under
+`thin-rust-alloc-probe` with `CurrentThreadWindow`. A resize counts once and
+charges the new size. Held bytes are the change in live bytes. The peak is
+the span of live bytes within the call. The constructor and the first
+`write` with `finish` have separate windows. The last two rows include the
+owned result. All other rows use the caller's preallocated vector.
+
+| Level and operation | Input | 0.1.0 calls / requested / held / peak | 0.1.1 calls / requested / held / peak |
+| --- | --- | --- | --- |
+| 0, `new` | Either | 2 / 82,448 / 82,448 / 82,448 | 1 / 33,028 / 33,028 / 33,028 |
+| 0, first stream | Either | 3 / 229,432 / 114,716 / 131,104 | 0 / 0 / 0 / 0 |
+| 6, `new` | Either | 4 / 344,592 / 344,592 / 344,592 | 4 / 344,588 / 344,588 / 344,588 |
+| 6, first stream | Repeated | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| 6, first stream | Noise | 3 / 229,432 / 114,716 / 131,104 | 3 / 229,376 / 114,688 / 131,072 |
+| 0, `deflate::compress` | Either | 7 / 361,224 / 32,896 / 230,060 | 1 / 32,778 / 32,778 / 32,778 |
+| 0, `gzip::compress` | Either | 7 / 361,224 / 32,896 / 230,060 | 1 / 32,796 / 32,796 / 32,796 |
+
+In 0.1.1, restarting and writing the same input again cost zero calls at
+both levels. So did appending a gzip member with that encoder. `try_new`
+requested 33,028 bytes at level zero and 459,276 bytes at level 6. No
+further allocation was needed with the reserved destination.
+
+The comparison uses the crate at `5795849` and the 0.1.1 source, with the
+same local dependencies from that revision. A standalone caller compiled
+both directly with `rustc -C opt-level=3 -D warnings`, the `std` feature and
+the default `x86_64-unknown-linux-gnu` target. One thread ran on an AMD
+Ryzen AI Max+ 395 with 93 GiB of memory, Linux 7.3.8 and rustc
+1.103.0-nightly (`47a8f579a`). The installed Cargo was 1.103.0-nightly
+(`27b02cce6`).
+
+### Baseline for 0.1.0
 
 These are medians in microseconds for one call, with the least and the
 greatest of 25 batches in brackets. The build is release for the default
@@ -277,16 +346,29 @@ fill 4 ms, and then times 25 batches of them.
 
 - A decoder holds a window of 128 KiB and its code tables, at most
   `Inflater::max_live_heap_bytes` together.
-- An encoder holds at most 480 KiB, whatever the length of the input. Its
-  buffers have their full size after the first megabyte.
+- `Deflater::max_live_heap_bytes(level)` bounds the encoder buffers at
+  33,028 bytes for stored streams and 459,276 bytes at the other levels.
+  Those levels hold a 66,060-byte window and up to 128 KiB each for hash
+  heads, chain links and tokens. The bounds exclude the inline state and
+  output. A whole input at level zero needs only the result allocation.
+- For `n` bytes without explicit flushes, `deflate::compress_bound` allows
+  `n + 6 * (1 + n / 4096 + n / 65535)` bytes with integer division. A cut
+  consumes at least 4,096 bytes. Each additional stored piece needs 65,535
+  bytes before it. Each piece adds at most 42 bits, covered by six bytes.
+  The gzip bound adds 18 bytes for the header and trailer.
 - A result under a limit gets no room for more bytes than the limit admits.
   While it grows, the old and the new buffer exist together.
 - To decode without a whole output in memory, pass a small buffer to the
   `feed` operation of a decoder again and again.
-- `tests/allocations.rs` holds each of these bounds.
+- `tests/allocations.rs` checks encoder storage. The cases in
+  `tests/conformance/round_trips.rs` check the output bounds.
 
 ## Trade-offs
 
+- `Deflater::new` starts with 4,096 token slots at levels 1 through 9.
+  `try_new` reserves all 32,768 slots up front. The first choice saves
+  space for short or highly compressible streams. The second lets the
+  caller handle a reservation failure before writing a byte.
 - A higher level takes more time for fewer bytes. The two tables above show
   the exchange.
 - `gzip::decompress` allocates its decoder and its output on each call. A kept

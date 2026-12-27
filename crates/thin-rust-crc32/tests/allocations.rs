@@ -22,6 +22,12 @@ fn no_operation_allocates() {
         let mut crc = Crc32::new();
         data.chunks(65).for_each(|part| crc.update(part));
         let mut agree = crc.finalize() == whole;
+        let (left, right) = data.split_at(len / 2);
+        agree &= Crc32::combine(
+            Crc32::checksum(left),
+            Crc32::checksum(right),
+            right.len() as u64,
+        ) == whole;
         for path in Crc32Backend::all_available() {
             agree &= path.checksum(&data) == Some(whole);
         }

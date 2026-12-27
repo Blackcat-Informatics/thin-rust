@@ -7,6 +7,8 @@
 //! |---|---|
 //! | compress a slice | [`gzip::compress`], [`deflate::compress`] |
 //! | compress in parts | [`Deflater`], `GzipWriter` |
+//! | reuse an encoder | [`Deflater::restart`], [`gzip::append_member`] |
+//! | reserve before encoding | [`Deflater::try_new`], [`gzip::try_reserve`], [`deflate::try_reserve`] |
 //! | decompress a slice | [`gzip::decompress_with_limit`], [`inflate::decompress_with_limit`], [`inflate::decompress_into`] |
 //! | decompress in parts | [`GzipDecoder`], [`Inflater`], `GzipReader` |
 //! | length of a common prefix | [`common_prefix_len`] |
@@ -62,10 +64,10 @@
 //!
 //! A decoder allocates its window of 128 KiB when it is made and its code
 //! tables with the first block that needs them. It keeps both for later
-//! blocks and members, and [`Inflater::max_live_heap_bytes`] bounds them. An
-//! encoder holds hash heads of 128 KiB, a window of 65 KiB, chains of up to
-//! 128 KiB and tokens of up to 128 KiB. Its heap does not grow with the input.
-//! Output goes to a buffer of the caller.
+//! blocks and members, and [`Inflater::max_live_heap_bytes`] bounds them.
+//! [`Deflater::max_live_heap_bytes`] bounds the encoder at each level.
+//! A whole slice at level zero allocates only its result. For streaming
+//! output the caller supplies a buffer and can drain it after each call.
 
 #![forbid(unsafe_code)]
 #![no_std]
@@ -117,7 +119,7 @@ mod stream;
 )]
 mod tables;
 
-pub use deflate::{Deflater, Level};
+pub use deflate::{Deflater, Level, UnfinishedStream};
 pub use error::{Alphabet, Error, ErrorKind};
 pub use gzip::GzipDecoder;
 pub use inflate::{Inflater, Progress, Status};

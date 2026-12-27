@@ -7,7 +7,7 @@
 
 #![forbid(unsafe_code)]
 
-use thin_rust_sha1::{Sha1, Sha1Backend};
+use thin_rust_sha1::{OutputTooShort, Sha1, Sha1Backend};
 
 /// `len` bytes without a short period.
 fn message(len: usize) -> Vec<u8> {
@@ -74,6 +74,46 @@ fn a_clone_and_a_reset_keep_the_messages_apart() {
         fork.reset();
         assert_eq!(fork.finalize(), portable(b""));
     }
+}
+
+/// Padding at 55 and 56 bytes takes one and two blocks respectively. An
+/// empty message between them must start from the initial state.
+#[test]
+fn batches_keep_order_and_refuse_before_the_first_write() {
+    let data = message(65);
+    let messages = [
+        &data[..55],
+        &[],
+        &data[..56],
+        &data[..64],
+        &data[1..],
+        &data,
+    ];
+    let expected = messages.map(portable);
+    let sentinel = [0xa5; 20];
+    let mut out = [sentinel; 7];
+    assert_eq!(
+        Sha1::digest_many_into(&messages, &mut out[..5]),
+        Err(OutputTooShort {
+            needed: 6,
+            available: 5
+        })
+    );
+    assert_eq!(out, [sentinel; 7]);
+    for &path in Sha1Backend::ALL {
+        let result = path.digest_many_into(&messages, &mut out);
+        if path.is_available() {
+            assert_eq!(result, Some(Ok(())));
+            assert_eq!(out[..6], expected);
+            assert_eq!(out[6], sentinel);
+            out.fill(sentinel);
+        } else {
+            assert_eq!(result, None);
+            assert_eq!(out, [sentinel; 7]);
+        }
+    }
+    assert_eq!(Sha1::digest_many_into(&[], &mut out), Ok(()));
+    assert_eq!(out, [sentinel; 7]);
 }
 
 /// The features of the processor decide with the `std` feature, and those of

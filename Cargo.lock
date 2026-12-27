@@ -4,18 +4,18 @@ version = 4
 
 [[package]]
 name = "thin-rust-alloc-probe"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "thin-rust-args"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-error",
 ]
 
 [[package]]
 name = "thin-rust-blake3"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -24,21 +24,21 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-block"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
 ]
 
 [[package]]
 name = "thin-rust-crc32"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
 ]
 
 [[package]]
 name = "thin-rust-deflate"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-crc32",
@@ -46,8 +46,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-ed25519"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-block",
+ "thin-rust-error",
+ "thin-rust-hex",
+ "thin-rust-sha2",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-error"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
 ]
@@ -63,14 +75,14 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-fnv"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
 ]
 
 [[package]]
 name = "thin-rust-frame"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-testkit",
@@ -78,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-hex"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -86,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-md5"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -95,14 +107,14 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-mix"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
 ]
 
 [[package]]
 name = "thin-rust-multiset"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -113,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-sha1"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -123,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-sha2"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -131,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-sha3"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -140,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-testkit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-error",
  "thin-rust-fnv",
@@ -151,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-xxh64"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
 ]

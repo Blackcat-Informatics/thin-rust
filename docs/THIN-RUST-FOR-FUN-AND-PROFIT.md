@@ -41,6 +41,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Use a map or a set whose behavior no random seed changes | [`thin-rust-fixed-hash`](#thin-rust-fixed-hash) |
 | Hash or send several fields without a doubt about where one ends | [`thin-rust-frame`](#thin-rust-frame) |
 | Compare two sets of rows that change all the time, in any order | [`thin-rust-multiset`](#thin-rust-multiset) |
+| Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -74,8 +75,9 @@ costs nothing where it is not used.
   `peak_working_bytes`.
 - Find a leak between two points of a long-running job: compare
   `retained_bytes` from two `sample` calls on one open window.
-- Teach what a collection does: count the reallocations of a growing
-  `Vec` with and without `with_capacity`.
+- Compare `close_detailed().reallocations` for a growing `Vec` with and
+  without `with_capacity`. Use `measure_process` to store the totals without
+  rendering them.
 
 **Pairs with.** Any crate with an allocation contract, as a development
 dependency of its tests.
@@ -116,6 +118,9 @@ portable example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-alloc-probe`, to assert that a visitor
 allocates nothing.
 
+Use `visit_record` for expensive fields that can be skipped together.
+The next sibling still reaches a visitor that skips the record.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-error/OPTIMIZATIONS.md)
 
 ### `thin-rust-args`
@@ -136,8 +141,8 @@ command tree.
 portable example. The others were not compiled or run for this guide.
 
 - Parse arguments that never came from a process: build the `OsString`
-  slice in memory and call `parse_spec`, as a WebAssembly module or a test
-  does.
+  slice in memory and prepare the declaration. Use `parse` for an owned
+  tree or `parse_borrowed` while the arguments stay alive.
 - Parse the commands of a chat bot, a shell inside an application or a
   configuration line. The caller splits the line into tokens.
 - Generate documentation for a command tree by walking a `Spec` and its
@@ -183,6 +188,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-error`, whose visitor reads the code and the
 fields of a refusal.
 
+Feed a parser from `decoded_bytes`. Compact a disposable input with
+`decode_in_place` when a separate destination would cost too much.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
 
 ### `thin-rust-blake3`
@@ -207,8 +215,10 @@ portable example. The others were not compiled or run for this guide.
   for each purpose. Compare the tag in constant time.
 - Hash a large file on several machines: each takes the
   `subtree_chaining_value` of its piece, and one joins the values.
-- Fill a test file of any size with repeatable bytes: seek in an
-  `OutputReader` to the position you need.
+- Fill a test file with repeatable bytes. Seek in an `OutputReader` and
+  call `buffered()` for many reads within the same block.
+- Derive several keys from fragmented material. Prepare one
+  `DeriveKeyContext` and call `streaming()` for each key.
 - Prove that one block belongs to a file: keep the chaining values beside its
   path to the root and join them again.
 
@@ -242,6 +252,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-md5`, `thin-rust-sha1`, `thin-rust-sha2` and
 `thin-rust-sha3`, which are built on it.
 
+Use `try_finish_within` to pad a stream at its runtime block width
+without exposing the buffered bytes.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-block/OPTIMIZATIONS.md)
 
 ### `thin-rust-md5`
@@ -260,7 +273,8 @@ serves the SPARQL `MD5()` function of that workspace.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
-- Hash many records with one hasher: call `finalize_reset` after each.
+- Hash many legacy records with one hasher. Call `finalize_reset` after each.
+  Use `Md5::digest_parts` when a record arrives as borrowed slices.
 - Check a file against a list from `md5sum` for accidental damage: call
   `update` with each part that you read. The caller supplies the parts and the
   list.
@@ -292,6 +306,8 @@ workspace. The form without the standard library was added here.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
+- Hash a batch of independent records with `Sha1::digest_many_into` and
+  keep their 20-byte digests in caller storage.
 - Name a file as Git does: hash the header `blob`, a space, the length, a zero
   byte and then the content. The caller supplies the header.
 - Compute an OpenPGP version 4 fingerprint over the framed key packet. The
@@ -337,6 +353,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-hex`, which renders a digest as text and reads it
 back.
 
+Hash independent borrowed slices with `Sha256::digest_many`. Use
+`finalize_reset_array` to start a new message on the same path.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-sha2/OPTIMIZATIONS.md)
 
 ### `thin-rust-sha3`
@@ -361,6 +380,8 @@ example. The others were not compiled or run for this guide.
   draws are accepted.
 - Make a digest of a chosen length: call `Shake128::digest` with an output of
   that length.
+- Process independent messages on one hasher with `Sha3::finalize_reset`.
+  Use `Shake::finalize_into_reset` for a fixed amount of SHAKE output.
 - Resume from a common prefix: `clone` a hasher or a sponge that has absorbed
   it.
 
@@ -399,6 +420,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-hex`, whose `Lower` renders the four bytes of a
 value as text.
 
+Join ordered checksums with `Crc32::combine` when the bytes of each
+part have already been read and released.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-crc32/OPTIMIZATIONS.md)
 
 ### `thin-rust-deflate`
@@ -416,11 +440,13 @@ the compressed graph files of that workspace. The offset of every refusal, the
 form without the standard library and the safe forms of its copy and hash loops
 were added here.
 
-**Alternative uses.** The first was compiled and run as the crate's portable
-example. The others were not compiled or run for this guide.
+**Alternative uses.** The crate's portable example exercises the first two.
+The others were not compiled or run for this guide.
 
-- Read a compressed upload in a browser as it arrives: give each part to
+- Read a compressed upload in a browser as it arrives. Give each part to
   `GzipDecoder::feed` and stop at the limit.
+- Append records to one gzip file with `gzip::append_member`. Keep one
+  `Deflater` and call `gzip::try_reserve` before each record.
 - Compare two texts by how well one helps to compress the other: take the
   lengths of `deflate::compress` for each and for both together.
 - Keep one compressed file for one content: the bytes hold no time and no
@@ -464,6 +490,10 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-sha2`, for bytes that someone may have changed on
 purpose.
 
+Use `hash_parts` for borrowed fragments in order without joining them.
+Call `finish_with` on an absorbed prefix to inspect independent suffixes
+without changing the stream.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-xxh64/OPTIMIZATIONS.md)
 
 ### `thin-rust-fnv`
@@ -494,6 +524,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-mix`, whose `splitmix64_finalize` spreads the result
 for a table that uses its high bits.
 
+Use `fold_parts` for a name split across slices. Use `fold_many` to
+compute one hash per suffix from an existing prefix state.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-fnv/OPTIMIZATIONS.md)
 
 ### `thin-rust-mix`
@@ -504,7 +537,7 @@ congruential generator of MMIX.
 
 **Why use it.** Test data made from a seed is the same on every target, bit for
 bit, so a failure can be made again from one number. The state is a plain
-`u64`, every function runs at compile time, and the crate needs only `core`.
+`u64`. Scalar draws work at compile time. The crate needs only `core`.
 
 **Where it came from.** PurRDF's `purrdf-hash`, where the tests, benchmarks and
 several indexes of that workspace draw from it.
@@ -524,6 +557,9 @@ example. The others were not compiled or run for this guide.
   takes the increment.
 
 **Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
+
+Fill a disjoint range directly with `fill_splitmix64` or
+`fill_signed_unit`. Check any one counter draw with `splitmix64_at`.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)
 
@@ -581,8 +617,12 @@ manifests of that workspace frame their fields with it.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
-- Pack fields into a message of a fixed size: give `try_frame_le_with` a closure
-  that refuses what does not fit.
+- Pack fields into a message of a fixed size. Use `frame_le_into` to leave
+  the remaining slice untouched on refusal. Use `frame_le_display_into` to
+  format a value once and fill in its length on success.
+- Submit a label and payload together with `frame_be_labelled_parts`. When
+  the destination takes one piece at a time, `try_frame_be_labelled_with`
+  stops at the first error.
 - Sign a request of a web service: frame the method, the path and the body into
   the signed bytes, behind a `Domain`. The caller supplies the signature.
 - Key a cache on several texts: `frame_le_with` hands each framed text to the
@@ -627,7 +667,47 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-frame`, which holds the `Domain` type, and
 `thin-rust-sha2` for the digests of the rows.
 
+Apply a group of changes with `insert_slice` or `remove_slice`. Send
+sorted members to a fallible writer with `try_sorted_preimage_with`.
+Use `try_sorted_slice_with` to refuse a descending pair before writing.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-multiset/OPTIMIZATIONS.md)
+
+### `thin-rust-ed25519`
+
+**What it is.** Ed25519 signatures by RFC 8032 and the function X25519 by RFC
+7748. One rule decides whether a signature holds, and each refusal names its
+reason.
+
+**Why use it.** Verifiers that read RFC 8032 apart can disagree on a signature.
+This crate states its choices: a canonical scalar, canonical points, no point
+of small order, and the equation without the factor 8. It needs only `core`
+and four crates of this family, contains no unsafe code and allocates nothing.
+
+**Where it came from.** Written for this project from RFC 8032 and RFC 7748.
+
+**Alternative uses.** The first two were compiled and run as the crate's
+portable example. The others were not compiled or run for this guide.
+
+- Refuse a key that would accept one signature for many messages: call
+  `VerifyingKey::verify_encoded_strict` with the bytes as they arrive. The
+  caller supplies the message.
+- Agree on a secret in a browser: call `x25519` with 32 bytes from the host's
+  random source. The caller refuses a result of zeros and hashes the rest.
+- Sign the root of a log or a manifest: call `SigningKey::sign` on a digest
+  framed by `thin-rust-frame` under a domain name. The caller supplies the
+  domain and keeps the key.
+- Use a public key in a map or a set: `VerifyingKey` has `Eq` and `Hash` on its
+  bytes. The caller supplies the collection.
+- Make a repeatable identity for a test: `SigningKey::from_bytes` takes any 32
+  bytes, such as a digest of the name of the test.
+
+**Pairs with.** `thin-rust-frame`, which gives several fields one unambiguous
+preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
+`thin-rust-hex`, which renders keys and signatures.
+
+**Performance page.**
+[OPTIMIZATIONS](../crates/thin-rust-ed25519/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 
@@ -648,7 +728,12 @@ example. The others were not compiled or run for this guide.
 
 - Replace an implementation and prove that no answer changed: write the old
   answers with `vectors::Recorder`, delete the old code and check the new one
-  with `VectorFile::replay`.
+  with `CompactVectors::replay`.
+- Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
+  records. Use `into_compact` for random access through a shared field
+  table or `into_indexed` for a slice of records with separate vectors.
+- Reorder a fixture in place with `rng::shuffle`. Use `rng::permute` for a
+  separate copy in the same seeded order.
 - Grade the numeric answers of an exercise: `exact::Rational::to_f64` gives the
   one correct rounding.
 - Find the edit that breaks a game rule: describe the moves with

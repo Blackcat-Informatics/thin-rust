@@ -49,6 +49,20 @@ For a missing value, point to the option that needs it. For an invalid
 value, point to the token containing it. Report the first
 invalid input without returning a partly successful invocation.
 
+## Reusing a declaration
+
+`Spec::prepare` validates the full tree before parsing. The prepared parser
+borrows the declaration immutably. Its owned and borrowed parses preserve
+the same command ownership, ordering, indices, live check and choice
+functions, help text and first refusal as `parse_spec`. Check relations on
+supplied arguments before adding defaults. Record a default without a token
+index. Keep a bare optional occurrence distinct from an absent argument and
+from a supplied empty value. Value iterators omit bare occurrences.
+
+`parse_borrowed` borrows values from the argument slice or static text.
+A Windows option with an attached non-Unicode value returns an owned value
+with the same wide units. `help_into` appends root help to caller storage.
+
 ## Acceptance command
 
 Declare `parcel` version `1.0.0` with subcommand `pack`. Its options in

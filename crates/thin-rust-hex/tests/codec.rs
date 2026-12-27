@@ -13,8 +13,9 @@ mod support;
 use support::{digits, sample};
 use thin_rust_hex::{
     Digest32, HexBackend, HexError, Lower, SHORT_MAX, Upper, decode_32, decode_32_canonical,
-    decode_canonical_to_slice, decode_to_slice, decoded_len, encode_to_slice,
-    encode_upper_to_slice, nibble, nibble_canonical, parse_u32,
+    decode_canonical_in_place, decode_canonical_to_slice, decode_in_place, decode_to_slice,
+    decoded_bytes, decoded_bytes_canonical, decoded_len, encode_to_slice, encode_upper_to_slice,
+    nibble, nibble_canonical, parse_u32,
 };
 
 type Reader = fn(&str, &mut [u8]) -> Result<usize, HexError>;
@@ -100,9 +101,22 @@ fn every_rendering_reads_back_through_every_reader() {
             .collect();
         for text in [&lower, &upper, &mixed] {
             assert_eq!(any(text).as_ref(), Ok(&input), "{text}");
+            let iter = decoded_bytes(text).expect("valid pairs");
+            assert_eq!(iter.len(), input.len());
+            assert!(iter.eq(input.iter().copied()));
+            let mut digits = text.as_bytes().to_vec();
+            assert_eq!(decode_in_place(&mut digits), Ok(input.as_slice()));
+            assert_eq!(&digits[input.len()..], &text.as_bytes()[input.len()..]);
             assert_eq!(decoded_len(text), Ok(input.len()), "{text}");
         }
         assert_eq!(canonical(&lower).as_ref(), Ok(&input), "{lower}");
+        let mut digits = lower.as_bytes().to_vec();
+        assert_eq!(decode_canonical_in_place(&mut digits), Ok(input.as_slice()));
+        assert!(
+            decoded_bytes_canonical(&lower)
+                .expect("lowercase")
+                .eq(input.iter().copied())
+        );
         let letter = upper.bytes().position(|b| b.is_ascii_uppercase());
         match letter {
             None => assert_eq!(canonical(&upper).as_ref(), Ok(&input)),
@@ -249,6 +263,34 @@ fn readers_refuse_an_odd_length_beside_its_even_neighbour() {
     assert_eq!(any("ab"), Ok(vec![0xab]));
     assert_eq!(any(""), Ok(vec![]));
     assert_eq!(canonical(""), Ok(vec![]));
+}
+
+#[test]
+fn compact_checks_the_entire_buffer_before_the_first_write() {
+    for (offset, byte) in [(0, b'g'), (15, 0xff), (16, 0), (65, b':')] {
+        let mut digits = [b'1'; 66];
+        digits[offset] = byte;
+        let before = digits;
+        let error = HexError::InvalidDigit { offset, byte };
+        assert_eq!(decode_in_place(&mut digits), Err(error));
+        assert_eq!(digits, before);
+        assert_eq!(decode_canonical_in_place(&mut digits), Err(error));
+        assert_eq!(digits, before);
+    }
+    let mut digits = *b"000F";
+    let error = HexError::InvalidDigit {
+        offset: 3,
+        byte: b'F',
+    };
+    assert_eq!(decoded_bytes_canonical("000F").err(), Some(error));
+    assert_eq!(decode_canonical_in_place(&mut digits), Err(error));
+    assert_eq!(&digits, b"000F");
+    let mut odd = *b"g01";
+    assert_eq!(
+        decode_in_place(&mut odd),
+        Err(HexError::OddLength { len: 3 })
+    );
+    assert_eq!(&odd, b"g01");
 }
 
 /// No sign, prefix, white space or separator is part of either lexical space.

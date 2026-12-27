@@ -26,13 +26,13 @@
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe",
-    "thin-rust-block": "b4d1bd0d75c28763c360602a86bb167d3518fd59dcf6e3f04b8ec51139b2d3d8",
-    "thin-rust-error": "f271473a3f65c8e5b64ac721db9421dee9249322775aa5be05c990bf77649828",
-    "thin-rust-fnv": "417c48de5befd7441d21a03659076ca7fa0ca021bf1f93483d34f66404d46f98",
-    "thin-rust-hex": "1234b48708442fe34715e513accc538160cd5a7d8a6dfc8ab8ee00c6d905213c",
-    "thin-rust-mix": "ab0ccf203da1bc6f032f8c8b8d5831f32f07b6657a91cfc5c81308ecc035664c",
-    "thin-rust-sha2": "bac3e892320c7077a689dd3fcb267fb386a6e11c1dda9465e3ae253f629bce6d",
-    "thin-rust-testkit": "9be3c1b16ad3953700e657d91e8898202a9d3228626e1c22d3a31451a0eb539b"
+    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
+    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
+    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
+    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
+    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
+    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
   }
 }

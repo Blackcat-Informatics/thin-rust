@@ -7,7 +7,8 @@
 //! | Operation | Item |
 //! |---|---|
 //! | hash one slice | [`hash`] |
-//! | hash bytes in parts | [`Xxh64`] |
+//! | hash an iterator of borrowed parts | [`hash_parts`] |
+//! | keep a stream or reuse a prefix | [`Xxh64`] |
 //!
 //! ```
 //! use thin_rust_xxh64::{Xxh64, hash};
@@ -30,9 +31,9 @@
 //!
 //! # Cost
 //!
-//! Nothing allocates, fails or panics. Whole stripes of 32 bytes are read
-//! where they lie. [`Xxh64`] is a value of 80 bytes and copies only what does
-//! not fill a stripe.
+//! Hashing allocates nothing and cannot fail or panic. A caller's iterator
+//! may allocate or panic. Whole stripes of 32 bytes are read where they lie.
+//! [`Xxh64`] holds 80 bytes and buffers incomplete stripes.
 //!
 //! The crate links `core` only, has no dependency and no feature, and reads no
 //! environment variable. It contains no unsafe code.
@@ -113,7 +114,7 @@ impl Xxh64 {
                 return;
             };
             space.copy_from_slice(head);
-            accumulate(&mut self.accumulators, &[self.buffer]);
+            accumulate(&mut self.accumulators, core::slice::from_ref(&self.buffer));
             self.striped = true;
             input = rest;
         }
@@ -130,13 +131,46 @@ impl Xxh64 {
     #[must_use]
     #[inline]
     pub fn finish(&self) -> u64 {
+        self.finish_tail(self.length, &self.buffer[..self.filled()])
+    }
+
+    #[inline]
+    fn finish_tail(&self, length: u64, tail: &[u8]) -> u64 {
         let start = if self.striped {
             converge(&self.accumulators)
         } else {
             // The third accumulator holds the seed until the first stripe.
             self.accumulators[2].wrapping_add(PRIME_5)
         };
-        finalize(start, self.length, &self.buffer[..self.filled()])
+        finalize(start, length, tail)
+    }
+
+    /// Return the hash as if `last` followed the absorbed bytes. The prefix
+    /// stays available for another suffix or for more [`Self::update`] calls.
+    /// At most one stripe joins the prefix and suffix in temporary storage.
+    #[must_use]
+    pub fn finish_with(&self, mut last: &[u8]) -> u64 {
+        if last.is_empty() {
+            return self.finish();
+        }
+        let length = self.length.wrapping_add(last.len() as u64);
+        let filled = self.filled();
+        let mut accumulators = self.accumulators;
+        if filled > 0 {
+            let mut joined = self.buffer;
+            let take = last.len().min(STRIPE - filled);
+            joined[filled..filled + take].copy_from_slice(&last[..take]);
+            if filled + take < STRIPE {
+                return self.finish_tail(length, &joined[..filled + take]);
+            }
+            accumulate(&mut accumulators, core::slice::from_ref(&joined));
+            last = &last[take..];
+        } else if last.len() < STRIPE {
+            return self.finish_tail(length, last);
+        }
+        let (stripes, tail) = last.as_chunks();
+        accumulate(&mut accumulators, stripes);
+        finalize(converge(&accumulators), length, tail)
     }
 
     /// The length of the incomplete stripe.
@@ -188,6 +222,48 @@ pub fn hash(seed: u64, input: &[u8]) -> u64 {
     let mut accumulators = initial(seed);
     accumulate(&mut accumulators, stripes);
     finalize(converge(&accumulators), length, rest)
+}
+
+/// Hashes borrowed parts in order under `seed`, as if concatenated without
+/// separators. Empty parts contribute no bytes. An empty iterator gives
+/// [`hash`] of the empty slice. No allocation is needed by the hash.
+/// Use [`Xxh64::finish_with`] to keep one prefix for several suffixes.
+///
+/// # Panics
+///
+/// Propagates a panic from the iterator.
+///
+/// # Examples
+///
+/// ```
+/// use thin_rust_xxh64::{hash, hash_parts};
+///
+/// let parts: &[&[u8]] = &[b"a", b"", b"bc"];
+/// assert_eq!(hash_parts(5, parts.iter().copied()), hash(5, b"abc"));
+/// ```
+#[must_use]
+pub fn hash_parts<'a>(seed: u64, parts: impl IntoIterator<Item = &'a [u8]>) -> u64 {
+    let mut parts = parts.into_iter();
+    let Some(first) = parts.next() else {
+        return hash(seed, &[]);
+    };
+    let Some(mut last) = parts.next() else {
+        return hash(seed, first);
+    };
+    let mut state = Xxh64::with_seed(seed);
+    state.update(first);
+    for part in parts {
+        state.update(last);
+        last = part;
+    }
+    // An aligned prefix can borrow the tail. Otherwise complete the
+    // pending stripe in the buffer we already own.
+    if state.filled() == 0 {
+        state.finish_with(last)
+    } else {
+        state.update(last);
+        state.finish()
+    }
 }
 
 const fn initial(seed: u64) -> [u64; 4] {

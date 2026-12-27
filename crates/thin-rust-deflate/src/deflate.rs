@@ -13,6 +13,7 @@
 
 use core::{fmt, mem};
 
+use alloc::collections::TryReserveError;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -127,12 +128,23 @@ const LAST_BASE: u32 = (u32::MAX - BUF_CAP as u32) & !(WMASK as u32);
 /// Tokens between block-split checks, and the most a block holds.
 const CHECK_INTERVAL: usize = 4096;
 const MAX_BLOCK_TOKENS: usize = 8 * CHECK_INTERVAL;
+/// At level zero a token is one byte. A full block is emitted once the last
+/// byte of the block has the same lookahead as a literal at any other level.
+const STORED_CUT: usize = MAX_BLOCK_TOKENS + MIN_LOOKAHEAD - 1;
 /// Two blocks must beat one by at least this many bits to split.
 const SPLIT_MARGIN: u64 = 64;
 
 const MATCH_FLAG: u32 = 1 << 31;
 /// Each run encodes at least one length, so its count cannot exceed this.
 const MAX_LENGTH_RUNS: usize = LITLEN_SYMBOLS + DIST_SYMBOLS;
+
+const fn window_capacity(level: Level) -> usize {
+    if level.0 == 0 {
+        STORED_CUT - 1
+    } else {
+        BUF_CAP
+    }
+}
 
 // --- Bit writer ------------------------------------------------------------
 
@@ -170,6 +182,18 @@ impl BitWriter {
     /// Bits written so far, modulo 8.
     const fn bit_phase(&self) -> u32 {
         self.n % 8
+    }
+
+    /// One stored block, whose bytes can span the pending window and new input.
+    fn stored(&mut self, first: &[u8], second: &[u8], last: bool) {
+        debug_assert!(u16::try_from(first.len() + second.len()).is_ok());
+        let len = (first.len() + second.len()) as u16;
+        self.write(u32::from(last), 3);
+        self.align();
+        self.out.extend_from_slice(&len.to_le_bytes());
+        self.out.extend_from_slice(&(!len).to_le_bytes());
+        self.out.extend_from_slice(first);
+        self.out.extend_from_slice(second);
     }
 }
 
@@ -346,10 +370,43 @@ fn dynamic_estimate(litlen: &[u32; LITLEN_SYMBOLS], dist: &[u32; DIST_SYMBOLS]) 
 
 // --- The encoder -----------------------------------------------------------
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stream {
+    Ready,
+    Writing,
+    Finished,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flush {
+    None,
+    Sync,
+    Finish,
+}
+
+/// An attempt to reuse an encoder before the current stream has finished.
+/// Structured inspection reports `deflate-unfinished-stream` with no fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnfinishedStream;
+
+impl fmt::Display for UnfinishedStream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("finish the current DEFLATE stream before reusing the encoder")
+    }
+}
+
+impl core::error::Error for UnfinishedStream {}
+
+impl thin_rust_error::StructuredError for UnfinishedStream {
+    fn visit<'error>(&'error self, visitor: &mut dyn thin_rust_error::ErrorVisitor<'error>) {
+        visitor.variant("deflate-unfinished-stream");
+    }
+}
+
 /// A DEFLATE encoder that takes its input in parts.
 ///
-/// Every method appends its output to a vector of the caller, which keeps what
-/// it holds. The encoder keeps back input and bits that it cannot place yet,
+/// Output appends to the caller's vector, preserving its earlier contents.
+/// The encoder keeps back input and bits that it cannot place yet,
 /// so call [`finish`](Self::finish) to end the stream. Dropping an encoder
 /// that has not finished leaves a truncated stream, which a decoder refuses.
 ///
@@ -371,7 +428,6 @@ fn dynamic_estimate(litlen: &[u32; LITLEN_SYMBOLS], dist: &[u32; DIST_SYMBOLS]) 
 pub struct Deflater {
     params: Params,
     win: Vec<u8>,
-    end: usize,
     pos: usize,
     /// Positions below this have been entered into the hash chains.
     inserted: usize,
@@ -398,46 +454,86 @@ pub struct Deflater {
     seg_pos: usize,
     writer: BitWriter,
     total_in: u64,
-    finished: bool,
+    stream: Stream,
 }
 
 impl fmt::Debug for Deflater {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Deflater")
             .field("total_in", &self.total_in)
-            .field("finished", &self.finished)
+            .field("finished", &(self.stream == Stream::Finished))
             .finish_non_exhaustive()
     }
 }
 
 impl Deflater {
-    /// An encoder at `level` that has taken no input. It allocates the heads
-    /// of its hash chains, 128 KiB, and the room for its first tokens and the
-    /// window; level 0 has no chains.
+    /// An encoder at `level` that has taken no input. Level zero allocates
+    /// only the buffer of pending bytes. The other levels allocate a window,
+    /// hash chains and room for the first 4,096 tokens.
     #[must_use]
     pub fn new(level: Level) -> Self {
-        let params = params(level.0);
+        let mut encoder = Self::for_slice(level);
+        if level == Level::NONE {
+            encoder.win = Vec::with_capacity(window_capacity(level));
+        }
+        encoder
+    }
+
+    /// A complete stored input can supply every byte directly.
+    pub(crate) fn for_slice(level: Level) -> Self {
+        let mut encoder = Self::empty(level);
+        if level != Level::NONE {
+            encoder.win = Vec::with_capacity(window_capacity(level));
+            encoder.head = vec![0; HASH_SIZE];
+            encoder.prev = Vec::with_capacity(WINDOW);
+            encoder.tokens = Vec::with_capacity(CHECK_INTERVAL);
+        }
+        encoder
+    }
+
+    /// An encoder with all its working storage reserved. No later operation
+    /// allocates except to grow the caller's output vector.
+    ///
+    /// # Errors
+    ///
+    /// The first failure to reserve a buffer.
+    pub fn try_new(level: Level) -> Result<Self, TryReserveError> {
+        let mut encoder = Self::empty(level);
+        encoder.win.try_reserve_exact(window_capacity(level))?;
+        if level != Level::NONE {
+            encoder.head.try_reserve_exact(HASH_SIZE)?;
+            encoder.head.resize(HASH_SIZE, 0);
+            encoder.prev.try_reserve_exact(WINDOW)?;
+            encoder.tokens.try_reserve_exact(MAX_BLOCK_TOKENS)?;
+        }
+        Ok(encoder)
+    }
+
+    /// The most heap space in bytes an encoder at `level` holds across its
+    /// buffers. This excludes the encoder itself and the caller's output.
+    #[must_use]
+    pub const fn max_live_heap_bytes(level: Level) -> usize {
+        let words = if level.0 == 0 {
+            0
+        } else {
+            HASH_SIZE + WINDOW + MAX_BLOCK_TOKENS
+        };
+        window_capacity(level) + words * size_of::<u32>()
+    }
+
+    fn empty(level: Level) -> Self {
         Self {
-            params,
-            win: Vec::with_capacity(BUF_CAP),
-            end: 0,
+            params: params(level.0),
+            win: Vec::new(),
             pos: 0,
             inserted: 0,
             base: FIRST_BASE,
-            head: if params.store_only {
-                Vec::new()
-            } else {
-                vec![0; HASH_SIZE]
-            },
-            prev: if params.store_only {
-                Vec::new()
-            } else {
-                Vec::with_capacity(WINDOW)
-            },
+            head: Vec::new(),
+            prev: Vec::new(),
             pending: None,
             block_start: 0,
             covered: 0,
-            tokens: Vec::with_capacity(CHECK_INTERVAL + 1),
+            tokens: Vec::new(),
             litlen_freq: [0; LITLEN_SYMBOLS],
             dist_freq: [0; DIST_SYMBOLS],
             seg_litlen: [0; LITLEN_SYMBOLS],
@@ -446,7 +542,42 @@ impl Deflater {
             seg_pos: 0,
             writer: BitWriter::default(),
             total_in: 0,
-            finished: false,
+            stream: Stream::Ready,
+        }
+    }
+
+    /// Starts a new raw stream at the same level after [`finish`](Self::finish).
+    /// Discards the match history and resets the byte count. All allocated
+    /// storage stays with the encoder.
+    ///
+    /// # Errors
+    ///
+    /// [`UnfinishedStream`] before `finish`, even for an empty stream.
+    /// The encoder stays unchanged on refusal.
+    pub fn restart(&mut self) -> Result<(), UnfinishedStream> {
+        if self.stream != Stream::Finished {
+            return Err(UnfinishedStream);
+        }
+        // finish drained the tokens and pending match, reset the frequencies
+        // and aligned the writer. Empty chain heads hide every old link.
+        self.win.clear();
+        self.pos = 0;
+        self.inserted = 0;
+        self.base = FIRST_BASE;
+        self.head.fill(0);
+        self.block_start = 0;
+        self.covered = 0;
+        self.seg_pos = 0;
+        self.total_in = 0;
+        self.stream = Stream::Ready;
+        Ok(())
+    }
+
+    pub(crate) fn begin_member(&mut self) -> Result<(), UnfinishedStream> {
+        if self.stream == Stream::Ready {
+            Ok(())
+        } else {
+            self.restart()
         }
     }
 
@@ -462,44 +593,23 @@ impl Deflater {
     /// # Panics
     ///
     /// When the stream has [finished](Self::finish).
-    pub fn write(&mut self, mut input: &[u8], out: &mut Vec<u8>) {
-        assert!(!self.finished, "write after finish");
-        // The output goes straight to the end of `out`.
-        mem::swap(out, &mut self.writer.out);
-        self.total_in += input.len() as u64;
-        while !input.is_empty() {
-            let n = input.len().min(BUF_CAP - self.end);
-            // Short streams initialize only the window and chain slots they
-            // can reach. Once grown, storage is reused across window slides.
-            if self.win.len() < self.end + n {
-                self.win.resize(self.end + n, 0);
-            }
-            let chain_len = (self.end + n).min(WINDOW);
-            if !self.params.store_only && self.prev.len() < chain_len {
-                self.prev.resize(chain_len, 0);
-            }
-            self.win[self.end..self.end + n].copy_from_slice(&input[..n]);
-            self.end += n;
-            input = &input[n..];
-            self.compress(false);
+    pub fn write(&mut self, input: &[u8], out: &mut Vec<u8>) {
+        assert!(self.stream != Stream::Finished, "write after finish");
+        if !input.is_empty() {
+            self.encode(input, Flush::None, out);
         }
-        mem::swap(out, &mut self.writer.out);
     }
 
     /// Ends the stream and appends the rest of the output to `out`. A second
     /// call does nothing.
     pub fn finish(&mut self, out: &mut Vec<u8>) {
-        mem::swap(out, &mut self.writer.out);
-        if !self.finished {
-            self.compress(true);
-            if let Some((len, dist)) = self.pending.take() {
-                self.emit_match(len, dist);
-            }
-            self.flush_block(self.tokens.len(), true);
-            self.writer.align();
-            self.finished = true;
+        if self.stream != Stream::Finished {
+            self.finish_with(&[], out);
         }
-        mem::swap(out, &mut self.writer.out);
+    }
+
+    pub(crate) fn finish_with(&mut self, input: &[u8], out: &mut Vec<u8>) {
+        self.encode(input, Flush::Finish, out);
     }
 
     /// Appends the output for all input taken so far, so that a decoder can
@@ -511,15 +621,68 @@ impl Deflater {
     ///
     /// When the stream has [finished](Self::finish).
     pub fn sync_flush(&mut self, out: &mut Vec<u8>) {
-        assert!(!self.finished, "flush after finish");
+        assert!(self.stream != Stream::Finished, "flush after finish");
+        self.encode(&[], Flush::Sync, out);
+    }
+
+    fn encode(&mut self, mut input: &[u8], flush: Flush, out: &mut Vec<u8>) {
+        // The output goes straight to the end of `out`.
         mem::swap(out, &mut self.writer.out);
-        self.compress(true);
-        if let Some((len, dist)) = self.pending.take() {
-            self.emit_match(len, dist);
+        self.stream = Stream::Writing;
+        self.total_in += input.len() as u64;
+        if self.params.store_only {
+            self.store(input, flush);
+        } else {
+            while !input.is_empty() {
+                let n = input.len().min(BUF_CAP - self.win.len());
+                self.win.extend_from_slice(&input[..n]);
+                let chain_len = self.win.len().min(WINDOW);
+                if self.prev.len() < chain_len {
+                    self.prev.resize(chain_len, 0);
+                }
+                input = &input[n..];
+                self.compress(false);
+            }
+            if flush != Flush::None {
+                self.compress(true);
+                if let Some((len, dist)) = self.pending.take() {
+                    self.emit_match(len, dist);
+                }
+                self.flush_block(self.tokens.len(), flush == Flush::Finish);
+            }
         }
-        self.flush_block(self.tokens.len(), false);
-        self.write_stored(self.block_start, 0, false);
+        match flush {
+            Flush::None => {}
+            Flush::Sync => self.writer.stored(&[], &[], false),
+            Flush::Finish => {
+                self.writer.align();
+                self.stream = Stream::Finished;
+            }
+        }
         mem::swap(out, &mut self.writer.out);
+    }
+
+    /// Level zero has no match history. Keep only bytes for which a block
+    /// boundary is still pending. A flush lifts the lookahead requirement.
+    fn store(&mut self, mut input: &[u8], flush: Flush) {
+        let cut = if flush == Flush::None {
+            STORED_CUT
+        } else {
+            MAX_BLOCK_TOKENS
+        };
+        while self.win.len() + input.len() >= cut {
+            let held = self.win.len().min(MAX_BLOCK_TOKENS);
+            let (direct, rest) = input.split_at(MAX_BLOCK_TOKENS - held);
+            self.writer.stored(&self.win[..held], direct, false);
+            self.win.drain(..held);
+            input = rest;
+        }
+        if flush == Flush::None {
+            self.win.extend_from_slice(input);
+        } else if flush == Flush::Finish || !self.win.is_empty() || !input.is_empty() {
+            self.writer.stored(&self.win, input, flush == Flush::Finish);
+            self.win.clear();
+        }
     }
 
     // --- Matching ----------------------------------------------------------
@@ -529,14 +692,10 @@ impl Deflater {
             if self.pos >= SLIDE_AT {
                 self.slide();
             }
-            if self.pos >= self.end || (!finishing && self.end - self.pos < MIN_LOOKAHEAD) {
+            if self.pos >= self.win.len()
+                || (!finishing && self.win.len() - self.pos < MIN_LOOKAHEAD)
+            {
                 return;
-            }
-            if self.params.store_only {
-                let byte = self.win[self.pos];
-                self.emit_literal(byte);
-                self.pos += 1;
-                continue;
             }
             let p = self.pos;
             if let Some((prev_len, prev_dist)) = self.pending {
@@ -585,11 +744,10 @@ impl Deflater {
     /// into the chains.
     #[inline(always)]
     fn insert_through(&mut self, limit: usize) {
-        let limit = limit.min((self.end + 1).saturating_sub(MIN_HASHED));
+        let limit = limit.min((self.win.len() + 1).saturating_sub(MIN_HASHED));
         if self.inserted >= limit {
             return;
         }
-        // Level 0 has no chains.
         let Some(head) = self.head.first_chunk_mut::<HASH_SIZE>() else {
             return;
         };
@@ -621,10 +779,10 @@ impl Deflater {
     /// `(length, distance)`, or `(0, 0)`; enters `p` into the chains.
     #[inline(always)]
     fn search(&mut self, p: usize, shorter_than_this: u32) -> (u32, u32) {
-        let Some(&window) = self.win[p..self.end].first_chunk() else {
+        let Some(&window) = self.win[p..].first_chunk() else {
             return (0, 0);
         };
-        let max = MAX_MATCH.min(self.end - p);
+        let max = MAX_MATCH.min(self.win.len() - p);
         // Positions before `p` a lazy step skipped are entered first.
         if self.inserted < p {
             self.insert_through(p);
@@ -692,8 +850,8 @@ impl Deflater {
         if self.block_start < WINDOW {
             self.flush_block(self.tokens.len(), false);
         }
-        self.win.copy_within(WINDOW..self.end, 0);
-        self.end -= WINDOW;
+        self.win.copy_within(WINDOW.., 0);
+        self.win.truncate(self.win.len() - WINDOW);
         self.pos -= WINDOW;
         self.block_start -= WINDOW;
         self.covered -= WINDOW;
@@ -720,17 +878,14 @@ impl Deflater {
 
     #[inline(always)]
     fn emit_literal(&mut self, byte: u8) {
-        self.tokens.push(u32::from(byte));
         self.litlen_freq[usize::from(byte)] += 1;
         self.seg_litlen[usize::from(byte)] += 1;
         self.covered += 1;
-        self.after_token();
+        self.push_token(u32::from(byte));
     }
 
     #[inline(always)]
     fn emit_match(&mut self, len: u32, dist: u32) {
-        self.tokens
-            .push(MATCH_FLAG | ((len - 3) << 16) | (dist - 1));
         let lsym = 257 + usize::from(LENGTH_CODE[len as usize - 3]);
         let dsym = distance_code(dist);
         self.litlen_freq[lsym] += 1;
@@ -738,11 +893,17 @@ impl Deflater {
         self.dist_freq[dsym] += 1;
         self.seg_dist[dsym] += 1;
         self.covered += len as usize;
-        self.after_token();
+        self.push_token(MATCH_FLAG | ((len - 3) << 16) | (dist - 1));
     }
 
     #[inline(always)]
-    fn after_token(&mut self) {
+    fn push_token(&mut self, token: u32) {
+        // Double only when another token arrives. The last doubling reaches
+        // MAX_BLOCK_TOKENS, at which point a block is always emitted.
+        if self.tokens.len() == self.tokens.capacity() {
+            self.tokens.reserve_exact(self.tokens.len());
+        }
+        self.tokens.push(token);
         if self.tokens.len() - self.seg_token >= CHECK_INTERVAL {
             self.check_block_split();
         }
@@ -756,7 +917,7 @@ impl Deflater {
             self.flush_block(n, false);
             return;
         }
-        if self.seg_token > 0 && !self.params.store_only {
+        if self.seg_token > 0 {
             let mut before_lit = self.litlen_freq;
             let mut before_dist = self.dist_freq;
             for (b, s) in before_lit.iter_mut().zip(&self.seg_litlen) {
@@ -812,7 +973,7 @@ impl Deflater {
         let stored_bits = self.stored_bits(raw_len);
         let bfinal = u32::from(final_block);
 
-        if self.params.store_only || (stored_bits < dynamic_bits && stored_bits < fixed_bits) {
+        if stored_bits < dynamic_bits && stored_bits < fixed_bits {
             self.write_stored(self.block_start, raw_len, final_block);
         } else if dynamic_bits <= fixed_bits {
             self.writer.write(bfinal | (2 << 1), 3);
@@ -862,14 +1023,11 @@ impl Deflater {
         loop {
             let n = (len - offset).min(65_535);
             let last = offset + n == len;
-            self.writer.write(u32::from(final_block && last), 3);
-            self.writer.align();
-            let n16 = n as u16;
-            self.writer.out.extend_from_slice(&n16.to_le_bytes());
-            self.writer.out.extend_from_slice(&(!n16).to_le_bytes());
-            self.writer
-                .out
-                .extend_from_slice(&self.win[start + offset..start + offset + n]);
+            self.writer.stored(
+                &self.win[start + offset..start + offset + n],
+                &[],
+                final_block && last,
+            );
             offset += n;
             if last {
                 break;
@@ -932,10 +1090,52 @@ impl Deflater {
     }
 }
 
+/// An upper bound in bytes on one raw stream of `input_len` bytes at any
+/// level, or `None` if the bound exceeds `usize`. The bound includes the
+/// final block. It applies only without [`Deflater::sync_flush`].
+#[must_use]
+pub const fn compress_bound(input_len: usize) -> Option<usize> {
+    // Every nonfinal cut spans at least CHECK_INTERVAL input bytes. Even
+    // a window slide cuts only when it would discard part of the block,
+    // which then spans at least WINDOW bytes. A coded block costs at most
+    // the stored alternative. Each stored piece adds at most 42 bits (three
+    // header bits, up to seven pad bits and two lengths of sixteen bits).
+    // Both divisors exceed twelve, so the overhead fits in usize.
+    let pieces = 1 + input_len / CHECK_INTERVAL + input_len / 65_535;
+    input_len.checked_add(6 * pieces)
+}
+
+/// Reserves space after the current contents of `out` for the entire raw
+/// stream covered by [`compress_bound`]. The contents remain unchanged.
+///
+/// # Errors
+///
+/// [`TryReserveError`] if the bound or the new capacity is too large, or
+/// allocation fails.
+pub fn try_reserve(out: &mut Vec<u8>, input_len: usize) -> Result<(), TryReserveError> {
+    reserve(out, compress_bound(input_len))
+}
+
+pub(crate) fn reserve(out: &mut Vec<u8>, bound: Option<usize>) -> Result<(), TryReserveError> {
+    // Even an empty Vec<u8> cannot hold usize::MAX bytes. Let Vec report
+    // its capacity overflow for an unrepresentable bound too.
+    out.try_reserve_exact(bound.unwrap_or(usize::MAX))
+}
+
+/// Stored output has a known length. Limit the first allocation for other
+/// levels because a large input may compress to very few bytes.
+pub(crate) fn output_capacity(len: usize, level: Level, framing: usize) -> usize {
+    if level == Level::NONE {
+        len + 5 * (1 + len / MAX_BLOCK_TOKENS) + framing
+    } else {
+        (len / 2 + 64).min(64 * 1024 + 64)
+    }
+}
+
 /// `data` as one raw DEFLATE stream at `level`.
 ///
-/// It allocates the result, which grows as needed, and the buffers of a
-/// [`Deflater`] while it runs.
+/// At level zero the only allocation is the result. Other levels allocate
+/// the buffers of a [`Deflater`] and grow the result as needed.
 ///
 /// ```
 /// use thin_rust_deflate::{Level, deflate, inflate};
@@ -946,10 +1146,8 @@ impl Deflater {
 /// ```
 #[must_use]
 pub fn compress(data: &[u8], level: Level) -> Vec<u8> {
-    let mut deflater = Deflater::new(level);
-    let mut out = Vec::with_capacity((data.len() / 2 + 64).min(64 * 1024 + 64));
-    deflater.write(data, &mut out);
-    deflater.finish(&mut out);
+    let mut out = Vec::with_capacity(output_capacity(data.len(), level, 0));
+    Deflater::for_slice(level).finish_with(data, &mut out);
     out
 }
 

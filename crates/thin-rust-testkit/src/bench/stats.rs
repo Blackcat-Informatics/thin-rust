@@ -69,7 +69,8 @@ impl Outliers {
 /// `values` sorted ascending by the IEEE 754 total order.
 pub fn sorted(values: &[f64]) -> Vec<f64> {
     let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
+    // Equal values in the total order have identical bits.
+    sorted.sort_unstable_by(f64::total_cmp);
     sorted
 }
 
@@ -102,21 +103,41 @@ pub fn median(values: &[f64]) -> f64 {
 /// The median absolute deviation of `values` from `center` (unscaled).
 #[must_use]
 pub fn median_absolute_deviation(values: &[f64], center: f64) -> f64 {
-    let deviations: Vec<f64> = values.iter().map(|value| (value - center).abs()).collect();
-    median(&deviations)
+    deviation_median(&mut values.to_vec(), center)
+}
+
+fn deviation_median(values: &mut [f64], center: f64) -> f64 {
+    for value in &mut *values {
+        *value = (*value - center).abs();
+    }
+    values.sort_unstable_by(f64::total_cmp);
+    quantile(values, 0.5)
+}
+
+/// Preserves sample order for resampling. Only the scratch copy is sorted
+/// and then overwritten with absolute deviations.
+pub(super) fn summarize(values: &[f64]) -> (f64, f64, Outliers) {
+    let mut scratch = sorted(values);
+    let median = quantile(&scratch, 0.5);
+    let outliers = classify_sorted(&scratch);
+    let mad = deviation_median(&mut scratch, median);
+    (median, mad, outliers)
 }
 
 /// Tukey's fences over `values`, in any order.
 #[must_use]
 pub fn classify_outliers(values: &[f64]) -> Outliers {
-    let sorted = sorted(values);
-    let q1 = quantile(&sorted, 0.25);
-    let q3 = quantile(&sorted, 0.75);
+    classify_sorted(&sorted(values))
+}
+
+fn classify_sorted(sorted: &[f64]) -> Outliers {
+    let q1 = quantile(sorted, 0.25);
+    let q3 = quantile(sorted, 0.75);
     let iqr = q3 - q1;
     let (low_severe, low_mild) = (iqr.mul_add(-3.0, q1), iqr.mul_add(-1.5, q1));
     let (high_mild, high_severe) = (iqr.mul_add(1.5, q3), iqr.mul_add(3.0, q3));
     let mut outliers = Outliers::default();
-    for &value in &sorted {
+    for &value in sorted {
         if value < low_severe {
             outliers.low_severe += 1;
         } else if value < low_mild {
@@ -153,7 +174,7 @@ fn resample(values: &[f64], buffer: &mut [f64], rng: &mut Xoshiro256) {
 
 /// The percentile interval at `confidence` over the bootstrap statistics.
 fn percentile_interval(mut statistics: Vec<f64>, confidence: f64) -> Interval {
-    statistics.sort_by(f64::total_cmp);
+    statistics.sort_unstable_by(f64::total_cmp);
     let tail = (1.0 - confidence) / 2.0;
     Interval {
         low: quantile(&statistics, tail),

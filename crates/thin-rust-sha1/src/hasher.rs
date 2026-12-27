@@ -9,7 +9,28 @@ use thin_rust_block::BlockBuffer;
 
 use crate::backend::Sha1Backend;
 use crate::kernel::{self, Blocks};
-use crate::portable::{self, INITIAL};
+use crate::portable::INITIAL;
+
+/// A batch needs more digest slots than the destination provides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutputTooShort {
+    /// Number of messages in the batch.
+    pub needed: usize,
+    /// Number of digest slots in the destination.
+    pub available: usize,
+}
+
+impl fmt::Display for OutputTooShort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "SHA-1 needs {} digest slots, got {}",
+            self.needed, self.available
+        )
+    }
+}
+
+impl core::error::Error for OutputTooShort {}
 
 /// A streaming SHA-1 hasher.
 ///
@@ -53,7 +74,7 @@ impl Sha1 {
     /// A hasher with nothing absorbed, on [`Sha1Backend::selected`].
     #[must_use]
     pub fn new() -> Self {
-        Self::on(kernel::blocks(Sha1Backend::selected()).unwrap_or(portable::compress))
+        Self::on(Sha1Backend::resolve().1)
     }
 
     /// A hasher on the named path. `None` when this build and processor cannot
@@ -93,6 +114,38 @@ impl Sha1 {
         })
     }
 
+    /// Hashes independent messages in order with one execution path. Writes
+    /// one digest per message and leaves any spare slots untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OutputTooShort`] before writing any digest when `out` has
+    /// fewer slots than `messages` has slices.
+    pub fn digest_many_into(
+        messages: &[&[u8]],
+        out: &mut [[u8; Self::OUTPUT_LEN]],
+    ) -> Result<(), OutputTooShort> {
+        Self::new().write_many(messages, out)
+    }
+
+    fn write_many(
+        mut self,
+        messages: &[&[u8]],
+        out: &mut [[u8; Self::OUTPUT_LEN]],
+    ) -> Result<(), OutputTooShort> {
+        if out.len() < messages.len() {
+            return Err(OutputTooShort {
+                needed: messages.len(),
+                available: out.len(),
+            });
+        }
+        for (message, slot) in messages.iter().zip(out) {
+            self.update(message);
+            *slot = self.finalize_reset();
+        }
+        Ok(())
+    }
+
     /// Absorbs the next bytes of the message.
     pub fn update(&mut self, data: &[u8]) {
         self.bytes = self.bytes.wrapping_add(data.len() as u64);
@@ -110,15 +163,20 @@ impl Sha1 {
     /// starts anew on the same path.
     pub fn finalize_reset(&mut self) -> [u8; Self::OUTPUT_LEN] {
         let digest = self.finish();
-        self.reset();
+        // BlockBuffer::finish has already cleared the block.
+        self.restart();
         digest
     }
 
     /// Discards everything absorbed and returns to the initial state. The
     /// hasher keeps its execution path.
     pub fn reset(&mut self) {
-        self.state = INITIAL;
         self.buffer.clear();
+        self.restart();
+    }
+
+    fn restart(&mut self) {
+        self.state = INITIAL;
         self.bytes = 0;
     }
 
@@ -133,6 +191,23 @@ impl Sha1 {
             *bytes = word.to_be_bytes();
         }
         out
+    }
+}
+
+impl Sha1Backend {
+    /// [`Sha1::digest_many_into`] on this path. Returns `None` without
+    /// writing to `out` if this build and processor cannot run it.
+    ///
+    /// # Errors
+    ///
+    /// An available path returns [`OutputTooShort`] if the batch does
+    /// not fit. No digest is written then.
+    pub fn digest_many_into(
+        self,
+        messages: &[&[u8]],
+        out: &mut [[u8; Sha1::OUTPUT_LEN]],
+    ) -> Option<Result<(), OutputTooShort>> {
+        Sha1::with_backend(self).map(|hasher| hasher.write_many(messages, out))
     }
 }
 
