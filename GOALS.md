@@ -74,7 +74,9 @@ tests, benchmarks and executable examples. License documentation under
 Verify the right to make the full offer for every contribution and every
 generated output. Check the files and dependencies that actually ship.
 Keep separately licensed data and derived tables outside the base crates.
-A release with incomplete provenance or an additional licensing obligation
+The one exception is the [tables generated from Unicode data](LICENSING.md#generated-tables-from-unicode-data)
+in the crates that the policy names.
+A release with incomplete provenance or another licensing obligation
 fails verification.
 
 ### Thin by construction

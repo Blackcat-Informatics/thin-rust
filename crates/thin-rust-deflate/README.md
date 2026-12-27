@@ -15,7 +15,7 @@ targets that have `core` and `alloc` only. It contains no unsafe code.
 
 ```toml
 [dependencies]
-thin-rust-deflate = "0.1.1"
+thin-rust-deflate = "0.1.2"
 ```
 
 ## Example
@@ -62,11 +62,13 @@ assert_eq!(text, "line\n");
 | Bound the output and reserve room | `gzip::compress_bound`, `gzip::try_reserve` | `deflate::compress_bound`, `deflate::try_reserve` |
 | Decompress a slice | `gzip::decompress`, `gzip::decompress_with_limit` | `inflate::decompress`, `inflate::decompress_with_limit`, `inflate::decompress_into` |
 | Decompress in parts | `GzipDecoder`, `GzipReader` | `Inflater` |
+| Decide about each member | `GzipDecoder::feed_member` | |
 
 The crate does not provide the zlib container of
 [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), which has another header
-and an Adler-32 checksum. It has no preset dictionary and does not return the
-name, time or comment of a gzip header.
+and an Adler-32 checksum. It has no preset dictionary. It reports whether a
+gzip header has an extra field, a name, a comment or a time, and does not
+return their contents.
 
 `common_prefix_len` gives the length of the common prefix of two slices. The
 encoder measures a match with it, and it serves alone for sorted keys.
@@ -86,7 +88,7 @@ encoder measures a match with it, and it serves alone for sorted keys.
   entries for each byte of input. A test counts it. So the time stays in
   proportion to the length of the input.
 - One `GzipDecoder` reads one file. Call `reset` before the next one, after
-  success as after a refusal. It keeps the buffers and the limit.
+  success as after a refusal. It keeps the buffers and the limits.
 - Decoded bytes arrive before the checksum that covers them. Trust them only
   when the decoder has finished without an error.
 
@@ -103,10 +105,67 @@ field is `offset`. With the `std` feature it converts to `std::io::Error`.
 | A gzip header | `NotGzip`, `UnsupportedMethod`, `ReservedFlags`, `HeaderCrcMismatch` |
 | A gzip trailer | `CrcMismatch`, `SizeMismatch` |
 | The end | `Truncated`, `Empty`, `TrailingData`, `TrailingGarbage` |
-| The limit of the caller | `LimitExceeded` |
+| A limit of the caller | `LimitExceeded`, `ExtraLimitExceeded`, `NameLimitExceeded`, `CommentLimitExceeded` |
 
 An incomplete code is accepted when the data never uses a missing pattern. A
 later version can add kinds, so a `match` needs a wildcard arm.
+
+### One member at a time
+
+`GzipDecoder::feed` goes on from one member into the next.
+`GzipDecoder::feed_member` decodes the same bytes and also stops twice for each
+member, so that the caller can decide what to do with it. `feed_member_to_vec`
+does this for a vector.
+
+| Status | When | What the next call does |
+| --- | --- | --- |
+| `MemberStatus::Header` | The header has ended and passed its checks. Nothing of the content is decoded. | Decodes the content |
+| `MemberStatus::End` | The trailer has passed its checks. All output of the member is given. | Reads the header of another member |
+
+`MemberProgress::consumed` says how much of the input the call took. At a stop
+it ends with the header or the trailer, and no later byte was taken. The stops
+are the same however the input is divided. Calls to `feed` and `feed_member`
+can take turns on one decoder.
+
+`MemberHeader` says whether the header has an extra field, a name, a comment
+and a modification time other than zero. The decoder skips the fields and
+stores none of them. A new decoder accepts them at any length.
+`set_extra_limit`, `set_name_limit` and `set_comment_limit` each bound one
+field in bytes, without the length before an extra field or the zero byte after
+a text. A length at the limit is accepted. A longer field is refused as soon as
+the limit is passed.
+
+This caller accepts exactly one member, and none with a name or a comment.
+
+```rust
+use thin_rust_deflate::{GzipDecoder, Level, MemberStatus, gzip};
+
+fn only_member(file: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let mut decoder = GzipDecoder::new();
+    decoder.set_limit(1 << 20);
+    decoder.set_extra_limit(64);
+    let (mut out, mut taken) = (Vec::new(), 0);
+    loop {
+        let progress = decoder.feed_member_to_vec(&file[taken..], &mut out)?;
+        taken += progress.consumed;
+        match progress.status {
+            MemberStatus::Header(header) if header.has_name() || header.has_comment() => {
+                return Err("a name or a comment".into());
+            }
+            MemberStatus::Header(_) | MemberStatus::OutputFull => {}
+            MemberStatus::End if taken < file.len() => return Err("more than one member".into()),
+            MemberStatus::End | MemberStatus::NeedsInput => break,
+        }
+    }
+    decoder.finish()?;
+    Ok(out)
+}
+
+let one = gzip::compress(b"one", Level::DEFAULT);
+assert_eq!(only_member(&one)?, b"one");
+assert!(only_member(&[one.as_slice(), &one].concat()).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Encoding
 
@@ -150,8 +209,8 @@ allocation failure as `TryReserveError`.
 
 | Form | Dependency line | Holds |
 | --- | --- | --- |
-| Default | `thin-rust-deflate = "0.1.1"` | Everything |
-| `core` and `alloc` | `thin-rust-deflate = { version = "0.1.1", default-features = false }` | Everything but the items below |
+| Default | `thin-rust-deflate = "0.1.2"` | Everything |
+| `core` and `alloc` | `thin-rust-deflate = { version = "0.1.2", default-features = false }` | Everything but the items below |
 
 The feature adds `GzipReader`, `GzipWriter` and the conversion to
 `std::io::Error`. With it, the checksum asks the processor which instructions

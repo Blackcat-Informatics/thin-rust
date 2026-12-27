@@ -6,12 +6,14 @@
 ## Repository materials
 
 The [EntailKit repository at the source revision](https://github.com/Blackcat-Informatics/entailkit/tree/2839f1a72f058d92fe35dac70a61b7a77ef9fc03)
-supplies the project conventions and materials below. © 2026 Blackcat
+supplies the project conventions and the materials below, unless a row names another
+source. © 2026 Blackcat
 Informatics® Inc.
 
 | Material | Origin and use |
 | --- | --- |
 | License texts | `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSE-MULAN` and `LICENSES/CC-BY-4.0.txt` are unchanged. Each text states its own terms. |
+| Unicode license text | `LICENSES/Unicode-3.0.txt` is the [text that Unicode, Inc. publishes](https://www.unicode.org/license.txt), unchanged. It states its own terms. |
 | Community and documentation files | The reporting policy, code of conduct, citation, contributor and licensing guides, issue and pull request templates, branding and release guidance adapt the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) originals for a family of independent crates. The security contact and public key are unchanged. |
 | Project configuration | The checks, tool versions, action revisions and release controls follow EntailKit's conventions. The [code terms](LICENSING.md#code) apply to the thin-rust tools and workflows. |
 | Generated records | Cargo produces `Cargo.lock`. Census produces `helpers-ledger.ttl` and `census-debt.ttl` from this workspace. These records support repository checks. |

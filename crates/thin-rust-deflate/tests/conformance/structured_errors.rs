@@ -3,8 +3,8 @@
 
 //! The codes and fields that structured inspection reports.
 
-use crate::support::Bits;
-use thin_rust_deflate::{Error, Level, deflate, gzip, inflate};
+use crate::support::{Bits, SetLimit};
+use thin_rust_deflate::{Error, GzipDecoder, Level, deflate, gzip, inflate};
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError as _};
 
 /// The code and the scalar fields of one visited value, in order.
@@ -86,6 +86,40 @@ fn a_refusal_reports_its_code_fields_and_offset() {
         &[("method", "7"), ("offset", "2 bytes")],
         "gzip compression method 7 is not deflate (8) at input byte 2",
     );
+    // An extra field, a name and a comment of one byte each.
+    let header = b"\x1f\x8b\x08\x1c\0\0\0\0\0\xff\x01\0xn\0c\0";
+    let limits: [(SetLimit, _, _, _); 3] = [
+        (
+            GzipDecoder::set_extra_limit,
+            "gzip-extra-limit-exceeded",
+            "10 bytes",
+            "gzip extra field exceeds the 0-byte limit at input byte 10",
+        ),
+        (
+            GzipDecoder::set_name_limit,
+            "gzip-name-limit-exceeded",
+            "13 bytes",
+            "gzip name exceeds the 0-byte limit at input byte 13",
+        ),
+        (
+            GzipDecoder::set_comment_limit,
+            "gzip-comment-limit-exceeded",
+            "15 bytes",
+            "gzip comment exceeds the 0-byte limit at input byte 15",
+        ),
+    ];
+    for (set, code, offset, shown) in limits {
+        let mut decoder = GzipDecoder::new();
+        set(&mut decoder, 0);
+        let mut out = Vec::new();
+        let refused = decoder.feed_to_vec(header, &mut out).map(|_| out);
+        check(
+            &refused,
+            code,
+            &[("limit", "0 bytes"), ("offset", offset)],
+            shown,
+        );
+    }
 }
 
 /// A record field names the alphabet of a code.

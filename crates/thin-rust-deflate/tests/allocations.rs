@@ -9,8 +9,8 @@ use std::hint::black_box;
 
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
 use thin_rust_deflate::{
-    Deflater, ErrorKind, GzipDecoder, Inflater, Level, Status, common_prefix_len, deflate, gzip,
-    inflate,
+    Deflater, ErrorKind, GzipDecoder, Inflater, Level, MemberStatus, Status, common_prefix_len,
+    deflate, gzip, inflate,
 };
 
 #[global_allocator]
@@ -126,6 +126,29 @@ fn a_decoder_keeps_what_it_allocates_for_the_next_member() {
     assert!(accepted);
     assert_eq!((out == data, decoder.members()), (true, 1));
     assert_eq!(next.allocations, 0, "{next:?}");
+
+    // One member at a time, with a name that is counted and not kept.
+    let mut named = framed.clone();
+    named[3] = 1 << 3;
+    named.splice(10..10, [b'n'; 3000].into_iter().chain([0]));
+    out.clear();
+    let mut stops = [None; 2];
+    let stepped = cost(|| {
+        decoder.reset();
+        decoder.set_name_limit(3000);
+        let mut taken = 0;
+        for stop in &mut stops {
+            let progress = decoder.feed_member_to_vec(&named[taken..], &mut out).ok();
+            taken += progress.map_or(0, |progress| progress.consumed);
+            *stop = progress.map(|progress| progress.status);
+        }
+        decoder.set_name_limit(2999);
+        accepted = decoder.feed_member(&named, &mut []).is_ok();
+    });
+    assert!(matches!(stops[0], Some(MemberStatus::Header(header)) if header.has_name()));
+    assert_eq!(stops[1], Some(MemberStatus::End));
+    assert_eq!((out == data, accepted), (true, false));
+    assert_eq!(stepped.allocations, 0, "{stepped:?}");
 }
 
 #[test]

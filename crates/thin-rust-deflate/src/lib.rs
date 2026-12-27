@@ -11,6 +11,7 @@
 //! | reserve before encoding | [`Deflater::try_new`], [`gzip::try_reserve`], [`deflate::try_reserve`] |
 //! | decompress a slice | [`gzip::decompress_with_limit`], [`inflate::decompress_with_limit`], [`inflate::decompress_into`] |
 //! | decompress in parts | [`GzipDecoder`], [`Inflater`], `GzipReader` |
+//! | decide about each gzip member | [`GzipDecoder::feed_member`], [`MemberHeader`] |
 //! | length of a common prefix | [`common_prefix_len`] |
 //!
 //! ```
@@ -36,13 +37,16 @@
 //! One core serves a reader, a call for a whole slice and a stream callback in
 //! WebAssembly. Every gzip member is decoded and checked, its CRC-32 and its
 //! length modulo 2^32. Bytes after the last member that do not begin another
-//! one are refused.
+//! one are refused. [`GzipDecoder::feed_member`] stops after the header of each
+//! member and after its trailer, so that the caller decides whether to go on.
 //!
 //! A refusal is an [`Error`] with its [`ErrorKind`] and the offset in the
 //! input. A limit on the decoded bytes refuses the first byte past it. Set one
 //! for input that you do not trust: a stream can expand to about a thousand
 //! times its size. Blocks without output cost time in proportion to the length
-//! of the input, which the caller bounds.
+//! of the input, which the caller bounds. The optional fields of a gzip header
+//! are skipped and never stored, and each has a limit of its own, which a new
+//! decoder leaves open.
 //!
 //! # Encoding
 //!
@@ -121,7 +125,7 @@ mod tables;
 
 pub use deflate::{Deflater, Level, UnfinishedStream};
 pub use error::{Alphabet, Error, ErrorKind};
-pub use gzip::GzipDecoder;
+pub use gzip::{GzipDecoder, MemberHeader, MemberProgress, MemberStatus};
 pub use inflate::{Inflater, Progress, Status};
 pub use prefix::common_prefix_len;
 #[cfg(feature = "std")]

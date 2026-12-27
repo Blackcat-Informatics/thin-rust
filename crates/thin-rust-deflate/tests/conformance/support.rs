@@ -8,7 +8,10 @@
 )]
 
 use thin_rust_crc32::Crc32;
-use thin_rust_deflate::{Error, Inflater, Status, inflate};
+use thin_rust_deflate::{Error, GzipDecoder, Inflater, Status, inflate};
+
+/// A method that sets one limit of a decoder.
+pub(crate) type SetLimit = fn(&mut GzipDecoder, u64);
 
 /// A 64-bit linear congruential generator, read from its top bits.
 pub(crate) struct Random(u64);

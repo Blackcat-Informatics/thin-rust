@@ -10,11 +10,22 @@ from pathlib import Path
 
 CODE = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 DOCS = "CC-BY-4.0"
+TABLES = f"({CODE}) AND Unicode-3.0"
+# The crates that carry tables generated from Unicode data, each with the files
+# that hold them. Only these crates offer the terms of TABLES, and only these
+# files carry them in their header.
+UNICODE_TABLES = {
+    "thin-rust-regex": ("src/blocks.rs", "src/unicode/tables.rs"),
+}
+# The folder of the data files, which no crate archive holds.
+DATA = "tools/unicode"
+UNICODE_TEXT = "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
 LICENSES = {
     "LICENSE-APACHE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "LICENSE-MIT": "958c0e61f0ccde102a636644133533b4c76c939765acdbb790791f68546000f3",
     "LICENSE-MULAN": "eb7a1d713eb919b146787629e22e4c975cb701f529a65d4d7e0fcd417558bf1c",
     "LICENSES/CC-BY-4.0.txt": "d557539df68e771cc1eedcc91d13f70fca930e508d11eedcafa4b15db49e3744",
+    "LICENSES/Unicode-3.0.txt": UNICODE_TEXT,
 }
 
 
@@ -41,6 +52,32 @@ TEXTS = {
 }
 
 
+def package_license(name):
+    """Give the license expression that a crate declares."""
+    return TABLES if name in UNICODE_TABLES else CODE
+
+
+def package_texts(name):
+    """Give the license texts that a crate ships, each with its digest."""
+    return TEXTS | ({"LICENSE-UNICODE": UNICODE_TEXT} if name in UNICODE_TABLES else {})
+
+
+def source_license(name, path):
+    """Give the license expression in the header of a source file of a crate."""
+    return TABLES if path in UNICODE_TABLES.get(name, ()) else CODE
+
+
+def digests(path, what, value):
+    """Require an object that maps each name to a SHA-256 digest."""
+    require(isinstance(value, dict), f"{path}: missing {what} checksums")
+    for name, digest in value.items():
+        require(
+            isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest),
+            f"{path}: expected a reviewed SHA-256 checksum for {name}",
+        )
+    return value
+
+
 def inventory(path, pkg, *, checkout=False):
     require(path.is_file(), f"{path}: missing reviewed provenance inventory")
     try:
@@ -51,7 +88,7 @@ def inventory(path, pkg, *, checkout=False):
     require(
         record.get("crate") == pkg["name"]
         and record.get("version") == pkg["version"]
-        and record.get("license") == CODE,
+        and record.get("license") == package_license(pkg["name"]),
         f"{path}: wrong package, version or license",
     )
     for key in ("origin", "review"):
@@ -70,11 +107,7 @@ def inventory(path, pkg, *, checkout=False):
         f"{path}: unshipped files must be separate from packaged files",
     )
     sources = files | local
-    for name, digest in sources.items():
-        require(
-            isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest),
-            f"{path}: expected a reviewed SHA-256 checksum for {name}",
-        )
+    digests(path, "source", sources)
     generated = record.get("generated")
     require(isinstance(generated, dict), f"{path}: missing generated input records")
     for item, inputs in generated.items():
@@ -82,13 +115,14 @@ def inventory(path, pkg, *, checkout=False):
             item in sources and isinstance(inputs, str) and inputs.strip(),
             f"{item}: generated file needs a reviewed input record",
         )
-    dependencies = record.get("dependencies")
-    require(isinstance(dependencies, dict), f"{path}: missing dependency checksums")
-    for name, digest in dependencies.items():
-        require(
-            isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest),
-            f"{name}: expected a reviewed SHA-256 checksum",
-        )
+    tables = UNICODE_TABLES.get(pkg["name"], ())
+    require(
+        bool(digests(path, "data", record.get("data", {}))) == bool(tables)
+        and generated.keys() >= set(tables),
+        f"{path}: a crate with Unicode tables, and no other, records its data files"
+        " and generated tables",
+    )
+    dependencies = digests(path, "dependency", record.get("dependencies"))
     return (sources if checkout else files), dependencies
 
 
@@ -98,10 +132,11 @@ def verify_sources(pkg, paths, *, records=Path("provenance")):
     root = Path(pkg["manifest_path"]).parent
     record = records / f"{name}.json"
     reviewed, _ = inventory(record, pkg, checkout=True)
+    texts = package_texts(name)
     actual = {}
     for path in paths:
         relative = path.relative_to(root).as_posix()
-        if relative in TEXTS:
+        if relative in texts:
             continue
         require(
             not path.is_symlink() and path.is_file(),
@@ -110,7 +145,7 @@ def verify_sources(pkg, paths, *, records=Path("provenance")):
         key = "Cargo.toml.orig" if relative == "Cargo.toml" else relative
         require(relative != "Cargo.toml.orig", f"{path}: reserved by Cargo")
         actual[key] = hashlib.sha256(path.read_bytes()).hexdigest()
-    for license_name, digest in TEXTS.items():
+    for license_name, digest in texts.items():
         path = root / license_name
         require(
             path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest,
@@ -122,3 +157,35 @@ def verify_sources(pkg, paths, *, records=Path("provenance")):
         if actual.get(key) != reviewed.get(key)
     )
     require(not changed, f"{record}: missing, stale or unreviewed source: {changed}")
+
+
+def verify_data(root, files=None):
+    """Match every tracked data file to the inventories and return their paths.
+
+    `files` names the files of the checkout that Git does not ignore. Without it every
+    file below the data directory counts, as in a snapshot of the index.
+    """
+    recorded = {}
+    for record in sorted((root / "provenance").glob("*.json")):
+        for name, digest in json.loads(record.read_bytes()).get("data", {}).items():
+            require(
+                name.startswith(f"{DATA}/") and ".." not in name.split("/"),
+                f"{record}: {name} is not in {DATA}",
+            )
+            path = root / name
+            require(
+                path.is_file()
+                and not path.is_symlink()
+                and hashlib.sha256(path.read_bytes()).hexdigest() == digest,
+                f"{record}: {name} is missing or differs from its digest",
+            )
+            recorded[name] = digest
+    found = (root / DATA).rglob("*") if files is None else files
+    tracked = {
+        path.relative_to(root).as_posix()
+        for path in found
+        if path.is_relative_to(root / DATA) and path.is_file()
+    }
+    unknown = sorted(tracked - recorded.keys())
+    require(not unknown, f"{DATA}: no inventory records {unknown}")
+    return recorded.keys()

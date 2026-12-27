@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-deflate"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-crc32",
@@ -130,6 +130,16 @@ dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
  "thin-rust-frame",
+ "thin-rust-hex",
+ "thin-rust-testkit",
+]
+
+[[package]]
+name = "thin-rust-regex"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
  "thin-rust-hex",
  "thin-rust-testkit",
 ]

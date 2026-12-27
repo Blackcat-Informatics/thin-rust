@@ -34,7 +34,8 @@ Identify executable examples separately from the surrounding prose.
    `crates/`. Record the donor repository, revision and paths in the crate's
    [inventory](docs/releases.md#prepare-the-package). Fit the workspace
    lints, the minimum Rust version and WebAssembly. Keep separately licensed
-   data out of the crate.
+   data out of the crate, except for
+   [tables from Unicode data](LICENSING.md#generated-tables-from-unicode-data).
 3. **Qualify with the consumers.** Each consumer switches on a branch that
    names thin-rust by an exact Git revision, deletes its local copy and
    runs its own behavior and resource checks.
@@ -92,7 +93,9 @@ Unicode properties, character mappings, HTML entities and word alphabets
 can carry independent obligations even when the code reading them is original.
 Keep external data, derived tables and their notices in separately distributed
 data products outside the base crates. A generator preserves the obligations
-of its inputs.
+of its inputs. A crate that the policy names may carry
+[tables generated from Unicode data](LICENSING.md#generated-tables-from-unicode-data)
+with their terms.
 
 Provide typed, borrowed table views. The consumer supplies a versioned data
 set and pins its identity. Validate the version, bounds and required coverage

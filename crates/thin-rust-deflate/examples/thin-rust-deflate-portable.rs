@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Pack a message, read it back in small pieces under a limit, and find where a
-//! damaged copy goes wrong.
+//! Pack a message, read it back in small pieces under a limit, stop at the end
+//! of a member, and find where a damaged copy goes wrong.
 
 #![forbid(unsafe_code)]
 
 use thin_rust_deflate::{
-    Deflater, Error, ErrorKind, GzipDecoder, Level, Status, common_prefix_len, deflate, gzip,
-    inflate,
+    Deflater, Error, ErrorKind, GzipDecoder, Level, MemberStatus, Status, common_prefix_len,
+    deflate, gzip, inflate,
 };
 
 /// The decoded bytes, taken in chunks of `chunk` and given in pieces of 64.
@@ -28,6 +28,26 @@ fn unpack(framed: &[u8], chunk: usize, limit: u64) -> Result<Vec<u8>, Error> {
     }
     decoder.finish()?;
     Ok(out)
+}
+
+/// The first member of `file` and its length there, if its header has neither a
+/// name nor a comment.
+fn first_member(file: &[u8]) -> Result<Option<(Vec<u8>, usize)>, Error> {
+    let mut decoder = GzipDecoder::new();
+    decoder.set_name_limit(8);
+    let (mut out, mut taken) = (Vec::new(), 0);
+    loop {
+        let progress = decoder.feed_member_to_vec(&file[taken..], &mut out)?;
+        taken += progress.consumed;
+        match progress.status {
+            MemberStatus::Header(header) if header.has_name() || header.has_comment() => {
+                return Ok(None);
+            }
+            MemberStatus::Header(_) | MemberStatus::OutputFull => {}
+            MemberStatus::NeedsInput => return decoder.finish().map(|()| None),
+            MemberStatus::End => return Ok(Some((out, taken))),
+        }
+    }
 }
 
 fn main() {
@@ -58,6 +78,21 @@ fn main() {
         );
     }
     assert_eq!(unpack(&damaged, 13, length).as_ref(), Ok(&message));
+    let first = gzip::compress(&message[..5_000], Level::DEFAULT);
+    let expected = Some((message[..5_000].to_vec(), first.len()));
+    assert_eq!(first_member(&damaged), Ok(expected));
+    for (name, expected) in [
+        (b"eight...\0".as_slice(), Ok(None)),
+        (
+            b"nine.....\0",
+            Err(ErrorKind::NameLimitExceeded { limit: 8 }),
+        ),
+    ] {
+        let mut named = first.clone();
+        named[3] = 1 << 3;
+        named.splice(10..10, name.iter().copied());
+        assert_eq!(first_member(&named).map_err(|error| error.kind()), expected);
+    }
     let trailer = damaged.len() - 8;
     damaged[trailer] ^= 1;
     let found = unpack(&damaged, 4096, length).map_err(|error| error.offset());
