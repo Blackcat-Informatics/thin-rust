@@ -212,9 +212,19 @@ mod tests {
 
     #[test]
     fn a_multiple_from_the_table_equals_one_bit_by_bit() {
-        // The digits 8 and −8 stand in 0x88…, and 0x7f… has the longest carry.
-        let digits = [0, 0x8888_8888_8888_8888, 0x7777_7777_7777_7777];
-        let fixed = digits.map(|word| [word, word, word, word & (u64::MAX >> 1)]);
+        // In turn: each digit 0, each digit 7, the digit −8 in every place
+        // below the last with 8 there, and a carry from the first place to the
+        // last.
+        const SEVENS: u64 = 0x7777_7777_7777_7777;
+        let fixed = [
+            [0; 4],
+            [SEVENS; 4],
+            [SEVENS + 1, SEVENS, SEVENS, SEVENS],
+            [u64::MAX, u64::MAX, u64::MAX, u64::MAX >> 1],
+        ];
+        assert_eq!(signed_digits(&fixed[1])[..], [7; 64]);
+        let extreme = signed_digits(&fixed[2]);
+        assert_eq!((&extreme[..63], extreme[63]), (&[-8; 63][..], 8));
         for mut scalar in numbers(40, 9).into_iter().chain(fixed) {
             scalar[3] &= u64::MAX >> 1;
             let expected = encoded(slowly(&scalar, BASE));

@@ -123,6 +123,11 @@ impl VerifyingKey {
     /// that are not canonical: `y` of `p` or `p + 1`, and `x = 0` with the sign bit
     /// set.
     ///
+    /// A caller who must tell a string that is not canonical from a canonical
+    /// one reads it with [`Self::from_bytes`], which refuses each of these six
+    /// strings with [`SignatureError::InvalidPublicKey`]. This holds for the 32
+    /// bytes of `R` as well as for the key.
+    ///
     /// # Errors
     ///
     /// The first of these that applies:

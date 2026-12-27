@@ -82,8 +82,16 @@ were compared, and no other implementation.
 - Point operations inlined into their callers: a verification on `native` takes
   388,473 instructions in place of 404,955.
 
-The machine is an AMD Ryzen AI Max+ 395 with Linux 7.3 and rustc
-1.103.0-nightly (47a8f579a). The benchmark of the crate times each operation.
+The measured source is that of revision
+`816d08c191efef6c76dfec6d31bf79c218c4da20`. Its `Cargo.lock` has the SHA-256
+`500f9b99f74af5eb703f2aefb6cfdddb326634ec98c1f74cb8f45e512359d3dd` and
+names no package from outside this workspace. The builds of the program call
+`rustc` directly on the source of each crate, so no lockfile takes part in them.
+
+The machine is an AMD Ryzen AI Max+ 395 with 32 threads and 93 GiB of memory,
+Linux 7.3, rustc 1.103.0-nightly (47a8f579a) and Cargo 1.103.0-nightly
+(27b02cce6). Each run used one thread. The benchmark of the crate times each
+operation.
 
 ```sh
 make bench CRATE=thin-rust-ed25519

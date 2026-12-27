@@ -160,7 +160,10 @@ fn a_key_is_refused_unless_it_encodes_a_point() {
         let refused = (Some(Refusal::SmallOrder), Some(Encoded::SmallOrderKey));
         assert_eq!(both(&bytes, &signature), refused);
     }
+    assert_eq!(strings.len(), 6);
     for bytes in strings {
+        let read = VerifyingKey::from_bytes(&bytes);
+        assert_eq!(read, Err(Refusal::InvalidPublicKey));
         let refused = (
             Some(Refusal::InvalidPublicKey),
             Some(Encoded::SmallOrderKey),

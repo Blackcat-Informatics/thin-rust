@@ -53,8 +53,10 @@ const fn sub_borrow(a: u64, b: u64, borrow: bool) -> (u64, bool) {
     (rest, first | second)
 }
 
-/// `low + above·2^256` for a small `above`. The result is at most
-/// `2^255 + 2^13`: bit 255 goes, so the last addition has no carry out.
+/// `low + above·2^256` for an `above` below `2^32`. The result is below
+/// `2^255 + 19 + 38·above`: bit 255 goes, so the last addition has no carry
+/// out. `above` is at most 1 after an addition, at most 38 after a product and
+/// below the factor after [`Element::scale`].
 #[inline(always)]
 const fn fold(low: [u64; 4], above: u64) -> Element {
     let top = 0_u64.wrapping_sub(low[3] >> 63);
@@ -82,7 +84,7 @@ impl Element {
     /// The one representative below `p`, in four little-endian words.
     #[inline]
     pub(crate) const fn to_words(self) -> [u64; 4] {
-        // Now the value is below 2^255 + 2^13, hence below 2p.
+        // Now the value is below 2^255 + 19, hence below 2p.
         let Self(r) = fold(self.0, 0);
         // It is at least p exactly when adding 19 reaches 2^255. Then adding 19
         // and leaving out bit 255 subtracts p.
