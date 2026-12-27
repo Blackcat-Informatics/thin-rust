@@ -14,6 +14,7 @@
 //! | Operation | Items |
 //! |---|---|
 //! | hash one slice | [`Md5::digest`] |
+//! | hash an iterator of borrowed slices as one message | [`Md5::digest_parts`] |
 //! | hash a message in parts | [`Md5::new`], [`Md5::update`], [`Md5::finalize`] |
 //! | reuse a hasher | [`Md5::finalize_reset`], [`Md5::reset`] |
 //!
@@ -33,7 +34,7 @@
 //! caller hashes, and how it separates one kind of message from another, stays
 //! with the caller: the crate adds no prefix, length or label.
 //!
-//! Hashing cannot fail and no function panics.
+//! Hashing cannot fail. A panic in a caller's iterator propagates.
 //!
 //! # Targets
 //!

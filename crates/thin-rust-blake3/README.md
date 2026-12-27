@@ -16,14 +16,14 @@ refuses the vector types of the kernels there.
 
 ```toml
 [dependencies]
-thin-rust-blake3 = "0.1"
+thin-rust-blake3 = "0.1.1"
 ```
 
 ## Example
 
 ```rust
 use thin_rust_blake3::{
-    DeriveKeyContext, Hash, Hasher, derive_key, hash, hash_batch, hash_xof, keyed_hash,
+    DeriveKeyContext, Hash, Hasher, RecordHasher, derive_key, hash, hash_batch, hash_xof, keyed_hash,
 };
 
 // At once.
@@ -39,6 +39,12 @@ assert_eq!(hasher.finalize(), digest);
 let mut output = [0; 100];
 hash_xof(b"abc", &mut output);
 assert_eq!(output[..32], *digest.as_bytes());
+let mut reader = hasher.finalize_xof().buffered();
+reader.set_position(63);
+let mut pair = [0; 2];
+reader.fill(&mut pair[..1]);
+reader.fill(&mut pair[1..]);
+assert_eq!(pair, output[63..65]);
 
 // A key for one purpose, and a digest under that key.
 const CONTEXT: &str = "example.com 2026-01-01 session tokens v1";
@@ -49,6 +55,9 @@ assert_ne!(tag, hash(b"message"));
 // Many keys in one context, which is hashed once.
 let context = DeriveKeyContext::new(CONTEXT);
 assert_eq!(context.derive(b"key material"), key);
+let mut stream: RecordHasher = context.streaming();
+stream.update(b"key ").update(b"material");
+assert_eq!(*stream.finalize().as_bytes(), key);
 
 // Short messages together, answered in the order they came.
 let mut digests = [Hash::ZERO; 2];
@@ -67,6 +76,11 @@ the digest of the one-shot function however the message is split.
 and go on. `finalize_xof` gives an `OutputReader`, which reads the output at
 any position. `try_update` hashes in extents that a checkpoint of yours admits,
 for work with a budget.
+
+Keep the direct reader for large aligned reads. For many short reads, call
+`buffered()` to reuse one 64-byte block. Both readers can seek and clone.
+A prepared `DeriveKeyContext` can start either size of stream. Each stream
+keeps its own key and can outlive the context.
 
 ## One message on several workers
 
@@ -111,8 +125,8 @@ changes no output.
 
 | Form | Dependency line | Paths |
 | --- | --- | --- |
-| Default | `thin-rust-blake3 = "0.1"` | Those the processor has, asked at run time |
-| `core` only | `thin-rust-blake3 = { version = "0.1", default-features = false }` | Those the build target enables |
+| Default | `thin-rust-blake3 = "0.1.1"` | Those the processor has, asked at run time |
+| `core` only | `thin-rust-blake3 = { version = "0.1.1", default-features = false }` | Those the build target enables |
 
 The feature also implements `std::io::Write` for the hashers and
 `std::io::Read` for the output. Both forms give the same bytes.
@@ -133,10 +147,11 @@ The feature also implements `std::io::Write` for the hashers and
 
 ## Secrets
 
-Under a key, or with key material, dropping a hasher, a `DeriveKeyContext` or an
-`OutputReader` overwrites the key, the buffered message bytes and the chaining
-values it holds. The state of an unkeyed hash is not overwritten, so do not give
-it a message that must leave memory. Digests, output, your own key and message,
+Under a key, or with key material, dropping a hasher, a `DeriveKeyContext` or
+either reader overwrites the key, buffered message bytes and chaining values it
+holds. A `BufferedOutputReader` also overwrites saved output on replacement
+and drop. The state of an unkeyed hash is not overwritten, so do not give
+it a message that must leave memory. Digests, returned output, your own key and message,
 values on the stack of a running function and copies the compiler makes are never
 overwritten. The overwrite is best effort: Rust does not promise that a
 compiler keeps the stores. BLAKE3 is fast, so do not hash passwords with it.
