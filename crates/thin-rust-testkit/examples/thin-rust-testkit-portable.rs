@@ -50,7 +50,11 @@ fn main() -> Result<(), VectorError> {
 
     let checked = VerifiedVectors::parse(&file)?;
     assert!(checked.records().all(|record| record.fields().count() == 2));
-    let vectors = checked.into_indexed();
+    let vectors = checked.into_compact();
+    assert_eq!(
+        vectors.get(63).map(|row| row.fields[0]),
+        Some(inputs[63].as_str())
+    );
     let replayed = vectors.replay(1, |fields| vec![parsed_bits(fields[0]).unwrap_or_default()]);
     assert_eq!(replayed.ok(), Some(64));
 

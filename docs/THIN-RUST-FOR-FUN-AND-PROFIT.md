@@ -691,9 +691,10 @@ example. The others were not compiled or run for this guide.
 
 - Replace an implementation and prove that no answer changed: write the old
   answers with `vectors::Recorder`, delete the old code and check the new one
-  with `VectorFile::replay`.
+  with `CompactVectors::replay`.
 - Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
-  records. Use `into_indexed` for further passes that need random access.
+  records. Use `into_compact` for random access through a shared field
+  table or `into_indexed` for a slice of records with separate vectors.
 - Reorder a fixture in place with `rng::shuffle`. Use `rng::permute` for a
   separate copy in the same seeded order.
 - Grade the numeric answers of an exercise: `exact::Rational::to_f64` gives the
