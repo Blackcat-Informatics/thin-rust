@@ -69,6 +69,8 @@
   in which two different lists of fields never give the same bytes.
 - Add `thin-rust-multiset`, a sum over a multiset of 256-bit digests that
   members join and leave in any order, and the preimage of its identity.
+- Add `thin-rust-ed25519`, Ed25519 signatures under one strict verification
+  rule and the function X25519, written from RFC 8032 and RFC 7748.
 - Add `thin-rust-testkit`, test support without outside packages: property
   tests, a test runner that also works on WebAssembly, benchmarks, golden
   files, scratch directories, frozen answers and an exact rational oracle.
