@@ -1,5 +1,5 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/e0b95b9405f9c4fc15ee72035bdfed1739d7255473a12e28cbf6a0eb7ed2aa53>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/376e2a6096fcc80ee1ea6dc05c7d206bb5c1b5a7264a64e49b285fce2a536574>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
@@ -28,4 +28,4 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/e0b95b9405f9c4
 <#distinct/2> <https://blackcatinformatics.ca/raf/report/1#kind> "shim" .
 <#distinct/2> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_crc32::kernel::x86_64::operands" .
 <#distinct/2> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_fixed_hash::kernel::hardware::x86_64::join" .
-<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#reason> "One instruction that loads two words into a vector register, inside the private x86-64 kernel of each of two independent crates. It must stand inline in a function compiled for the instructions of its own kernel, and a shared home would be a public item of a processor type for that one line." .
+<#distinct/2> <https://blackcatinformatics.ca/raf/report/1#reason> "One intrinsic that loads two words into a vector register, inside the private x86-64 kernel of each of two independent crates. It must stand inline in a function compiled for the instructions of its own kernel, and a shared home would be a public item of a processor type for that one line." .

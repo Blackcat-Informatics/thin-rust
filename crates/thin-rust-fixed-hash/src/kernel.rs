@@ -255,12 +255,12 @@ mod hardware {
         use crate::aes::{Aes, Table};
         use crate::engine::{Finish, HashOne, Whole, Wide, Word, Write};
 
-        /// Every piece of work, on slices of every way that one is taken.
+        /// Every piece of work, on slices of every way that one is taken. The test
+        /// fails on a processor without the instructions, where it would compare
+        /// nothing.
         #[test]
         fn the_instructions_and_the_tables_agree() {
-            if !detect() {
-                return;
-            }
+            assert!(detect(), "no AES instructions here: nothing is compared");
             let aes = Hardware(());
             let mut rng = Xoshiro256::from_seed(0x6165_7320_726f_756e);
             // Each work gives the same result and leaves the same state.
@@ -279,11 +279,7 @@ mod hardware {
                 let bytes = xoshiro256_bytes(len, rng.next_u64());
                 let bytes = bytes.as_slice();
                 let [tag, ..] = word.to_le_bytes();
-                let mut blocks = 0;
-                let progress = &mut |units| {
-                    blocks += units;
-                    Ok::<_, ()>(())
-                };
+                let progress = &mut |_| Ok::<_, ()>(());
                 agree!(state, Word(&mut state, word));
                 agree!(state, Wide(&mut state, wide));
                 agree!(

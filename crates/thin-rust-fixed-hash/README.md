@@ -97,7 +97,9 @@ random inputs flips each bit of the hash for 44% to 56% of them.
 ## Which inputs take which steps
 
 The value is built from the encryption round of AES (FIPS 197) with fixed keys, and
-from the folded multiply. It is no encryption and no cryptographic hash.
+from the folded multiply. The AES round and the kernel are written here from the
+specification of the value and FIPS 197. This is no encryption and no
+cryptographic hash.
 
 - An integer takes one AES round, a slice of up to 16 bytes one, a slice of up to 32
   bytes two, and the end of a key two more. A longer slice runs through four lanes,

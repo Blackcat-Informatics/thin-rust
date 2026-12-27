@@ -540,7 +540,8 @@ Arm compute it, and tables give the same value elsewhere. The crate can do witho
 the standard library and allocates nothing.
 
 **Where it came from.** PurRDF's `purrdf-hash`, where the interning tables, joins
-and caches of that workspace use it.
+and caches of that workspace use it. The AES round and the kernel are written here,
+from the specification of the value and FIPS 197.
 
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.

@@ -13,6 +13,7 @@
 )]
 
 use core::hash::{Hash, Hasher};
+use core::hint::{black_box, cold_path};
 
 use crate::aes::{Aes, Work};
 use crate::fold::fold;
@@ -151,11 +152,38 @@ fn try_write<A: Aes, E>(
         let state = absorbed(aes, state, head, LANE_KEY[0]);
         Ok(absorbed(aes, state, load(aes, tail), LANE_KEY[1]))
     } else {
+        if APART {
+            cold_path();
+        }
         let (low, high) = aes.run(Compress { bytes, progress })?;
         let input = aes.block(low ^ length, high);
         Ok(absorbed(aes, state, input, LANE_KEY[0]))
     }
 }
+
+/// The keys of [`Compress`].
+#[repr(align(16))]
+struct LongKeys {
+    start: [Pair; 4],
+    lane: [Pair; 4],
+    last: [Pair; 4],
+    merge: [Pair; 2],
+}
+
+const LONG_KEYS: LongKeys = LongKeys {
+    start: LANE_START,
+    lane: LANE_KEY,
+    last: FINAL_KEY,
+    merge: MERGE_KEY,
+};
+
+/// Whether a long slice loads its keys through a pointer that the compiler cannot
+/// see through.
+///
+/// Where the build states the instructions, a hash stands inline in the loop of its
+/// caller, and the compiler would load the keys of a long slice before the loop and
+/// again after each call in it, such as the comparison of a lookup.
+const APART: bool = cfg!(all(target_arch = "x86_64", target_feature = "aes"));
 
 /// Two words from a slice of over 32 bytes, on four lanes that do not wait for
 /// each other. The caller mixes in the length, which the overlap of the parts
@@ -171,37 +199,39 @@ impl<E, P: FnMut(u64) -> Result<(), E> + ?Sized> Work for Compress<'_, P> {
     #[inline(always)]
     fn run<A: Aes>(self, aes: A) -> Result<Pair, E> {
         let Self { bytes, progress } = self;
-        let mut lanes = LANE_START.map(|start| block(aes, start));
+        let own = LONG_KEYS;
+        let keys = if APART { black_box(&LONG_KEYS) } else { &own };
+        let mut lanes = keys.start.map(|start| block(aes, start));
         if let Some(last) = bytes.last_chunk::<64>() {
             // The last 64 bytes always make a step of their own. It overlaps the
             // one before where the length is no multiple of 64.
             for part in bytes[..bytes.len() - 1].as_chunks::<64>().0 {
                 progress(64)?;
-                step(aes, &mut lanes, part);
+                step(aes, &keys.lane, &mut lanes, part);
             }
             progress(64)?;
-            step(aes, &mut lanes, last);
+            step(aes, &keys.lane, &mut lanes, last);
         } else {
             progress(64)?;
-            step(aes, &mut lanes, bytes);
+            step(aes, &keys.lane, &mut lanes, bytes);
         }
-        for (lane, key) in lanes.iter_mut().zip(FINAL_KEY) {
+        for (lane, key) in lanes.iter_mut().zip(keys.last) {
             *lane = aes.round(*lane, block(aes, key));
         }
         let [a, b, c, d] = lanes;
-        let left = absorbed(aes, a, b, MERGE_KEY[0]);
-        let right = absorbed(aes, c, d, MERGE_KEY[1]);
+        let left = absorbed(aes, a, b, keys.merge[0]);
+        let right = absorbed(aes, c, d, keys.merge[1]);
         Ok(aes.words(aes.xor(left, right)))
     }
 }
 
 /// Takes the first and the last 32 of 33 to 64 bytes. They overlap below 64.
 #[inline(always)]
-fn step<A: Aes>(aes: A, lanes: &mut [A::Block; 4], part: &[u8]) {
+fn step<A: Aes>(aes: A, keys: &[Pair; 4], lanes: &mut [A::Block; 4], part: &[u8]) {
     if let (Some(first), Some(last)) = (part.first_chunk::<32>(), part.last_chunk::<32>()) {
         let (first, last) = (first.as_chunks::<16>().0, last.as_chunks::<16>().0);
         let inputs = [&first[0], &first[1], &last[0], &last[1]];
-        for ((lane, input), key) in lanes.iter_mut().zip(inputs).zip(LANE_KEY) {
+        for ((lane, input), key) in lanes.iter_mut().zip(inputs).zip(*keys) {
             *lane = absorbed(aes, *lane, load(aes, input), key);
         }
     }
@@ -305,6 +335,9 @@ impl<E, P: FnMut(u64) -> Result<(), E> + ?Sized> Work for Whole<'_, P> {
         }
         // Nothing follows the slice, so its two words meet the tag and the
         // length at once, in one fold.
+        if APART {
+            cold_path();
+        }
         let (low, high) = aes.run(Compress { bytes, progress })?;
         let domain = SEED ^ FIN_X ^ tag ^ length_term(bytes);
         Ok(fold(low ^ high.rotate_left(29) ^ domain, FIN_M))

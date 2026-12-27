@@ -8,10 +8,10 @@
 mod support;
 
 use std::collections::HashSet;
-use std::hash::Hasher;
+use std::hash::{BuildHasher, Hash, Hasher};
 
 use support::one;
-use thin_rust_fixed_hash::{FixedHasher, FixedState, pack_short_bytes};
+use thin_rust_fixed_hash::{FixedHasher, FixedState, hash_one, pack_short_bytes};
 use thin_rust_testkit::rng::{Xoshiro256, xoshiro256_bytes};
 
 /// A `usize` counts as a `u64`, so 32-bit and 64-bit targets agree.
@@ -47,6 +47,22 @@ fn neighboring_fields_stay_apart() {
         assert_ne!(expected, hash(right, &bytes, left));
         bytes.push(0);
         assert_ne!(expected, hash(left, &bytes, right));
+    }
+}
+
+/// A map takes the hash of a key from `hash_one`, which chooses the form of the
+/// round once, and a caller may drive the hasher, which chooses it in each call.
+#[test]
+fn a_map_and_a_driven_hasher_agree() {
+    fn agree(key: impl Hash) {
+        let driven = one(|h| key.hash(h));
+        assert_eq!(FixedState::new().hash_one(&key), driven);
+        assert_eq!(hash_one(&key), driven);
+    }
+    for len in [0, 3, 16, 17, 32, 33, 64, 65, 200] {
+        let bytes = xoshiro256_bytes(len, 0x6472_6976_656e);
+        agree(bytes.as_slice());
+        agree((7_u8, u128::MAX, bytes.as_slice(), "name", len));
     }
 }
 
