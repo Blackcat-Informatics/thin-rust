@@ -37,6 +37,7 @@ macro_rules! compare {
             let (Ok(cipher), Ok(portable)) = (named, portable) else {
                 continue;
             };
+            group.throughput(Throughput::Elements(1));
             group.bench_function(BenchmarkId::new(concat!($mode, " key"), name), |b| {
                 b.iter(|| $cipher::with_backend(black_box(&key), backend));
             });

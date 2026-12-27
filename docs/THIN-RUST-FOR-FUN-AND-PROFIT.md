@@ -727,9 +727,10 @@ opening with a tag that does not match clears the buffer.
 
 **Why use it.** Every target has a portable form without tables, so its time shows
 nothing of the key or the text. x86-64 and 64-bit Arm take the instructions of the
-processor, found at run time. It needs only `core` and two crates of this family,
-allocates nothing and clears its keys. It makes no nonce and no key, so the host
-keeps the choice of both.
+processor. The default feature `std` finds them at run time. Without it the crate
+takes the ones that the build target states, and the portable form where it states
+none. It needs only `core` and two crates of this family, allocates nothing and
+clears its keys. It makes no nonce and no key, so the host keeps the choice of both.
 
 **Where it came from.** Written for this project from FIPS 197, NIST SP 800-38D and
 RFC 8452.

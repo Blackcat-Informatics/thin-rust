@@ -16,7 +16,8 @@ pub enum Backend {
     /// time: `aes`, `pclmulqdq` and `ssse3`.
     X86Aesni,
     /// The same instructions on several blocks at a time: `vaes`, `vpclmulqdq` and
-    /// `avx2`, with 512 bits where the processor also has `avx512f` and `avx512bw`.
+    /// `avx2`, with 512 bits where the processor also has `avx512f`,
+    /// `avx512bw` and `avx512vl`.
     X86Vaes,
     /// The AES and polynomial multiply instructions of little-endian 64-bit Arm:
     /// `aes` and `neon`.

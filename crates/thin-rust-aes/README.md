@@ -10,8 +10,9 @@ and its buffer is cleared.
 
 It depends on `thin-rust-block`, whose arrays clear themselves, and `thin-rust-error`.
 The default feature `std` finds the instructions of the processor at run time. Without
-it the crate needs `core` only. It builds for WebAssembly. It does not build for x86-64
-targets without hardware floating point, such as `x86_64-unknown-none`.
+it the crate needs `core` only and uses the instructions that the build target states.
+It builds for WebAssembly. It does not build for x86-64 targets without hardware
+floating point, such as `x86_64-unknown-none`.
 
 ```toml
 [dependencies]
@@ -78,11 +79,16 @@ text that is not authenticated, so share it with no other thread or process.
 No branch and no address depends on a key or a text. The portable form has no table: it
 computes AES on bit planes and the hash from integer products. The products need a
 processor whose multiplication takes the same time for every value. The kernels use the
-AES and carry-less multiply instructions. These properties come from the way the source
-is written. No measurement of timing differences and no outside review backs them.
+AES and carry-less multiply instructions. Their time does not depend on the values where
+the processor promises that: on Arm that holds with the data-independent timing bit set,
+and on recent Intel processors in the matching operand-independent mode. The crate sets
+neither. These properties come from the way the source is written. No measurement of
+timing differences and no outside review backs them.
 
-The expanded keys are overwritten when their owner is dropped. Values in registers and
-on the stack are not. The caller clears its own copy of a key.
+The keys in a cipher are overwritten when it is dropped, and the keys of one GCM-SIV
+message and the portable form's arrays of key stream before the call returns. Values in
+registers, the copies that the compiler makes of keys on the stack and the copy that a
+move of a cipher leaves behind are not. The caller clears its own copy of a key.
 
 ## Backends
 
@@ -90,7 +96,7 @@ on the stack are not. The caller clears its own copy of a key.
 | --- | --- | --- |
 | `Portable` | None, on every target | 16 |
 | `X86Aesni` | `aes`, `pclmulqdq` and `ssse3` | 8 |
-| `X86Vaes` | `vaes`, `vpclmulqdq` and `avx2` as well, and 512 bits with `avx512f` and `avx512bw` | 12 or 16 |
+| `X86Vaes` | `vaes`, `vpclmulqdq` and `avx2` as well, and 512 bits with `avx512f`, `avx512bw` and `avx512vl` | 12 or 16 |
 | `Aarch64Aes` | `aes` and `neon` on little-endian 64-bit Arm | 8 |
 
 `new` takes the fastest one. `with_backend` takes the one that is named, to compare them.

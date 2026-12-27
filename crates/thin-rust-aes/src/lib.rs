@@ -33,13 +33,30 @@
 //! # Secrets
 //!
 //! No branch and no address depends on the key or the text. The portable form computes
-//! with logical operations and integer products, and the kernels with processor
-//! instructions that take the same time for every value. The products need a processor
-//! whose multiplication does the same. Tags are compared without an early end.
+//! with logical operations and integer products, and the kernels with the vector, AES
+//! and carry-less multiply instructions of the processor. The time of these operations
+//! does not depend on their values where the processor promises that: on Arm that holds
+//! with the data-independent timing bit set, and on recent Intel processors in the
+//! matching operand-independent mode. The crate sets neither. The portable form also
+//! needs a multiplication that takes the same time for every value. Tags are compared
+//! without an early end.
 //!
-//! The expanded keys are overwritten when their owner is dropped. Values in registers
-//! and working values on the stack are not cleared. The caller clears its own copy of
-//! the key.
+//! These values are overwritten:
+//!
+//! - the round keys and the powers of the hash key in a cipher, when it is dropped;
+//! - the keys that GCM-SIV derives for one message, with their round keys and powers,
+//!   before the call returns;
+//! - the arrays in which the portable form keeps key stream, the state of the cipher and
+//!   the words of a key expansion, before the call returns.
+//!
+//! These are not:
+//!
+//! - values in registers;
+//! - copies that the compiler makes on the stack of values that have no register. While
+//!   a call works, those can be round keys, the first two of which are the key itself,
+//!   the keys of the message and powers of the hash key;
+//! - the copy that stays behind when the caller moves a cipher, and the caller's own copy
+//!   of the key. Keep a cipher in the place where `new` puts it, and clear the key.
 //!
 //! An opening decrypts while it checks. The buffer holds text that nobody has
 //! authenticated until the call returns, and zeros after a failure.

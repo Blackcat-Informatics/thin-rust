@@ -24,6 +24,7 @@
 //! the state right before its key.
 
 use core::array::from_fn;
+use core::hint::black_box;
 
 use thin_rust_block::SecretArray;
 
@@ -33,57 +34,87 @@ const ROUNDS: usize = 14;
 /// The planes of `4 LANES` blocks: one word of a plane holds four of them.
 type State<const LANES: usize> = [[u64; LANES]; 8];
 
-/// The round keys as planes of four equal blocks.
+/// The lowest bit of every four, the place of the first block.
+const FIRST: u64 = 0x1111_1111_1111_1111;
+
+/// The round keys as planes of four equal blocks. Four bits of a plane are the same, so
+/// word `w` keeps the first of them for plane `4 w + j` in the bit `j` of the four.
 ///
 /// Those behind `SubBytes` carry the constant `0x63` of that step, which
 /// `ShiftRows` and `MixColumns` leave as it is.
-pub(crate) struct Schedule(SecretArray<u64, { 8 * (ROUNDS + 1) }>);
+#[derive(Default)]
+pub(crate) struct Schedule(SecretArray<[u64; 2], { ROUNDS + 1 }>);
 
 impl Schedule {
-    /// The key expansion of FIPS 197, section 5.2.
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
-        let words = expand(key);
-        let mut planes = SecretArray::default();
-        let rounds = planes.as_chunks_mut::<8>().0.iter_mut();
-        for (round, (planes, key)) in rounds.zip(words.as_chunks::<4>().0).enumerate() {
-            *planes = pack(&[*key; 4]);
-            for (bit, plane) in planes.iter_mut().enumerate() {
+    /// The key expansion of FIPS 197, section 5.2, in the place where the keys stay.
+    pub(crate) fn expand(&mut self, key: &[u8; 32]) {
+        let mut words = SecretArray::default();
+        expand(key, &mut words);
+        let keys = words.as_chunks::<4>().0;
+        for (round, (halves, key)) in self.0.iter_mut().zip(keys).enumerate() {
+            *halves = [0; 2];
+            // Only the bits of the first block stay.
+            for (bit, mut plane) in pack(&[*key, [0; 4], [0; 4], [0; 4]])
+                .into_iter()
+                .enumerate()
+            {
                 if round > 0 && 0x63 >> bit & 1 == 1 {
-                    *plane = !*plane;
+                    plane = !plane;
                 }
                 // The state is itself again after the last round.
-                *plane = shift_rows_back(*plane, if round == ROUNDS { 0 } else { round });
+                plane = shift_rows_back(plane, if round == ROUNDS { 0 } else { round });
+                halves[bit / 4] |= (plane & FIRST) << (bit % 4);
             }
         }
-        Self(planes)
+    }
+
+    /// The planes of the key of one round.
+    #[inline]
+    fn planes(&self, round: usize) -> [u64; 8] {
+        let four = |bits: u64| (bits & FIRST) * 0xf;
+        let [low, high] = self.0[round];
+        [
+            four(low),
+            four(low >> 1),
+            four(low >> 2),
+            four(low >> 3),
+            four(high),
+            four(high >> 1),
+            four(high >> 2),
+            four(high >> 3),
+        ]
     }
 
     /// Encrypts the blocks, each the little-endian number of its bytes. The work
     /// depends on `LANES` alone.
     #[inline]
     pub(crate) fn encrypt<const LANES: usize>(&self, blocks: &mut [[u128; 4]; LANES]) {
-        let keys = self.0.as_chunks::<8>().0;
-        let mut state = [[0; LANES]; 8];
+        let mut state: State<LANES> = [[0; LANES]; 8];
+        let first = self.planes(0);
         for (lane, blocks) in blocks.iter().enumerate() {
             let words = pack(&blocks.map(columns));
-            for ((plane, word), key) in state.iter_mut().zip(words).zip(&keys[0]) {
+            for ((plane, word), key) in state.iter_mut().zip(words).zip(first) {
                 plane[lane] = word ^ key;
             }
         }
-        for (keys, turn) in keys[1..ROUNDS].iter().zip([1, 2, 3, 0].into_iter().cycle()) {
-            match turn {
+        for number in 1..ROUNDS {
+            let keys = self.planes(number);
+            match number % 4 {
                 0 => round(&mut state, keys, mix::<0>),
                 1 => round(&mut state, keys, mix::<1>),
                 2 => round(&mut state, keys, mix::<2>),
                 _ => round(&mut state, keys, mix::<3>),
             }
         }
-        round(&mut state, &keys[ROUNDS], |state| {
+        round(&mut state, self.planes(ROUNDS), |state| {
             state.map(shift_rows_twice)
         });
         for (lane, blocks) in blocks.iter_mut().enumerate() {
-            *blocks = unpack(from_fn(|bit| state[bit][lane]));
+            unpack(from_fn(|bit| state[bit][lane]), blocks);
         }
+        // The state after the last round is the key stream.
+        state = [[0; LANES]; 8];
+        black_box(&mut state);
     }
 }
 
@@ -94,7 +125,7 @@ impl Schedule {
 #[inline]
 fn round<const LANES: usize>(
     state: &mut State<LANES>,
-    keys: &[u64; 8],
+    keys: [u64; 8],
     linear: impl Fn([u64; 8]) -> [u64; 8],
 ) {
     for lane in 0..LANES {
@@ -116,8 +147,7 @@ fn columns(block: u128) -> [u32; 4] {
 }
 
 /// The 60 words of the expanded key, each the little-endian number of its bytes.
-fn expand(key: &[u8; 32]) -> SecretArray<u32, 60> {
-    let mut words = SecretArray::default();
+fn expand(key: &[u8; 32], words: &mut [u32; 60]) {
     for (word, bytes) in words.iter_mut().zip(key.as_chunks::<4>().0) {
         *word = u32::from_le_bytes(*bytes);
     }
@@ -132,7 +162,6 @@ fn expand(key: &[u8; 32]) -> SecretArray<u32, 60> {
         };
         words[i] = words[i - 8] ^ mixed;
     }
-    words
 }
 
 /// `SubWord`, on planes that hold bit `i` of byte `k` at `8 k`.
@@ -174,16 +203,16 @@ fn pack(blocks: &[[u32; 4]; 4]) -> [u64; 8] {
     }))
 }
 
-/// The four blocks of the planes.
+/// Writes the four blocks of the planes.
 #[inline]
-fn unpack(planes: [u64; 8]) -> [u128; 4] {
+fn unpack(planes: [u64; 8], blocks: &mut [u128; 4]) {
     let words = transpose(planes);
-    from_fn(|block| {
-        let (even, odd) = (words[block], words[block + 4]);
-        [odd >> 8, even >> 8, odd, even]
+    for (number, block) in blocks.iter_mut().enumerate() {
+        let (even, odd) = (words[number], words[number + 4]);
+        *block = [odd >> 8, even >> 8, odd, even]
             .iter()
-            .fold(0, |all, &column| all << 32 | u128::from(gather(column)))
-    })
+            .fold(0, |all, &column| all << 32 | u128::from(gather(column)));
+    }
 }
 
 /// Exchanges bit `i` of each byte in word `j` with bit `j` of that byte in word `i`.
@@ -476,7 +505,8 @@ pub(crate) mod tests {
         let mut whole = [0; 32];
         whole[..16].copy_from_slice(&key);
         whole[16..].copy_from_slice(&rest);
-        let words = expand(&whole);
+        let mut words = [0; 60];
+        expand(&whole, &mut words);
         for (at, word) in [
             (8, 0x9ba3_5411_u32),
             (9, 0x8e69_25af),
@@ -511,7 +541,9 @@ pub(crate) mod tests {
                 [(); 4].map(|()| u128::from(rng.next_u64()) << 64 | u128::from(rng.next_u64()))
             });
             let mut found = blocks;
-            Schedule::new(&key).encrypt(&mut found);
+            let mut schedule = Schedule::default();
+            schedule.expand(&key);
+            schedule.encrypt(&mut found);
             let expected = blocks.map(|four| four.map(|block| cipher(&key, block.to_le_bytes())));
             assert_eq!(found.map(|four| four.map(u128::to_le_bytes)), expected);
         }

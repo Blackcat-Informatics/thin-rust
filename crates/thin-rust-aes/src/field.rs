@@ -55,18 +55,16 @@ const fn multiply_low(a: u64, b: u64) -> u64 {
 
 /// A hash key: its halves and their sum, and the same three with their bits in
 /// reverse order.
+#[derive(Default)]
 pub(crate) struct HashKey(SecretArray<u64, 6>);
 
 impl HashKey {
-    pub(crate) fn new(key: u128) -> Self {
-        let plain = halves(key);
-        Self(SecretArray::from_array(from_fn(|i| {
-            if i < 3 {
-                plain[i]
-            } else {
-                plain[i - 3].reverse_bits()
-            }
-        })))
+    /// Prepares a key in the place where it stays.
+    pub(crate) fn prepare(&mut self, key: u128) {
+        let (plain, reversed) = self.0.split_at_mut(3);
+        for ((plain, reversed), half) in plain.iter_mut().zip(reversed).zip(halves(key)) {
+            (*plain, *reversed) = (half, half.reverse_bits());
+        }
     }
 
     /// `dot(element, key)`.
@@ -113,6 +111,12 @@ mod tests {
 
     use super::{HashKey, ghash_key};
 
+    fn key(key: u128) -> HashKey {
+        let mut made = HashKey::default();
+        made.prepare(key);
+        made
+    }
+
     /// The element of a printed block, whose first byte is the highest here.
     fn element(hex: u128) -> u128 {
         hex.swap_bytes()
@@ -124,19 +128,19 @@ mod tests {
         let a = element(0x66e9_4bd4_ef8a_2c3b_884c_fa59_ca34_2b2e);
         let b = element(0xff00_0000_0000_0000_0000_0000_0000_0000);
         let dot = element(0xebe5_6340_1e7e_91ea_3ad6_426b_8140_c394);
-        assert_eq!(HashKey::new(b).dot(a), dot);
-        assert_eq!(HashKey::new(a).dot(b), dot);
+        assert_eq!(key(b).dot(a), dot);
+        assert_eq!(key(a).dot(b), dot);
 
         // The worked example, once as POLYVAL and once as GHASH.
-        let key = 0x2562_9347_5892_4276_1d31_f826_ba4b_757b;
+        let hash_key = 0x2562_9347_5892_4276_1d31_f826_ba4b_757b;
         let first = 0x4f4f_9566_8c83_dfb6_4017_62bb_2d01_a262;
         let second = 0xd1a2_4ddd_2721_d006_bbe4_5f20_d3c9_f362;
-        let polyval = HashKey::new(element(key));
+        let polyval = key(element(hash_key));
         let hash = polyval.dot(polyval.dot(element(first)) ^ element(second));
         assert_eq!(hash, element(0xf7a3_b47b_8461_19fa_e5b7_866c_f5e5_b77e));
-        let ghash = ghash_key(key);
+        let ghash = ghash_key(hash_key);
         assert_eq!(ghash, element(0xf6ea_9674_4df0_633a_ec84_24b1_8e26_c54a));
-        let ghash = HashKey::new(ghash);
+        let ghash = key(ghash);
         let hash = ghash.dot(ghash.dot(first) ^ second);
         assert_eq!(hash, 0xbd9b_3997_0467_31fb_9625_1b91_f9c9_9d7a);
     }
@@ -152,7 +156,7 @@ mod tests {
             let sum = (0..128)
                 .filter(|&bit| b >> bit & 1 == 1)
                 .fold(0, |sum, bit| sum ^ shifted(a, bit));
-            assert_eq!(shifted(HashKey::new(b).dot(a), 128), sum);
+            assert_eq!(shifted(key(b).dot(a), 128), sum);
         }
     }
 }

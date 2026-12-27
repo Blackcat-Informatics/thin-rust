@@ -34,8 +34,8 @@ const fn check(aad: usize, a_max: usize, text: usize, p_max: usize) -> Result<()
 
 /// Whether two tags are equal, in time that does not depend on where they differ.
 fn tags_match(expected: &[u8; TAG_LEN], received: &[u8; TAG_LEN]) -> bool {
-    let pairs = expected.iter().zip(received);
-    black_box(pairs.fold(0, |all, (a, b)| black_box(all | (a ^ b)))) == 0
+    // One number holds every difference, and a comparison with zero shows no place.
+    black_box(u128::from_ne_bytes(*expected) ^ u128::from_ne_bytes(*received)) == 0
 }
 
 /// Clears the buffer of an opening that failed.
@@ -61,7 +61,7 @@ macro_rules! aead {
             /// have. The choice is made here, once for the key.
             #[must_use]
             pub fn new(key: &[u8; KEY_LEN]) -> Self {
-                Self($keys::new(key))
+                $keys::fastest(key, Self)
             }
 
             /// Expands a key for the named backend, to compare backends or to time
@@ -75,10 +75,7 @@ macro_rules! aead {
                 key: &[u8; KEY_LEN],
                 backend: Backend,
             ) -> Result<Self, BackendUnavailable> {
-                match $keys::with_backend(key, backend) {
-                    Some(keys) => Ok(Self(keys)),
-                    None => Err(BackendUnavailable),
-                }
+                $keys::of(key, backend, Self)
             }
 
             /// Encrypts the buffer in place and gives the tag of the ciphertext and

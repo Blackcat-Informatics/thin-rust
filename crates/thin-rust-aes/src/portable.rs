@@ -4,51 +4,136 @@
 //! The form of both modes that every target runs: the cipher on bit planes and the
 //! hash from integer products.
 
-use core::array::from_fn;
+use thin_rust_block::{SecretArray, SecretBytes};
 
 use crate::bitslice::Schedule;
-use crate::field::HashKey as Powers;
-use crate::modes::{INPUT, OUTPUT, element, modes};
+use crate::field::{HashKey, ghash_key};
+use crate::modes::{INPUT, NOTHING, OUTPUT, TOP, element, lengths, number, read, start, write};
 
 /// The words of a plane in a pass over a long text. A word holds four blocks.
 const LANES: usize = 4;
 /// The bytes of such a pass.
 const PASS: usize = 64 * LANES;
 
-modes!();
+/// The numbers of the blocks of a pass. They are cleared, because key stream and keys
+/// stand in them.
+type Blocks<const LANES: usize> = SecretArray<[u128; 4], LANES>;
 
-fn expand(key: &[u8; 32]) -> Schedule {
-    Schedule::new(key)
+/// The state of one GCM key.
+#[derive(Default)]
+pub(crate) struct GcmKey {
+    schedule: Schedule,
+    hash_key: HashKey,
 }
 
-/// This form needs the first power alone.
-fn prepare(key: u128, _blocks: usize) -> Powers {
-    Powers::new(key)
+/// The state of one GCM-SIV key.
+#[derive(Default)]
+pub(crate) struct SivKey(Schedule);
+
+pub(crate) fn gcm_new(key: &[u8; 32]) -> GcmKey {
+    let mut made = GcmKey::default();
+    made.schedule.expand(key);
+    let mut blocks = Blocks::<1>::default();
+    made.schedule.encrypt(&mut blocks);
+    made.hash_key.prepare(ghash_key(blocks[0][0].swap_bytes()));
+    made
 }
 
-fn encrypt<const N: usize>(schedule: &Schedule, blocks: [u128; N]) -> [u128; N] {
-    const { assert!(N <= 8) };
-    let mut lanes = [[0; 4]; 2];
-    lanes.as_flattened_mut()[..N].copy_from_slice(&blocks);
-    if N <= 4 {
-        schedule.encrypt::<1>(&mut lanes.as_chunks_mut().0[0]);
+pub(crate) fn siv_new(key: &[u8; 32]) -> SivKey {
+    let mut made = SivKey::default();
+    made.0.expand(key);
+    made
+}
+
+/// Encrypts the buffer, or decrypts it where a tag came with it, and gives the tag of
+/// the ciphertext.
+pub(crate) fn gcm(
+    key: &GcmKey,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    buffer: &mut [u8],
+    received: Option<&[u8; 16]>,
+) -> [u8; 16] {
+    let GcmKey { schedule, hash_key } = key;
+    // The counter 1 serves the tag, and the text starts at 2.
+    let nonce = number(nonce);
+    let mut mask = SecretArray::from_array([nonce | 1 << 120]);
+    let counter = nonce | 2 << 120;
+    let last = lengths::<false>(aad.len(), buffer.len());
+    let hash = absorb::<false>(hash_key, 0, aad);
+    let hash = if received.is_some() {
+        crypt::<false, INPUT>(schedule, hash_key, hash, counter, buffer, &mut mask[0])
     } else {
-        schedule.encrypt::<2>(&mut lanes);
-    }
-    from_fn(|i| lanes.as_flattened()[i])
+        crypt::<false, OUTPUT>(schedule, hash_key, hash, counter, buffer, &mut mask[0])
+    };
+    (hash_key.dot(hash ^ last).swap_bytes() ^ mask[0]).to_le_bytes()
 }
 
-fn absorb<const SIV: bool>(powers: &Powers, hash: u128, data: &[u8]) -> u128 {
-    let (blocks, rest) = data.as_chunks::<16>();
-    let step =
-        |hash, block: &[u8; 16]| powers.dot(hash ^ element::<SIV>(u128::from_le_bytes(*block)));
-    let hash = blocks.iter().fold(hash, step);
-    if rest.is_empty() {
-        return hash;
+/// Encrypts the buffer, or decrypts it with the tag that came with it, and gives the
+/// tag of the data and the plaintext.
+pub(crate) fn siv(
+    key: &SivKey,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    buffer: &mut [u8],
+    received: Option<&[u8; 16]>,
+) -> [u8; 16] {
+    let nonce = number(nonce);
+    let (mut schedule, mut hash_key) = (Schedule::default(), HashKey::default());
+    derive(key, nonce, &mut schedule, &mut hash_key);
+    let last = lengths::<true>(aad.len(), buffer.len());
+    let hash = absorb::<true>(&hash_key, 0, aad);
+    let mut unused = 0;
+    let hash = if let Some(received) = received {
+        let counter = u128::from_le_bytes(*received) | TOP;
+        crypt::<true, OUTPUT>(&schedule, &hash_key, hash, counter, buffer, &mut unused)
+    } else {
+        absorb::<true>(&hash_key, hash, buffer)
+    };
+    let mut tag = [[0; 4]];
+    tag[0][0] = (hash_key.dot(hash ^ last) ^ nonce) & !TOP;
+    schedule.encrypt(&mut tag);
+    let tag = tag[0][0];
+    if received.is_none() {
+        let counter = tag | TOP;
+        crypt::<true, NOTHING>(&schedule, &hash_key, hash, counter, buffer, &mut unused);
     }
-    let mut last = [0; 16];
-    last[..rest.len()].copy_from_slice(rest);
-    step(hash, &last)
+    tag.to_le_bytes()
+}
+
+/// The keys of one nonce, RFC 8452, section 4.
+fn derive(key: &SivKey, nonce: u128, schedule: &mut Schedule, hash_key: &mut HashKey) {
+    const HALF: u128 = u64::MAX as u128;
+    let mut parts = Blocks::<2>::default();
+    for (counter, part) in (0..).zip(parts.as_flattened_mut()) {
+        *part = nonce << 32 | counter;
+    }
+    key.0.encrypt(&mut parts);
+    let parts = parts.as_flattened();
+    let mut bytes = SecretBytes::<32>::new();
+    for (to, pair) in bytes
+        .as_chunks_mut::<16>()
+        .0
+        .iter_mut()
+        .zip([&parts[2..], &parts[4..]])
+    {
+        *to = (pair[0] & HALF | pair[1] << 64).to_le_bytes();
+    }
+    schedule.expand(&bytes);
+    hash_key.prepare(parts[0] & HALF | parts[1] << 64);
+}
+
+fn absorb<const SIV: bool>(hash_key: &HashKey, hash: u128, data: &[u8]) -> u128 {
+    let (blocks, rest) = data.as_chunks::<16>();
+    let step = |hash, block| hash_key.dot(hash ^ element::<SIV>(block));
+    let hash = blocks
+        .iter()
+        .fold(hash, |hash, block| step(hash, u128::from_le_bytes(*block)));
+    if rest.is_empty() {
+        hash
+    } else {
+        step(hash, read(rest))
+    }
 }
 
 /// The counter block after `counter`.
@@ -66,52 +151,74 @@ fn advance<const SIV: bool>(counter: u128) -> u128 {
     counter & !(FIELD << shift) | u128::from(next) << shift
 }
 
+/// Counter mode on the buffer, and the hash after the text. GCM gets `mask` encrypted
+/// beside the end of the text.
 fn crypt<const SIV: bool, const HASH: u8>(
     schedule: &Schedule,
-    powers: &Powers,
+    hash_key: &HashKey,
     mut hash: u128,
     mut counter: u128,
     buffer: &mut [u8],
+    mask: &mut u128,
 ) -> u128 {
-    let mut work = |part: &mut [u8], add_stream: fn(&Schedule, &mut u128, &mut [u8])| {
+    let mut work = |part: &mut [u8], add_stream: &mut dyn FnMut(&mut u128, &mut [u8])| {
         if HASH == INPUT {
-            hash = absorb::<SIV>(powers, hash, part);
+            hash = absorb::<SIV>(hash_key, hash, part);
         }
-        add_stream(schedule, &mut counter, part);
+        add_stream(&mut counter, part);
         if HASH == OUTPUT {
-            hash = absorb::<SIV>(powers, hash, part);
+            hash = absorb::<SIV>(hash_key, hash, part);
         }
     };
     let (passes, rest) = buffer.as_chunks_mut::<PASS>();
     for pass in passes {
-        work(pass, add_stream::<SIV, LANES>);
+        work(pass, &mut |counter, part| {
+            add_stream::<SIV, LANES>(schedule, counter, part, None);
+        });
     }
-    for part in rest.chunks_mut(64) {
-        work(part, add_stream::<SIV, 1>);
+    // The last place of a pass is for the mask, so a pass of its own is needed only
+    // where text fills it.
+    let whole = rest.len().saturating_sub(48).div_ceil(64) * 64;
+    let (parts, end) = rest.split_at_mut(whole.min(rest.len()));
+    for part in parts.chunks_mut(64) {
+        work(part, &mut |counter, part| {
+            add_stream::<SIV, 1>(schedule, counter, part, None);
+        });
+    }
+    if !SIV || !end.is_empty() {
+        work(end, &mut |counter, part| {
+            add_stream::<SIV, 1>(schedule, counter, part, Some(&mut *mask));
+        });
     }
     hash
 }
 
 /// Adds the key stream to at most `4 LANES` blocks and moves the counter on by that
-/// number.
+/// number. A mask takes the last of these places and is encrypted there.
 fn add_stream<const SIV: bool, const LANES: usize>(
     schedule: &Schedule,
     counter: &mut u128,
     part: &mut [u8],
+    mask: Option<&mut u128>,
 ) {
-    let mut stream = [[0; 4]; LANES];
+    let mut stream = Blocks::<LANES>::default();
     for block in stream.as_flattened_mut() {
         *block = *counter;
         *counter = advance::<SIV>(*counter);
     }
+    if let Some(mask) = &mask {
+        stream[LANES - 1][3] = **mask;
+    }
     schedule.encrypt(&mut stream);
+    if let Some(mask) = mask {
+        *mask = stream[LANES - 1][3];
+    }
     for (block, stream) in part.chunks_mut(16).zip(stream.as_flattened()) {
         if let Some(block) = block.as_mut_array::<16>() {
             *block = (u128::from_le_bytes(*block) ^ stream).to_le_bytes();
         } else {
-            for (byte, stream) in block.iter_mut().zip(stream.to_le_bytes()) {
-                *byte ^= stream;
-            }
+            let sum = start(read(block) ^ stream, block.len());
+            write(sum, block);
         }
     }
 }
