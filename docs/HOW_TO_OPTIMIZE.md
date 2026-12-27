@@ -45,7 +45,7 @@ the guides and the table together.
 | [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Use `digest` for a whole message. Reuse storage with `finalize_reset` or `finalize_into_reset`. Keep a SHAKE reader for successive requests. |
 | [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. Combine finalized checksums with a 64-bit suffix length. |
 | [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Reuse a `Deflater` with `gzip::append_member` or call `restart` after a raw stream. Reuse a `GzipDecoder` with `reset` before each file. |
-| [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Hash bytes that you hold whole with one call of `hash`. Finish a borrowed suffix without consuming the prefix. |
+| [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Use `hash` for a whole slice and `hash_parts` for borrowed fragments. Use `finish_with` for a reusable prefix. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. Fold borrowed parts or independent suffixes. |
 | [`thin-rust-mix`](../crates/thin-rust-mix/OPTIMIZATIONS.md) | Draw with `splitmix64_next`, index the same stream with `splitmix64_at` or fill a slice with `fill_splitmix64`. |
 | [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Feed a digest with `frame_le_with`, submit both pieces with `frame_le_parts`, or check capacity with `frame_le_into`. |

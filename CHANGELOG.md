@@ -14,7 +14,8 @@
 - `thin-rust-crc32` 0.1.2 — Use the tables directly for x86-64 checksums
   and updates shorter than 16 bytes.
 - `thin-rust-crc32` 0.1.1 — Combine finalized checksums with a 64-bit suffix length.
-- `thin-rust-xxh64` 0.1.1 — Finish a borrowed suffix without consuming the prefix.
+- `thin-rust-xxh64` 0.1.1 — Hash borrowed fragments in order or finish a
+  borrowed suffix without consuming the prefix.
 - `thin-rust-error` 0.1.2 — Skip the work of computing omitted lists and records.
 - `thin-rust-args` 0.1.1 — Prepare declarations, borrow native arguments,
   move or borrow match values and append help into reusable storage.

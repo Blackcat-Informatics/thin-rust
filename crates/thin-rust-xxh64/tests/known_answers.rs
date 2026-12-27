@@ -16,7 +16,7 @@
 
 use std::hash::Hasher;
 
-use thin_rust_xxh64::{PRIME_1, Xxh64, hash};
+use thin_rust_xxh64::{PRIME_1, Xxh64, hash, hash_parts};
 
 /// The seeds of the table that the authors publish.
 const PUBLISHED_SEEDS: [u64; 2] = [0, 0x9e37_79b1];
@@ -313,8 +313,11 @@ fn every_length_to_eight_stripes_has_the_reference_answer() {
 fn a_stream_does_not_depend_on_its_split() {
     let input = &input()[..100];
     for seed in SEEDS {
+        assert_eq!(hash_parts(seed, std::iter::empty()), hash(seed, &[]));
+        assert_eq!(hash_parts(seed, [input]), hash(seed, input));
         for split in 0..=input.len() {
             let (head, tail) = input.split_at(split);
+            assert_eq!(hash_parts(seed, [head, &[], tail]), hash(seed, input));
             let mut state = Xxh64::with_seed(seed);
             state.update(head);
             assert_eq!(state.finish(), hash(seed, head), "prefix {split}");

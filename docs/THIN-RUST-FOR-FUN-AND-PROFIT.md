@@ -489,6 +489,7 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-sha2`, for bytes that someone may have changed on
 purpose.
 
+Use `hash_parts` for borrowed fragments in order without joining them.
 Call `finish_with` on an absorbed prefix to inspect independent suffixes
 without changing the stream.
 
