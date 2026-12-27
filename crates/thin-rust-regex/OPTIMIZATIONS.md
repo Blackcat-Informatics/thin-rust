@@ -123,7 +123,7 @@ are those of the benchmark.
 | Ordered | `escape` | 4,421 | 1.00 | 6,612 | 0.30 |
 
 - **Searches** of these texts execute the same number of instructions in both crates,
-  to about one part in 1,000. Their times are equal within the spread of the runs. The
+  to about one part in 100; the ordered searches execute about 1 % fewer here. Their times are equal within the spread of the runs. The
   searches in one pass spread most: their ratio lies between 0.73 and 1.42 from run to
   run. Over 25 processes for each crate, the processor cycles of `find`,
   `captures_read` and `find_iter` in one pass have ratios of 1.01, 1.05 and 0.99.

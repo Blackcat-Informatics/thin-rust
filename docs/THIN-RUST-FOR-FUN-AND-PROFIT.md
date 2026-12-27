@@ -727,8 +727,8 @@ search, groups, splitting and replacement, and the syntax tree of a pattern.
 **Why use it.** The time of one search grows linearly with the text for every pattern.
 A walk over all matches is one search for each, and the caller bounds it by charging
 `MatchLimits` before each match. Limits bound the size of a program and the steps of
-`try_is_match`, and each malformed pattern is refused with the byte at fault. The crate works without the standard library and contains no unsafe
-code. It carries tables from Unicode data, so a copy keeps the notice of the
+`try_is_match`, and each malformed pattern is refused with the byte at fault. The
+crate works without the standard library and contains no unsafe code. It carries tables from Unicode data, so a copy keeps the notice of the
 Unicode License as well.
 
 **Where it came from.** PurRDF's `purrdf-regex`, where the pattern facets of XML

@@ -150,7 +150,10 @@ The surrogates are no characters, so `\p{Cs}` matches nothing.
 - `-` stands for itself as the first or last member, after a range or a set and before
   `[`, as in `[a-c-e]`, `[\d-z]` and `[a-[x]]`.
 - An operator needs a member on its left. In the first position, also after `^` or
-  another operator, its two characters stand for themselves, as in `[&&a]`.
+  another operator, its two characters stand for themselves, as in `[&&a]`, unless the
+  same character follows a third time: then the first stands for itself and the other
+  two act on the set, as in `[&&&a]`, which matches nothing, and `[---a]`, which
+  matches `-` alone.
 - Every escape for a character or a set works in a set. A condition does not.
 - With `i`, a set is folded before its complement is taken, as in `[^a]` and `\P{Lu}`.
 - A set may be empty, as `[^\s\S]`, and then matches nothing.
@@ -221,7 +224,7 @@ Both errors implement `StructuredError` of `thin-rust-error`.
   `x?`, and `x{n,}` as `n` times `x` with one `+`, or as `x*` for zero.
 - **One search.** `try_is_match` takes at most `I * (n + 2) + 1` steps for `I`
   instructions and a text of `n` bytes. The other searches do the same work without
-  counting it, and may walk over the text once more before. A program with more offsets
+  counting it, and may first look for a required character and try one pass. A program with more offsets
   of groups than one pass holds repeats the search for each block of them.
 - **All matches.** Each match of an iterator, of `split` and of a replacement is a
   search of its own, so the time for all of them can reach the number of matches times
@@ -254,8 +257,10 @@ assert_eq!(count(&Regex::new("a+").unwrap(), &text, &mut limits), Ok(1));
 assert!(count(&Regex::new("[^z]*z|a").unwrap(), &text, &mut limits).is_err());
 ```
 
-Such a step stands for at most a fixed multiple of the instructions of the program,
-which `RegexBuilder::size_limit` bounds. `splitn` and `replacen` bound the number of
+The charge is the most that a search can read, so the budget also refuses a walk of
+many short matches over a long text, as `a` over a long run of `a`. Such a step stands
+for at most a fixed multiple of the instructions of the program, which
+`RegexBuilder::size_limit` bounds. `splitn` and `replacen` bound the number of
 matches instead.
 
 ## License
