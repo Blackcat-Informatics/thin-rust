@@ -5,7 +5,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 /// A value that cannot be read back as its declared type.
@@ -131,15 +131,40 @@ impl Matches {
         }
     }
 
-    /// Every supplied value of `id`, in the order written.
-    fn values<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a OsString> + 'a {
+    /// Borrow the values of `id` in order, including a default and omitting bare options.
+    pub fn values_os<'a>(&'a self, id: &str) -> impl Iterator<Item = &'a OsStr> {
         self.occurrences
             .iter()
             .filter(move |occurrence| occurrence.id == id)
-            .filter_map(|occurrence| occurrence.value.as_ref())
+            .filter_map(|occurrence| occurrence.value.as_deref())
     }
 
-    fn text<'a>(value: &'a OsString, id: &str) -> Result<&'a str, ArgError> {
+    /// Borrow each native path without building a collection. Bare occurrences
+    /// have no value and are omitted.
+    pub fn paths_iter<'a>(&'a self, id: &str) -> impl Iterator<Item = &'a Path> {
+        self.values_os(id).map(Path::new)
+    }
+
+    /// Borrow each value as text. An invalid native value yields an [`ArgError`]
+    /// for that entry and leaves later values available.
+    pub fn texts<'a>(&'a self, id: &str) -> impl Iterator<Item = Result<&'a str, ArgError>> {
+        self.values_os(id).map(move |value| Self::text(value, id))
+    }
+
+    /// Move every occurrence out in order, preserving bare options and indices.
+    #[must_use]
+    pub fn into_occurrences(self) -> std::vec::IntoIter<Occurrence> {
+        self.occurrences.into_iter()
+    }
+
+    /// Move out all native values for `id`, omitting bare occurrences.
+    pub fn into_values_os(self, id: &str) -> impl Iterator<Item = OsString> + '_ {
+        self.into_occurrences()
+            .filter(move |entry| entry.id == id)
+            .filter_map(|entry| entry.value)
+    }
+
+    fn text<'a>(value: &'a OsStr, id: &str) -> Result<&'a str, ArgError> {
         value
             .to_str()
             .ok_or_else(|| ArgError(format!("the value of '{id}' is not valid UTF-8")))
@@ -176,8 +201,8 @@ impl Matches {
     ///
     /// Returns an error when a value is not UTF-8.
     pub fn strings(&self, id: &str) -> Result<Vec<String>, ArgError> {
-        self.values(id)
-            .map(|value| Self::text(value, id).map(str::to_owned))
+        self.texts(id)
+            .map(|value| value.map(str::to_owned))
             .collect()
     }
 
@@ -192,7 +217,7 @@ impl Matches {
 
     /// Every path value of `id`, in the order written, with its native encoding.
     pub fn paths(&self, id: &str) -> Vec<PathBuf> {
-        self.values(id).map(PathBuf::from).collect()
+        self.paths_iter(id).map(Path::to_owned).collect()
     }
 
     /// An optional-value path: `None` when absent, `Some(None)` when given bare.
@@ -244,7 +269,7 @@ impl Matches {
         id: &str,
         parse: fn(&str) -> Result<T, String>,
     ) -> Result<Vec<T>, ArgError> {
-        self.values(id)
+        self.values_os(id)
             .map(|value| Self::read(value, id, parse))
             .collect()
     }
@@ -268,7 +293,7 @@ impl Matches {
     }
 
     fn read<T>(
-        value: &OsString,
+        value: &OsStr,
         id: &str,
         parse: fn(&str) -> Result<T, String>,
     ) -> Result<T, ArgError> {

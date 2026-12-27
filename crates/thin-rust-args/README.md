@@ -14,7 +14,7 @@ builds for `wasm32-unknown-unknown`.
 
 ```toml
 [dependencies]
-thin-rust-args = "0.1"
+thin-rust-args = "0.1.1"
 ```
 
 ## Declaring a command
@@ -39,6 +39,23 @@ remaining value. `h` and `V` belong to help and version.
 tree of `Matches`. `parse` does the same for a type that implements `Node`
 and builds the typed command from the tree. `ValueChoice` names the legal
 values of a closed set.
+
+## Repeated use and ownership
+
+Use `parse_spec` for a single invocation. Call `spec.prepare()` to validate
+and index a declaration once. Its immutable borrow lasts as long as the
+prepared parser. Each call still consults live checks and choices.
+
+- `prepared.parse(&argv, &meta)` returns an owned `Parsed`. Read
+  `matches.values_os(id)`, `paths_iter(id)` or `texts(id)` to borrow values.
+  The last yields a result per value, so invalid text leaves later values
+  available. Move values out with `into_values_os` or retain indices and bare
+  options with `into_occurrences`.
+- `prepared.parse_borrowed(&argv, &meta)` returns a `BorrowedParsed`.
+  The occurrences borrow native arguments and static defaults. A non-Unicode
+  value attached to a Windows option needs an owned native string.
+- `prepared.help_into(&meta, true, &mut text)` appends long root help.
+  Pass `false` for short help. Clear the string between calls to replace it.
 
 ## Rules of the walk
 

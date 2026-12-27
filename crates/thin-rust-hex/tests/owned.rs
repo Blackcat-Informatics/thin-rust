@@ -15,7 +15,9 @@ use thin_rust_hex::{
 
 #[test]
 fn owned_renderings_are_whole_and_read_back() {
-    for len in [0, 1, 2, 31, 32, 33, 127, 128, 129, 257, 1000] {
+    for len in [
+        0, 1, 2, 31, 32, 33, 127, 128, 129, 255, 256, 257, 511, 512, 513, 1000,
+    ] {
         let data = sample(len, 23);
         let (lower, upper) = (digits(&data, false), digits(&data, true));
         assert_eq!(encode(&data), lower, "length {len}");

@@ -9,7 +9,8 @@
 //! | hash one slice | [`Sha224::digest`], [`Sha256::digest`], [`Sha384::digest`], [`Sha512::digest`] |
 //! | hash a message in parts | `new`, `update` and `finalize` of the same types |
 //! | choose the width at run time | [`Digest`], [`MAX_OUTPUT_LEN`] |
-//! | hash many short messages together | [`Sha256Batch`] |
+//! | hash independent slices in order | [`Sha256::digest_many`] |
+//! | hash short multipart messages together | [`Sha256Batch`] |
 //! | run one named path | [`Sha256Backend`], [`Sha512Backend`], [`Sha256BatchBackend`] |
 //!
 //! ```
@@ -28,10 +29,11 @@
 //! caller hashes, and how it separates one kind of message from another, stays
 //! with the caller: the crate adds no prefix, length or label.
 //!
-//! Hashing cannot fail. Three things can be refused: a batch answers a message
-//! it cannot take with a [`PushError`], an item that names an execution path
-//! answers `None` where that path cannot run, and
-//! [`Digest::finalize_reset`] panics on an output that is too short.
+//! A multipart batch refuses a message it cannot take with [`PushError`].
+//! A named execution path returns `None` where that path cannot run.
+//! [`Digest::try_finalize_reset`] and [`Sha256::digest_many`] report
+//! [`OutputTooShort`] without writing. [`Digest::finalize_reset`] panics
+//! on a short output.
 //!
 //! # The `std` feature
 //!
@@ -102,7 +104,7 @@ mod portable;
 
 pub use backend::{Sha256Backend, Sha256BatchBackend, Sha512Backend};
 pub use batch::{PushError, Sha256Batch};
-pub use digest::{Digest, MAX_OUTPUT_LEN};
+pub use digest::{Digest, MAX_OUTPUT_LEN, OutputTooShort};
 pub use hasher::{Sha224, Sha256, Sha384, Sha512};
 
 /// Compiles the examples of the README as documentation tests.

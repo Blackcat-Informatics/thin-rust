@@ -210,6 +210,43 @@ fn a_unix_path_keeps_its_bytes_and_a_text_value_refuses_them() {
     let paths = parsed.subcommand().expect("pack").matches.paths("path");
     assert_eq!(paths[0].as_os_str().as_bytes(), [0x61, 0xff, 0x62]);
 
+    let declaration = flat(vec![
+        Arg::new("file", Kind::Multiple, "PATH", "")
+            .long("file")
+            .binary(),
+    ]);
+    let prepared = declaration.prepare().expect("native files");
+    let args = [
+        OsString::from_vec(b"--file=\xff".to_vec()),
+        "--file=ok".into(),
+    ];
+    let tree = prepared.parse_borrowed(&args, &META).expect("native bytes");
+    assert!(
+        matches!(&tree.occurrences[0].value, Some(std::borrow::Cow::Borrowed(v)) if v.as_bytes() == [0xff])
+    );
+    let found = prepared.parse(&args, &META).expect("native bytes").matches;
+    assert_eq!(
+        found
+            .paths_iter("file")
+            .next()
+            .expect("path")
+            .as_os_str()
+            .as_bytes(),
+        [0xff]
+    );
+    let mut values = found.texts("file");
+    assert!(values.next().expect("first").is_err());
+    assert_eq!(values.next(), Some(Ok("ok")));
+    drop(values);
+    assert_eq!(
+        found
+            .into_values_os("file")
+            .next()
+            .expect("first")
+            .as_bytes(),
+        [0xff]
+    );
+
     let line = ["pack".into(), "--tag".into(), bytes];
     let Err(Outcome::Usage(refusal)) = parse_spec(&line, &META, &spec()) else {
         panic!("a text value refuses bytes that are not UTF-8");
@@ -294,6 +331,25 @@ fn equal_identifiers_in_two_commands_do_not_stand_in_for_each_other() {
     assert!(matches!(refusal.kind, UsageKind::MissingRequired { .. }));
     let line = ["x".into(), "--path".into(), "a".into()];
     assert!(parse_spec(&line, &META, &declaration).is_ok());
+    let prepared = declaration.prepare().expect("distinct options");
+    let line = ["x", "--path=a", "--profile", "b"].map(OsString::from);
+    let tree = prepared.parse_borrowed(&line, &META).expect("both owners");
+    let child = tree.sub.expect("x");
+    assert_eq!(tree.occurrences[0].index, Some(2));
+    assert_eq!(
+        tree.occurrences[0].value.as_deref(),
+        Some(line[3].as_os_str())
+    );
+    assert_eq!(child.occurrences[0].index, Some(1));
+    assert!(
+        matches!(&child.occurrences[0].value, Some(std::borrow::Cow::Borrowed(v)) if *v == "a")
+    );
+    let line = ["--profile=1", "x", "--path=a", "--profile=2"].map(OsString::from);
+    let Err(Outcome::Usage(error)) = prepared.parse_borrowed(&line, &META) else {
+        panic!("a repeated global is refused")
+    };
+    assert_eq!(error.index, Some(3));
+    assert!(matches!(error.kind, UsageKind::Repeated { first: 0, .. }));
 }
 
 #[test]
@@ -350,4 +406,62 @@ fn a_short_name_takes_its_value_from_the_next_token() {
         };
         assert!(matches!(refusal.kind, UsageKind::UnknownArgument { .. }));
     }
+}
+
+#[test]
+fn prepared_parses_distinguish_absent_bare_empty_and_default_values() {
+    let declaration = flat(vec![
+        Arg::new("log", Kind::Optional, "FILE", "")
+            .long("log")
+            .requires(&["mode"]),
+        option("mode", "mode").default_value("quiet"),
+    ]);
+    let prepared = declaration.prepare().expect("valid options");
+    let defaulted = prepared.parse_borrowed(&[], &META).expect("defaults");
+    assert_eq!(defaulted.occurrences.len(), 1);
+    assert_eq!(defaulted.occurrences[0].index, None);
+    assert_eq!(defaulted.occurrences[0].id, "mode");
+    let Err(Outcome::Usage(error)) = prepared.parse(&["--log".into()], &META) else {
+        panic!("a default cannot satisfy a requirement")
+    };
+    assert!(matches!(error.kind, UsageKind::Requires { .. }));
+    for (token, value) in [("--log", None), ("--log=", Some(""))] {
+        let line = [token, "--mode=loud"].map(OsString::from);
+        let parsed = prepared
+            .parse_borrowed(&line, &META)
+            .expect("supplied mode");
+        assert_eq!(
+            parsed.occurrences[0].value.as_deref(),
+            value.map(std::ffi::OsStr::new)
+        );
+    }
+}
+
+#[test]
+fn prepared_help_appends_and_reads_current_choices() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static SECOND: AtomicBool = AtomicBool::new(false);
+    let declaration = flat(vec![option("mode", "mode").possible(|| {
+        vec![(
+            if SECOND.load(Ordering::Relaxed) {
+                "later"
+            } else {
+                "first"
+            },
+            "",
+        )]
+    })]);
+    let prepared = declaration.prepare().expect("dynamic choices");
+    let mut out = String::from("prefix");
+    prepared.help_into(&META, true, &mut out);
+    assert!(out.starts_with("prefix"));
+    assert!(out.contains("first"));
+    SECOND.store(true, Ordering::Relaxed);
+    let offset = out.len();
+    prepared.help_into(&META, true, &mut out);
+    let Err(Outcome::Help(expected)) = parse_spec(&["--help".into()], &META, &declaration) else {
+        panic!("expected help")
+    };
+    assert_eq!(out.get(offset..), Some(expected.as_str()));
+    assert!(expected.contains("later"));
 }

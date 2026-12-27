@@ -21,8 +21,13 @@ SHA-512. See the [README](README.md) for the items.
 ## Opt-in
 
 - Hash a message that you hold whole with one call of `digest`.
-- Fill a `Sha256Batch` with short messages of like length on a processor
-  with AVX-512. `Sha256Batch::is_parallel` answers whether that gains.
+- For independent borrowed slices use `Sha256::digest_many`. For messages
+  arriving in parts, reuse a `Sha256Batch`. Its `is_parallel` query reports
+  capability. Each group uses the total and longest padded block counts
+  to decide whether to run in parallel.
+- Call `finalize_reset_array` for a fixed array or
+  `Digest::try_finalize_reset` for a checked destination. Both keep the
+  selected path and begin the next message with a clear partial block.
 - Clone a hasher that has absorbed a common prefix, in place of hashing the
   prefix again.
 - Without the `std` feature, state the processor features in the build
@@ -228,6 +233,32 @@ make bench CRATE=thin-rust-sha2
 
 The benchmark warms up, doubles the calls in a batch until it takes 4 ms and
 then times 25 batches. It prints each path that the machine can run.
+
+### Borrowed SHA-256 groups
+
+Medians in nanoseconds for one group, with the minimum and maximum.
+The direct and borrowed forms use the same output slots. The multipart
+form reuses its batch and includes pushing and finishing every group.
+
+| Message lengths in bytes | Direct | Borrowed | Reused multipart |
+| --- | ---: | ---: | ---: |
+| 1, 55, 56, 503 | 629 (627 to 836) | 650 (642 to 658) | 695 (686 to 699) |
+| 16 of 55 | 1,113 (1,097 to 1,154) | 557 (551 to 617) | 470 (411 to 474) |
+| 16 of 503 | 5,962 (5,952 to 6,462) | 2,609 (2,562 to 2,646) | 2,347 (2,329 to 2,385) |
+| 16 of 504 | 6,748 (6,693 to 6,766) | 6,686 (6,672 to 7,359) | Above the limit |
+
+The caller checks each result against a direct call. Messages contain
+byte 75. Seven batches of 2,000 groups follow two warm-ups. One thread
+runs on a busy Ryzen AI Max+ 395 with 93 GiB, x86-64 Linux, AVX-512
+available, Rust `1.103.0-nightly` (`47a8f579a`), optimization level 3,
+default target features and the workspace dependencies.
+
+The borrowed call checks output capacity once. Serial groups read the
+original slices. Only the first parallel group enters the function that
+reserves the lanes. Later parallel groups reuse them. In the assembly of
+this build the entry subtracts 296 bytes from the stack pointer and the
+separate function subtracts 8,520. These instructions exclude saved
+registers and callees. They give no upper bound for other builds.
 
 ## Minimum memory
 

@@ -214,11 +214,21 @@ impl Arg {
     /// The name a usage error quotes for this argument: `--name <VALUE>` or `<VALUE>`.
     #[must_use]
     pub fn display(&self) -> String {
-        match (self.long, self.kind) {
-            (Some(long), Kind::Switch) => format!("--{long}"),
-            (Some(long), Kind::Optional) => format!("--{long}[=<{}>]", self.value_name),
-            (Some(long), _) => format!("--{long} <{}>", self.value_name),
-            (None, _) => format!("<{}>", self.value_name),
+        let mut out = String::new();
+        self.push_display(&mut out);
+        out
+    }
+
+    pub(crate) fn push_display(&self, out: &mut String) {
+        if let Some(long) = self.long {
+            out.extend(["--", long]);
+            match self.kind {
+                Kind::Switch => {}
+                Kind::Optional => out.extend(["[=<", self.value_name, ">]"]),
+                _ => out.extend([" <", self.value_name, ">"]),
+            }
+        } else {
+            out.extend(["<", self.value_name, ">"]);
         }
     }
 
@@ -353,13 +363,28 @@ impl Spec {
                 return Err(format!("a group names the undeclared '{unknown}'"));
             }
         }
+        self.validate_children(inherited, known)
+    }
+
+    fn validate_children(
+        &self,
+        inherited: Option<&[&Arg]>,
+        known: &[&'static str],
+    ) -> Result<(), String> {
         let Some(variants) = &self.subcommands else {
             return Ok(());
         };
-        let inherited: Vec<&Arg> = inherited.map_or_else(
-            || self.args.iter().filter(|arg| arg.global).collect(),
-            <[&Arg]>::to_vec,
-        );
+        let root_globals;
+        let inherited = if let Some(globals) = inherited {
+            globals
+        } else {
+            root_globals = self
+                .args
+                .iter()
+                .filter(|arg| arg.global)
+                .collect::<Vec<_>>();
+            &root_globals
+        };
         for (position, variant) in variants.iter().enumerate() {
             if variant.name.is_empty()
                 || variant.name.starts_with('-')
@@ -376,7 +401,7 @@ impl Spec {
             {
                 return Err(format!("subcommand '{}' is declared twice", variant.name));
             }
-            variant.spec.validate_under(Some(&inherited), known)?;
+            variant.spec.validate_under(Some(inherited), known)?;
         }
         Ok(())
     }

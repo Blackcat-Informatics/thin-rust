@@ -27,7 +27,7 @@ fn measured<T>(work: impl FnOnce() -> T) -> (T, Measurement) {
 /// Below and above the length switch, and across a rendering chunk.
 #[test]
 fn caller_buffer_paths_allocate_nothing() {
-    for len in [0, 32, 33, 300] {
+    for len in [0, 32, 33, 300, 4096] {
         let bytes = vec![0xab; len];
         let mut out = vec![0; 2 * len];
         let mut back = vec![0; len];
@@ -35,10 +35,15 @@ fn caller_buffer_paths_allocate_nothing() {
         let ((), cost) = measured(|| {
             assert!(encode_upper_to_slice(&bytes, &mut out).is_ok());
             assert!(encode_to_slice(&bytes, &mut out).is_ok_and(|text| {
-                decoded_len(text) == Ok(len)
+                thin_rust_hex::decoded_bytes(text).is_ok_and(|v| v.eq(bytes.iter().copied()))
+                    && decoded_len(text) == Ok(len)
                     && decode_to_slice(text, &mut back) == Ok(len)
                     && decode_canonical_to_slice(text, &mut back) == Ok(len)
             }));
+            assert_eq!(
+                thin_rust_hex::decode_in_place(&mut out),
+                Ok(bytes.as_slice())
+            );
             assert!(write!(sink, "{}{}", Lower(&bytes), Upper(&bytes)).is_ok());
             for backend in HexBackend::all_available() {
                 assert_eq!(backend.encode(&bytes, &mut out), Some(()));

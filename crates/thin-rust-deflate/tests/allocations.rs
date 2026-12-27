@@ -56,7 +56,7 @@ fn an_encoder_allocates_when_it_is_made_and_its_heap_stays_bounded() {
         out.clear();
         let mut encoder = Deflater::new(level);
         encoder.write(&data[..1 << 20], &mut out);
-        // Every buffer has its full size after the first megabyte.
+        // The first megabyte exercises the buffers needed for these lines.
         let later = cost(|| {
             encoder.write(&data[1 << 20..], &mut out);
             encoder.sync_flush(&mut out);
@@ -65,13 +65,24 @@ fn an_encoder_allocates_when_it_is_made_and_its_heap_stays_bounded() {
         assert_eq!(later.allocations, 0, "{level:?}: {later:?}");
 
         out.clear();
+        let reused = cost(|| {
+            gzip::append_member(&mut encoder, &data[..4096], &mut out).expect("finished stream");
+            encoder.restart().expect("finished member");
+            deflate::try_reserve(&mut out, 4096).expect("room for the stream");
+            encoder.write(&data[..4096], &mut out);
+            encoder.finish(&mut out);
+        });
+        assert_eq!(reused, Measurement::default());
+
+        out.clear();
         let whole = cost(|| {
             let mut encoder = Deflater::new(level);
             encoder.write(&data, &mut out);
             encoder.finish(&mut out);
         });
         assert!(
-            whole.peak_working_bytes <= 480 * KIB,
+            whole.peak_working_bytes
+                <= i64::try_from(Deflater::max_live_heap_bytes(level)).expect("the buffers fit"),
             "{level:?}: {whole:?}"
         );
         assert_eq!(whole.retained_bytes, 0);
@@ -146,13 +157,13 @@ fn a_whole_slice_goes_to_the_buffer_of_the_caller() {
 /// doubles each time.
 const GROWTH: u64 = 8;
 
-/// The encoder has two buffers at level 0 and four at the others, and is freed.
+/// A whole slice needs no encoder buffer at level 0 and four at the others.
 /// The rest is the result.
 #[test]
 fn compressing_a_slice_allocates_an_encoder_and_the_result() {
     let data = lines(1 << 20);
     for (level, buffers) in [
-        (Level::NONE, 2),
+        (Level::NONE, 0),
         (Level::FASTEST, 4),
         (Level::DEFAULT, 4),
         (Level::BEST, 4),

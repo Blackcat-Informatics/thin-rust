@@ -14,6 +14,16 @@
 - `thin-rust-crc32` 0.1.1 — Combine finalized checksums with a 64-bit suffix length.
 - `thin-rust-xxh64` 0.1.1 — Finish a borrowed suffix without consuming the prefix.
 - `thin-rust-error` 0.1.2 — Skip the work of computing omitted lists and records.
+- `thin-rust-args` 0.1.1 — Prepare declarations, borrow native arguments,
+  move or borrow match values and append help into reusable storage.
+- `thin-rust-hex` 0.1.1 — Iterate validated digits or decode in place.
+  Append long strings in larger chunks.
+- `thin-rust-sha2` 0.1.2 — Hash independent borrowed slices in order.
+  Finish and reset with a checked buffer or a fixed array.
+- In `thin-rust-deflate` 0.1.1, write stored blocks directly and skip gzip
+  header checksums when the header omits them. Add `Deflater::restart`,
+  `gzip::append_member`, encoder heap and output bounds, and fallible
+  reservation. Encoded bytes stay the same.
 
 - Establish the project goals, origin rule and licensing policy.
 - Add workspace checks, documentation builds and a per-crate release workflow.
