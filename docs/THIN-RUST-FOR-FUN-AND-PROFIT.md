@@ -24,6 +24,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Your problem | Start with |
 | --- | --- |
 | Prove that an operation allocates nothing, or stays under a memory budget | [`thin-rust-alloc-probe`](#thin-rust-alloc-probe) |
+| Hold a computation under a memory limit and get an error at the limit | [`thin-rust-allocation`](#thin-rust-allocation) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
@@ -84,6 +85,40 @@ costs nothing where it is not used.
 dependency of its tests.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md)
+
+### `thin-rust-allocation`
+
+**What it is.** Accounts for memory. A vector, a string, a box, a heap, an ordered table,
+a shared owner or a shared buffer is charged to an account before it is allocated, and a
+refusal is a typed error.
+
+**Why use it.** A limit on memory holds before the memory is taken, not after. A refused
+growth leaves the original buffer as it was, so a caller can report the refusal and go
+on. The ordered table keeps its nodes in one charged array, which no map of the standard
+library offers. The crate contains no unsafe code and can do without the standard
+library.
+
+**Where it came from.** PurRDF's `purrdf-lex`, where the parsers, compilers and
+evaluators of that workspace charge their buffers with it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Fill a cache up to a fixed size: put an `OrderedTable` under a `Ceiling`. When `insert`
+  is refused, remove an entry and insert again, which reuses its slot.
+- Bound the memory of one request of a server: implement `Admission` on a counter that
+  all requests share. The caller supplies the counter and its limit.
+- Stop a long copy when a user cancels: answer true in `Admission::progress_enabled` and
+  refuse in `Admission::checkpoint`. The caller supplies the flag.
+- Learn how much memory a computation needs: record the greatest total that
+  `Admission::resize` receives, and set the limit from it.
+- Give each worker one destination of a common array: `SharedBuffer` lets the sole
+  handle of a destination write it and any handle read it. The caller sends the handles.
+
+**Pairs with.** `thin-rust-alloc-probe`, which measures what the allocator is asked for,
+and `thin-rust-error`, which reads the fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-allocation/OPTIMIZATIONS.md)
 
 ### `thin-rust-error`
 

@@ -1,0 +1,139 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# thin-rust-allocation
+
+Charge each allocation to an account before it is made, and get a typed refusal at a
+limit that you set. The crate covers vectors, strings, boxes, binary heaps, an ordered
+table, shared owners and shared buffers.
+
+Its only dependency is `thin-rust-error`. It needs `alloc`, contains no unsafe code,
+reads no environment variable and builds for `wasm32-unknown-unknown`. The default
+feature `std` adds `StandardCause` and `retain_standard_cause`, which need a lock, and
+changes nothing else.
+
+```toml
+[dependencies]
+thin-rust-allocation = "0.1"
+```
+
+## Use
+
+```rust
+use thin_rust_allocation::{Ceiling, Memory, OrderedTable, StorageError};
+
+let mut account = Ceiling(4096);
+let mut memory = Memory::new(&mut account);
+
+let mut names = Vec::new();
+let name = memory.string("first")?;
+memory.push(&mut names, name)?;
+
+// A request over the ceiling is refused before anything is allocated.
+let refused = memory.reserve(&mut names, 1000);
+assert_eq!(refused, Err(StorageError::AdmissionFailed));
+assert_eq!(names, ["first"]);
+
+// An ordered table charges the same account.
+let mut table = OrderedTable::default();
+table.insert(2, "two", &mut memory)?;
+table.insert(1, "one", &mut memory)?;
+assert_eq!(table.first_key_value(), Some((&1, &"one")));
+
+// Give each buffer back through the account that admitted it.
+table.release(&mut memory)?;
+for name in names.drain(..) {
+    memory.release_string(name)?;
+}
+memory.release_vec(names)?;
+assert_eq!(memory.admitted_bytes(), 0);
+# Ok::<(), StorageError>(())
+```
+
+## Accounts
+
+`Admission` is the trait of an account. `resize` receives the next total of live bytes
+and accepts or refuses it. `Memory` keeps that total for one computation:
+
+- Growth is charged first and allocated second. While a buffer is replaced, the old and
+  the new one are both charged.
+- A buffer is freed first and refunded second. A refund that the account refuses keeps
+  the charge.
+- The bytes are those of the requested layouts, not what the allocator adds to them.
+- `scope` and `try_scope` refund what a failed computation charged, and return its first
+  error.
+- An account with progress enabled is asked before each piece of at most 256 bytes of a
+  text or a moved vector, so it can stop a long copy.
+
+| Account | Accepts |
+| --- | --- |
+| `Resident` | Every total |
+| `Ceiling` | Every total up to its limit, the limit included |
+| `OwnedAdmission` | What the account inside accepts, and resizes it to zero when it is dropped |
+
+`growth_capacity` doubles a buffer. `bounded_growth_capacity` adds a quarter, for
+vectors as large as a whole data set.
+
+## Errors
+
+| Error | Meaning |
+| --- | --- |
+| `StorageError::Capacity` | A named address space is full. `CapacityError` holds the name, the attempted count and the limit |
+| `StorageError::SizeOverflow` | A layout or a total does not fit the address space |
+| `StorageError::AllocationFailed` | The allocator refused |
+| `StorageError::AdmissionFailed` | The account refused |
+| `StorageError::FormattingFailed` | A `Display` implementation failed by itself |
+| `SharedAllocError` | The storage of a shared value was refused |
+| `SharedCloneError` | A shared value has half of the greatest count of owners |
+
+Each has a stable code and fields for `thin-rust-error`. The caller chooses the names of
+its address spaces and passes them to `CapacityError`.
+
+## Shared owners
+
+- `Shared` holds a value that all owners read. `try_new_with` reserves the storage before
+  it calls the factory, so a refusal loses nothing.
+- `SharedOwned` keeps a value beside the owner of its charge, and `SharedText` does it for
+  a string. The storage is freed first, then the value is destroyed, then the owner.
+- `SharedView` is a part of a shared value that keeps the whole alive. It stores the
+  closure that selects the part and calls it for each borrow, so the closure must give
+  the same part each time.
+- `SharedBuffer` is one of several destinations that are admitted together. Its sole
+  handle can change it within its capacity.
+
+A caller admits the layout that `allocation_layout` or `required_bytes` states. These
+state the value and one count for each owner. The allocator is asked for more, which no
+account sees:
+
+| Owner | Beyond the stated layout, in machine words |
+| --- | --- |
+| `Shared` | 2 |
+| `SharedOwned`, `SharedText` | 3 |
+| `SharedBuffer` | 3 for each buffer, less 8 for each array |
+| `SharedView` | 2 and the captures of its closure; a nested view also 2 for the view it extends |
+
+## Where the process can stop
+
+A refusal is typed wherever safe code can give one: every buffer, every boxed slice, every
+box from `try_boxed_one`, and the storage of every shared value and shared buffer. The
+standard library offers no refusal for three small allocations. The process stops if
+memory is exhausted at exactly one of them:
+
+- **The control block of a shared owner**, of three or four machine words, or five for a
+  `SharedBuffer`. It is allocated after the storage of the value.
+- **The closure of a view**, which `into_view` and `try_project` store.
+- **The box of `try_boxed`**, `Memory::boxed` and `Memory::boxed_retaining`. A reservation
+  of the same layout is made and freed directly before it and gives the typed refusal.
+  The box itself can still fail if another thread takes the memory in between. The
+  retained causes use such a box.
+
+`StandardCause::presentation` renders its text with the standard formatter, which has no
+refusal either. `OwnedText` copies a borrowed text into a standard shared string the same
+way.
+
+A clone that `try_clone` would refuse panics in `clone`.
+
+## License
+
+`MIT OR Apache-2.0 OR MulanPSL-2.0` for the crate and for the code examples
+in its documents. The three complete license texts accompany the crate.

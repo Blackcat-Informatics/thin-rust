@@ -34,6 +34,7 @@ the guides and the table together.
 | Package | First choice |
 | --- | --- |
 | [`thin-rust-alloc-probe`](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) | Open a thread window in tests. Use `measure_process` for parallel work and `close_detailed` to separate resizes. |
+| [`thin-rust-allocation`](../crates/thin-rust-allocation/OPTIMIZATIONS.md) | Reserve the known size once with `Memory::reserve` or `Memory::collect`. Take `try_boxed_one` for a fallible box and `Shared` before `SharedView`. |
 | [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. Skip the work of computing omitted lists and records. |
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Use `parse_spec` once or prepare a declaration and reuse it for owned or borrowed parses. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |

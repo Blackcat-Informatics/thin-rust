@@ -1,0 +1,41 @@
+{
+  "crate": "thin-rust-allocation",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Files: crates/lex/src/allocation.rs with the SHA-256 447f6428d9dc6bc85d108d3400568334634f99878c2368c2421b879b153b5eea; crates/lex/src/allocation/boxed.rs with the SHA-256 9beaf7836d16748ad56d852b28db74985187a0aa3c98ede60766b1aba5617988; crates/lex/src/allocation/cause.rs with the SHA-256 9951f4108d5fdd482fa48df7cffa44c95e460b2c249dab589418e9973ca4819a; crates/lex/src/allocation/ordered.rs with the SHA-256 d8f8f3c1a63933dc2ae913a66bed5e7a4ea21ae44f8265543cf1f3cf9554883c; crates/lex/src/allocation/shared.rs with the SHA-256 a13b63cc53f23b40cae82e25de5097e0e1d289ba1721b26e05aa7f6ac4583d68; crates/lex/src/allocation/text.rs with the SHA-256 4e1db4fa8a9c0ae4c0100b93085aeb960078c861af1eb76bb0fae19a94dd8c1d; crates/lex/src/allocation/shared/buffers.rs with the SHA-256 f20b0a55dc0b79b45c1535930669dd18e1f9b873716035ab87c170c55608bde4; crates/lex/src/text_out.rs with the SHA-256 770da13ec870e6f572d62fa499567b05cecc6d2effef6f0e07b0e964e9bae24e. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/account.rs, src/error.rs, src/growth.rs, src/memory.rs, src/ordered.rs, src/text.rs, src/cause.rs, src/text_out.rs, src/boxed.rs, src/shared.rs and src/shared/buffers.rs hold the moved source with its tests, and the test of a relocation in src/base.rs is moved. The safe forms of the owners in src/base.rs are written for this crate. src/lib.rs, tests/allocations.rs, tests/limits.rs, benches/thin-rust-allocation-baseline.rs, examples/thin-rust-allocation-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision, for each file named: each carries the copyright notice and the license choice; a search of each for porting markers and other copyright notices finds none; the revision history of these paths shows one author in 38 commits; none holds a table derived from outside data. The donor's notice and license inventories name other paths of the lexical crate and none of these. The balanced tree of the ordered table is the known AVL method, and its source cites no implementation. Changes after the move. The copyright line drops the contact address, paths and documentation name this crate, the core and alloc libraries stand in place of std, lints carry reasons, accessors carry must_use, and the two private accessors of a table slot carry a documentation comment. The module splits into one file for each concern. The error of a named space holds its name as a static string in place of an enumeration of the donor's spaces, which stays in the donor; its code, fields and text are unchanged. The unsafe bodies of the donor are not moved: the resize in place and the byte copy with checkpoints of boxed.rs, its cast of a box, the allocation, count, projection, type erasure and destruction of shared.rs, and the packed array of buffers.rs. src/base.rs holds safe forms with the same admitted layouts, refusals and order of destruction. A view keeps its selection and calls it for each borrow, so the closures of into_view and try_project are Fn, Send, Sync and static, where the donor takes FnOnce. Not moved: the enumeration CapacitySpace; from text_out.rs the types Quoted and ProgressText and the function with_memory_progress, which build on the public items here; from the tests, the two cases of a refusing allocator and the case that writes a count, which reach into the unsafe forms. src/base.rs tests the refusal of a clone on its decision. The review ran the donor's files and this crate outside the workspace on 60,000 random programs of one to 24 operations with random limits, 15,690 of them with a refusal, and found equal results, capacities, totals and calls of the account; ten admitted layouts are equal as well.",
+  "files": {
+    "Cargo.toml.orig": "6192cfdf632dd44c0346b5ea3cd212338d0df2d6265647624c4feba5b4ca2f0b",
+    "OPTIMIZATIONS.md": "c9da860f482038df051b8540c5b6805923bf917972f90dc7b6f624c5663f5fef",
+    "README.md": "3cdc4d4b386a53c97244e84ba26d99f98ceead4bd916e091e48515e2aadd7216",
+    "benches/thin-rust-allocation-baseline.rs": "e48eb8069fabdf215f1ebeed2ff55165d96fdeaa1b75a8ed00cef44035160b08",
+    "examples/thin-rust-allocation-portable.rs": "b148a1cc3f889103b96ada5b4d90f78bf3f03c1da93ef6700786e10aad8dab6f",
+    "src/account.rs": "76d0bff46fc8533f8e19fbcc947c8513e59077c0a685612c1bd335465f55295d",
+    "src/base.rs": "8da190efecd921e27e0a10ee6c9238d1b97ad230d43e1b9c966de6412f17452b",
+    "src/boxed.rs": "5d9efbbd96b7969c3d91e6e18fc44282d18dfbfab04466413bd50ad46a0f91c6",
+    "src/cause.rs": "5b24da74a8b4502c7364106d931d6fc3c6624c3e1a36ec08814eee77235bbbf2",
+    "src/error.rs": "decba346c86ec377f77cec6e9f5cdfc5b123278726cb01f4653b4f30ff962f99",
+    "src/growth.rs": "629135c2cc0932ac4bcf153ee630b7095577d686ae7709ff10f47052bee1c0c2",
+    "src/lib.rs": "470f8d066f56af6c610c22e3b9ee99a4af575c96111d4c7c289ad6c5758f2bc3",
+    "src/memory.rs": "288469e040f5a179f8f066a0c8e253dfb68834a9cb4868fb8cce89b50b9f434e",
+    "src/ordered.rs": "0552c293dd14070b9cfcdb617dc5900239d9de814aca0064f280a37040799f88",
+    "src/shared.rs": "fee2b19b37effd2fd10d1793da15a96ed1a4149f24477bcb19656c351fcef15f",
+    "src/shared/buffers.rs": "dc0ec32ff090cc619011bf2e1e126dd1df2b042356d170f238a105ca923a56fc",
+    "src/text.rs": "78ca217985ba1ed0319d25c9daeb8c1a8b8153235834f041fba6642116e042b5",
+    "src/text_out.rs": "bae941aeb6ca50cc311a3898a9aa2e334f7922af46e78b2b302a61935689d6ba",
+    "tests/allocations.rs": "9d9a81d94f0d71750a0687707e9b5778634694f966371500452f5d6216d66d68",
+    "tests/limits.rs": "2d80d1f6420248452cb004ce51c92838618acaf4d42de360e0ab71288bf485ca"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
+    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
+    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-fixed-hash": "5b3d28fabb042c3c34d51d5a184c910f726082dafd1b95f481215ff733ac5953",
+    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
+    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
+    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
+    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+  }
+}
