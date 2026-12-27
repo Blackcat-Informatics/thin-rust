@@ -8,12 +8,13 @@ The cost of a checksum is one pass over the bytes. See the
 
 ## Automatic
 
-- On x86-64 an input of 128 bytes or more runs on 512-bit carry-less
-  multiplication, which folds 64 bytes at a time and from 256 bytes on 256 at a
-  time. An input of 16 bytes or more, or a processor without AVX-512, takes the
-  128-bit form, which folds 16 or 64 bytes at a time.
-- The last bytes that fill no block of 16 are folded as well. No length stands
-  out just below a block.
+- Below 16 bytes on x86-64, `checksum` goes straight to the tables
+  before selecting a kernel and `update` skips the cached kernel call.
+  All x86-64 paths use the same tables at those lengths.
+- The x86-64 folding paths start at 16 bytes. The 128-bit path folds
+  16 or 64 bytes at a time. The AVX-512 path uses the 128-bit path below
+  128 bytes, then folds 64 bytes at a time and from 256 bytes on folds
+  256 at a time. Both fold any partial block at the end.
 - 64-bit Arm runs the `crc32` instructions, eight bytes in each, and one of
   four, two and one for the rest.
 - Every other input runs on sixteen tables, which take sixteen bytes at a
@@ -28,13 +29,6 @@ neither part. It uses one polynomial product per set bit of the suffix
 byte count and a shared 256-byte table of powers. The direct pass
 remains useful when only raw input is available.
 
-For short updates the x86-64 folding paths already use the portable
-tables below 16 bytes. A comparison of cached paths at 1, 7, 15 and
-16 bytes on the Ryzen AI Max+ 395 shows no consistent advantage for
-the portable path across those sizes. The 128-byte and 256-byte
-boundaries also affect the choice within the folding path. No extra
-dispatch precedes the cached call. The Arm path has its own instructions.
-
 - Pass a message that you hold whole to one call of `Crc32::checksum`.
 - Give `update` parts of 256 bytes or more. Each part folds and reduces on its
   own, so many short ones take the slower steps.
@@ -45,10 +39,50 @@ dispatch precedes the cached call. The Arm path has its own instructions.
   `-C target-feature=+crc` for 64-bit Arm. No `x86-64` level enables
   `pclmulqdq`.
 
+## Short inputs on x86-64
+
+The comparison uses 0.1.1 and 0.1.2 together in one caller. The first
+column of times is the published implementation. Both builds use
+`rustc --edition=2024 -Copt-level=3` with `std`, the default x86-64
+target and the machine below. Both select `X86Avx512Vpclmulqdq`.
+Byte values are seven times the index modulo 256. A checksum covers one
+slice. A stream takes 16 consecutive updates from the same slice, with
+the initial state prepared before timing. Both results match the
+checksum of the whole message.
+
+The figures are median nanoseconds per checksum or per update, with
+the range over 21 pairs of batches after two warm-ups. The order
+alternates. Batches use 10,000 checksums below 128 bytes and 1,000
+otherwise. Stream batches cover 1,000 messages below 32 bytes per
+update, 500 up to 256 bytes and 32 at 4,096 bytes.
+
+| Operation | Bytes | 0.1.1 | 0.1.2 |
+| --- | ---: | --- | --- |
+| Checksum | 1 | 8.9 (5.3–12.0) | 8.5 (4.3–9.1) |
+| Checksum | 8 | 6.8 (6.8–9.8) | 4.9 (4.9–5.1) |
+| Checksum | 16 | 7.1 (7.1–8.0) | 7.1 (7.1–7.9) |
+| Checksum | 32 | 8.4 (8.4–8.9) | 8.8 (8.7–8.9) |
+| Checksum | 4,096 | 98.1 (97.9–115.1) | 97.7 (97.6–125.0) |
+| Update | 1 | 4.3 (4.3–5.4) | 2.5 (2.4–4.7) |
+| Update | 7 | 11.3 (10.5–12.4) | 11.4 (9.7–11.9) |
+| Update | 8 | 4.7 (4.7–6.9) | 3.4 (3.4–3.4) |
+| Update | 15 | 14.5 (14.4–14.9) | 13.7 (13.7–14.0) |
+| Update | 16 | 13.0 (12.9–14.1) | 13.2 (13.0–16.0) |
+| Update | 128 | 26.5 (26.3–27.5) | 26.5 (26.3–28.3) |
+| Update | 256 | 32.2 (31.8–32.9) | 31.9 (31.7–32.8) |
+| Update | 4,096 | 94.7 (94.2–109.2) | 94.4 (94.2–104.5) |
+
+The largest reductions here are for one-byte and eight-byte updates.
+The length check also costs work. Some longer inputs have slightly
+higher medians, including the 32-byte checksum. For 500 streams per
+batch with successive lengths 7, 1, 32, 17, 7, 128, 15, 7, 1, 256,
+16, 0, 32, 127, 8 and 128 bytes, the median per update is 13.4 ns
+(13.4–14.4) with 0.1.1 and 12.9 ns (12.8–13.6) with 0.1.2.
+
 ## Maximum throughput
 
-These are medians in nanoseconds for one call, with the least and the
-greatest of 25 batches in brackets. The build is release for the default
+The earlier baseline gives medians in nanoseconds for one call, with the
+least and greatest of 25 batches in brackets. The build is release for the default
 `x86-64` target, set with `RUSTFLAGS="-C target-cpu=x86-64"`.
 
 | Bytes | `X86Avx512Vpclmulqdq` | `X86Pclmulqdq` | `Portable` | `Crc32::checksum` | `Crc32`, one `update` |
@@ -201,8 +235,9 @@ then times 25 batches. It prints each path that the machine can run.
 - No operation allocates. `tests/allocations.rs` holds the count at zero for
   each of them.
 - A `Crc32` holds a register and its path, and no input.
-- The portable path reads 16 KiB of constant tables. On x86-64 only inputs
-  below 16 bytes use them, and only the first half.
+- The portable path uses 16 KiB of constant tables at all input lengths.
+  With an x86-64 folding backend, only inputs below 16 bytes use the
+  tables and they use only the first half.
 
 ## Trade-offs
 
