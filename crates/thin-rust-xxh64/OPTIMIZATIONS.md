@@ -17,6 +17,24 @@ the items.
 
 ## Opt-in
 
+Use `finish_with` for the last slice or when several suffixes share a
+prefix. An aligned prefix needs no boundary copy. A partial stripe
+uses at most 32 bytes of scratch. The rest of the suffix stays borrowed,
+including its final tail. An ordinary stream still uses `update` and
+`finish` for a prefix that must keep growing. For a multipart message,
+call `update` on each earlier part and pass the last to `finish_with`.
+A separate iterator wrapper would still have to identify the last part.
+
+In a caller with a 32-byte prefix and 47-byte suffix, cloning the state,
+updating and finishing takes a median 24.8 ns (24.7–25.5), and
+`finish_with` takes 13.5 ns (13.5–14.4). With a 33-byte prefix the
+figures are 30.2 ns (30.1–31.7) and 28.8 ns (28.8–29.5).
+These are seven batches of 5,000 calls after two warm-ups, one thread
+on a Ryzen AI Max+ 395, x86-64 Linux, Rust `1.103.0-nightly`
+(`47a8f579a`, optimization level 3). The seed is 5 and each byte is
+seven times its index modulo 256. The caller checks against `hash`
+outside timing. The host carries other work.
+
 - Hash bytes that you hold whole with one call of `hash`.
 - Give a stream parts of a few hundred bytes or more. Parts shorter than a
   stripe are copied, and each call has a fixed cost.

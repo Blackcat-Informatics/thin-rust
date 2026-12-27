@@ -31,5 +31,11 @@ fn drawing_and_mixing_allocate_nothing() {
     black_box(signed_unit_next_nonzero(&mut state, 0.5));
     black_box(signed_unit_step(&mut state));
     black_box(signed_unit_step_nonzero(&mut state, 0.5));
+    let mut words = [0; 7];
+    thin_rust_mix::fill_splitmix64(&mut state, black_box(&mut words));
+    let mut numbers = [0.0; 5];
+    thin_rust_mix::fill_signed_unit(&mut state, black_box(&mut numbers));
+    thin_rust_mix::fill_signed_unit_nonzero(&mut state, black_box(&mut numbers), 0.5);
+    black_box((words, numbers));
     assert_eq!(window.close(), Measurement::default());
 }

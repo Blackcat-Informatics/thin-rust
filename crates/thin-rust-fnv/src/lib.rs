@@ -32,7 +32,7 @@
 //! # Cost
 //!
 //! One exclusive or and one multiplication for each byte, each waiting for the
-//! last. Nothing allocates, fails or panics. The crate links `core` only, has
+//! last. Nothing allocates. A batch checks its output length. The crate links `core` only, has
 //! no dependency and no feature, and reads no environment variable. It
 //! contains no unsafe code.
 
@@ -44,6 +44,10 @@ pub const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 
 /// The FNV prime for 64 bits, `2^40 + 2^8 + 0xb3`.
 pub const PRIME: u64 = 0x0000_0100_0000_01b3;
+
+const fn step(state: u64, byte: u8) -> u64 {
+    (state ^ byte as u64).wrapping_mul(PRIME)
+}
 
 /// The state after `bytes`, from the state before them.
 ///
@@ -59,8 +63,7 @@ pub const fn fold(state: u64, bytes: &[u8]) -> u64 {
     // A constant function cannot run a `for` loop.
     let mut index = 0;
     while index < bytes.len() {
-        state ^= bytes[index] as u64;
-        state = state.wrapping_mul(PRIME);
+        state = step(state, bytes[index]);
         index += 1;
     }
     state
@@ -70,6 +73,77 @@ pub const fn fold(state: u64, bytes: &[u8]) -> u64 {
 #[must_use]
 pub const fn fnv1a64(bytes: &[u8]) -> u64 {
     fold(BASIS, bytes)
+}
+
+/// Fold borrowed fragments in order, with no separators between them.
+/// An empty iterator returns `state`. The iterator supplies any storage.
+///
+/// # Panics
+/// Propagates a panic from the iterator.
+#[must_use]
+pub fn fold_parts<'a>(state: u64, parts: impl IntoIterator<Item = &'a [u8]>) -> u64 {
+    parts.into_iter().fold(state, fold)
+}
+
+/// Too few slots to hold the independent hashes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutputTooShort {
+    /// One slot per suffix.
+    pub required: usize,
+    /// Number of slots supplied.
+    pub available: usize,
+}
+
+impl core::fmt::Display for OutputTooShort {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "need {} hash slots, got {}",
+            self.required, self.available
+        )
+    }
+}
+
+impl core::error::Error for OutputTooShort {}
+
+/// Fold each suffix independently from `state` into the corresponding output
+/// slot. Surplus slots stay unchanged. Use [`BASIS`] for independent names
+/// or a previously folded prefix to share its work among suffixes.
+///
+/// # Errors
+/// Returns [`OutputTooShort`] before writing if any suffix lacks a slot.
+pub fn fold_many(state: u64, suffixes: &[&[u8]], out: &mut [u64]) -> Result<(), OutputTooShort> {
+    if out.len() < suffixes.len() {
+        return Err(OutputTooShort {
+            required: suffixes.len(),
+            available: out.len(),
+        });
+    }
+    let mut remaining = suffixes;
+    let mut slots = out;
+    while let Some((first, tail)) = remaining.split_first() {
+        if let [a, b, c, d, rest @ ..] = remaining
+            && a.len() == b.len()
+            && a.len() == c.len()
+            && a.len() == d.len()
+        {
+            let mut hashes = [state; 4];
+            for i in 0..a.len() {
+                hashes[0] = step(hashes[0], a[i]);
+                hashes[1] = step(hashes[1], b[i]);
+                hashes[2] = step(hashes[2], c[i]);
+                hashes[3] = step(hashes[3], d[i]);
+            }
+            slots[..4].copy_from_slice(&hashes);
+            slots = &mut slots[4..];
+            remaining = rest;
+        } else {
+            slots[0] = fold(state, first);
+            slots = &mut slots[1..];
+            remaining = tail;
+        }
+    }
+    Ok(())
 }
 
 /// Compiles the examples of the README as documentation tests.

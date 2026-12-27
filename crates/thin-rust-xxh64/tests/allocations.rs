@@ -22,6 +22,7 @@ fn hashing_and_streaming_allocate_nothing() {
     for part in black_box(&input).chunks(33) {
         state.update(part);
     }
+    black_box(state.finish_with(black_box(&input)));
     let streamed = state.clone().finish();
     assert_eq!(window.close(), Measurement::default());
     assert_eq!(whole, streamed);

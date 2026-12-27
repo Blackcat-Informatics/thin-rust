@@ -90,6 +90,28 @@ pub fn length_block(block: &mut [u8], length: &[u8]) {
     block[length_start..].copy_from_slice(length);
 }
 
+/// A runtime block width or a length field does not fit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinishError {
+    /// The width is zero, exceeds capacity or leaves no space for the marker.
+    InvalidWidth,
+    /// The encoded length exceeds the chosen width.
+    LengthTooLong,
+}
+
+impl fmt::Display for FinishError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidWidth => {
+                "the block width must exceed the buffered length and fit the buffer"
+            }
+            Self::LengthTooLong => "the length field is longer than the block",
+        })
+    }
+}
+
+impl core::error::Error for FinishError {}
+
 /// The bytes of an incomplete block between two parts of a message. `N` is the
 /// longest block in bytes that the buffer takes and is not zero.
 ///
@@ -175,6 +197,12 @@ impl<const N: usize> BlockBuffer<N> {
         (&mut self.bytes[..len], self.filled)
     }
 
+    /// The number of unconsumed message bytes in the partial block.
+    #[must_use]
+    pub const fn buffered_len(&self) -> usize {
+        self.filled
+    }
+
     /// Refuses a block length that the storage or the bytes held do not fit.
     #[inline]
     fn check_block(&self, len: usize) {
@@ -193,13 +221,56 @@ impl<const N: usize> BlockBuffer<N> {
     ///
     /// When `N` is zero, `length` is longer than `N`, or `blocks` panics.
     #[inline]
-    pub fn finish(&mut self, length: &[u8], mut blocks: impl FnMut(&[u8])) {
-        if pad(&mut self.bytes[..], self.filled, length) {
-            blocks(&self.bytes[..]);
-            length_block(&mut self.bytes[..], length);
-        }
-        blocks(&self.bytes[..]);
+    pub fn finish(&mut self, length: &[u8], blocks: impl FnMut(&[u8])) {
+        self.finish_within(N, length, blocks);
+    }
+
+    /// Finish as in [`Self::finish`] at the width used by [`Self::absorb_within`].
+    /// Each call of `blocks` receives exactly `len` bytes. Clears all storage.
+    ///
+    /// # Panics
+    /// Panics if `len` exceeds capacity or does not exceed the buffered byte
+    /// count, if `length` is longer than `len`, or if the callback panics.
+    #[inline]
+    pub fn finish_within(&mut self, len: usize, length: &[u8], blocks: impl FnMut(&[u8])) {
+        let (block, filled) = self.block_mut(len);
+        Self::emit(block, filled, length, blocks);
         self.clear();
+    }
+
+    /// Finish at a runtime width, clearing all storage on success.
+    ///
+    /// # Errors
+    /// Returns [`FinishError::InvalidWidth`] unless `buffered_len() < len <= N`,
+    /// then [`FinishError::LengthTooLong`] if the field exceeds `len`.
+    /// On error the buffer is unchanged and the callback never runs.
+    ///
+    /// # Panics
+    /// Propagates a panic from `blocks`.
+    #[inline]
+    pub fn try_finish_within(
+        &mut self,
+        len: usize,
+        length: &[u8],
+        blocks: impl FnMut(&[u8]),
+    ) -> Result<(), FinishError> {
+        if len > N || self.filled >= len {
+            return Err(FinishError::InvalidWidth);
+        }
+        if length.len() > len {
+            return Err(FinishError::LengthTooLong);
+        }
+        self.finish_within(len, length, blocks);
+        Ok(())
+    }
+
+    #[inline]
+    fn emit(block: &mut [u8], filled: usize, length: &[u8], mut blocks: impl FnMut(&[u8])) {
+        if pad(block, filled, length) {
+            blocks(block);
+            length_block(block, length);
+        }
+        blocks(block);
     }
 
     /// Discards the bytes held and overwrites the whole storage, the bytes past
@@ -232,6 +303,40 @@ struct ReadmeExamples;
 mod tests {
     use super::{BlockBuffer, length_block, pad};
 
+    #[test]
+    fn runtime_padding_preflights_the_entire_operation() {
+        use super::FinishError;
+        let mut buffer = BlockBuffer::<8>::new();
+        buffer.absorb_within(4, b"ab", |_| unreachable!());
+        for width in [0, 2, 9] {
+            assert_eq!(
+                buffer.try_finish_within(width, &[], |_| unreachable!()),
+                Err(FinishError::InvalidWidth)
+            );
+        }
+        assert_eq!(
+            buffer.try_finish_within(4, &[0; 5], |_| unreachable!()),
+            Err(FinishError::LengthTooLong)
+        );
+        assert_eq!(buffer.buffered_len(), 2);
+        let mut output = std::vec::Vec::new();
+        buffer
+            .try_finish_within(4, &[0, 16], |block| output.push(block.to_vec()))
+            .unwrap();
+        assert_eq!(output, [[b'a', b'b', 128, 0], [0, 0, 0, 16]]);
+        assert_eq!((*buffer.bytes, buffer.buffered_len()), ([0; 8], 0));
+        for data in [b"".as_slice(), b"a", b"ab", b"abc"] {
+            let mut fixed = BlockBuffer::<4>::new();
+            let mut expected = std::vec::Vec::new();
+            fixed.absorb(data, |_| unreachable!());
+            fixed.finish(&[0, 1], |b| expected.push(b.to_vec()));
+            buffer.absorb_within(4, data, |_| unreachable!());
+            output.clear();
+            buffer.finish_within(4, &[0, 1], |b| output.push(b.to_vec()));
+            assert_eq!(output, expected);
+        }
+    }
+
     /// The storage is zero once its bytes went to the compression function,
     /// after a full block and after the padding.
     #[test]
@@ -255,7 +360,11 @@ mod tests {
         let mut buffer = BlockBuffer::<16>::new();
         let mut handed = std::vec::Vec::new();
         buffer.absorb_within(4, &[1, 2, 3], |_| unreachable!("the block is partial"));
-        buffer.absorb_within(4, &[4, 5, 6, 7, 8, 9, 10], |blocks| {
+        let input = [4, 5, 6, 7, 8, 9, 10];
+        buffer.absorb_within(4, &input, |blocks| {
+            if !handed.is_empty() {
+                assert!(core::ptr::eq(blocks.as_ptr(), input[1..5].as_ptr()));
+            }
             handed.push(blocks.to_vec());
         });
         assert_eq!(handed, [std::vec![1, 2, 3, 4], std::vec![5, 6, 7, 8]]);

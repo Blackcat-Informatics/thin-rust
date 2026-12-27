@@ -63,3 +63,31 @@ fn a_message_followed_by_its_crc_leaves_the_residue() {
         assert_eq!(!Crc32::checksum(&message), 0xDEBB_20E3, "length {len}");
     }
 }
+
+#[test]
+fn independent_checksums_compose_in_order_with_wide_lengths() {
+    let (bytes, expected) = CHECK;
+    for split in 0..=bytes.len() {
+        let (left, right) = bytes.split_at(split);
+        assert_eq!(
+            Crc32::combine(
+                Crc32::checksum(left),
+                Crc32::checksum(right),
+                right.len() as u64
+            ),
+            expected
+        );
+    }
+    let mut repeated = Crc32::checksum(b"x");
+    let mut length = 1_u64;
+    for _ in 0..33 {
+        let twice = Crc32::combine(repeated, repeated, length);
+        let prefix = Crc32::combine(expected, repeated, length);
+        assert_eq!(
+            Crc32::combine(prefix, repeated, length),
+            Crc32::combine(expected, twice, 2 * length)
+        );
+        length *= 2;
+        repeated = twice;
+    }
+}

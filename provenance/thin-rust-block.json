@@ -1,20 +1,20 @@
 {
   "crate": "thin-rust-block",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e through thin-rust-sha2, whose src/block.rs and src/secret.rs are src/lib.rs and src/secret.rs here. Donor parts: pad_md, pad_md_length_block and BlockBuffer with its test from crates/hash/src/block.rs; SecretArray and wipe_secret with their test from crates/hash/src/secret.rs. Blackcat Informatics Inc. holds the copyright in that material and offers it here. tests/allocations.rs, examples/thin-rust-block-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
-  "review": "Origin review at the donor revision: both donor files carry the Blackcat Informatics copyright notice and the three code licenses, the donor provenance record names no other source for them, and the revision history of each shows one author. The source cites sections of FIPS 180-4 and no other implementation. Changes after the move. The length of a block is the length of the buffer, or a shorter one that absorb_within and block_mut take as a value, as the donor's buffer does for the rate of a sponge; the items that only other hash functions of the donor used are left out. The guarded array is generic over its element, as in the donor, with SecretBytes as its byte form; it takes its values by from_array, and its drop observer in tests is a function pointer. thin-rust-sha3 holds words in it, moved from crates/hash/src/sha3.rs at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe, where crates/hash/src/secret.rs passes the same origin checks. The five items are public with their contracts documented, BlockBuffer and SecretArray implement Default and a Debug that shows no byte, and BlockBuffer::new and SecretBytes::new are const. pad accepts a length field as long as the block and panics on a longer one in every build profile.",
+  "review": "Origin review at the donor revision: both donor files carry the Blackcat Informatics copyright notice and the three code licenses, the donor provenance record names no other source for them, and the revision history of each shows one author. The source cites sections of FIPS 180-4 and no other implementation. Changes after the move. The length of a block is the length of the buffer, or a shorter one that absorb_within and block_mut take as a value, as the donor's buffer does for the rate of a sponge; the items that only other hash functions of the donor used are left out. The guarded array is generic over its element, as in the donor, with SecretBytes as its byte form; it takes its values by from_array, and its drop observer in tests is a function pointer. thin-rust-sha3 holds words in it, moved from crates/hash/src/sha3.rs at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe, where crates/hash/src/secret.rs passes the same origin checks. The five items are public with their contracts documented, BlockBuffer and SecretArray implement Default and a Debug that shows no byte, and BlockBuffer::new and SecretBytes::new are const. pad accepts a length field as long as the block and panics on a longer one in every build profile. The active width finish operations, validation and buffered length query are original extensions of the block buffer.",
   "files": {
-    "Cargo.toml.orig": "21d4a1238e17d85944b14f818c2578122a7b6ce2c6ea8d9698887b95257ef9b0",
-    "OPTIMIZATIONS.md": "2e98a9f202f7ffa8e1b3c8e5d88a197a553fd00d80232831c499397026122f2e",
-    "README.md": "781f28e37cd2a219ec35e73a8347e8308f4bb153d13c285f2aefa90714672af1",
-    "examples/thin-rust-block-portable.rs": "5b8ec1df2afcac7c01fcb4ea2923b0eee2b5612937910d201cc8aa5cd9a5898a",
-    "src/lib.rs": "c08e96f190532d4064d63fe937bcfb0ff844fd5e641cc7942857f76b6ba34274",
+    "Cargo.toml.orig": "c4e55f13a3fd8a465a1b04f984ab74e67afd917d82e99674a38922cede71caca",
+    "OPTIMIZATIONS.md": "f95dfb65ac458dc7a799e11239d11e35d91c1e08021384848fc2f7f865c05872",
+    "README.md": "e195fce430fbdaf192cc1bc749f69f2efb655052091ef5a757cdda26244020ca",
+    "examples/thin-rust-block-portable.rs": "1aab5b2341cc29ae08586961c67f214f947c2ee71e16858f320c323f318d763c",
+    "src/lib.rs": "cde0194ad22e16d58ca49b75d58044e3f8c8709e337e920bde11f71ce0f7a58d",
     "src/secret.rs": "41bb40c2182f71c33995b6ab903b49a6ea8cd50faa9c24ffc3b5aa1e50c18d34",
-    "tests/allocations.rs": "ab6f9572c9f42836c8869e2e79af8c6fd828639fa8dc52e554894a5d733fab87"
+    "tests/allocations.rs": "6cf74dc1acc3463d71f302c6ea220365aa332a36776a12c6e89e182255e3c061"
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "86d2d6a707e02169284e4df712ce6057b0084454613b61f8707dd89af2954dfe"
+    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56"
   }
 }

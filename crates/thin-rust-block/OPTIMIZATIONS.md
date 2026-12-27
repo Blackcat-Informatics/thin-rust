@@ -14,6 +14,12 @@ for the items.
 
 ## Opt-in
 
+Use `buffered_len` to choose the next fragment and `finish_within` for
+length padding at the active width. Use `try_finish_within` for a width
+read from data. A rejected width or length field changes no byte.
+A shorter width reduces bytes sent per callback. It leaves the inline
+capacity and the full clearing cost unchanged.
+
 - Give `absorb` or `absorb_within` the largest parts that you have, so that fewer bytes pass
   through the buffer.
 - For a message that you hold whole, pad the end in a `SecretBytes` of your

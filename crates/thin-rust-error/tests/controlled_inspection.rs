@@ -492,6 +492,15 @@ fn a_macro_producer_computes_nothing_after_a_stop() {
     assert_eq!(inspect(&error, &mut at_first), Ok(Inspection::Stopped));
     assert_eq!(computed.get(), 1);
 
+    computed.set(0);
+    let mut skipped = Trace {
+        skip_list: Some("entries"),
+        ..Trace::default()
+    };
+    assert_eq!(inspect(&error, &mut skipped), Ok(Inspection::Complete));
+    assert_eq!(computed.get(), 2);
+    assert_eq!(skipped.text, "costly;first=u1;last=u9;");
+
     // A stop at the list computes no entry and not the field after it.
     computed.set(0);
     let mut at_list = Trace {
@@ -501,4 +510,24 @@ fn a_macro_producer_computes_nothing_after_a_stop() {
     assert_eq!(inspect(&error, &mut at_list), Ok(Inspection::Stopped));
     assert_eq!(at_list.text, "costly;first=u1;");
     assert_eq!(computed.get(), 1);
+}
+
+#[test]
+fn skipping_a_nested_record_omits_its_producer_and_keeps_the_next_field() {
+    struct Nested;
+    impl StructuredError for Nested {
+        fn visit<'a>(&'a self, visitor: &mut dyn ErrorVisitor<'a>) {
+            visitor.variant("nested");
+            thin_rust_error::visit_record(visitor, Some("outer"), "outer", |v| {
+                thin_rust_error::visit_record(v, Some("inner"), "inner", |_| unreachable!());
+                v.value(Some("last"), ErrorValue::Unsigned(3));
+            });
+        }
+    }
+    let mut trace = Trace {
+        skip_list: Some("inner"),
+        ..Trace::default()
+    };
+    assert_eq!(inspect(&Nested, &mut trace), Ok(Inspection::Complete));
+    assert_eq!(trace.text, "nested;outer=(outer;last=u3;)");
 }

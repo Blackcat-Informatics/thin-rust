@@ -40,6 +40,8 @@ assert_ne!(sequence(&["ab", "c"]), sequence(&["a", "bc"]));
 | --- | --- |
 | `fnv1a64(bytes)` | The published hash |
 | `fold(state, bytes)` | The state after `bytes`, from any state before them |
+| `fold_parts(state, parts)` | One hash of the fragments in order |
+| `fold_many(state, suffixes, out)` | One hash per suffix from the same state, with surplus slots unchanged |
 | `BASIS` | The offset basis, which is the state before the first byte |
 | `PRIME` | The FNV prime for 64 bits |
 
@@ -52,7 +54,7 @@ result. Compare the texts themselves where a wrong match would do harm.
 ## Cost
 
 One exclusive or and one multiplication for each byte, one byte after the
-other. No operation allocates, fails or panics. For more than a few dozen bytes
+other. The folds need no heap. A short output rejects the batch before writing. For more than a few dozen bytes
 `thin-rust-xxh64` is faster. [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the
 measurements.
 

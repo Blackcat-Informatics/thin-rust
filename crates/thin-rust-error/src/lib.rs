@@ -22,7 +22,8 @@
 //! through `&mut dyn ErrorVisitor`, and a producer written with
 //! [`error_visit!`](crate::error_visit) or [`visit_list`] makes one more,
 //! [`ErrorVisitor::is_stopped`], before each field and list entry and once
-//! at the end of a list. A record of three fields is four events and three
+//! at the end of a list. A list also queries [`ErrorVisitor::is_skipping`] once.
+//! A record of three fields is four events and three
 //! such queries. That indirection
 //! lets a nested cause be held as `&dyn StructuredError` and keeps one
 //! compiled `visit` for each error type, however many visitors read it.
@@ -181,6 +182,13 @@ pub trait ErrorVisitor<'error> {
     /// End the most recently begun record, after its fields and nested lists.
     fn end_record(&mut self);
 
+    /// Whether the current list or record is being skipped. A producer
+    /// may omit its contents but must still send the matching end event
+    /// unless the visit stops. The default requests all contents.
+    fn is_skipping(&self) -> bool {
+        false
+    }
+
     /// Whether the consumer has stopped the visit. A producer may return as
     /// soon as this is true and may also ignore it: [`inspect`] delivers no
     /// event after a stop either way. A visitor without control never stops.
@@ -192,6 +200,27 @@ pub trait ErrorVisitor<'error> {
     }
 }
 
+/// Visit a record, omitting the call to `fields` when its begin event
+/// requests a skip or stop. A skip balances the record and permits siblings.
+/// The helper allocates nothing and propagates panics from the callbacks.
+pub fn visit_record<'error>(
+    visitor: &mut dyn ErrorVisitor<'error>,
+    name: Option<&'static str>,
+    code: &'static str,
+    fields: impl FnOnce(&mut dyn ErrorVisitor<'error>),
+) {
+    if visitor.is_stopped() {
+        return;
+    }
+    visitor.begin_record(name, code);
+    if !visitor.is_stopped() && !visitor.is_skipping() {
+        fields(visitor);
+    }
+    if !visitor.is_stopped() {
+        visitor.end_record();
+    }
+}
+
 /// Emit a borrowed list without materializing or cloning its items.
 ///
 /// The iterator's exact length includes absent entries. A consumer receives an
@@ -200,20 +229,24 @@ pub trait ErrorVisitor<'error> {
 /// The visitor is asked whether it has stopped before each entry is taken
 /// from the iterator. After a stop no further entry is computed and the list
 /// is left open, as [`ErrorVisitor::is_stopped`] allows. The function
-/// allocates nothing and panics only if the iterator does.
+/// draws no entries when the list is skipped. It allocates nothing of
+/// its own and propagates panics from the iterator and visitor.
 pub fn visit_list<'error>(
     visitor: &mut dyn ErrorVisitor<'error>,
     name: Option<&'static str>,
-    mut values: impl ExactSizeIterator<Item = ErrorValue<'error>>,
+    values: impl ExactSizeIterator<Item = ErrorValue<'error>>,
 ) {
     visitor.begin_list(name, values.len());
-    loop {
-        // Ask before taking an entry, so that a stop computes no further one.
-        if visitor.is_stopped() {
-            return;
+    if visitor.is_stopped() {
+        return;
+    }
+    if !visitor.is_skipping() {
+        for value in values {
+            visitor.value(None, value);
+            if visitor.is_stopped() {
+                return;
+            }
         }
-        let Some(value) = values.next() else { break };
-        visitor.value(None, value);
     }
     visitor.end_list();
 }

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 //! Pad a message that arrives in parts, and observe a padding that needs a
-//! further block. The crate has no typed refusal, so the second result is the
-//! rest of the block count: two blocks for a message of 56 bytes.
+//! further block. Reject a width with no space for the marker.
 
 #![forbid(unsafe_code)]
 
@@ -31,6 +30,14 @@ fn padded(message: &[u8], size: usize) -> (usize, [u8; 64]) {
 }
 
 fn main() {
+    let mut buffer = BlockBuffer::<8>::new();
+    buffer.absorb_within(4, b"abc", |_| unreachable!());
+    assert_eq!(
+        buffer.try_finish_within(3, &[], |_| unreachable!()),
+        Err(thin_rust_block::FinishError::InvalidWidth)
+    );
+    assert_eq!(buffer.buffered_len(), 3);
+
     let (count, last) = padded(b"abc", 1);
     assert_eq!(count, 1);
     assert_eq!(last[..4], *b"abc\x80");

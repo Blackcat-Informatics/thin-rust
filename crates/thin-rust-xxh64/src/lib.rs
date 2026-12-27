@@ -113,7 +113,7 @@ impl Xxh64 {
                 return;
             };
             space.copy_from_slice(head);
-            accumulate(&mut self.accumulators, &[self.buffer]);
+            accumulate(&mut self.accumulators, core::slice::from_ref(&self.buffer));
             self.striped = true;
             input = rest;
         }
@@ -130,13 +130,46 @@ impl Xxh64 {
     #[must_use]
     #[inline]
     pub fn finish(&self) -> u64 {
+        self.finish_tail(self.length, &self.buffer[..self.filled()])
+    }
+
+    #[inline]
+    fn finish_tail(&self, length: u64, tail: &[u8]) -> u64 {
         let start = if self.striped {
             converge(&self.accumulators)
         } else {
             // The third accumulator holds the seed until the first stripe.
             self.accumulators[2].wrapping_add(PRIME_5)
         };
-        finalize(start, self.length, &self.buffer[..self.filled()])
+        finalize(start, length, tail)
+    }
+
+    /// Return the hash as if `last` followed the absorbed bytes. The prefix
+    /// stays available for another suffix or for more [`Self::update`] calls.
+    /// At most one stripe joins the prefix and suffix in temporary storage.
+    #[must_use]
+    pub fn finish_with(&self, mut last: &[u8]) -> u64 {
+        if last.is_empty() {
+            return self.finish();
+        }
+        let length = self.length.wrapping_add(last.len() as u64);
+        let filled = self.filled();
+        let mut accumulators = self.accumulators;
+        if filled > 0 {
+            let mut joined = self.buffer;
+            let take = last.len().min(STRIPE - filled);
+            joined[filled..filled + take].copy_from_slice(&last[..take]);
+            if filled + take < STRIPE {
+                return self.finish_tail(length, &joined[..filled + take]);
+            }
+            accumulate(&mut accumulators, core::slice::from_ref(&joined));
+            last = &last[take..];
+        } else if last.len() < STRIPE {
+            return self.finish_tail(length, last);
+        }
+        let (stripes, tail) = last.as_chunks();
+        accumulate(&mut accumulators, stripes);
+        finalize(converge(&accumulators), length, tail)
     }
 
     /// The length of the incomplete stripe.

@@ -7,14 +7,16 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_mix::{
-    GOLDEN_GAMMA, LCG64_MMIX_INCREMENT, lcg64_next, signed_unit_next_nonzero, signed_unit_nonzero,
-    splitmix64_next, splitmix64_step,
+    LCG64_MMIX_INCREMENT, fill_signed_unit_nonzero, lcg64_next, signed_unit_nonzero, splitmix64_at,
+    splitmix64_next,
 };
 
 /// A vector that depends on the seed alone.
 fn vector(seed: u64) -> [f64; 8] {
     let mut state = seed;
-    [(); 8].map(|()| signed_unit_next_nonzero(&mut state, 0.25))
+    let mut out = [0.0; 8];
+    fill_signed_unit_nonzero(&mut state, &mut out, 0.25);
+    out
 }
 
 fn main() {
@@ -29,8 +31,7 @@ fn main() {
     for _ in 0..100 {
         last = splitmix64_next(&mut state);
     }
-    let before = seed.wrapping_add(GOLDEN_GAMMA.wrapping_mul(99));
-    assert_eq!(splitmix64_step(before), last);
+    assert_eq!(splitmix64_at(seed, 99), last);
 
     let made = vector(seed);
     assert_eq!(made.map(f64::to_bits), vector(seed).map(f64::to_bits));
