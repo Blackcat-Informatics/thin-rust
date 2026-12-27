@@ -214,9 +214,10 @@ Both errors implement `StructuredError` of `thin-rust-error`.
 ## Bounds
 
 - **Compilation.** The instructions and sets of a program take at most the bytes of
-  `RegexBuilder::size_limit`, 10 MiB at first. The parser spends at most 32 MiB on
-  the source, the nodes and the sets. Both count the sizes of the target, so a
-  pattern near a limit can pass on a 32-bit target and not on a 64-bit one.
+  `RegexBuilder::size_limit`, 10 MiB at first. The parser counts at most 32 MiB for
+  the source, the nodes and the sets; the memory in use can be about twice that while
+  a list grows. Both count the sizes of the target, so a pattern near a limit can pass
+  on a 32-bit target and not on a 64-bit one.
 - **Instructions.** A program has at most one instruction for each character, set or
   condition, two for each numbered group, one for each `|`, `+`, `?` and `*`, one more
   for a `*` whose operand can match the empty text, and one for the end. Alternatives

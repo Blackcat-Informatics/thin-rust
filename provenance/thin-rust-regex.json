@@ -7,7 +7,7 @@
   "files": {
     "Cargo.toml.orig": "f5b18f916987c140b8fb89d91b555a035cbc72bb205bbb8cda87c8d15ffb251c",
     "OPTIMIZATIONS.md": "7e44435c703a3a93c20d443cab91ab01a9e951716bb9165bc745389942c20928",
-    "README.md": "cd68b7523b56ba5d9d7241e0736eb79bb092d18860c544edff9548b3b2638544",
+    "README.md": "0ec43f7821ecc3ea5177bb0eedbd7468f9b463b9956ffff11a0d30cb4f641408",
     "benches/thin-rust-regex-baseline.rs": "b9d6781cf6bd57389cfffc40ea53e55a9cb73140a831a60173af3d4dcb5d335c",
     "examples/thin-rust-regex-portable.rs": "89ab37ddf8388853468c6e35ce289fe4b0fc39e3fe616093a386b012edd54e1f",
     "src/blocks.rs": "312ef78c74960f10dfaa9207f6b7d8977dd7c5810793ceaf4dad6dcd1c86cb1a",
