@@ -662,10 +662,9 @@ impl<'a> Reader<'a> {
                     if self.flags.has('i') {
                         set.fold(!self.flags.has('u'));
                     }
+                    let set = if invert { set.complement() } else { set };
                     self.charge(size_of_val(set.ranges()))?;
-                    current
-                        .union
-                        .union(if invert { set.complement() } else { set });
+                    current.union.union(set);
                     current.members += 1;
                     continue;
                 }
