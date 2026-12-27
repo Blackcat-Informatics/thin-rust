@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "thin-rust-aes"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-block",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-alloc-probe"
 version = "0.1.1"
 

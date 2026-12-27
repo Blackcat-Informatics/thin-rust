@@ -1,0 +1,24 @@
+{
+  "crate": "thin-rust-aes",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for this repository under the rewrite procedure of PLAN.md, from specifications. FIPS 197, updated on May 9, 2023, https://doi.org/10.6028/NIST.FIPS.197-upd1, retrieved on 2026-12-27 with the SHA-256 62c86eb567f13edb8f71826e985da870b04ef6381634f303cdb16e84d47becd1 for the PDF file: sections 4 and 5 for the field, the S-box, the rounds and the key expansion, and appendices A.3 and B for the examples. Blackcat Informatics Inc. holds the copyright in the source and offers it under the three code licenses. README.md and OPTIMIZATIONS.md are offered under CC-BY-4.0.",
+  "review": "The circuit of the S-box is derived from the definition in FIPS 197: a program written for this crate searched the representations of GF(256) over GF(16) and GF(4) for the one with the fewest gates, and formed sums that occur twice once. No published circuit and no implementation of AES was read to write it. A unit test compares the circuit with the definition on every byte. The representation of the state and the rounds without ShiftRows are derived in the documentation of src/bitslice.rs. The expected values of the tests are facts published in the standard, or come from a second form of the cipher in the test module that follows the standard step by step.",
+  "files": {
+    "Cargo.toml.orig": "4f568bcd610ea9ce72ac5e89cc0ec669f3aae89dba2cd2f6a577a364b71f1c44",
+    "OPTIMIZATIONS.md": "7e29f6d96cadab6209bb01d4ba5c61ef01736e6b67bb813193a3612abe5bd75e",
+    "README.md": "39fbde6a8ba20c7216093bdd9f9e8e6ca91f9942fcdaa0e149177b6af14efe03",
+    "src/bitslice.rs": "d445d0830b0b6901d1a9c932d87111c169840e2a1ad2c8c5ce49803b06d27613",
+    "src/lib.rs": "7f56bd1300bddc03d2519bf39079e874f191f76e47321f3587eb8c2bfb25799a"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
+    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
+    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
+    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
+    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+  }
+}

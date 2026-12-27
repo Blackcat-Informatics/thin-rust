@@ -718,6 +718,13 @@ preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
 **Performance page.**
 [OPTIMIZATIONS](../crates/thin-rust-ed25519/OPTIMIZATIONS.md)
 
+### `thin-rust-aes`
+
+**What it is.** The block cipher AES-256 in a portable form that runs in time
+independent of key and data. It has no public operation.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-aes/OPTIMIZATIONS.md)
+
 ### `thin-rust-testkit`
 
 **What it is.** The test support of a crate in one development dependency:
