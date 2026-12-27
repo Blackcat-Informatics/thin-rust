@@ -16,7 +16,7 @@
     "src/error.rs": "394dfa3c892c267e2cda6d85f0e27ea775c463641dae5488311e0a793d1fa6db",
     "src/field.rs": "3d42c0589358cccb38de460b9e19edb74b4da92f82c981c3a4a98eadc026a096",
     "src/kernel.rs": "7335a1ad275546bb396019249a1c807f46ba1c388185f4c1bb8c760c89d1f038",
-    "src/lib.rs": "2ada2db0c1d72cd768976e41f38ec798f8353fd8b1d9c92bb838190561a7b6cb",
+    "src/lib.rs": "23ca348ab16cd1556de2ecc8ded62c8f4abcb2d2d986e659163f772bcf86c0dc",
     "src/modes.rs": "f4edddd084c6b5a3b0be98dcc79eb2a0e8a66c3aca6f62146748b0758e461f85",
     "src/portable.rs": "2d76f4d72ebf56ed6ae6e06f6089c201dca46bc378b9edcc658e6930738625ac",
     "tests/allocations.rs": "21892cf4122d686629d0106b57e76ae08c7e04428b91ad161314a6ffd4051aa9",

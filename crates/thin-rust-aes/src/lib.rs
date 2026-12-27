@@ -56,7 +56,7 @@
 //!   a call works, those can be round keys, the first two of which are the key itself,
 //!   the keys of the message and powers of the hash key. After a call a kernel can also
 //!   leave the block that masks the tag, which with the tag gives an equation in the
-//!   hash key, and up to 32 bytes of the text;
+//!   hash key, and blocks of the text and of the key stream;
 //! - the copy that stays behind when the caller moves a cipher, and the caller's own copy
 //!   of the key. Keep a cipher in the place where `new` puts it, and clear the key.
 //!
