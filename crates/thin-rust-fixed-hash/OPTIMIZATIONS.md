@@ -248,9 +248,9 @@ this function costs where it loses.
 | Whole key, 64 bytes | 0.65 to 0.70 | 0.57 to 0.86 | 6.66 to 6.76 | 3.46 to 3.70 |
 | Whole key, 400 bytes | 0.38 to 0.41 | 0.38 to 0.41 | 6.12 to 6.55 | 2.90 to 2.95 |
 
-The column of the stated target is from `native` builds with 16 units. With one unit a
-chain of `u64` takes 1.54 to 1.55 times the time, a chain of 16 bytes 1.31 times and a
-chain of 26 bytes 1.09 times.
+A second program, built for `native` with one unit, gave 1.55 times for a chain of
+`u64`, 1.31 for one of 16 bytes and 1.09 for one of 26 bytes. The cause of the
+difference is not established.
 
 With the instructions, texts win and dependent work loses:
 
@@ -295,7 +295,8 @@ in a function of its own, a lookup gained as much, and a hash of 64 bytes took 1
 1.99 times the time.
 
 One loss to the donor's implementation of this function stays. Both were built with the
-same flags and timed in alternating pairs, with 16 units and with one:
+same flags, with 16 units, and timed in alternating pairs. With one unit the lookup of a
+name on `native` takes 1.10 times the time:
 
 | Work | `native`, time | `native`, instructions | `+aes`, time | `+aes`, instructions |
 | --- | --- | --- | --- | --- |
