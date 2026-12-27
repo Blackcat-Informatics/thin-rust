@@ -747,8 +747,10 @@ example. The others were not compiled or run for this guide.
   nonce beside the text.
 - Compare a backend with another in the caller's own program:
   `Aes256Gcm::with_backend` takes `Backend::Portable` everywhere.
-- Encrypt records in a browser: the caller supplies the nonce from a counter or from
-  the host's random source.
+- Encrypt records in a browser: the caller supplies the nonce from the host's random
+  source, or from a counter that never gives a value twice under one key. A counter
+  that starts again after a reload repeats nonces, and a repeated nonce under GCM
+  shows the difference of two texts and lets tags be forged.
 - Seal from several writers under one key that share no counter: `Aes256GcmSiv` shows
   only the equality of two messages if two of them draw the same nonce.
 - Authenticate without encrypting: seal an empty buffer with the message as
