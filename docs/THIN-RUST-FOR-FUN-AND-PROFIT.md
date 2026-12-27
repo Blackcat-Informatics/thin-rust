@@ -40,6 +40,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
 | Hash or send several fields without a doubt about where one ends | [`thin-rust-frame`](#thin-rust-frame) |
 | Compare two sets of rows that change all the time, in any order | [`thin-rust-multiset`](#thin-rust-multiset) |
+| Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -591,6 +592,42 @@ example. The others were not compiled or run for this guide.
 `thin-rust-sha2` for the digests of the rows.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-multiset/OPTIMIZATIONS.md)
+
+### `thin-rust-ed25519`
+
+**What it is.** Ed25519 signatures by RFC 8032 and the function X25519 by RFC
+7748. One rule decides whether a signature holds, and each refusal names its
+reason.
+
+**Why use it.** Verifiers that read RFC 8032 apart can disagree on a signature.
+This crate states its choices: a canonical scalar, canonical points, no point
+of small order, and the equation without the factor 8. It needs only `core`
+and four crates of this family, contains no unsafe code and allocates nothing.
+
+**Where it came from.** Written for this project from RFC 8032 and RFC 7748.
+
+**Alternative uses.** The first two were compiled and run as the crate's
+portable example. The others were not compiled or run for this guide.
+
+- Refuse a key that would accept one signature for many messages: call
+  `VerifyingKey::verify_encoded_strict` with the bytes as they arrive. The
+  caller supplies the message.
+- Agree on a secret in a browser: call `x25519` with 32 bytes from the host's
+  random source. The caller refuses a result of zeros and hashes the rest.
+- Sign the root of a log or a manifest: call `SigningKey::sign` on a digest
+  framed by `thin-rust-frame` under a domain name. The caller supplies the
+  domain and keeps the key.
+- Use a public key in a map or a set: `VerifyingKey` has `Eq` and `Hash` on its
+  bytes. The caller supplies the collection.
+- Make a repeatable identity for a test: `SigningKey::from_bytes` takes any 32
+  bytes, such as a digest of the name of the test.
+
+**Pairs with.** `thin-rust-frame`, which gives several fields one unambiguous
+preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
+`thin-rust-hex`, which renders keys and signatures.
+
+**Performance page.**
+[OPTIMIZATIONS](../crates/thin-rust-ed25519/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 

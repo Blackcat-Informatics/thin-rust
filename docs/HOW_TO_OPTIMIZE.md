@@ -50,4 +50,5 @@ the guides and the table together.
 | [`thin-rust-mix`](../crates/thin-rust-mix/OPTIMIZATIONS.md) | Draw from `splitmix64_next`, and use `splitmix64_step` for a word by its index. |
 | [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Frame straight into the digest with `frame_le_with`, without a buffer between. |
 | [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Follow a set that changes with `Multiset256`, and read all members for an identity alone. |
+| [`thin-rust-ed25519`](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) | Read a key once with `VerifyingKey::from_bytes` and check every signature under it with `verify_strict`. |
 | [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Build the tests with the release profile, and give a costly property its own number of cases. |
