@@ -11,8 +11,9 @@ rate of output. See the [README](README.md) for the items.
 
 - Whole blocks are added to the state from where they lie. The bytes of an
   incomplete block are copied into a buffer and added when it is full.
-- A reader writes whole lanes into the output, and reads of up to eight bytes
-  that start a lane are one copy.
+- Direct SHAKE output and the reader share the same extraction loop.
+  Both write whole lanes into the output. Eight bytes starting at a lane
+  boundary take one copy.
 - The round constants, rotation offsets and lane permutation are computed at
   compile time, so that the permutation has no table to load.
 - Every target runs the same code. The crate has no unsafe code and no kernel
@@ -21,6 +22,8 @@ rate of output. See the [README](README.md) for the items.
 ## Opt-in
 
 - Hash a message that you hold whole with one call of `digest`.
+- For repeated messages, call `Sha3::finalize_reset` to take the digest
+  or `Shake::finalize_into_reset` to fill a slice and start again.
 - Choose the function by its rate where the format leaves the choice open. A
   higher rate takes in more message for each run: `Sha3_224` more than
   `Sha3_512`, and `Shake128` more than `Shake256`.
@@ -31,7 +34,8 @@ rate of output. See the [README](README.md) for the items.
 
 ## Maximum throughput
 
-The code comes from the SHA-3 module of PurRDF, and that module is the measure.
+The throughput comparison covers version 0.1.0. The code comes from the
+SHA-3 module of PurRDF, and that module is the measure.
 One program holds both and times them in 101 alternating pairs of batches, with
 the same inputs. Both overwrite their state, buffer and workspace after use.
 The times are medians in nanoseconds for one call: "there" is the module of
@@ -113,14 +117,46 @@ make bench CRATE=thin-rust-sha3
 
 - No operation allocates. `tests/allocations.rs` holds the count at zero for
   each of them.
-- A hasher and a sponge hold the state of 200 bytes, a buffer of 168 bytes and
-  one count. A reader holds the state and its place in the block.
+- Each absorbing value holds 200 bytes of lanes, one count and a buffer of
+  144 bytes for SHA-3 or 168 for SHAKE. A reader holds the lanes and its
+  place in the block.
 - The permutation keeps a workspace of 280 bytes on the stack.
+
+### State and copies
+
+On the machine above, a single native caller built with
+`rustc --edition=2024 -Copt-level=3` for the default x86-64 target gives
+these `size_of` results in bytes. The comparison uses 0.1.0 at `5795849`
+and 0.1.1 with the same `thin-rust-block` 0.1.1.
+
+| Type | 0.1.0 | 0.1.1 |
+| --- | ---: | ---: |
+| `Sha3_224` and `Sha3_512` | 376 | 352 |
+| `Shake256` | 376 | 376 |
+| `ShakeReader<256>` | 208 | 208 |
+
+Compile a library function taking `data: &[u8]` and `out: &mut [u8]` that
+only calls `Shake256::digest(data, out)` with `--emit=llvm-ir`. In this
+build 0.1.0 has fixed copies of the sponge, lanes and reader of 376, 200
+and 208 bytes. In 0.1.1 all three are absent. Copies into the caller's
+output remain. The generated code depends on compiler and linking options.
+This comparison gives no timing estimate.
+
+For a separate caller of `Sha3_256::digest` on the same target,
+`rustc 1.103.0-nightly (47a8f579a)` at optimization level 3 emits one
+352-byte state when the method calls `finalize_reset`. Calling the
+consuming `finalize` instead emits a second state and a 352-byte copy
+in the optimized LLVM output. The stack pointer adjustments are 408 and
+760 bytes respectively. They exclude saved registers and callees.
+
+A `thin-rust-alloc-probe` current-thread window around that call with
+`b"abc"` and a 299-byte array observes zero allocation calls and zero
+requested, retained and peak working bytes in both builds.
 
 ## Trade-offs
 
-- Every hasher and sponge holds a buffer for the largest rate, so a `Sha3_512`
-  hasher, with a rate of 72 bytes, holds 96 bytes that it does not use. The
+- Sharing a buffer width within each family keeps the same generic types
+  and bounds. A `Sha3_512` hasher uses 72 of its 144 buffer bytes. The
   buffer keeps a short `update` to one copy, where adding each part to the
   state where it arrives costs a shift across lanes for each call.
 - Overwriting costs a fill of the workspace for each run of the permutation, a

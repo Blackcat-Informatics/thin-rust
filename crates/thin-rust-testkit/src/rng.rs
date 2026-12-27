@@ -57,13 +57,19 @@ pub fn signed_unit_stream(len: usize, seed: u64) -> Vec<f64> {
 #[must_use]
 pub fn permute<T: Clone>(items: &[T], seed: u64) -> Vec<T> {
     let mut out = items.to_vec();
+    shuffle(&mut out, seed);
+    out
+}
+
+/// Reorders `items` in place, in the same seeded order as [`permute`].
+/// Allocates nothing and works for items that cannot be cloned.
+pub fn shuffle<T>(items: &mut [T], seed: u64) {
     let mut rng = Xoshiro256::from_seed(seed);
-    for i in (1..out.len()).rev() {
+    for i in (1..items.len()).rev() {
         // `i` widens losslessly to `u64`, and a draw in `0..=i` narrows back.
         let j = rng.up_to(i as u64) as usize;
-        out.swap(i, j);
+        items.swap(i, j);
     }
-    out
 }
 
 /// `SplitMix64` (Steele, Lea and Flood): a seed expander and a strong 64-bit

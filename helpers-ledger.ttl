@@ -1,5 +1,5 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/50188ec6c759ae81512cbec51d4ec79303a87dfb76750285332618d9d9ea3f3d>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/bc3fb0499a21dcd24e31e2b0541eb4bfa89d3190af954c5e17c31f4d6e1f2d99>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
@@ -19,5 +19,4 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/50188ec6c759ae
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#kind> "body" .
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_md5::hasher::Md5::digest" .
 <#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha1::hasher::Sha1::digest" .
-<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_sha3::sha3::Sha3::digest" .
-<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#reason> "Each body only composes the inherent new, update and finalize of its own type, and the three types are unrelated. One home would need a public trait shared by their crates, which no caller uses for dispatch." .
+<#distinct/1> <https://blackcatinformatics.ca/raf/report/1#reason> "Each body only composes the inherent new, update and finalize of its own type, and the two types are unrelated. One home would need a public trait shared by their crates, which no caller uses for dispatch." .

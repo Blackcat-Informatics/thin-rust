@@ -4,6 +4,7 @@
 //! Text a test generates or reads: parser input nested to any depth, and a child
 //! process's output.
 
+use std::fmt;
 use std::process::Output;
 
 use crate::rng::SplitMix64;
@@ -83,19 +84,56 @@ pub fn stderr_utf8(output: &Output) -> String {
 }
 
 /// `bytes` as rows of sixteen lowercase hex octets, each row led by its
-/// four-digit hexadecimal offset: the readable form a byte-exact layout golden
-/// is compared in.
+/// hexadecimal offset in at least four digits.
+///
+/// # Panics
+///
+/// If the resulting string exceeds [`isize::MAX`] bytes.
 #[must_use]
 pub fn hex_dump(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::with_capacity(bytes.len() * 3 + bytes.len().div_ceil(16) * 6);
-    for (row, chunk) in bytes.chunks(16).enumerate() {
-        write!(out, "{:04x}:", row * 16).expect("writing to a string");
-        for byte in chunk {
-            out.push(' ');
-            thin_rust_hex::encode_into(&[*byte], &mut out);
-        }
-        out.push('\n');
+    let rows = bytes.len().div_ceil(16);
+    let mut len = bytes.len().saturating_mul(3).saturating_add(rows * 6);
+    // Each row at or past offset 0x10000 needs a fifth digit, each at
+    // or past 0x100000 needs a sixth, and so on.
+    let mut wider = 0x1_0000 / 16;
+    while wider < rows {
+        len = len.saturating_add(rows - wider);
+        wider *= 16;
     }
+    let mut out = String::with_capacity(len);
+    write_hex_dump(&mut out, bytes).expect("writing to a string");
     out
+}
+
+/// Writes [`hex_dump`]'s rows to `out` without allocating a string for the dump.
+/// An empty slice writes nothing.
+///
+/// # Errors
+///
+/// Returns the first error from `out`, which may already hold part of a row.
+pub fn write_hex_dump(out: &mut (impl fmt::Write + ?Sized), bytes: &[u8]) -> fmt::Result {
+    for (row, chunk) in bytes.chunks(16).enumerate() {
+        write!(out, "{:04x}:", row * 16)?;
+        let mut spaced = [b' '; 49];
+        out.write_str(row_bytes(chunk, &mut spaced))?;
+    }
+    Ok(())
+}
+
+/// A space before each octet and a newline after the last one.
+fn row_bytes<'a>(chunk: &[u8], spaced: &'a mut [u8; 49]) -> &'a str {
+    let mut digits = [0; 32];
+    let hex = thin_rust_hex::encode_to_slice(chunk, &mut digits).expect("two digits per byte");
+    for (pair, slot) in hex
+        .as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(spaced.as_chunks_mut::<3>().0)
+    {
+        slot[1..].copy_from_slice(pair);
+    }
+    let end = 3 * chunk.len();
+    spaced[end] = b'\n';
+    str::from_utf8(&spaced[..=end]).expect("ASCII hex and spaces")
 }

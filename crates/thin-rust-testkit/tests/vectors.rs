@@ -15,7 +15,8 @@
 )]
 
 use thin_rust_testkit::vectors::{
-    self, Recorder, VectorError, VectorFile, decode_bytes, decode_str, encode_bytes, encode_str,
+    self, Recorder, VectorError, VectorFile, VerifiedVectors, decode_bytes, decode_str,
+    encode_bytes, encode_str,
 };
 
 /// A small recorded file: input, then the answer of `str::to_uppercase`.
@@ -49,6 +50,47 @@ fn a_recorded_file_parses_and_replays() {
         })
         .expect("the same implementation agrees");
     assert_eq!(replayed, 7);
+}
+
+fn borrowed_records_keep_physical_lines_and_require_the_whole_file() {
+    let mut recorder = Recorder::new();
+    recorder.header("source", "test").expect("header");
+    recorder.record(&["é", "\\0"]).expect("text");
+    recorder.record(&["\\xff", "a"]).expect("bytes");
+    let mut text = String::from("# first\n");
+    recorder.render_into(&mut text);
+    let text = text
+        .replace("\\xff", "# middle\n\\xff")
+        .replace('\n', "\r\n");
+    let checked = VerifiedVectors::parse(&text).expect("valid digest");
+    assert_eq!(checked.header("source"), Some("test"));
+    assert_eq!(checked.len(), 2);
+    let indexed = VectorFile::load(&text);
+    for ((record, row), line) in checked.records().zip(indexed.records()).zip([5, 7]) {
+        assert_eq!((record.line, row.line), (line, line));
+        assert!(record.fields().eq(row.fields.iter().copied()));
+    }
+    assert_eq!(checked.records().count(), 2);
+    let digest = checked.header(vectors::DIGEST_KEY).expect("digest");
+    let uppercase = digest.to_ascii_uppercase();
+    assert_eq!(
+        VerifiedVectors::parse(&text.replace(digest, &uppercase)).expect_err("lowercase required"),
+        VectorError::DigestMismatch {
+            declared: uppercase,
+            actual: digest.to_owned()
+        }
+    );
+    assert!(matches!(
+        VerifiedVectors::parse(&text.replace("vector-count: 2", "vector-count: 1")),
+        Err(VectorError::CountMismatch {
+            declared: 1,
+            actual: 2
+        })
+    ));
+    assert_eq!(
+        VerifiedVectors::parse(&format!("{text}# source: extra")).expect_err("duplicate at end"),
+        VectorError::DuplicateHeader("source".to_owned())
+    );
 }
 
 fn the_digest_is_the_sha256_of_the_body_lines() {
@@ -214,12 +256,24 @@ fn the_recorder_refuses_unencoded_fields_and_accepts_encoded_ones() {
         .record(&[encode_str("raw field"), encode_bytes(&[0xff, b'#'])])
         .expect("encoded fields are accepted");
     let text = recorder.render();
+    assert_eq!(
+        recorder
+            .record(&["good", "é\\xff"])
+            .expect_err("mixed encodings"),
+        decode_bytes("é\\xff").expect_err("a byte field escapes non-ASCII")
+    );
+    assert_eq!(
+        recorder.render(),
+        text,
+        "a bad field appends no part of a row"
+    );
     let file = VectorFile::parse(&text).expect("verifies");
     assert_eq!(file.records()[0].fields, ["raw\\x20field", "\\xff\\x23"]);
 }
 
 thin_rust_testkit::harness_main!(
     a_recorded_file_parses_and_replays,
+    borrowed_records_keep_physical_lines_and_require_the_whole_file,
     the_digest_is_the_sha256_of_the_body_lines,
     every_one_byte_edit_of_the_body_fails_the_self_hash_check,
     a_removed_record_fails_the_count_and_an_unedited_file_passes,

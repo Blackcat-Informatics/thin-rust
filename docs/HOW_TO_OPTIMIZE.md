@@ -42,7 +42,7 @@ the guides and the table together.
 | [`thin-rust-md5`](../crates/thin-rust-md5/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha1`](../crates/thin-rust-sha1/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`. |
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash whole messages with `digest_many` or reuse `Sha256Batch` for short multipart input. |
-| [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Hash a message that you hold whole with one call of `digest`, and read output in the pieces that you use. |
+| [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Use `digest` for a whole message. Reuse storage with `finalize_reset` or `finalize_into_reset`. Keep a SHAKE reader for successive requests. |
 | [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. Combine finalized checksums with a 64-bit suffix length. |
 | [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Reuse a `Deflater` with `gzip::append_member` or call `restart` after a raw stream. Reuse a `GzipDecoder` with `reset` before each file. |
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Hash bytes that you hold whole with one call of `hash`. Finish a borrowed suffix without consuming the prefix. |
@@ -50,4 +50,4 @@ the guides and the table together.
 | [`thin-rust-mix`](../crates/thin-rust-mix/OPTIMIZATIONS.md) | Draw with `splitmix64_next`, index the same stream with `splitmix64_at` or fill a slice with `fill_splitmix64`. |
 | [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Frame straight into the digest with `frame_le_with`, without a buffer between. |
 | [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Follow a set that changes with `Multiset256`, and read all members for an identity alone. |
-| [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Build the tests with the release profile, and give a costly property its own number of cases. |
+| [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Use `VerifiedVectors` for sequential reads and `VectorFile` for indexing. Reuse output with `render_into`, `write_hex` and `write_hex_dump`. |

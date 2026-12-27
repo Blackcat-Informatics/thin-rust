@@ -23,7 +23,8 @@ fn parts_agree(data: &[u8], size: usize) {
             for part in data.chunks(size) {
                 hasher.update(part);
             }
-            assert_eq!(hasher.finalize(), $hasher::digest(data));
+            assert_eq!(hasher.finalize_reset(), $hasher::digest(data));
+            assert_eq!(hasher.finalize(), $hasher::digest(&[]));
         };
     }
     width!(Sha3_224);
@@ -41,11 +42,13 @@ macro_rules! output_agrees {
         for part in $data.chunks($size) {
             sponge.update(part);
         }
-        let mut reader = sponge.finalize();
+        let mut reader = sponge.clone().finalize();
         let mut parts = [0; LONGEST];
         for part in parts.chunks_mut($size) {
             reader.squeeze(part);
         }
+        assert_eq!(parts, whole);
+        sponge.finalize_into_reset(&mut parts);
         assert_eq!(parts, whole);
     };
 }

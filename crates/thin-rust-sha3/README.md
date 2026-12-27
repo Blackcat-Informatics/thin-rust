@@ -14,7 +14,7 @@ code. It needs `core` only and builds for `wasm32-unknown-unknown`.
 
 ```toml
 [dependencies]
-thin-rust-sha3 = "0.1"
+thin-rust-sha3 = "0.1.1"
 ```
 
 ## Example
@@ -30,11 +30,19 @@ assert_eq!(digest[..4], [0x3a, 0x98, 0x5d, 0xa7]);
 let mut hasher = Sha3_256::new();
 hasher.update(b"a");
 hasher.update(b"bc");
-assert_eq!(hasher.finalize(), digest);
+assert_eq!(hasher.finalize_reset(), digest);
+assert_eq!(hasher.finalize(), Sha3_256::digest(b""));
 
 // Output of a chosen length.
 let mut key = [0; 64];
 Shake256::digest(b"abc", &mut key);
+
+// Reuse a sponge for independent messages.
+let mut sponge = Shake256::new();
+sponge.update(b"abc");
+let mut again = [0; 64];
+sponge.finalize_into_reset(&mut again);
+assert_eq!(again, key);
 
 // Output in parts, for as long as it is needed.
 let mut sponge = Shake128::new();
@@ -58,9 +66,13 @@ for _ in 0..100 {
 | `Shake256` | any length | 136 bytes | 6.2 |
 
 The four hashers are `Sha3<OUT>` with the digest length in bytes, and each has
-`digest`, `new`, `update` and `finalize`. A SHAKE function is `Shake<128>` or
+`digest`, `new`, `update`, `finalize` and `finalize_reset`. A SHAKE function is `Shake<128>` or
 `Shake<256>`. `finalize` turns it into a `ShakeReader`, whose `squeeze` gives
 the next output bytes. Another length or strength does not build.
+
+`Sha3::finalize_reset` returns the digest array and `Shake::finalize_into_reset`
+fills the supplied slice. Both start the next message empty. An empty output
+slice still ends the message.
 
 A message is a whole number of bytes. The crate adds no prefix, length or
 label beyond the padding of the specification, and no operation can fail. It
@@ -69,9 +81,9 @@ has no trait that chooses a function at run time.
 ## Cost
 
 - No operation allocates.
-- A hasher holds the state of 200 bytes, a buffer of 168 bytes for an
-  incomplete block and the number of bytes in it. Whole blocks of an input are
-  added to the state from where they lie.
+- A hasher holds 200 bytes of lanes, an incomplete block and the number of
+  bytes in it. The block takes 144 bytes for SHA-3 and 168 for SHAKE.
+  Whole blocks of an input are added to the state from where they lie.
 - Every target runs the same code.
 - The crate reads no environment variable, and does not promise constant time.
 
@@ -79,9 +91,8 @@ has no trait that chooses a function at run time.
 
 ## Secrets
 
-The state of a hasher, a sponge or a reader and the incomplete block are
-overwritten on drop, and a hasher and a sponge overwrite them as soon as
-`finalize` has read them. Each run
+Hashers, sponges and readers overwrite their state on drop. Both forms of
+finalization overwrite the absorbing state and incomplete block. Each run
 of the permutation overwrites its workspace.
 
 The code is written to keep those stores: the array goes through `black_box`
