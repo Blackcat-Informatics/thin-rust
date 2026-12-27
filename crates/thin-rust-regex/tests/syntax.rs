@@ -256,10 +256,10 @@ fn groups_are_numbered_and_named_in_the_order_of_their_parentheses() {
 #[test]
 fn every_refusal_names_its_reason_and_offset() {
     let deep = "(".repeat(251);
-    let nested = "[a".repeat(252);
+    let nested = "[a".repeat(251);
     for (pattern, offset, reason) in [
         (deep.as_str(), 250, "group nesting exceeds 250"),
-        (nested.as_str(), 502, "character class nesting exceeds 250"),
+        (nested.as_str(), 500, "character class nesting exceeds 250"),
         ("é(a", 2, "group is missing its closing parenthesis"),
         ("a(b(c)", 1, "group is missing its closing parenthesis"),
         ("éa)", 3, "unexpected closing parenthesis"),

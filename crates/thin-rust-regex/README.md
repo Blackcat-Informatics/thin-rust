@@ -170,7 +170,7 @@ tables.
 ## Refusals
 
 A malformed pattern gives `Error::Syntax` with the byte `offset` and a `reason`. A
-text that is too large gives `Error::CompiledTooBig` with the limit and no offset,
+pattern that is too large gives `Error::CompiledTooBig` with the limit and no offset,
 because no single place is at fault.
 
 | Reason | Example | Offset |

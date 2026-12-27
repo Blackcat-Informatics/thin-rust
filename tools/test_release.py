@@ -149,6 +149,9 @@ class ReleaseChecks(unittest.TestCase):
             record.write_text(json.dumps({"data": {name: hashlib.sha256(b"a").hexdigest()}}))
             (root / name).write_bytes(b"a")
             self.assertEqual(set(verify_data(root)), {name})
+            (root / "tools/unicode/ignored").write_bytes(b"")
+            self.assertEqual(set(verify_data(root, [root / name])), {name})
+            (root / "tools/unicode/ignored").unlink()
             (root / name).write_bytes(b"b")
             with self.assertRaisesRegex(SystemExit, "missing or differs"):
                 verify_data(root)

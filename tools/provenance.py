@@ -159,8 +159,12 @@ def verify_sources(pkg, paths, *, records=Path("provenance")):
     require(not changed, f"{record}: missing, stale or unreviewed source: {changed}")
 
 
-def verify_data(root):
-    """Match every tracked data file to the inventories and return their paths."""
+def verify_data(root, files=None):
+    """Match every tracked data file to the inventories and return their paths.
+
+    `files` names the files of the checkout that Git does not ignore. Without it every
+    file below the data directory counts, as in a snapshot of the index.
+    """
     recorded = {}
     for record in sorted((root / "provenance").glob("*.json")):
         for name, digest in json.loads(record.read_bytes()).get("data", {}).items():
@@ -176,8 +180,11 @@ def verify_data(root):
                 f"{record}: {name} is missing or differs from its digest",
             )
             recorded[name] = digest
+    found = (root / DATA).rglob("*") if files is None else files
     tracked = {
-        path.relative_to(root).as_posix() for path in (root / DATA).rglob("*") if path.is_file()
+        path.relative_to(root).as_posix()
+        for path in found
+        if path.is_relative_to(root / DATA) and path.is_file()
     }
     unknown = sorted(tracked - recorded.keys())
     require(not unknown, f"{DATA}: no inventory records {unknown}")

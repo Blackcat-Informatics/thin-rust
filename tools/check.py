@@ -622,7 +622,7 @@ def main():
             path for path in map(Path.absolute, files) if path.is_relative_to(root)
         )
         verify_sources(pkg, sources)
-    verify_data(Path.cwd())
+    verify_data(Path.cwd(), map(Path.absolute, files))
     licenses = {
         path.absolute(): source_license(name, path.absolute().relative_to(root).as_posix())
         for name, root in (

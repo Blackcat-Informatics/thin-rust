@@ -341,6 +341,7 @@ impl<'a> Reader<'a> {
                 Atom::Scalar(c) => {
                     let mut class = Class::range(c, c);
                     class.fold(!self.flags.has('u'));
+                    self.charge(size_of_val(class.ranges()))?;
                     Self::set_node(class)
                 }
                 Atom::Set(set) => {
@@ -661,13 +662,14 @@ impl<'a> Reader<'a> {
                     if self.flags.has('i') {
                         set.fold(!self.flags.has('u'));
                     }
+                    self.charge(size_of_val(set.ranges()))?;
                     current
                         .union
                         .union(if invert { set.complement() } else { set });
                     current.members += 1;
                     continue;
                 }
-                if frames.len() >= DEPTH {
+                if frames.len() + 1 >= DEPTH {
                     return Err(syntax(self.at - 1, "character class nesting exceeds 250"));
                 }
                 frames.push(current);
