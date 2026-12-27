@@ -51,9 +51,9 @@ nothing, so the names say what each measures.
 
 `Measurement` reports allocation count, requested bytes, retained bytes and
 peak working bytes separately. Requested bytes are allocator traffic,
-including memory freed again inside the window. Retained bytes are what the
-result of the region still holds. Peak working bytes are the high-water
-mark of live bytes. A phase that allocates and frees one large buffer
+including memory freed again inside the window. Retained bytes are the signed change in
+live bytes, including frees of earlier allocations. Peak working bytes span the lowest and highest
+live-byte levels, including the opening level. A phase that allocates and frees one large buffer
 repeatedly has high traffic and a modest peak. A phase that assembles one
 large structure has the reverse.
 
@@ -66,6 +66,17 @@ it from unrelated concurrent work.
 `peak_report` renders one report line and returns it. The caller decides
 where it goes. `resident_kib` reads the resident set size on Linux and
 returns zero elsewhere.
+
+Use `try_open` on either window to handle a conflict as `WindowBusy`.
+A failed attempt leaves the active window in place. Use `sample_detailed`
+or `close_detailed` to separate fresh allocations from successful resizes.
+The process window drains admitted operations at close. A live sample can
+observe concurrent work in progress.
+
+`measure_process` returns the result and a `Measurement`. Use
+`whole_process_report` for a formatted string. On Linux, pass the host page
+size in bytes to `try_resident_kib` to handle large pages and read errors.
+The convenience function `resident_kib` assumes 4 KiB pages.
 
 ## License
 

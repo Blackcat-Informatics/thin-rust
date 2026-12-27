@@ -73,8 +73,9 @@ costs nothing where it is not used.
   `peak_working_bytes`.
 - Find a leak between two points of a long-running job: compare
   `retained_bytes` from two `sample` calls on one open window.
-- Teach what a collection does: count the reallocations of a growing
-  `Vec` with and without `with_capacity`.
+- Compare `close_detailed().reallocations` for a growing `Vec` with and
+  without `with_capacity`. Use `measure_process` to store the totals without
+  rendering them.
 
 **Pairs with.** Any crate with an allocation contract, as a development
 dependency of its tests.
