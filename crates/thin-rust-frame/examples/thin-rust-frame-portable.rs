@@ -6,7 +6,10 @@
 
 #![forbid(unsafe_code)]
 
-use thin_rust_frame::{Domain, frame_le_display_with, frame_le_with, try_frame_le_with};
+use thin_rust_frame::{
+    Domain, frame_be_labelled_into, frame_le_display_into, frame_le_display_with, frame_le_into,
+    frame_le_with, try_frame_le_with,
+};
 
 const RECORD: Domain = Domain::new(b"example/v1");
 
@@ -77,6 +80,19 @@ fn main() {
 
     assert_eq!(toy_digest("ab", 0), toy_digest("ab", 0));
     assert_ne!(toy_digest("ab", 12), toy_digest("ab1", 2));
+
+    let mut field = [0; 18];
+    assert_eq!(
+        frame_le_display_into(&mut field, &23).as_deref(),
+        Ok(b"\x02\0\0\0\0\0\0\x0023".as_slice())
+    );
+    assert_eq!(
+        frame_be_labelled_into(&mut field, "k", b"v").as_deref(),
+        Ok(b"\0\0\0\0\0\0\0\x01k\0\0\0\0\0\0\0\x01v".as_slice())
+    );
+    let before = field;
+    assert!(frame_le_into(&mut field, &[1; 11]).is_err());
+    assert_eq!(field, before);
 
     #[cfg(feature = "std")]
     {

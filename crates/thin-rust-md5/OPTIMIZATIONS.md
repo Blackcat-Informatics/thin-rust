@@ -10,6 +10,9 @@ padded message. See the [README](README.md) for the items.
 
 - Whole blocks are read where they lie. A hasher copies only what does not
   fill a block.
+- `finalize_reset` restores the four initial words and length after the
+  last compression clears the block. Resetting an unfinished message still
+  wipes the block.
 - The table of sines is computed at compile time.
 - Every target runs the same code. Each step of a block needs the result of
   the step before, and the crate has no kernel for processor instructions.
@@ -17,12 +20,32 @@ padded message. See the [README](README.md) for the items.
 ## Opt-in
 
 - Hash a message that you hold whole with one call of `digest`.
+- Supply an iterator of borrowed fragments to `digest_parts`. An empty part
+  adds no bytes, and an empty iterator gives the empty message.
 - Give `update` large parts. Each call has a fixed cost beside the blocks.
 - Clone a hasher that has absorbed a common prefix, in place of hashing the
   prefix again.
 - Keep one hasher and call `finalize_reset` for one message after another.
 
 ## Maximum throughput
+
+### Reusing a hasher
+
+In 0.1.1, hashing 32 copies of `0x5a` takes 177 ns with a fresh `digest`
+(154 to 185) and 164 ns with `update` and `finalize_reset` (152 to 180).
+These are medians with the least and greatest of 25 alternating pairs of
+8,192 calls after five warm-ups. The ranges overlap. One thread runs with
+`black_box` on inputs and results on a shared AMD Ryzen AI Max+ 395 with
+93 GiB, x86-64 Linux 7.3 and rustc 1.103.0-nightly (`47a8f579a`, `-O`,
+default target features).
+
+The same compiler emits one 64-byte clear in the optimized LLVM output of
+`finalize_reset`. In 0.1.0 it emits two for the old buffer and initializes
+a replacement. A trial `finalize_with(last)` method that consumes the hasher
+compiled to a tail call to the equivalent `update` and `finalize` caller.
+Use those two calls when a final fragment arrives.
+
+### Single messages and streams
 
 The code comes from the MD5 module of PurRDF, and that module is the measure:
 "there" is that module and "here" this crate. The figures belong to the three
@@ -151,8 +174,9 @@ make bench CRATE=thin-rust-md5
 
 ## Minimum memory
 
-- No operation allocates. `tests/allocations.rs` holds the count at zero for
-  each of them.
+- `CurrentThreadWindow` measures zero allocations for `digest_parts` on
+  4,096 bytes in pieces of up to 100 bytes and for reuse on the same input.
+  The iterator itself is the caller's choice.
 - A hasher holds its state of 16 bytes, one partial block and two counts.
 
 ## Trade-offs

@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-blake3"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-frame"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-testkit",
@@ -77,7 +77,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-md5"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -104,7 +104,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-sha1"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",

@@ -24,6 +24,13 @@
   header checksums when the header omits them. Add `Deflater::restart`,
   `gzip::append_member`, encoder heap and output bounds, and fallible
   reservation. Encoded bytes stay the same.
+- Add ordered message batches in `thin-rust-sha1` 0.1.1 and borrowed message
+  fragments in `thin-rust-md5` 0.1.1. Both legacy hashers reuse the cleared
+  block after finishing.
+- Add a buffered output reader and streams from prepared derivation contexts
+  in `thin-rust-blake3` 0.1.1.
+- Add checked slices, borrowed frame parts, fallible labelled writes and
+  single-pass text framing in `thin-rust-frame` 0.1.1.
 
 - Establish the project goals, origin rule and licensing policy.
 - Add workspace checks, documentation builds and a per-crate release workflow.

@@ -44,6 +44,12 @@ fn paths_agree(message: &[u8]) {
             let mut out = [0; 1000];
             hasher.finalize_xof().fill(&mut out);
             assert_eq!(out, expected);
+            let mut reader = hasher.finalize_xof().buffered();
+            reader.set_position(63);
+            out.fill(0);
+            reader.fill(&mut out[63..65]);
+            reader.fill(&mut out[65..]);
+            assert_eq!(out[63..], expected[63..]);
         }
     }
 }
@@ -81,6 +87,11 @@ fn main() {
     let key = derive_key("thin-rust-blake3 2026-01-01 example", b"material");
     let context = DeriveKeyContext::new("thin-rust-blake3 2026-01-01 example");
     assert_eq!(context.derive(b"material"), key);
+    let mut stream: Hasher = context.streaming();
+    assert_eq!(
+        *stream.update(b"mat").update(b"erial").finalize().as_bytes(),
+        key
+    );
     let mut hasher = RecordHasher::new_keyed(&key);
     hasher.update(b"a").update(b"bc");
     assert_eq!(hasher.finalize(), keyed_hash(&key, b"abc"));

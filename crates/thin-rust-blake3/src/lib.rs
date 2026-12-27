@@ -8,9 +8,10 @@
 //! |---|---|
 //! | hash one slice | [`hash`], [`keyed_hash`], [`derive_key`] |
 //! | write output of any length | [`hash_xof`], [`keyed_hash_xof`], [`derive_key_xof`], [`OutputReader`] |
+//! | read output in small pieces | [`OutputReader::buffered`], [`BufferedOutputReader`] |
 //! | hash a message in parts | [`Hasher`], [`RecordHasher`], [`Streaming`] |
 //! | hash many short messages together | [`hash_batch`], [`keyed_hash_batch`], [`DeriveKeyContext::derive_batch`] |
-//! | derive many keys in one context | [`DeriveKeyContext`] |
+//! | derive many keys in one context | [`DeriveKeyContext`], [`DeriveKeyContext::streaming`] |
 //! | hash one message on several workers | [`hash_with_join`], [`Join`] |
 //! | keep and join the nodes of the tree | [`subtree_chaining_value`], [`left_subtree_len`], [`merge_subtrees_non_root`], [`merge_subtrees_root`] |
 //! | run one named path | [`Blake3Backend`] |
@@ -66,12 +67,13 @@
 //! # Secrets
 //!
 //! Under a key, or with key material, dropping a hasher, a [`DeriveKeyContext`]
-//! or an [`OutputReader`] overwrites the key, the buffered message bytes and the
-//! chaining values it holds. The one-shot functions overwrite the key they hold
+//! or either output reader overwrites the key, buffered message bytes and
+//! chaining values it holds. The buffered reader also overwrites saved output
+//! on replacement and drop. The one-shot functions overwrite the key they hold
 //! in words. The state of an unkeyed hash is not overwritten, so its message
-//! must not be a secret that has to leave memory. Digests, output, the caller's
-//! own key and message, chaining values and blocks on the stack of a running
-//! function, and copies the compiler makes are never overwritten. The overwrite
+//! must not be a secret that has to leave memory. Digests, returned output,
+//! the caller's own key and message, chaining values and blocks on a running
+//! function's stack, and copies the compiler makes are never overwritten. The overwrite
 //! is best effort: Rust does not promise that a compiler keeps the stores.
 //!
 //! No path branches on message or key bytes or indexes a table with them, but
@@ -129,7 +131,7 @@ mod x86;
 pub use backend::Blake3Backend;
 pub use batch::{BatchError, DeriveKeyContext, MAX_BATCH_MESSAGE, hash_batch, keyed_hash_batch};
 pub use hasher::{Hasher, RecordHasher, Streaming, UpdateError};
-pub use output::OutputReader;
+pub use output::{BufferedOutputReader, OutputReader};
 pub use subtree::{
     ChainingValue, Join, hash_with_join, left_subtree_len, merge_subtrees_non_root,
     merge_subtrees_root, subtree_chaining_value,

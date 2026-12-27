@@ -40,6 +40,9 @@ fn paths_agree() {
 
 fn main() {
     assert_eq!(Sha1::digest(b"abc"), ABC);
+    let mut digests = [[0; Sha1::OUTPUT_LEN]; 2];
+    assert_eq!(Sha1::digest_many_into(&[b"", b"abc"], &mut digests), Ok(()));
+    assert_eq!(digests, [Sha1::digest(b""), ABC]);
     paths_agree();
 
     // No build runs the instructions of both processor families.

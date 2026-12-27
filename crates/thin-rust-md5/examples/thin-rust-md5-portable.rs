@@ -17,6 +17,7 @@ const ABC: [u8; 16] = [
 
 fn main() {
     assert_eq!(Md5::digest(b"abc"), ABC);
+    assert_eq!(Md5::digest_parts([b"a".as_slice(), b"", b"bc"]), ABC);
 
     let mut message = [0; LONGEST];
     for (byte, value) in message.iter_mut().zip((0..=u8::MAX).cycle()) {

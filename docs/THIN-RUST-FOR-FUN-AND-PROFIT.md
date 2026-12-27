@@ -213,8 +213,10 @@ portable example. The others were not compiled or run for this guide.
   for each purpose. Compare the tag in constant time.
 - Hash a large file on several machines: each takes the
   `subtree_chaining_value` of its piece, and one joins the values.
-- Fill a test file of any size with repeatable bytes: seek in an
-  `OutputReader` to the position you need.
+- Fill a test file with repeatable bytes. Seek in an `OutputReader` and
+  call `buffered()` for many reads within the same block.
+- Derive several keys from fragmented material. Prepare one
+  `DeriveKeyContext` and call `streaming()` for each key.
 - Prove that one block belongs to a file: keep the chaining values beside its
   path to the root and join them again.
 
@@ -269,7 +271,8 @@ serves the SPARQL `MD5()` function of that workspace.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
-- Hash many records with one hasher: call `finalize_reset` after each.
+- Hash many legacy records with one hasher. Call `finalize_reset` after each.
+  Use `Md5::digest_parts` when a record arrives as borrowed slices.
 - Check a file against a list from `md5sum` for accidental damage: call
   `update` with each part that you read. The caller supplies the parts and the
   list.
@@ -301,6 +304,8 @@ workspace. The form without the standard library was added here.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
+- Hash a batch of independent records with `Sha1::digest_many_into` and
+  keep their 20-byte digests in caller storage.
 - Name a file as Git does: hash the header `blob`, a space, the length, a zero
   byte and then the content. The caller supplies the header.
 - Compute an OpenPGP version 4 fingerprint over the framed key packet. The
@@ -573,8 +578,12 @@ manifests of that workspace frame their fields with it.
 **Alternative uses.** The first was compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
-- Pack fields into a message of a fixed size: give `try_frame_le_with` a closure
-  that refuses what does not fit.
+- Pack fields into a message of a fixed size. Use `frame_le_into` to leave
+  the remaining slice untouched on refusal. Use `frame_le_display_into` to
+  format a value once and fill in its length on success.
+- Submit a label and payload together with `frame_be_labelled_parts`. When
+  the destination takes one piece at a time, `try_frame_be_labelled_with`
+  stops at the first error.
 - Sign a request of a web service: frame the method, the path and the body into
   the signed bytes, behind a `Domain`. The caller supplies the signature.
 - Key a cache on several texts: `frame_le_with` hands each framed text to the
