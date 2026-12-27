@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Add raw process reports, fallible windows, separate resize counts and checked
+  resident memory readings in `thin-rust-alloc-probe` 0.1.1. Closing a process
+  window now includes both halves of each admitted resize.
+
 - Establish the project goals, origin rule and licensing policy.
 - Add workspace checks, documentation builds and a per-crate release workflow.
 - Define the first two library contracts, compatibility policy and measurements.
