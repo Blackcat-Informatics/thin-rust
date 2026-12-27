@@ -38,6 +38,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
+| Use a map or a set whose behavior no random seed changes | [`thin-rust-fixed-hash`](#thin-rust-fixed-hash) |
 | Hash or send several fields without a doubt about where one ends | [`thin-rust-frame`](#thin-rust-frame) |
 | Compare two sets of rows that change all the time, in any order | [`thin-rust-multiset`](#thin-rust-multiset) |
 | Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
@@ -561,6 +562,46 @@ Fill a disjoint range directly with `fill_splitmix64` or
 `fill_signed_unit`. Check any one counter draw with `splitmix64_at`.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)
+
+### `thin-rust-fixed-hash`
+
+**What it is.** A fast hasher with fixed keys that the standard maps and sets
+take as their state. It gives no protection against someone who chooses the keys
+of a map.
+
+**Why use it.** One key gives one hash in every run of a program, so a failure that
+depends on the order of a map can be made again, and a WebAssembly module needs no
+source of random seeds. The hash is the same on every target where the `Hash`
+implementation of the key makes the same calls there. The AES instructions of x86-64 and 64-bit
+Arm compute it, and tables give the same value elsewhere. The crate can do without
+the standard library and allocates nothing.
+
+**Where it came from.** PurRDF's `purrdf-hash`, where the interning tables, joins
+and caches of that workspace use it. The AES round and the kernel are written here,
+from the specification of the value and FIPS 197.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Bound the work on one long key: `FixedHasher::try_write` asks the caller before
+  each block of at most 64 bytes. The caller supplies the budget.
+- Split items among workers by a hash that every worker computes for itself:
+  encode the item as bytes in one fixed order, take `FixedHasher::hash_terminal` of
+  them, and the remainder by the number of workers. The caller runs one release of
+  the program on all of them, on any mix of processors. `hash_one` of the item
+  serves only where its `Hash` implementation passes the same values on every
+  target: a slice of `u16` passes its bytes in the order of the target.
+- Intern texts in a table of indexes: `FixedHasher::hash_terminal` takes the text
+  and a tag for its kind. The caller supplies the table and compares the texts.
+- Hash a code of two short fields as one integer: `pack_short_bytes` packs each,
+  and the caller adds the lengths.
+- Find a bug that only one order of a map shows: give `FixedState` to the map in a
+  test, and the order repeats in each run of that test program.
+
+**Pairs with.** `thin-rust-xxh64` and `thin-rust-fnv`, whose functions are fixed by
+a specification and fit a stored value.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-fixed-hash/OPTIMIZATIONS.md)
 
 ### `thin-rust-frame`
 

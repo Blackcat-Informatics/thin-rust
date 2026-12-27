@@ -82,6 +82,10 @@ KERNELS = {
         "src/kernel.rs",
         'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
     ),
+    "thin-rust-fixed-hash": (
+        "src/kernel.rs",
+        'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
+    ),
     "thin-rust-hex": ("src/kernel.rs", 'not(target_family = "wasm")'),
     "thin-rust-sha1": (
         "src/kernel.rs",

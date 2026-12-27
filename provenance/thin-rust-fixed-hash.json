@@ -1,0 +1,38 @@
+{
+  "crate": "thin-rust-fixed-hash",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Parts: the public items of the hasher, its state for maps, the hash of a whole key of at most 16 bytes and the packing of short bytes from crates/hash/src/fixed.rs; the folded multiply from crates/hash/src/fixed/fold.rs; the rule that derives the keys from crates/hash/src/fixed/keys.rs; the packing of at most 16 bytes into two words from crates/hash/src/fixed/portable.rs; cases of crates/hash-conformance/tests/fixed_hasher.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs, src/fold.rs, src/keys.rs and src/slice.rs, and tests/contract.rs and tests/distribution.rs, hold moved source or cases and keep the three code licenses. The AES function of the hasher is written from its specification: src/aes.rs, src/engine.rs and src/kernel.rs are new. The specification of the AES round is FIPS 197, and the documented semantics of the processor instructions are that of its forms on x86-64 and 64-bit Arm. tests/known_answers.rs is new. The 2,676 records of tests/vectors/mod.rs are the recorded answers of the donor's vector file for this function, crates/hash-conformance/tests/vectors/fixed_hasher_aes_vectors.txt at the same revision, with its text records left out. tests/allocations.rs, benches/thin-rust-fixed-hash-baseline.rs, examples/thin-rust-fixed-hash-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "review": "Origin review at the donor revision, for each file named: each carries the copyright notice and the license choice; a search of each for porting markers and other copyright notices finds none; the revision history of each shows one author. The donor's notice and license inventory name no other origin for these paths. The donor provenance record, crates/hash/PROVENANCE.md, states that the hasher was designed from the arithmetic of the folded multiply, the golden ratio and the AES round definitions, and that the initial design consulted no third-party implementation of a hash that is not cryptographic. It names two outside files, both of ahash 0.8.12, as consulted in a later analysis of speed. src/aes_hash.rs: consulted for its update and finalization methods and its specialization for primitive types, and not copied. src/fallback_hash.rs: consulted for its list of methods only, and not copied. The record states that no code was copied or ported. Neither file was read for this review or for the move. The donor history places the portable function, its path for 17 to 32 bytes and its operation for whole keys before the commit that records the analysis, and that commit states that the function and its frozen values are unchanged by it. Two parts come after it. pack_short_bytes is written anew here from its definition, the bytes as a little-endian integer with zeros above. The offset of the second word of a pair answers a fault that a test of the donor found, where fields of zeros and of ones cancelled; the short whole key here has it. No part that moves has a doubtful origin. The keys are computed at compile time from the golden-ratio constant of thin-rust-mix, and the tables of the round from the arithmetic of FIPS 197, so no data table is moved. Not moved: crates/hash/src/fixed/aes.rs, the choice between the two paths and its public names, the portable compression of a longer slice, the donor's other vector files and the text records of the one named, its corpus of names and its benchmarks. The AES function was written from a written definition of the value, FIPS 197 and the documentation of the processor instructions; no implementation of AES and no other source of the function was read to write it. The tables hold for each byte the product of SubBytes and MixColumns, and a test checks a round against the example of FIPS 197, appendix B. The digest of the sweep in tests/known_answers.rs is likewise a recorded answer for this function. Changes after the move. The value is that of the AES function, and the folded multiply remains in the derivation of the keys and in the hash of whole keys. The hash of a whole key of at most 16 bytes calls its progress function with zero once less. Lengths are chosen in rising order. Conversions carry lint reasons, and paths and documentation name this crate. The distribution tests are new code around the donor's kinds of keys, with bounds on the statistic, on equal hashes and on the flip of each output bit.",
+  "files": {
+    "Cargo.toml.orig": "78692306d95629a3a17bbf4ef5fb187f7c0e2882c93a8131521c2cf1c283f3a2",
+    "OPTIMIZATIONS.md": "b82dacf2e7bbbbdab37490ad20488a0b90da000785796d20710bf2057a545eb9",
+    "README.md": "99079b0695304e13892d96de12cef614e0ec35f40cb8d3efbfb46ea677a62925",
+    "benches/thin-rust-fixed-hash-baseline.rs": "af306e1a91e528ab9d9f9596f69df39c796933de7dbfa8646997f0b947167d6c",
+    "examples/thin-rust-fixed-hash-portable.rs": "9fd865ac05a23af2745e25ae6154cd4cf80b452fcdf5a1d5a657518ab3222605",
+    "src/aes.rs": "435ce0806bd0ee26144c804b9c50c329498ef539eeac9fb70f94f0766dd53857",
+    "src/engine.rs": "af111deb4cb3e1cb99728afda4e55b7f379d2b8b12af6e406b3bc7f32905bc99",
+    "src/fold.rs": "5287ddad4e96c72cf14c0e51b2403b5f95f18593845ef730cc562a93c2b2a067",
+    "src/kernel.rs": "add7faa666d7353bb2b4d3f096b00788b390f892bd6d3388cb9cb7f874a4d27b",
+    "src/keys.rs": "90353010e530580f4362f2759f29a61df9a108c488ede873393e1623a09d926f",
+    "src/lib.rs": "f7324de386d1c272ef14adc29c7648de2f1cb542bc243d37e12584194bc29984",
+    "src/slice.rs": "5032b398161edc60d0190852ac3c198c5b3abb6faba05d629b80d69bb8aa706f",
+    "tests/allocations.rs": "a16cf4f0839b4d7e2ee68c481bb7734bac62efc8bc284ac15bdad345d8a6bec4",
+    "tests/contract.rs": "299fe1885a673cd38d55b70a932abc2c19e90c0edcb3d16bbf3fa56faf182bd4",
+    "tests/distribution.rs": "1e4ca27232a71cfc2ea59a02ee5ee6ed8dc9f25eb06c95557312b69286cb79d0",
+    "tests/known_answers.rs": "ea4a4b0e3d1cade2347627fc367f7e45cd69a9090696eb9ee1046da9285397c7",
+    "tests/support/mod.rs": "38ac43fbc06c8ab96aa6ba8376e08d24319a0952c2058f59ded778aa13fa3638",
+    "tests/vectors/mod.rs": "fd39aacb499c8d8b18be77c48f78dc173b6f25387933f63f430f29a358e4daee"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
+    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
+    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
+    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
+    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
+    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+  }
+}

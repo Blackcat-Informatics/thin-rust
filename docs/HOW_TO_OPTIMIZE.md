@@ -48,6 +48,7 @@ the guides and the table together.
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Use `hash` for a whole slice and `hash_parts` for borrowed fragments. Use `finish_with` for a reusable prefix. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. Fold borrowed parts or independent suffixes. |
 | [`thin-rust-mix`](../crates/thin-rust-mix/OPTIMIZATIONS.md) | Draw with `splitmix64_next`, index the same stream with `splitmix64_at` or fill a slice with `fill_splitmix64`. |
+| [`thin-rust-fixed-hash`](../crates/thin-rust-fixed-hash/OPTIMIZATIONS.md) | Give `FixedState` to a map or call `hash_one`, and hash a slice that is the whole key with `hash_terminal`. |
 | [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Feed a digest with `frame_le_with`, submit both pieces with `frame_le_parts`, or check capacity with `frame_le_into`. |
 | [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Use `insert_slice` or `remove_slice` for atomic population changes. Check a stream with `try_sorted_preimage_with`. |
 | [`thin-rust-ed25519`](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) | Use `sign_parts` and `verify_strict_parts` for separate buffers. Use `VerifyingKey::prepare` to reuse setup under one key. |
