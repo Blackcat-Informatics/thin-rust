@@ -39,7 +39,21 @@ fn identity(rows: &mut [u8]) -> ([u8; 192], usize) {
 }
 
 fn main() -> Result<(), MultisetError> {
-    let left = store(&[3, 1, 2, 1])?;
+    let mut left = Multiset256::default();
+    let members = [3, 1, 2, 1].map(member);
+    left.insert_slice(&members)?;
+    assert_eq!(
+        thin_rust_multiset::try_sorted_slice_with(ROWS, &members, |_| Ok::<_, ()>(())),
+        Err(thin_rust_multiset::SortedError::Descending { index: 1 }),
+    );
+    let mut count = 0;
+    let result =
+        thin_rust_multiset::try_sorted_preimage_with(ROWS, &[1, 1, 2, 3].map(member), |part| {
+            count += part.len();
+            Ok::<_, ()>(())
+        });
+    assert!(result.is_ok());
+    assert_eq!(count, 8 + ROWS.len() + 4 * 32 + 16);
     let mut right = store(&[1, 1, 2, 3])?;
     assert_eq!(left, right);
     assert_eq!(identity(&mut [3, 1, 2, 1]), identity(&mut [1, 1, 2, 3]));
