@@ -219,6 +219,10 @@ fn a_stream_replaces_a_zero_it_draws() {
     let word = unshift(word, 27).wrapping_mul(inverse(0xbf58_476d_1ce4_e5b9));
     let before = unshift(word, 30).wrapping_sub(GOLDEN_GAMMA);
     assert_eq!(splitmix64_step(before), zero);
+    let mut out = [0.0];
+    let mut state = before;
+    thin_rust_mix::fill_signed_unit_nonzero(&mut state, &mut out, -0.25);
+    assert_eq!(out[0].to_bits(), (-0.25_f64).to_bits());
 
     for draw in [signed_unit_next_nonzero, signed_unit_step_nonzero] {
         let mut state = before;
@@ -263,4 +267,30 @@ fn the_linear_generator_follows_its_recurrence() {
     // The increment is the caller's.
     let mut state = 1;
     assert_eq!(lcg64_next(&mut state, 1), 6_364_136_223_846_793_006);
+}
+
+#[test]
+fn partitioned_draws_match_the_counter_across_wrap() {
+    use thin_rust_mix::{fill_signed_unit, fill_splitmix64, splitmix64_at};
+    let seed = u64::MAX - 1;
+    let mut state = seed;
+    let mut scalar = seed;
+    let mut words = [0; 7];
+    fill_splitmix64(&mut state, &mut []);
+    fill_splitmix64(&mut state, &mut words[..2]);
+    fill_splitmix64(&mut state, &mut words[2..]);
+    for (i, word) in words.into_iter().enumerate() {
+        assert_eq!(word, splitmix64_next(&mut scalar));
+        assert_eq!(word, splitmix64_at(seed, i as u64));
+    }
+    assert_eq!(state, scalar);
+    assert_eq!(splitmix64_at(seed, u64::MAX), splitmix64_finalize(seed));
+    let mut floats = [0.0; 7];
+    let mut other = seed;
+    fill_signed_unit(&mut other, &mut floats);
+    assert_eq!(
+        floats.map(f64::to_bits),
+        words.map(|w| signed_unit(w).to_bits())
+    );
+    assert_eq!(other, state);
 }

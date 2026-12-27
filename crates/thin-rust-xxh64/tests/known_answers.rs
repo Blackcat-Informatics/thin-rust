@@ -318,6 +318,11 @@ fn a_stream_does_not_depend_on_its_split() {
             let mut state = Xxh64::with_seed(seed);
             state.update(head);
             assert_eq!(state.finish(), hash(seed, head), "prefix {split}");
+            assert_eq!(state.finish_with(tail), hash(seed, input));
+            assert_eq!(state.finish_with(&[]), hash(seed, head));
+            if !tail.is_empty() {
+                assert_eq!(state.finish_with(&tail[..1]), hash(seed, &input[..=split]));
+            }
             state.update(&[]);
             assert_eq!(state.finish(), hash(seed, head), "empty after {split}");
             let mut fork = state.clone();

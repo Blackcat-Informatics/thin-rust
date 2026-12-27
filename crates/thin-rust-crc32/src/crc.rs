@@ -11,6 +11,34 @@ use crate::kernel::Crc32Update;
 const INIT: u32 = 0xFFFF_FFFF;
 const XOROUT: u32 = 0xFFFF_FFFF;
 
+// Multiply a reflected register by a polynomial in ordinary coefficient
+// order. A right shift of the register multiplies by x modulo the generator.
+const fn advance(mut register: u32, mut factor: u32) -> u32 {
+    let mut result = 0;
+    while factor != 0 {
+        if factor & 1 != 0 {
+            result ^= register;
+        }
+        register = (register >> 1) ^ (crate::portable::REFLECTED & (register & 1).wrapping_neg());
+        factor >>= 1;
+    }
+    result
+}
+
+// One factor for each bit in the byte count. Start at x^8 and square
+// modulo the polynomial, so no intermediate bit count has to fit in u64.
+static BYTE_POWERS: [u32; 64] = {
+    let mut powers = [0; 64];
+    let mut power = 1_u32 << 8;
+    let mut i = 0;
+    while i < powers.len() {
+        powers[i] = power;
+        power = advance(power.reverse_bits(), power).reverse_bits();
+        i += 1;
+    }
+    powers
+};
+
 /// A CRC-32/ISO-HDLC over the bytes it has absorbed.
 ///
 /// However the input is split over calls of [`update`](Self::update), the
@@ -62,6 +90,28 @@ impl Crc32 {
     pub fn checksum(data: &[u8]) -> u32 {
         let (_, update) = Crc32Backend::selected_update();
         update(INIT, data) ^ XOROUT
+    }
+
+    /// Combine the finalized checksums of consecutive byte strings in order.
+    /// `right_len` is the length in bytes of the second string. Supply zero
+    /// for both its checksum and length when it is empty. Work is bounded by
+    /// the number of bits in the length. No original bytes are needed.
+    ///
+    /// ```
+    /// # use thin_rust_crc32::Crc32;
+    /// let left = Crc32::checksum(b"123");
+    /// let right = Crc32::checksum(b"456789");
+    /// assert_eq!(Crc32::combine(left, right, 6), 0xcbf4_3926);
+    /// ```
+    #[must_use]
+    pub fn combine(mut left: u32, right: u32, mut right_len: u64) -> u32 {
+        // INIT and XOROUT are equal. The initial register of the right
+        // part cancels the complement in the finalized left part.
+        while right_len != 0 {
+            left = advance(left, BYTE_POWERS[right_len.trailing_zeros() as usize]);
+            right_len &= right_len - 1;
+        }
+        left ^ right
     }
 
     /// Absorbs the next bytes.

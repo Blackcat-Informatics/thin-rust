@@ -87,6 +87,12 @@ adds no item and changes no result. The crate reads no environment variable.
 
 [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
 
+## Joining checksums
+
+Use `Crc32::combine(left, right, right_len)` for consecutive parts in
+that order. Supply finalized checksums and the byte length of the right
+part as a `u64`. A checksum for an empty part is zero.
+
 ## Unsafe code
 
 One private module, `src/kernel.rs`, contains the processor instructions and

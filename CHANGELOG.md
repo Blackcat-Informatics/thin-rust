@@ -8,6 +8,12 @@
 - Add raw process reports, fallible windows, separate resize counts and checked
   resident memory readings in `thin-rust-alloc-probe` 0.1.1. Closing a process
   window now includes both halves of each admitted resize.
+- `thin-rust-block` 0.1.2 — Finish a partial block at a runtime width.
+- `thin-rust-fnv` 0.1.1 — Fold borrowed parts or independent suffixes.
+- `thin-rust-mix` 0.1.1 — Draw by counter index or fill final word and number slices.
+- `thin-rust-crc32` 0.1.1 — Combine finalized checksums with a 64-bit suffix length.
+- `thin-rust-xxh64` 0.1.1 — Finish a borrowed suffix without consuming the prefix.
+- `thin-rust-error` 0.1.2 — Skip the work of computing omitted lists and records.
 
 - Establish the project goals, origin rule and licensing policy.
 - Add workspace checks, documentation builds and a per-crate release workflow.

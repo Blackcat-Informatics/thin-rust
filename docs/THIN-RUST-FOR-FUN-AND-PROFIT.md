@@ -117,6 +117,9 @@ portable example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-alloc-probe`, to assert that a visitor
 allocates nothing.
 
+Use `visit_record` for expensive fields that can be skipped together.
+The next sibling still reaches a visitor that skips the record.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-error/OPTIMIZATIONS.md)
 
 ### `thin-rust-args`
@@ -242,6 +245,9 @@ example. The others were not compiled or run for this guide.
 
 **Pairs with.** `thin-rust-md5`, `thin-rust-sha1`, `thin-rust-sha2` and
 `thin-rust-sha3`, which are built on it.
+
+Use `try_finish_within` to pad a stream at its runtime block width
+without exposing the buffered bytes.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-block/OPTIMIZATIONS.md)
 
@@ -400,6 +406,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-hex`, whose `Lower` renders the four bytes of a
 value as text.
 
+Join ordered checksums with `Crc32::combine` when the bytes of each
+part have already been read and released.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-crc32/OPTIMIZATIONS.md)
 
 ### `thin-rust-deflate`
@@ -465,6 +474,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-sha2`, for bytes that someone may have changed on
 purpose.
 
+Call `finish_with` on an absorbed prefix to inspect independent suffixes
+without changing the stream.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-xxh64/OPTIMIZATIONS.md)
 
 ### `thin-rust-fnv`
@@ -495,6 +507,9 @@ example. The others were not compiled or run for this guide.
 **Pairs with.** `thin-rust-mix`, whose `splitmix64_finalize` spreads the result
 for a table that uses its high bits.
 
+Use `fold_parts` for a name split across slices. Use `fold_many` to
+compute one hash per suffix from an existing prefix state.
+
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-fnv/OPTIMIZATIONS.md)
 
 ### `thin-rust-mix`
@@ -505,7 +520,7 @@ congruential generator of MMIX.
 
 **Why use it.** Test data made from a seed is the same on every target, bit for
 bit, so a failure can be made again from one number. The state is a plain
-`u64`, every function runs at compile time, and the crate needs only `core`.
+`u64`. Scalar draws work at compile time. The crate needs only `core`.
 
 **Where it came from.** PurRDF's `purrdf-hash`, where the tests, benchmarks and
 several indexes of that workspace draw from it.
@@ -525,6 +540,9 @@ example. The others were not compiled or run for this guide.
   takes the increment.
 
 **Pairs with.** `thin-rust-fnv`, which turns the name of a test into a seed.
+
+Fill a disjoint range directly with `fill_splitmix64` or
+`fill_signed_unit`. Check any one counter draw with `splitmix64_at`.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mix/OPTIMIZATIONS.md)
 

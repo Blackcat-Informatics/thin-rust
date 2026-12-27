@@ -45,9 +45,11 @@ assert_eq!(blocks[56..], 24_u64.to_be_bytes());
 | `SecretArray<T, N>` | An array of `N` elements that is overwritten with `T::default()`, zero for an integer, on drop. |
 | `SecretBytes<N>` | Its byte form, `SecretArray<u8, N>`. |
 
-A block length of zero or longer than `N`, a length field longer than a block
-and a filled count that is not less than the block are faults of the caller and
-panic.
+Read `buffered_len()` to plan a fragment without exposing any bytes.
+Use `finish_within` with the width passed to `absorb_within`. A zero width,
+a width above capacity or at most the filled count, or a length field
+longer than the block causes a panic. Use `try_finish_within` to receive
+`FinishError` before the buffer or callback sees a change.
 
 ## Cost
 

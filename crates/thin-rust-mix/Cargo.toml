@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-mix"
 description = "Integer mixers for repeatable test data and key spreading: SplitMix64, numbers from -1 to 1 and the MMIX linear congruential generator, with no allocation, dependency or unsafe code"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

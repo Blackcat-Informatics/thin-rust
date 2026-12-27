@@ -23,6 +23,18 @@ The cost of a checksum is one pass over the bytes. See the
 
 ## Opt-in
 
+Use `Crc32::combine` when each part already has a checksum. It reads
+neither part. It uses one polynomial product per set bit of the suffix
+byte count and a shared 256-byte table of powers. The direct pass
+remains useful when only raw input is available.
+
+For short updates the x86-64 folding paths already use the portable
+tables below 16 bytes. A comparison of cached paths at 1, 7, 15 and
+16 bytes on the Ryzen AI Max+ 395 shows no consistent advantage for
+the portable path across those sizes. The 128-byte and 256-byte
+boundaries also affect the choice within the folding path. No extra
+dispatch precedes the cached call. The Arm path has its own instructions.
+
 - Pass a message that you hold whole to one call of `Crc32::checksum`.
 - Give `update` parts of 256 bytes or more. Each part folds and reduces on its
   own, so many short ones take the slower steps.
