@@ -59,12 +59,12 @@ using a new operation.
 | `allocation` | 0.1.1 | `error` | `std`★ | yes | — | — |
 | `args` | 0.1.2 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-args/0.1.1) | 38,389 |
 | `blake3` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
-| `block` | 0.1.3 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-block/0.1.2) | 17,145 |
-| `crc32` | 0.1.3 | — | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-crc32/0.1.2) | 30,681 |
+| `block` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-block/0.1.3) | 17,469 |
+| `crc32` | 0.1.3 | — | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-crc32/0.1.3) | 32,093 |
 | `deflate` | 0.1.3 | `crc32`, `error` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-deflate/0.1.2) | 92,507 |
 | `delimited` | 0.1.1 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-delimited/0.1.0) | 27,454 |
 | `ed25519` | 0.1.2 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-ed25519/0.1.2) | 56,932 |
-| `error` | 0.1.3 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-error/0.1.2) | 38,736 |
+| `error` | 0.1.3 | — | `std`★ | — | [0.1.3](https://crates.io/crates/thin-rust-error/0.1.3) | 40,147 |
 | `fixed-hash` | 0.1.0 | `mix` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-fixed-hash/0.1.0) | 92,589 |
 | `fnv` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-fnv/0.1.1) | 17,059 |
 | `frame` | 0.1.2 | — | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-frame/0.1.1) | 26,017 |
