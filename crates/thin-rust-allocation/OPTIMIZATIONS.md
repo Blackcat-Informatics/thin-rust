@@ -29,6 +29,9 @@ growth. The cost of an operation is that of its allocations and copies. See the
   runs in WebAssembly. It makes one allocation there and never stops the process.
 - Keep the closure of a view constant-time. The base path calls it for each borrow, and a
   nested view calls one for each level.
+- Keep a view in place of making or projecting one for each read, and hold the reference
+  that it gives while reading many times. This matters most in
+  [WebAssembly](#webassembly).
 - Keep the reference that a `Deref` gives for the length of a loop, so that the owner is
   followed once.
 - Leave `Admission::progress_enabled` false where nothing can cancel the work. A string
@@ -146,44 +149,75 @@ this crate takes less time.
 | Find 1,024 keys | 20,019 (19,270 to 21,604) | 19,522 (19,224 to 20,522) | 1.03 | 183,033 | 183,033 |
 | Walk 1,024 keys in order | 7,746 (7,704 to 7,802) | 7,692 (7,673 to 7,773) | 1.01 | 44,609 | 44,608 |
 
-No row shows a loss that several runs repeat. "Push 200 texts of 9 bytes" gave ratios from
-0.93 to 1.12 in six runs of this program and takes 1.5 percent more instructions. The rows
-of a heap, a table and a number differ by at most 5 percent in instructions. The largest
-gains are those of the shared buffers. The donor keeps their counts, lengths and words in
-three allocations, counts twice for each clone and writes its words one by one.
-Its vector grows with progress by a copy that asks before each piece.
+One row keeps a loss in some programs. A growth of 16 words with progress takes about 1.0
+to 1.4 times the donor's time, depending on the program around it. The instructions are
+equal within 1 percent in two programs, and are 351 against 310 in a third that was built
+with one codegen unit.
+
+A second program, written apart from the first, repeated some of these ratios: 0.63 for 64
+and for 1,024 buffers of 4 words, 0.57 for 8 buffers of 17 words, 0.48 for a growth of
+65,536 words, 0.31 for a read of a `SharedOwned`, and 0.32 for 64 buffers of 1,024 words,
+where the table has 0.13. It gave 0.94 to 1.14 for "Push 200 texts of 9 bytes" with 2.6
+percent fewer instructions. The first program gave 0.93 to 1.12 with 1.5 percent more, so
+that work is level. The other rows were measured by one program.
+
+The largest gains are those of the shared buffers. The donor keeps their counts, lengths
+and words in three allocations, counts twice for each clone and writes its words one by
+one. Its vector grows with progress by a copy that asks before each piece.
 
 ### WebAssembly
 
-The WebAssembly build has the base path alone. A figure is the median of nine differences
-between a run and a run with half as many operations. The brackets hold the second lowest
-and the second highest of the nine cycle counts. The ratio is that of the instructions,
-this crate to the donor, whose WebAssembly build has its unsafe forms.
+The WebAssembly build has the base path alone. The donor's WebAssembly build has its unsafe
+forms. An instruction count is the median of the differences between a run and a run with
+half as many operations. A ratio is this crate to the donor.
+
+Two programs, written apart from each other, measured every row in which this crate takes
+more instructions, and agree on each loss. The figures are those of the second one. It
+links the donor and this crate, runs one operation of one of them in a loop and is built
+with the plain release profile. They are medians of seven differences, and of five for
+"Clone an owner into a view" and "Project a view".
+
+| Work | This crate, instructions | Donor, instructions | Ratio |
+| --- | ---: | ---: | ---: |
+| Project a view | 294.2 | 32.1 | 9.17 |
+| Read a view | 50.8 | 6.4 | 7.97 |
+| Clone an owner into a view | 234.6 | 29.8 | 7.86 |
+| Clone and drop a view | 45.0 | 36.9 | 1.22 |
+| Make 1,024 shared buffers of 4 words | 616,276 | 148,122 | 4.16 |
+| Make 64 shared buffers of 4 words | 38,427 | 10,189 | 3.77 |
+| Make 8 shared buffers of 17 words | 5,203 | 3,245 | 1.60 |
+| Make 4 shared buffers of 4 words | 2,306 | 1,535 | 1.50 |
+| Make 64 shared buffers of 32 words | 42,187 | 29,882 | 1.41 |
+| `Shared::try_new`, 64 bytes | 490 | 208 | 2.36 |
+| `SharedOwned`, 64 bytes | 507 | 220 | 2.31 |
+| `Shared::get_mut` | 23.0 | 10.5 | 2.19 |
+| Read a word of a `Shared` | 9.2 | 6.3 | 1.46 |
+| Read a word of a `SharedOwned` | 44.9 | 37.1 | 1.21 |
+| Box 64 bytes | 398 | 216 | 1.84 |
+| Box 4,096 bytes | 2,133 | 1,958 | 1.09 |
+| Freeze 16 words | 558 | 389 | 1.44 |
+| Freeze 1,024 words | 4,693 | 4,088 | 1.15 |
+| Freeze 65,536 words | 266,687 | 241,941 | 1.10 |
+
+The greatest losses are the views. Projecting, reading or making one takes about 8 to 9
+times the donor's instructions, because the base path stores the closure and selects the
+part again for each borrow. A clone of a view takes 1.22 times. Then come arrays of small
+shared buffers: 1,024 or 64 buffers of 4 words take 4.16 and 3.77 times, and the other
+three arrays 1.41 to 1.60 times, because the base path makes two allocations for each
+buffer. A new `Shared` takes 2.36 times, a new `SharedOwned` 2.31 and `Shared::get_mut`
+2.19. A read of a `Shared` takes 1.46 times and a read of a `SharedOwned` 1.21. A box takes
+1.84 times at 64 bytes and 1.09 at 4,096. A freeze takes 1.44 times at 16 words, 1.15 at
+1,024 and 1.10 at 65,536. These are the cost of a build without unsafe code.
+
+One program measured the rows in which this crate takes no more than the donor. They are
+medians of nine differences, and the brackets hold the second lowest and the second
+highest of the nine cycle counts. No second program repeated the cycles.
 
 | Work | Cycles | Donor, cycles | Instructions | Donor, instructions | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Box 64 bytes | 123 (108 to 139) | 57 (48 to 59) | 408 | 216 | 1.89 |
-| Box 4,096 bytes | 701 (671 to 772) | 616 (544 to 680) | 2,148 | 1,959 | 1.10 |
-| Freeze 16 words | 141 (107 to 156) | 106 (81 to 127) | 615 | 453 | 1.36 |
-| Freeze 1,024 words | 1,336 (1,244 to 1,499) | 1,172 (915 to 1,209) | 4,943 | 4,350 | 1.14 |
-| Freeze 65,536 words | 104,075 (89,966 to 113,459) | 67,343 (64,441 to 76,330) | 279,140 | 254,349 | 1.10 |
 | Grow 1,024 words with progress | 1,392 (1,289 to 1,429) | 1,970 (1,763 to 2,059) | 4,739 | 7,227 | 0.66 |
-| `Shared::try_new`, 64 bytes | 143 (123 to 162) | 52 (48 to 61) | 491 | 208 | 2.36 |
 | Clone and drop a `Shared` | 5 (4 to 7) | 8 (6 to 8) | 24 | 34 | 0.71 |
-| Read a word of a `Shared` | 2 (2 to 2) | 1 (1 to 1) | 9 | 6 | 1.48 |
-| `Shared::get_mut` | 4 (4 to 5) | 3 (2 to 3) | 23 | 11 | 2.22 |
-| Clone an owner into a view | 62 (58 to 70) | 7 (6 to 9) | 235 | 30 | 7.83 |
-| Project a view | 66 (62 to 75) | 6 (5 to 8) | 284 | 32 | 8.88 |
-| Clone and drop a view | 9 (7 to 10) | 7 (6 to 9) | 45 | 37 | 1.22 |
-| Read a view | 17 (16 to 18) | 1 (1 to 2) | 51 | 6 | 8.00 |
-| `SharedOwned`, 64 bytes | 183 (161 to 205) | 69 (64 to 74) | 507 | 219 | 2.32 |
 | Clone and drop a `SharedOwned` | 6 (6 to 7) | 43 (42 to 47) | 25 | 117 | 0.21 |
-| Read a word of a `SharedOwned` | 16 (15 to 17) | 13 (12 to 14) | 45 | 37 | 1.22 |
-| Make 4 shared buffers of 4 words | 508 (448 to 577) | 354 (306 to 457) | 2,396 | 1,646 | 1.46 |
-| Make 64 shared buffers of 4 words | 8,213 (7,522 to 8,839) | 2,179 (1,799 to 2,634) | 38,507 | 10,899 | 3.53 |
-| Make 1,024 shared buffers of 4 words | 137,661 (90,695 to 149,740) | 28,249 (24,067 to 34,755) | 616,445 | 158,725 | 3.88 |
-| Make 8 shared buffers of 17 words | 1,073 (874 to 1,288) | 649 (577 to 738) | 5,124 | 3,603 | 1.42 |
-| Make 64 shared buffers of 32 words | 8,614 (7,618 to 10,560) | 6,031 (5,630 to 6,852) | 42,307 | 34,077 | 1.24 |
 | Make 64 shared buffers of 1,024 words | 45,996 (36,855 to 54,715) | 128,468 (100,251 to 228,396) | 196,024 | 859,475 | 0.23 |
 | Fill a shared buffer of 17 words | 32 (27 to 36) | 103 (90 to 117) | 216 | 557 | 0.39 |
 | Clone and drop a shared buffer | 3 (2 to 5) | 21 (14 to 23) | 25 | 112 | 0.22 |
@@ -197,13 +231,27 @@ this crate to the donor, whose WebAssembly build has its unsafe forms.
 | Find 1,024 keys | 68,789 (62,437 to 75,634) | 70,040 (65,809 to 72,385) | 265,848 | 265,994 | 1.00 |
 | Walk 1,024 keys in order | 22,101 (21,091 to 27,271) | 22,412 (20,181 to 23,252) | 59,837 | 59,847 | 1.00 |
 
-The donor takes fewer instructions wherever this crate makes a box, a shared owner or a
-view, and in most arrays of small shared buffers. The greatest losses are a view, which
-the base path selects again for each borrow and for which it allocates a closure, and an
-array of many small buffers, which takes two allocations for each. Safe code has no form of
-either without that cost, and a WebAssembly build holds no unsafe code. Clones, reads of a
-shared buffer, its changes and growths with progress take fewer instructions than in the
-donor.
+A view in WebAssembly is cheap to use where it is kept and borrowed once. These are the
+instructions for one read of a word, measured by the second program:
+
+| How the word is read | Instructions |
+| --- | ---: |
+| Project a view for each read and drop it | 413 |
+| Make a view from a cloned owner for each read | 286 |
+| Read a kept view that was projected from a view | 84 |
+| Read a kept view that was made from the owner | 51 |
+| Read through a reference held from the view | 5 |
+
+Keep the view, and hold the reference that it gives while reading many times:
+
+```rust
+use thin_rust_allocation::Shared;
+
+let view = Shared::try_new([1_u64, 2, 3])?.into_view(|words| words);
+let words: &[u64; 3] = &view;
+assert_eq!(words.iter().sum::<u64>(), 6);
+# Ok::<(), thin_rust_allocation::SharedAllocError>(())
+```
 
 ### This crate against the standard library
 

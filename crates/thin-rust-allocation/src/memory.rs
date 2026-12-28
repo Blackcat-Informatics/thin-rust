@@ -525,6 +525,7 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
     /// Original indices break comparison ties; the unstable index sorter itself
     /// allocates nothing. Payloads stay in their original array throughout. A
     /// refusal before the first move leaves their order and refunds both buffers.
+    /// A refusal of the last refund returns its error with the values already sorted.
     ///
     /// # Errors
     /// Returns checked index layout, allocator or original admission refusal.

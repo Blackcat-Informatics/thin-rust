@@ -103,7 +103,9 @@ its address spaces and passes them to `CapacityError`.
   `try_project` that later returns nothing makes the borrow panic. What the closure
   captures lives as long as the view on the base path, and the kernel drops it when the
   view is made. A captured `Shared` therefore stays in `strong_count` on the base path
-  alone.
+  alone. In WebAssembly keep a view, and hold the reference that it gives while reading
+  many times: such a read takes about 5 instructions, a read of the kept view 51, and
+  projecting a view for the read 413.
 - `SharedBuffer` is one of several destinations that are admitted together. Its sole
   handle can change it within its capacity. The kernel keeps all of them in one block,
   which is freed with the last handle to any of them.
