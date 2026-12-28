@@ -74,7 +74,7 @@
 //! * **Every other native target** — Linux with another C library, macOS on x86-64, Windows
 //!   with the GNU ABI or on another processor, Android, iOS, the BSD systems and the rest — has
 //!   no call here. A thread knows the floor that
-//!   [`on_stack`] derives from its request or that a host installs, and otherwise takes a
+//!   [`on_stack`] derives from its request (see there for what a GNU target takes from it) or that a host installs, and otherwise takes a
 //!   [budget counted in levels](#a-budget-counted-in-levels).
 //! * **An installed floor**, from [`Context::on_floor`], is authoritative for
 //!   that context: a pointer below it has no space left, even if the physical mapping
@@ -525,7 +525,15 @@ fn remaining_at(sp: usize) -> Result<usize, FloorError> {
 /// back: the next measurement reads the floor again. To make a native floor
 /// authoritative even when the frame is below it, install a context created
 /// by [`Context::on_floor`] with [`replace_context`]. In a context with a budget of
-/// levels, from [`Context::on_depth`], every floor installed here is authoritative.
+/// levels, from [`Context::on_depth`], every floor installed here is authoritative. So is
+/// every floor on a target where the crate has no platform call, `wasm32` among them: there
+/// is nothing to read again, and a frame below the floor has nothing left.
+///
+/// A floor taken out inside a [`walk`] goes back before a level of that walk can refuse. A
+/// refusal keeps the floor it finds and puts that one back when the scope closes. After
+/// `replace_floor(EXHAUSTED)`, a [`walk_is_low`] that refuses and the return of the first
+/// floor, the closing scope therefore installs [`EXHAUSTED`], and the context refuses until
+/// a host installs a floor again.
 #[expect(
     clippy::must_use_candidate,
     reason = "a caller that does not switch back drops the value"
@@ -1221,10 +1229,11 @@ impl std::error::Error for StackError {
 /// stack this big". This is the one implementation of that, because what a stack of a
 /// given size *is* differs by target and only this crate knows both:
 ///
-/// * **native**: a fresh thread whose stack is `bytes` (the operating system may round
-///   it up to its minimum or its page size, never down). A fresh thread starts with a
+/// * **native**: a fresh thread that asks for a stack of `bytes` (the operating system may
+///   round the request up to its minimum or its page size). A fresh thread starts with a
 ///   fresh [`Context`] — its own floor, no walk scope, no reserve — so `f` is measured
-///   against exactly the stack it was given. A panic in `f` resumes on the calling thread
+///   against the stack it was given, and never against more than `bytes`. It may have
+///   less, as the next section says. A panic in `f` resumes on the calling thread
 ///   with its original payload, so an assertion inside `f` fails the caller with its own
 ///   message.
 /// * **`wasm32`**: there is no second thread, so `f` runs inline, under a fresh
@@ -1233,6 +1242,18 @@ impl std::error::Error for StackError {
 ///   caller's context is put back when `f` returns. The request is checked against the
 ///   stack actually left above the running floor first, and one larger than that is
 ///   refused with [`StackError::ExceedsFloor`] instead of running `f` into a trap.
+///
+/// # What the system takes from the request
+///
+/// The GNU C library places the static thread-local values of the program inside the stack
+/// that a thread asks for, so `f` has `bytes` less their size. Where the crate has a
+/// platform call the new thread reads its real floor, and the checks refuse above it. If
+/// that read fails, and on a target without a call, the floor follows from `bytes` alone.
+/// On a GNU target the checks then count the thread-local values as stack that is left, and
+/// a recursion can overflow before a check refuses. The caller adds their size to `bytes`
+/// there. The musl library maps them beside the request, and `f` has all of it.
+///
+/// # The budget of levels
 ///
 /// On both, `f` starts without the caller's budget of levels: a [`level`] in `f` changes no
 /// result, and the levels the caller has open are not counted. The caller's budget is back
@@ -1306,12 +1327,14 @@ fn on_thread<'env, R: Send + 'env>(
         let handle = std::thread::Builder::new()
             .stack_size(bytes)
             .spawn_scoped(scope, move || {
-                // The request is the thread's stack: its floor is `bytes` below where the
-                // thread starts, so nothing here asks the operating system and nothing
-                // can fail. The mapping is never smaller than the request (the system
-                // rounds up, never down), and the few kilobytes the C library keeps at
-                // its top are far inside the margin.
-                replace_context(Context::on_floor(stack_pointer().saturating_sub(bytes)));
+                // The request puts the floor `bytes` below where the thread starts. The
+                // C library may keep a part of the request above that point, as the GNU
+                // one does with static thread-local values of any size, and the real floor
+                // is then higher. The higher of the two holds: a cached stack may also be
+                // larger than the request. Without a reading the request alone decides.
+                let requested = stack_pointer().saturating_sub(bytes);
+                let floor = platform::stack_floor().map_or(requested, |real| real.max(requested));
+                replace_context(Context::on_floor(floor));
                 f()
             })
             .map_err(|cause| StackError::Spawn(cause.into()))?;

@@ -13,7 +13,8 @@ items.
   instructions for each level of the recursion measured below.
 - The floor is read from the operating system at the first check of a thread and then kept.
   A read that fails is not kept, and the next check asks again.
-- A thread that `on_stack` starts reads nothing. Its floor follows from the request.
+- A thread that `on_stack` starts reads its floor once, before the closure runs, where the
+  crate has a platform call. The read finds what the C library keeps inside the request.
 - A budget of levels leaves the check as it is. The level past the budget installs a floor
   that leaves nothing, and the check meets it by the same comparison.
 

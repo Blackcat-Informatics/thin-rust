@@ -61,12 +61,18 @@ states, waits for it and returns its value. A panic in the closure continues in 
 `on_stack_scoped` does the same for a closure that borrows. The crate does not switch
 stacks inside a thread, so the closure sees the thread-local values of a new thread.
 
+The GNU C library places the static thread-local values of a program inside the stack that
+a thread asks for. The checks count them where the crate has a platform call. On a GNU
+target without one the caller adds their size to the request.
+
 WebAssembly has no second thread. There the closure runs inline and sees a stack of the
 stated size, and a request for more than is left returns `StackError::ExceedsFloor`.
 
 On every target the closure starts without the budget of levels of its caller. In
 WebAssembly it still shares the engine's call stack with the caller, so a closure that
-needs a count installs a budget of its own.
+needs a count installs a budget of its own. A caller past its budget gets
+`StackError::ExceedsFloor` there, whose text names 0 bytes left although the budget
+refused and not the stack.
 
 ## Where the bound comes from
 
@@ -80,7 +86,8 @@ needs a count installs a budget of its own.
 
 The first three rows use a platform call, and hosted jobs run the tests on each target
 that they name. All other targets take the base path, which has no unsafe code: the floor
-is installed by a host or derived by `on_stack` from the size of its request. The two
+is installed by a host or derived by `on_stack` from the size of its request. With a
+platform call `on_stack` takes the higher of the derived and the measured floor. The two
 paths give the same answers for the same floor.
 
 Where no floor is known every check refuses, and `try_remaining` returns the `FloorError`
