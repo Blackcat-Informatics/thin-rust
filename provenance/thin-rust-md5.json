@@ -18,13 +18,13 @@
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
-    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
-    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-alloc-probe": "a68455b9fc27f258e3af12c539f173b2434a0f5fb680ad20b46b9fd36931e53a",
+    "thin-rust-block": "b4687d94b821120eda91f3a844b87684bbb6607979ddc0ab45bd937e0c879db0",
+    "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511",
     "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
-    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-hex": "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d",
     "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
     "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
-    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+    "thin-rust-testkit": "98743e51f70b4b16a28a81cf7962e474a7a1669010dc1ef55811466141e52a6d"
   }
 }
