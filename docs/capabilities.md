@@ -17,6 +17,7 @@ measure a caller on each target.
 | [`args`](../crates/thin-rust-args/README.md) | Prepare a command once. Reuse a parse workspace and borrow its successful results until the next parse. Release retained capacity after large invocations. | [Costs](../crates/thin-rust-args/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-args/examples/thin-rust-args-portable.rs) |
 | [`blake3`](../crates/thin-rust-blake3/README.md) | Hash records without heap storage. Use a direct reader for long output or spend one extra block on buffered short reads. The caller supplies workers. | [Costs](../crates/thin-rust-blake3/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-blake3/examples/thin-rust-blake3-portable.rs) |
 | [`block`](../crates/thin-rust-block/README.md) | Keep one partial block and a count inline. Feed borrowed fragments through `absorb_parts` and use its wrapping byte count for a length trailer. | [Costs](../crates/thin-rust-block/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-block/examples/thin-rust-block-portable.rs) |
+| [`byte-search`](../crates/thin-rust-byte-search/README.md) | Borrow a byte slice to find the first delimiter or member of a reusable byte class. Uses constant working space and allocates nothing. | [Costs](../crates/thin-rust-byte-search/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-byte-search/examples/thin-rust-byte-search-portable.rs) |
 | [`crc32`](../crates/thin-rust-crc32/README.md) | Update one register across fragments without allocation. Combine independent checksums with the exact suffix length. Reuse a 512-byte `Crc32Combiner` for equal-length parts. | [Costs](../crates/thin-rust-crc32/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-crc32/examples/thin-rust-crc32-portable.rs) |
 | [`deflate`](../crates/thin-rust-deflate/README.md) | Bound expansion and reuse the decoder window. Pass borrowed output to a fallible sink. Use a gzip index for seeks and a chunk encoder for parallel writes. | [Costs](../crates/thin-rust-deflate/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-deflate/examples/thin-rust-deflate-portable.rs) |
 | [`delimited`](../crates/thin-rust-delimited/README.md) | Read CSV or TSV with caller storage and explicit limits. Size a whole field before writing or stream its pieces to a fallible sink. | [Costs](../crates/thin-rust-delimited/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-delimited/examples/thin-rust-delimited-portable.rs) |
@@ -62,6 +63,7 @@ using a new operation.
 | `args` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |
 | `blake3` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
 | `block` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-block/0.1.3) | 17,469 |
+| `byte-search` | 0.1.0 | — | — | — | — | — |
 | `crc32` | 0.1.3 | — | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-crc32/0.1.3) | 32,093 |
 | `deflate` | 0.1.5 | `crc32`, `error` | `std`★ | yes | [0.1.5](https://crates.io/crates/thin-rust-deflate/0.1.5) | 112,210 |
 | `delimited` | 0.1.1 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-delimited/0.1.1) | 31,226 |

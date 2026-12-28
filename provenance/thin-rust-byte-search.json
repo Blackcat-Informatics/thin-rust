@@ -1,0 +1,19 @@
+{
+  "crate": "thin-rust-byte-search",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Blackcat Informatics Inc. holds the copyright in the original library, example, test and package files. It offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. Signed commits cf763c930bb2a255571ca441dbc153555323b850 and 1deab5447ac1758946a8c864294fa6d05e4968d3 record the original contribution under the first-party SPDX notices and the repository contribution terms.",
+  "review": "The approved inputs are the observable contract of a first match over a byte slice, the line-framing call sites in Isotrip and the public Rust core contract of Iterator::position (https://doc.rust-lang.org/1.101.0/core/iter/trait.Iterator.html#method.position). History for the candidate PurRDF scanner records consolidation of earlier scanners and replacement of an external dependency. The implementation uses no donor source, algorithm description, test body or table. The example and acceptance cases follow the new public contract. The grouped scanner and benchmark are original. The word mask marks zero byte lanes using bounded per-lane addition, with the first matching lane selected in little-endian order. Isotrip compares the PurRDF provider through its public search functions. The signed contribution history and the reviewed source headers support the first-party authorship and license offer. The repository uses the Contributor License Agreement documented in CONTRIBUTING.md and verifies its acceptance through CLA Assistant.",
+  "files": {
+    "Cargo.toml.orig": "d04abe8edcb6ec53c439656312f3af7ab065bccadd6aca1fc8336d35bd8ce179",
+    "OPTIMIZATIONS.md": "c71a793457d8ddd853e4efcd2ded7b7bedb8c0c58f8b4f196b8d5667dd1a32f8",
+    "README.md": "7c6623c4a3890255642087c4f32e3dd92b8a83a0c66018e032ff9ebe5c8be96a",
+    "benches/thin-rust-byte-search-baseline.rs": "45e120495f0a67ccd223ba9a988ffc2b83020badb40ceedc18b49255609bd9bb",
+    "examples/thin-rust-byte-search-portable.rs": "1bb8805207c5320663a54082c469c81dc77a94bfa22c96e1bcb3622f48a5169c",
+    "raf.ttl": "8064d221dffdc79d27f4090e4644f4f15f2593e1182a1fedb8774916747537d0",
+    "src/lib.rs": "cdbd635318045f4952f0b44a4a2a8adebf547936a84340c14f1f23fca171ad1f",
+    "tests/first_match.rs": "8469f0aaaab50d34e4c5806e38815d290712bb3f444d3f63b0e051f5eba71f52"
+  },
+  "generated": {},
+  "dependencies": {}
+}

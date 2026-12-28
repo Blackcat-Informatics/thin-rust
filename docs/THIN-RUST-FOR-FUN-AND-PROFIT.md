@@ -27,6 +27,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Hold a computation under a memory limit and get an error at the limit | [`thin-rust-allocation`](#thin-rust-allocation) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
+| Find the first delimiter or member of a byte class | [`thin-rust-byte-search`](#thin-rust-byte-search) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Validate one JSON document or compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
@@ -200,6 +201,28 @@ portable example. The others were not compiled or run for this guide.
 refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-args/OPTIMIZATIONS.md)
+
+### `thin-rust-byte-search`
+
+**What it is.** A first-match search for one byte, either of two bytes, or
+a member of a byte class.
+
+**Why use it.** A caller takes only `core` and passes a borrowed slice.
+The answer is relative to that slice and the search uses no allocation.
+
+**Where it came from.** The line-framing calls in Isotrip supply the
+single-byte and two-byte requirements. The crate implements those operations
+and byte-class search in original Rust.
+
+**Alternative uses.** Use `find_byte_in` to locate the first byte that
+belongs to a caller's delimiter set. The caller supplies a table of
+members and the input slice. The portable example compiles and runs on
+native hosts and WebAssembly.
+
+**Pairs with.** Use [`thin-rust-delimited`](#thin-rust-delimited) to parse
+records whose separators depend on field quoting.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-byte-search/OPTIMIZATIONS.md)
 
 ### `thin-rust-delimited`
 
