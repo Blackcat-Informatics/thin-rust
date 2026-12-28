@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- `thin-rust-aes` 0.1.1 adds unpadded AES-256-CBC for protocols with their
+  own authentication, in-place trailing tags for GCM and GCM-SIV, and
+  single-message GCM with a fresh key. All operations use caller storage.
+
 - `thin-rust-zstd` 0.1.0 reads bounded Zstandard streams, trains dictionaries
   and writes deterministic frames on native targets and WebAssembly.
 - `thin-rust-deflate` 0.1.5 adds cost-aware raw compression, parallel gzip

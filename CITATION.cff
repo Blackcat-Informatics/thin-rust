@@ -165,3 +165,35 @@ references:
         given-names: Endri
     year: 2025
     doi: "10.1109/ITW62417.2025.11240525"
+  - type: standard
+    title: "Advanced Encryption Standard (AES)"
+    authors:
+      - name: "National Institute of Standards and Technology"
+    year: 2023
+    doi: "10.6028/NIST.FIPS.197-upd1"
+  - type: standard
+    title: "Recommendation for Block Cipher Modes of Operation: Methods and Techniques"
+    authors:
+      - name: "National Institute of Standards and Technology"
+    year: 2001
+    doi: "10.6028/NIST.SP.800-38A"
+  - type: standard
+    title: "Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC"
+    authors:
+      - name: "National Institute of Standards and Technology"
+    year: 2007
+    doi: "10.6028/NIST.SP.800-38D"
+  - type: standard
+    title: "AES-GCM-SIV: Nonce Misuse-Resistant Authenticated Encryption"
+    authors:
+      - name: "Internet Research Task Force"
+    year: 2019
+    doi: "10.17487/RFC8452"
+    url: "https://www.rfc-editor.org/rfc/rfc8452"
+  - type: standard
+    title: "Client to Authenticator Protocol (CTAP)"
+    authors:
+      - name: "FIDO Alliance"
+    year: 2021
+    version: "2.1"
+    url: "https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-20210615.html"

@@ -3,34 +3,45 @@
 
 # Optimizing with `thin-rust-aes`
 
-The processor instructions decide the speed: with them a long message takes 0.3 to 1.2
-cycles for each byte, and without them about 29. See the [README](README.md) for the
+The mode and the processor instructions decide the speed. CBC encryption
+depends on each preceding block. CBC decryption and the authenticated
+modes can use several independent blocks at once. See the [README](README.md) for the
 modes.
 
 ## Resources
 
-Encrypt in place and return a detached tag. Reuse the key without heap
-storage. Keep GCM nonces unique under each key.
+Use caller storage for GCM and GCM-SIV with a trailing or detached tag.
+Keep GCM nonces unique per key. CBC takes whole blocks, an explicit IV
+and authentication by the protocol. No operation allocates.
 
 ## Automatic
 
 - `new` takes the fastest backend of the processor, once for the key. No later call
   asks again.
 - With `std` the standard library detects the instructions at run time.
-- Text goes through the cipher and the hash in one pass over the buffer, except where
+- CBC uses the encryption schedule in both directions. Decryption works on
+  independent groups and reads each preceding ciphertext before replacing it.
+  Encryption has one chain per call.
+- In authenticated modes, text goes through the cipher and the hash in one pass over the buffer, except where
   GCM-SIV seals: its tag must be known before the first byte is encrypted.
-- The kernels start 8, 12 or 16 blocks side by side. The hash sums the products of a
+- For independent blocks the kernels start 8, 12 or 16 blocks side by side. The hash sums the products of a
   pass and reduces the sum once.
-- A text shorter than a pass costs the kernels one, two, four or eight blocks, and the
+- In authenticated modes a text shorter than a pass costs the kernels one, two, four or eight blocks, and the
   block for the tag goes through the cipher beside them.
-- The portable form encrypts 16 blocks in one pass of bit planes, and the rest of a
+- In counter mode the portable form encrypts 16 blocks in one pass of bit planes, and the rest of a
   text in passes of 4.
-- The key expansion of the kernels encrypts the block that gives the hash key along with
+- For GCM the key expansion of the kernels encrypts the block that gives the hash key along with
   it.
 - GCM-SIV computes only as many powers of its hash key as the message needs.
 
 ## Opt-in
 
+- Use `encrypt_in_place` and `decrypt_in_place` for a trailing tag in either
+  authenticated mode. Reserve the last 16 bytes for it. Detached calls suit
+  separate buffers. Both paths share the cipher and avoid moving the message.
+- Use `Aes256Gcm::encrypt_once_detached` or `decrypt_once_detached` for a key
+  that serves only one message. The kernel prepares powers in groups sized
+  for the message and associated data. The portable path needs no table.
 - Keep one `Aes256Gcm` or `Aes256GcmSiv` for all messages under a key. A new
   GCM key costs two to three times as much as sealing 16 bytes.
 - Without `std`, state the instructions in the build target, as with
@@ -44,6 +55,60 @@ storage. Keep GCM nonces unique under each key.
   bytes it takes 33 to 42 percent of the cycles with the instructions.
 
 ## Maximum throughput
+
+### CBC and single-message GCM
+
+Run `make bench CRATE=thin-rust-aes`. The following medians and median
+absolute deviations cover 25 samples per operation after warmup on one
+thread of a Ryzen AI Max+ 395 with 93 GiB of RAM, Linux 7.3.8, Rust
+1.103.0-nightly (`47a8f579a`) and Cargo 1.103.0-nightly. The build uses
+the managed release profile on x86-64. The input repeats bytes 0 through
+255 for CBC with a reusable key. Each call transforms the previous output,
+with no copy in the timed region. The benchmark checks each backend against
+the portable implementation before timing it.
+
+| CBC operation | Portable | AES-NI | VAES, 512-bit backend |
+| --- | ---: | ---: | ---: |
+| Encrypt 16 bytes | 641 ± 24 ns | 22.9 ± 0.2 ns | 22.9 ± 0.6 ns |
+| Decrypt 16 bytes | 740 ± 13 ns | 23.4 ± 0.2 ns | 25.1 ± 1.3 ns |
+| Encrypt 32 bytes | 1,290 ± 83 ns | 22.9 ± 0.1 ns | 22.6 ± 0.2 ns |
+| Decrypt 32 bytes | 648 ± 58 ns | 23.4 ± 0.3 ns | 23.2 ± 0.4 ns |
+| Encrypt 64 bytes | 2,455 ± 48 ns | 40.1 ± 0.6 ns | 28.7 ± 0.7 ns |
+| Decrypt 64 bytes | 686 ± 55 ns | 23.3 ± 0.3 ns | 23.1 ± 0.3 ns |
+| Encrypt 16,384 bytes | 666 ± 26 µs | 20.16 ± 0.11 µs | 20.20 ± 0.18 µs |
+| Decrypt 16,384 bytes | 139.5 ± 3.2 µs | 2.61 ± 0.03 µs | 0.673 ± 0.005 µs |
+
+At 16,384 bytes the 512-bit backend reaches 22.68 GiB/s for decryption and
+773.5 MiB/s for encryption. It uses single-block instructions for encryption
+and for decryption below 16 blocks. The 256-bit backend decrypts 12 blocks
+per pass and took 1.562 ± 0.038 µs at 16,384 bytes in a separate build.
+To exercise it without the polynomial multiply instructions, run
+
+```sh
+RUSTFLAGS=-Ctarget-feature=+aes,+ssse3,+avx2,+vaes cargo bench --locked \
+  -p thin-rust-aes --no-default-features --bench thin-rust-aes-baseline -- cbc
+```
+
+With a fresh key per message, expansion and drop count toward the time.
+The GCM comparison below uses the default backend and empty associated
+data. The machine ran other workloads. Compare large differences within a
+run. Small differences between builds can come from host load.
+
+| Bytes | New GCM cipher and seal | Single-message GCM seal |
+| ---: | ---: | ---: |
+| 16 | 87.9 ± 2.2 ns | 52.1 ± 0.2 ns |
+| 32 | 103.8 ± 5.6 ns | 73.8 ± 4.1 ns |
+| 64 | 116.1 ± 2.0 ns | 101.1 ± 0.9 ns |
+| 256 | 133.3 ± 5.8 ns | 133.0 ± 20.0 ns |
+| 16,384 | 1.900 ± 0.025 µs | 2.022 ± 0.072 µs |
+
+The shorter setup helps small messages. At a full pass the same powers
+are needed. Reuse a key when the protocol permits it. GCM-SIV already
+limits the powers for each derived key. With a reusable key its 16,384-byte
+seal took 1.740 ± 0.018 µs on the 512-bit backend. It needs a second pass
+because the tag determines the starting counter.
+
+### Authenticated modes in cycles
 
 A figure is the number of user-mode cycles for one call: the median of nine differences
 between a run and a run with half as many calls. The brackets hold the second lowest and
@@ -238,8 +303,19 @@ RUSTFLAGS='-C target-cpu=native -C target-feature=-avx512f' \
 ## Minimum memory
 
 - No operation allocates. `tests/allocations.rs` holds the count at zero.
-- On x86-64 an `Aes256Gcm` takes 504 bytes and an `Aes256GcmSiv` 248, for every
-  backend.
+- On x86-64 an `Aes256Gcm` takes 504 bytes. Both `Aes256GcmSiv` and
+  `Aes256Cbc` take 248 bytes for every backend. Keeping a second CBC
+  schedule cost 240 more bytes. In paired builds of the 512-bit backend
+  it took 49.9 ns to construct the key against 20.2 ns with one schedule.
+  Decrypting 32 bytes took 24.0 ns against 17.1 ns. Derive the inverse
+  round keys in registers as each group needs them.
+- With 16 code generation units and LTO off, the CBC function's own stack
+  frame was 344 bytes in portable Rust, 232 for AES-NI, 584 for 256-bit
+  VAES and 248 for 512-bit VAES. These are individual frame sizes, excluding
+  callees and caller storage. Measure the library with `cargo rustc --release
+  --locked -p thin-rust-aes --lib -- -Zemit-stack-sizes -Clinker-plugin-lto=no
+  -Ccodegen-units=16` and read the archive with `llvm-readobj --stack-sizes
+  --demangle`.
 - There is no table. The ciphertext takes the place of the text, and the tag comes
   back by value.
 
@@ -249,7 +325,7 @@ RUSTFLAGS='-C target-cpu=native -C target-feature=-avx512f' \
   operations and show secret bytes through the cache.
 - Up to three blocks and the block for the tag cost the portable form one pass of four,
   so a message of 16 bytes costs nearly as much there as one of 48.
-- A new GCM key computes the powers of the hash key for a whole pass. That is most of
+- A reusable GCM key computes the powers of the hash key for a whole pass. That is most of
   its 250 to 278 cycles in the kernels, and a key that seals one short message does not
   get them back.
 - The end of a text that does not fill a pass costs more for each byte. With 512 bits,

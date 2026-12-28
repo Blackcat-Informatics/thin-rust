@@ -1,16 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The choice of the backend, and the forms of both modes in processor
+//! The choice of the backend, and the forms of all three modes in processor
 //! instructions: the only code in the crate allowed `unsafe`.
 //!
 //! A kernel is a module of safe functions that are compiled for the instructions
-//! they use. [`Gcm`] and [`Siv`] call them, which is the unsafe part: a key of a
+//! they use. [`Cbc`], [`Gcm`] and [`Siv`] call them. A key of a
 //! kernel is made only once the processor is known to have its features, and a key
-//! that exists is the evidence for every later call. A WebAssembly build has no
+//! that exists is the evidence for every later call. [`gcm_once`] checks the same
+//! features at the call. A WebAssembly build has no
 //! kernel and no unsafe code.
 //!
-//! Each kernel states its instructions on vectors, and [`bulk!`] builds the modes on
+//! Each kernel states its instructions on vectors, and [`cipher!`] and [`bulk!`] build the modes on
 //! them. Text goes through several vectors side by side, because the instructions take
 //! several cycles and a new one starts in every cycle.
 
@@ -70,7 +71,7 @@ const UNKNOWN: u8 = 2;
 macro_rules! keys {
     (
         $(#[$doc:meta])*
-        $name:ident = $key:ident, $new:ident, $run:ident;
+        $name:ident = $key:ident, $new:ident, $run:ident($($arg:ident: $ty:ty),+) -> $result:ty;
         $($(#[$target:meta])* $variant:ident = $backend:ident, $module:ident, $has:expr;)+
     ) => {
         $(#[$doc])*
@@ -139,17 +140,14 @@ macro_rules! keys {
                 kernels
             }
 
-            /// Encrypts the buffer, or decrypts it where a tag came with it, and
-            /// gives the tag that the message must have.
-            pub(crate) fn run(
-                &self,
-                nonce: &[u8; 12],
-                aad: &[u8],
-                buffer: &mut [u8],
-                received: Option<&[u8; 16]>,
-            ) -> [u8; 16] {
+            pub(crate) fn run(&self, $($arg: $ty),+) -> $result {
+                macro_rules! invoke {
+                    ($path:ident, $key_ref:ident) => {
+                        $path::$run($key_ref, $($arg),+)
+                    };
+                }
                 match self {
-                    Self::Portable(key) => portable::$run(key, nonce, aad, buffer, received),
+                    Self::Portable(key) => invoke!(portable, key),
                     $(
                         $(#[$target])*
                         Self::$variant(key) => {
@@ -157,7 +155,7 @@ macro_rules! keys {
                             // it is compiled for. This variant is made in `fastest`,
                             // `of` and the `kernels` of the tests alone, and
                             // each of them establishes these features first.
-                            unsafe { $module::$run(key, nonce, aad, buffer, received) }
+                            unsafe { invoke!($module, key) }
                         }
                     )+
                 }
@@ -166,34 +164,244 @@ macro_rules! keys {
     };
 }
 
-/// Calls [`keys!`] with the kernels of each target.
+keys! {
+    /// A CBC key.
+    Cbc = CbcKey, cbc_new, cbc(iv: &[u8; 16], blocks: &mut [[u8; 16]], decrypt: bool) -> ();
+    #[cfg(target_arch = "x86_64")]
+    Wide = X86Vaes, x86_512, has!(is_x86_feature_detected: "aes" "ssse3" "vaes" "avx512f");
+    #[cfg(target_arch = "x86_64")]
+    Double = X86Vaes, x86_256, has!(is_x86_feature_detected: "aes" "ssse3" "avx2" "vaes");
+    #[cfg(target_arch = "x86_64")]
+    Single = X86Aesni, x86_128, has!(is_x86_feature_detected: "aes" "ssse3");
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    Arm = Aarch64Aes, aarch64, has!(is_aarch64_feature_detected: "aes" "neon");
+}
+
+/// GCM and GCM-SIV need both the cipher and the hash instructions.
 macro_rules! forms {
-    ($(#[$doc:meta])* $name:ident = $key:ident, $new:ident, $run:ident) => {
+    ($($(#[$target:meta])* $variant:ident = $backend:ident, $module:ident, $has:expr;)+) => {
         keys! {
-            $(#[$doc])*
-            $name = $key, $new, $run;
-            #[cfg(target_arch = "x86_64")]
-            Wide = X86Vaes, x86_512,
-                has!(is_x86_feature_detected: "aes" "pclmulqdq" "ssse3" "avx2" "vaes" "vpclmulqdq" "avx512f" "avx512bw" "avx512vl");
-            #[cfg(target_arch = "x86_64")]
-            Double = X86Vaes, x86_256,
-                has!(is_x86_feature_detected: "aes" "pclmulqdq" "ssse3" "avx2" "vaes" "vpclmulqdq");
-            #[cfg(target_arch = "x86_64")]
-            Single = X86Aesni, x86_128,
-                has!(is_x86_feature_detected: "aes" "pclmulqdq" "ssse3");
-            #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
-            Arm = Aarch64Aes, aarch64, has!(is_aarch64_feature_detected: "aes" "neon");
+            /// A reusable GCM key.
+            Gcm = GcmKey, gcm_new, gcm(nonce: &[u8; 12], aad: &[u8], buffer: &mut [u8], received: Option<&[u8; 16]>) -> [u8; 16];
+            $($(#[$target])* $variant = $backend, $module, $has;)+
+        }
+        keys! {
+            /// A GCM-SIV key.
+            Siv = SivKey, siv_new, siv(nonce: &[u8; 12], aad: &[u8], buffer: &mut [u8], received: Option<&[u8; 16]>) -> [u8; 16];
+            $($(#[$target])* $variant = $backend, $module, $has;)+
+        }
+
+        /// A partial powers table may only be used for the message that sized it.
+        pub(crate) fn gcm_once(
+            key: &[u8; 32],
+            nonce: &[u8; 12],
+            aad: &[u8],
+            buffer: &mut [u8],
+            received: Option<&[u8; 16]>,
+        ) -> [u8; 16] {
+            $(
+                $(#[$target])*
+                if $has {
+                    // SAFETY: the guard establishes every feature of this kernel.
+                    return unsafe { $module::gcm_once(key, nonce, aad, buffer, received) };
+                }
+            )+
+            portable::gcm(&portable::gcm_new(key), nonce, aad, buffer, received)
         }
     };
 }
 
 forms! {
-    /// A GCM key.
-    Gcm = GcmKey, gcm_new, gcm
+    #[cfg(target_arch = "x86_64")]
+    Wide = X86Vaes, x86_512,
+        has!(is_x86_feature_detected: "aes" "pclmulqdq" "ssse3" "avx2" "vaes" "vpclmulqdq" "avx512f" "avx512bw" "avx512vl");
+    #[cfg(target_arch = "x86_64")]
+    Double = X86Vaes, x86_256,
+        has!(is_x86_feature_detected: "aes" "pclmulqdq" "ssse3" "avx2" "vaes" "vpclmulqdq");
+    #[cfg(target_arch = "x86_64")]
+    Single = X86Aesni, x86_128,
+        has!(is_x86_feature_detected: "aes" "pclmulqdq" "ssse3");
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    Arm = Aarch64Aes, aarch64, has!(is_aarch64_feature_detected: "aes" "neon");
 }
-forms! {
-    /// A GCM-SIV key.
-    Siv = SivKey, siv_new, siv
+
+/// Shared AES expansion and block encryption. CBC uses no hash instructions.
+#[cfg(any(
+    target_arch = "x86_64",
+    all(target_arch = "aarch64", target_endian = "little")
+))]
+macro_rules! cipher {
+    ($(#[$feature:meta])*) => {
+        pub(crate) struct CbcKey(Schedule);
+
+        $(#[$feature])*
+        pub(crate) fn cbc_new(key: &[u8; 32]) -> CbcKey {
+            CbcKey(expand(halves(key)).0)
+        }
+
+        $(#[$feature])*
+        pub(crate) fn cbc(key: &CbcKey, iv: &[u8; 16], mut blocks: &mut [[u8; 16]], decrypt: bool) {
+            let schedule = &key.0;
+            let mut chain = narrow::load(iv);
+            if !decrypt {
+                for block in blocks {
+                    chain = encrypt(schedule, [narrow::xor(chain, narrow::load(block))])[0];
+                    narrow::store(chain, block);
+                }
+                return;
+            }
+            // Work backwards. Each wide register can read the ciphertext one
+            // block before its own input, even across the boundary of a pass.
+            // The register starting at block zero takes the IV first.
+            while blocks.len() >= PASS {
+                let start = blocks.len() - PASS;
+                let input = blocks[start..].as_flattened().as_chunks::<REGISTER>().0;
+                let mut states: [Wide; LANES] = core::array::from_fn(|i| load(&input[i]));
+                let mut before = spread(narrow::load(&schedule.0[14]));
+                for state in &mut states {
+                    *state = enter(*state, before);
+                }
+                for round in schedule.0[1..14].iter().rev() {
+                    let after = spread(narrow::inverse_key(narrow::load(round)));
+                    for state in &mut states {
+                        *state = inverse(*state, before, after);
+                    }
+                    before = after;
+                }
+                let after = spread(narrow::load(&schedule.0[0]));
+                for (i, state) in states.into_iter().enumerate().rev() {
+                    let at = start + i * WIDTH;
+                    let prior = if at == 0 {
+                        let mut first = [0; REGISTER];
+                        first[..16].copy_from_slice(iv);
+                        first[16..].copy_from_slice(blocks[..WIDTH - 1].as_flattened());
+                        load(&first)
+                    } else {
+                        load(&blocks[at - 1..].as_flattened().as_chunks::<REGISTER>().0[0])
+                    };
+                    let plain = xor(finish_inverse(state, before, after), prior);
+                    store(plain, &mut blocks[at..].as_flattened_mut().as_chunks_mut::<REGISTER>().0[0]);
+                }
+                blocks = &mut blocks[..start];
+            }
+            let (full, rest) = blocks.as_chunks_mut::<8>();
+            for group in full {
+                chain = decrypt_short(schedule, chain, group);
+            }
+            let (four, rest) = rest.as_chunks_mut::<4>();
+            for group in four {
+                chain = decrypt_short(schedule, chain, group);
+            }
+            let (two, rest) = rest.as_chunks_mut::<2>();
+            for group in two {
+                chain = decrypt_short(schedule, chain, group);
+            }
+            if let Some(block) = rest.first_chunk_mut::<1>() {
+                decrypt_short(schedule, chain, block);
+            }
+        }
+
+        /// In the equivalent inverse cipher only the interior round keys
+        /// pass through inverse `MixColumns` (FIPS 197 section 5.3.5).
+        $(#[$feature])*
+        #[inline]
+        fn decrypt_short<const N: usize>(schedule: &Schedule, mut chain: Block, blocks: &mut [[u8; 16]; N]) -> Block {
+            let mut before = narrow::load(&schedule.0[14]);
+            let mut states: [Block; N] = core::array::from_fn(|i| narrow::enter(narrow::load(&blocks[i]), before));
+            for round in schedule.0[1..14].iter().rev() {
+                let after = narrow::inverse_key(narrow::load(round));
+                for state in &mut states {
+                    *state = narrow::inverse(*state, before, after);
+                }
+                before = after;
+            }
+            let after = narrow::load(&schedule.0[0]);
+            for (state, block) in states.into_iter().zip(blocks) {
+                let next = narrow::load(block);
+                let plain = narrow::finish_inverse(state, before, after);
+                narrow::store(narrow::xor(plain, chain), block);
+                chain = next;
+            }
+            chain
+        }
+
+        /// The two blocks of a key.
+        $(#[$feature])*
+        #[inline]
+        fn halves(key: &[u8; 32]) -> [Block; 2] {
+            let halves = key.as_chunks::<16>().0;
+            [narrow::load(&halves[0]), narrow::load(&halves[1])]
+        }
+
+        /// The key expansion of FIPS 197, section 5.2, on whole round keys.
+        ///
+        /// The last round of AES applies `SubBytes` to a block with four equal
+        /// columns, which `ShiftRows` leaves alone. That is `SubWord`.
+        ///
+        /// The block of zeros goes through the cipher beside the expansion, each round
+        /// as soon as its key is there. It gives the hash key of GCM.
+        $(#[$feature])*
+        #[inline]
+        fn expand(key: [Block; 2]) -> (Schedule, Block) {
+            /// The last word in every column, with and without `RotWord`.
+            const ROTATED: u128 = 0x0c0f_0e0d_0c0f_0e0d_0c0f_0e0d_0c0f_0e0d;
+            const PLAIN: u128 = 0x0f0e_0d0c_0f0e_0d0c_0f0e_0d0c_0f0e_0d0c;
+            /// The columns moved up by one and by two, with zeros below.
+            const ONE: u128 = 0x0b0a_0908_0706_0504_0302_0100_8080_8080;
+            const TWO: u128 = 0x0706_0504_0302_0100_8080_8080_8080_8080;
+            // Each word is the sum of the mixed word and of all words of the
+            // earlier key up to its own place.
+            $(#[$feature])*
+            #[inline]
+            fn next(earlier: Block, last_word: Block, constant: u128) -> Block {
+                let mixed = narrow::last(last_word, narrow::block(0), narrow::block(constant));
+                let pairs = narrow::xor(earlier, narrow::shuffle(earlier, narrow::block(ONE)));
+                let sums = narrow::xor(pairs, narrow::shuffle(pairs, narrow::block(TWO)));
+                narrow::xor(sums, mixed)
+            }
+
+            let mut keys = [[0; 16]; 15];
+            let [mut even, mut odd] = key;
+            narrow::store(even, &mut keys[0]);
+            narrow::store(odd, &mut keys[1]);
+            let mut zero = narrow::round(narrow::enter(narrow::block(0), even), even, odd);
+            for step in 0..7 {
+                let constant = 0x0000_0001_0000_0001_0000_0001_0000_0001 << step;
+                even = next(even, narrow::shuffle(odd, narrow::block(ROTATED)), constant);
+                narrow::store(even, &mut keys[2 * step + 2]);
+                if step < 6 {
+                    zero = narrow::round(zero, odd, even);
+                    odd = next(odd, narrow::shuffle(even, narrow::block(PLAIN)), 0);
+                    narrow::store(odd, &mut keys[2 * step + 3]);
+                    zero = narrow::round(zero, even, odd);
+                }
+            }
+            let zero = narrow::last(zero, odd, even);
+            (Schedule(SecretArray::from_array(keys)), zero)
+        }
+
+        $(#[$feature])*
+        #[inline]
+        fn encrypt<const N: usize>(schedule: &Schedule, mut states: [Block; N]) -> [Block; N] {
+            let mut before = narrow::load(&schedule.0[0]);
+            for state in &mut states {
+                *state = narrow::enter(*state, before);
+            }
+            for key in &schedule.0[1..14] {
+                let after = narrow::load(key);
+                for state in &mut states {
+                    *state = narrow::round(*state, before, after);
+                }
+                before = after;
+            }
+            let after = narrow::load(&schedule.0[14]);
+            for state in &mut states {
+                *state = narrow::last(*state, before, after);
+            }
+            states
+        }
+
+    };
 }
 
 /// Builds both modes from the instructions of a kernel, with the processor features
@@ -262,12 +470,30 @@ macro_rules! bulk {
         $(#[$feature])*
         #[inline]
         pub(crate) fn gcm_new(key: &[u8; 32]) -> GcmKey {
+            gcm_key(key, PASS)
+        }
+
+        $(#[$feature])*
+        pub(crate) fn gcm_once(
+            key: &[u8; 32],
+            nonce: &[u8; 12],
+            aad: &[u8],
+            buffer: &mut [u8],
+            received: Option<&[u8; 16]>,
+        ) -> [u8; 16] {
+            let blocks = count(aad.len()) + count(buffer.len()) + 1;
+            gcm(&gcm_key(key, blocks), nonce, aad, buffer, received)
+        }
+
+        $(#[$feature])*
+        #[inline]
+        fn gcm_key(key: &[u8; 32], blocks: usize) -> GcmKey {
             let (keys, hash_key) = expand(halves(key));
             // The powers need the registers. This puts the round keys into an array that
             // is cleared, before the compiler puts them where nothing clears them.
             let keys = black_box(&keys);
             let reversed = narrow::shuffle(hash_key, narrow::block(REVERSED));
-            let powers = prepare(narrow::times_x(reversed), usize::MAX);
+            let powers = prepare(narrow::times_x(reversed), blocks);
             let schedule = Schedule(SecretArray::from_array(*keys.0));
             GcmKey { schedule, powers }
         }
@@ -356,61 +582,6 @@ macro_rules! bulk {
             bytes.div_ceil(16)
         }
 
-        /// The two blocks of a key.
-        $(#[$feature])*
-        #[inline]
-        fn halves(key: &[u8; 32]) -> [Block; 2] {
-            let halves = key.as_chunks::<16>().0;
-            [narrow::load(&halves[0]), narrow::load(&halves[1])]
-        }
-
-        /// The key expansion of FIPS 197, section 5.2, on whole round keys.
-        ///
-        /// The last round of AES applies `SubBytes` to a block with four equal
-        /// columns, which `ShiftRows` leaves alone. That is `SubWord`.
-        ///
-        /// The block of zeros goes through the cipher beside the expansion, each round
-        /// as soon as its key is there. It gives the hash key of GCM.
-        $(#[$feature])*
-        #[inline]
-        fn expand(key: [Block; 2]) -> (Schedule, Block) {
-            /// The last word in every column, with and without `RotWord`.
-            const ROTATED: u128 = 0x0c0f_0e0d_0c0f_0e0d_0c0f_0e0d_0c0f_0e0d;
-            const PLAIN: u128 = 0x0f0e_0d0c_0f0e_0d0c_0f0e_0d0c_0f0e_0d0c;
-            /// The columns moved up by one and by two, with zeros below.
-            const ONE: u128 = 0x0b0a_0908_0706_0504_0302_0100_8080_8080;
-            const TWO: u128 = 0x0706_0504_0302_0100_8080_8080_8080_8080;
-            // Each word is the sum of the mixed word and of all words of the
-            // earlier key up to its own place.
-            $(#[$feature])*
-            #[inline]
-            fn next(earlier: Block, last_word: Block, constant: u128) -> Block {
-                let mixed = narrow::last(last_word, narrow::block(0), narrow::block(constant));
-                let pairs = narrow::xor(earlier, narrow::shuffle(earlier, narrow::block(ONE)));
-                let sums = narrow::xor(pairs, narrow::shuffle(pairs, narrow::block(TWO)));
-                narrow::xor(sums, mixed)
-            }
-
-            let mut keys = [[0; 16]; 15];
-            let [mut even, mut odd] = key;
-            narrow::store(even, &mut keys[0]);
-            narrow::store(odd, &mut keys[1]);
-            let mut zero = narrow::round(narrow::enter(narrow::block(0), even), even, odd);
-            for step in 0..7 {
-                let constant = 0x0000_0001_0000_0001_0000_0001_0000_0001 << step;
-                even = next(even, narrow::shuffle(odd, narrow::block(ROTATED)), constant);
-                narrow::store(even, &mut keys[2 * step + 2]);
-                if step < 6 {
-                    zero = narrow::round(zero, odd, even);
-                    odd = next(odd, narrow::shuffle(even, narrow::block(PLAIN)), 0);
-                    narrow::store(odd, &mut keys[2 * step + 3]);
-                    zero = narrow::round(zero, even, odd);
-                }
-            }
-            let zero = narrow::last(zero, odd, even);
-            (Schedule(SecretArray::from_array(keys)), zero)
-        }
-
         /// The same round keys, of which the compiler knows nothing on a processor
         /// with registers of one block.
         ///
@@ -420,27 +591,6 @@ macro_rules! bulk {
         #[inline]
         fn fresh(schedule: &Schedule) -> &Schedule {
             if WIDTH == 1 { black_box(schedule) } else { schedule }
-        }
-
-        $(#[$feature])*
-        #[inline]
-        fn encrypt<const N: usize>(schedule: &Schedule, mut states: [Block; N]) -> [Block; N] {
-            let mut before = narrow::load(&schedule.0[0]);
-            for state in &mut states {
-                *state = narrow::enter(*state, before);
-            }
-            for key in &schedule.0[1..14] {
-                let after = narrow::load(key);
-                for state in &mut states {
-                    *state = narrow::round(*state, before, after);
-                }
-                before = after;
-            }
-            let after = narrow::load(&schedule.0[14]);
-            for state in &mut states {
-                *state = narrow::last(*state, before, after);
-            }
-            states
         }
 
         reduction! {
@@ -1047,7 +1197,7 @@ mod x86_block {
     };
 
     instructions! {
-        "aes,pclmulqdq,ssse3";
+        "aes,ssse3";
         fn block(number: u128) -> Block {
             let [low, high] = super::words(number);
             _mm_set_epi64x(high, low)
@@ -1101,6 +1251,12 @@ mod x86_block {
         fn last(state: Block, _before: Block, after: Block) -> Block {
             _mm_aesenclast_si128(state, after)
         }
+        fn inverse_key(key: Block) -> Block { core::arch::x86_64::_mm_aesimc_si128(key) }
+        fn inverse(state: Block, _before: Block, after: Block) -> Block { core::arch::x86_64::_mm_aesdec_si128(state, after) }
+        fn finish_inverse(state: Block, _before: Block, after: Block) -> Block { core::arch::x86_64::_mm_aesdeclast_si128(state, after) }
+    }
+    instructions! {
+        "pclmulqdq";
         fn low(a: Block, b: Block) -> Block {
             _mm_clmulepi64_si128::<0x00>(a, b)
         }
@@ -1136,18 +1292,20 @@ mod x86_128 {
     use crate::modes::{self, INPUT, NOTHING, OUTPUT};
     use Block as Wide;
     use narrow::{
-        add, block as every, cross, enter, high, last, load, low, round, shuffle, store, xor,
+        add, block as every, cross, enter, finish_inverse, high, inverse, last, load, low, round,
+        shuffle, store, xor,
     };
 
     const WIDTH: usize = 1;
 
+    cipher! { #[target_feature(enable = "aes,ssse3")] }
     bulk! {
         #[target_feature(enable = "aes,pclmulqdq,ssse3")]
         lanes = 8
     }
 
     instructions! {
-        "aes,pclmulqdq,ssse3";
+        "aes,ssse3";
         fn spread(block: Block) -> Wide {
             block
         }
@@ -1183,13 +1341,14 @@ mod x86_256 {
 
     const WIDTH: usize = 2;
 
+    cipher! { #[target_feature(enable = "aes,ssse3,avx2,vaes")] }
     bulk! {
         #[target_feature(enable = "aes,pclmulqdq,ssse3,avx2,vaes,vpclmulqdq")]
         lanes = 6
     }
 
     instructions! {
-        "aes,pclmulqdq,ssse3,avx2,vaes,vpclmulqdq";
+        "avx2,vaes";
         fn load(bytes: &[u8; 32]) -> Wide {
             // SAFETY: the reference makes 32 bytes valid for reads, and this load
             // asks for no alignment.
@@ -1203,6 +1362,21 @@ mod x86_256 {
         fn spread(block: Block) -> Wide {
             _mm256_broadcastsi128_si256(block)
         }
+        fn xor(a: Wide, b: Wide) -> Wide {
+            _mm256_xor_si256(a, b)
+        }
+        fn enter(state: Wide, key: Wide) -> Wide {
+            _mm256_xor_si256(state, key)
+        }
+        fn inverse(state: Wide, _before: Wide, after: Wide) -> Wide {
+            core::arch::x86_64::_mm256_aesdec_epi128(state, after)
+        }
+        fn finish_inverse(state: Wide, _before: Wide, after: Wide) -> Wide {
+            core::arch::x86_64::_mm256_aesdeclast_epi128(state, after)
+        }
+    }
+    instructions! {
+        "aes,pclmulqdq,ssse3,avx2,vaes,vpclmulqdq";
         fn gather(blocks: [Block; 2]) -> Wide {
             _mm256_set_m128i(blocks[1], blocks[0])
         }
@@ -1218,17 +1392,11 @@ mod x86_256 {
                 _mm256_extracti128_si256::<1>(blocks),
             )
         }
-        fn xor(a: Wide, b: Wide) -> Wide {
-            _mm256_xor_si256(a, b)
-        }
         fn add(a: Wide, b: Wide) -> Wide {
             _mm256_add_epi32(a, b)
         }
         fn shuffle(blocks: Wide, indices: Wide) -> Wide {
             _mm256_shuffle_epi8(blocks, indices)
-        }
-        fn enter(state: Wide, key: Wide) -> Wide {
-            _mm256_xor_si256(state, key)
         }
         fn round(state: Wide, _before: Wide, after: Wide) -> Wide {
             _mm256_aesenc_epi128(state, after)
@@ -1271,13 +1439,14 @@ mod x86_512 {
 
     const WIDTH: usize = 4;
 
+    cipher! { #[target_feature(enable = "aes,ssse3,vaes,avx512f")] }
     bulk! {
         #[target_feature(enable = "aes,pclmulqdq,ssse3,avx2,vaes,vpclmulqdq,avx512f,avx512bw,avx512vl")]
         lanes = 4
     }
 
     instructions! {
-        "aes,pclmulqdq,ssse3,avx2,vaes,vpclmulqdq,avx512f,avx512bw,avx512vl";
+        "vaes,avx512f";
         fn load(bytes: &[u8; 64]) -> Wide {
             // SAFETY: the reference makes 64 bytes valid for reads, and this load
             // asks for no alignment.
@@ -1291,6 +1460,21 @@ mod x86_512 {
         fn spread(block: Block) -> Wide {
             _mm512_broadcast_i32x4(block)
         }
+        fn xor(a: Wide, b: Wide) -> Wide {
+            _mm512_xor_si512(a, b)
+        }
+        fn enter(state: Wide, key: Wide) -> Wide {
+            _mm512_xor_si512(state, key)
+        }
+        fn inverse(state: Wide, _before: Wide, after: Wide) -> Wide {
+            core::arch::x86_64::_mm512_aesdec_epi128(state, after)
+        }
+        fn finish_inverse(state: Wide, _before: Wide, after: Wide) -> Wide {
+            core::arch::x86_64::_mm512_aesdeclast_epi128(state, after)
+        }
+    }
+    instructions! {
+        "aes,pclmulqdq,ssse3,avx2,vaes,vpclmulqdq,avx512f,avx512bw,avx512vl";
         fn gather(blocks: [Block; 4]) -> Wide {
             let low = _mm256_set_m128i(blocks[1], blocks[0]);
             let high = _mm256_set_m128i(blocks[3], blocks[2]);
@@ -1310,17 +1494,11 @@ mod x86_512 {
                 _mm256_extracti128_si256::<1>(half),
             )
         }
-        fn xor(a: Wide, b: Wide) -> Wide {
-            _mm512_xor_si512(a, b)
-        }
         fn add(a: Wide, b: Wide) -> Wide {
             _mm512_add_epi32(a, b)
         }
         fn shuffle(blocks: Wide, indices: Wide) -> Wide {
             _mm512_shuffle_epi8(blocks, indices)
-        }
-        fn enter(state: Wide, key: Wide) -> Wide {
-            _mm512_xor_si512(state, key)
         }
         fn round(state: Wide, _before: Wide, after: Wide) -> Wide {
             _mm512_aesenc_epi128(state, after)
@@ -1355,11 +1533,13 @@ mod aarch64 {
     use crate::modes::{self, INPUT, NOTHING, OUTPUT};
     use Block as Wide;
     use narrow::{
-        add, block as every, cross, enter, high, last, load, low, round, shuffle, store, xor,
+        add, block as every, cross, enter, finish_inverse, high, inverse, last, load, low, round,
+        shuffle, store, xor,
     };
 
     const WIDTH: usize = 1;
 
+    cipher! { #[target_feature(enable = "aes,neon")] }
     bulk! {
         #[target_feature(enable = "aes,neon")]
         lanes = 8
@@ -1437,6 +1617,13 @@ mod arm_block {
         fn last(state: Block, before: Block, after: Block) -> Block {
             veorq_u8(vaeseq_u8(state, before), after)
         }
+        fn inverse_key(key: Block) -> Block { core::arch::aarch64::vaesimcq_u8(key) }
+        fn inverse(state: Block, before: Block, _after: Block) -> Block {
+            inverse_key(core::arch::aarch64::vaesdq_u8(state, before))
+        }
+        fn finish_inverse(state: Block, before: Block, after: Block) -> Block {
+            veorq_u8(core::arch::aarch64::vaesdq_u8(state, before), after)
+        }
         fn low(a: Block, b: Block) -> Block {
             let (a, b) = (vreinterpretq_p64_u8(a), vreinterpretq_p64_u8(b));
             let product = vmull_p64(vgetq_lane_p64::<0>(a), vgetq_lane_p64::<0>(b));
@@ -1463,7 +1650,7 @@ mod arm_block {
 mod tests {
     use thin_rust_testkit::rng::{Xoshiro256, xoshiro256_bytes};
 
-    use super::{Gcm, Siv};
+    use super::{Cbc, Gcm, Siv};
     use crate::Backend;
 
     /// The text lengths: both sides of every block boundary through two of the
@@ -1512,6 +1699,30 @@ mod tests {
                 }
             }
         }};
+    }
+
+    /// Independent blocks across a pass must still use the original preceding ciphertext.
+    #[test]
+    fn every_cbc_kernel_agrees_with_the_portable_form() {
+        let mut rng = Xoshiro256::from_seed(0x6362_6321);
+        let (key, iv) = (array(&mut rng), array(&mut rng));
+        let base = Cbc::of(&key, Backend::Portable, |form| form).unwrap();
+        let kernels = Cbc::kernels(&key);
+        assert!(!kernels.is_empty(), "no CBC kernel to compare");
+        for count in [0, 1, 2, 3, 4, 7, 8, 9, 12, 13, 15, 16, 17, 33] {
+            let original: [[u8; 16]; 33] = core::array::from_fn(|_| array(&mut rng));
+            let mut expected = original;
+            base.run(&iv, &mut expected[..count], false);
+            for form in &kernels {
+                let mut actual = original;
+                form.run(&iv, &mut actual[..count], false);
+                assert_eq!(actual, expected);
+                form.run(&iv, &mut actual[..count], true);
+                assert_eq!(actual, original);
+            }
+            base.run(&iv, &mut expected[..count], true);
+            assert_eq!(expected, original);
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ measure a caller on each target.
 
 | Crate | Resources and limits in this checkout | Try it |
 | --- | --- | --- |
-| [`aes`](../crates/thin-rust-aes/README.md) | Encrypt in place and return a detached tag. Reuse the key without heap storage. Keep GCM nonces unique under each key. | [Costs](../crates/thin-rust-aes/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-aes/examples/thin-rust-aes-portable.rs) |
+| [`aes`](../crates/thin-rust-aes/README.md) | Use caller storage for GCM and GCM-SIV with a trailing or detached tag. Keep GCM nonces unique per key. CBC takes whole blocks, an explicit IV and authentication by the protocol. No operation allocates. | [Costs](../crates/thin-rust-aes/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-aes/examples/thin-rust-aes-portable.rs) |
 | [`alloc-probe`](../crates/thin-rust-alloc-probe/README.md) | Count allocations and resizes across joined workers with `try_measure_process`. A busy ledger refuses the closure. Format the totals outside the window. | [Costs](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-alloc-probe/examples/thin-rust-alloc-probe-portable.rs) |
 | [`allocation`](../crates/thin-rust-allocation/README.md) | Charge each buffer to a memory account before allocation. Reserve table capacity for a batch or build from sorted unique keys. A limit refusal leaves the account usable. | [Costs](../crates/thin-rust-allocation/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-allocation/examples/thin-rust-allocation-portable.rs) |
 | [`args`](../crates/thin-rust-args/README.md) | Prepare a command once. Reuse a parse workspace and borrow its successful results until the next parse. Release retained capacity after large invocations. | [Costs](../crates/thin-rust-args/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-args/examples/thin-rust-args-portable.rs) |
@@ -55,7 +55,7 @@ using a new operation.
 
 | Crate | Workspace | Dependencies | Features | Native kernel | Release | Archive bytes |
 | --- | --- | --- | --- | --- | --- | ---: |
-| `aes` | 0.1.0 | `block`, `error` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-aes/0.1.0) | 70,738 |
+| `aes` | 0.1.1 | `block`, `error` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-aes/0.1.0) | 70,738 |
 | `alloc-probe` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-alloc-probe/0.1.2) | 27,656 |
 | `allocation` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
 | `args` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |

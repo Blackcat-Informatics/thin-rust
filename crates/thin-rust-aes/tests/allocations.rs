@@ -7,7 +7,7 @@
 
 use std::hint::black_box;
 
-use thin_rust_aes::{Aes256Gcm, Aes256GcmSiv, Backend, Error};
+use thin_rust_aes::{Aes256Cbc, Aes256Gcm, Aes256GcmSiv, Backend, Error};
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
 
 #[global_allocator]
@@ -27,6 +27,15 @@ macro_rules! check {
                 let opened =
                     cipher.decrypt_in_place_detached(&[2; 12], &[3; 300], &mut buffer, &tag);
                 assert_eq!((opened, buffer), (Ok(()), [7; 1000]));
+                let mut joined = [7; 1016];
+                cipher
+                    .encrypt_in_place(&[2; 12], &[3; 300], &mut joined)
+                    .unwrap();
+                assert_eq!(joined[1000..], tag);
+                let plain = cipher
+                    .decrypt_in_place(&[2; 12], &[3; 300], &mut joined)
+                    .unwrap();
+                assert_eq!(plain, &[7; 1000]);
                 let refused = cipher.decrypt_in_place_detached(&[2; 12], &[], &mut buffer, &tag);
                 assert_eq!(refused, Err(Error::Authentication));
             }
@@ -39,4 +48,28 @@ macro_rules! check {
 fn every_operation_allocates_nothing() {
     check!(Aes256Gcm);
     check!(Aes256GcmSiv);
+    let window = CurrentThreadWindow::open();
+    let key = black_box([9; 32]);
+    let mut bytes = black_box([4; 32]);
+    let tag = Aes256Gcm::encrypt_once_detached(&key, &[3; 12], &[], &mut bytes).unwrap();
+    Aes256Gcm::decrypt_once_detached(&key, &[3; 12], &[], &mut bytes, &tag).unwrap();
+    assert_eq!(bytes, [4; 32]);
+    for cipher in [
+        Backend::Portable,
+        Backend::X86Aesni,
+        Backend::X86Vaes,
+        Backend::Aarch64Aes,
+    ]
+    .into_iter()
+    .filter_map(|b| Aes256Cbc::with_backend(&key, b).ok())
+    .chain([Aes256Cbc::new(&key)])
+    {
+        let mut buffer = black_box([1; 529]);
+        cipher.encrypt_in_place(&[3; 16], &mut buffer[1..]).unwrap();
+        cipher.decrypt_in_place(&[3; 16], &mut buffer[1..]).unwrap();
+        assert_eq!(buffer, [1; 529]);
+        assert!(cipher.encrypt_in_place(&[3; 16], &mut buffer).is_err());
+        assert!(cipher.decrypt_in_place(&[3; 16], &mut buffer).is_err());
+    }
+    assert_eq!(window.close(), Measurement::default());
 }
