@@ -62,9 +62,13 @@ and accepts or refuses it. `Memory` keeps that total for one computation:
   the charge.
 - The bytes are those of the requested layouts, not what the allocator adds to them.
 - `scope` and `try_scope` refund what a failed computation charged, and return its first
-  error.
-- An account with progress enabled is asked before each piece of at most 256 bytes of a
-  text or a moved vector, so it can stop a long copy.
+  error. The computation may grow or release only the buffers that it made: a buffer of the
+  caller that it grew before the failure would stay in use without its charge.
+- A panic in a closure, a clone or a destructor of the caller can leave a charge without
+  its buffer. Discard the `Memory` and its account after one.
+- An account with progress enabled is asked for each piece of at most 256 bytes. It is asked
+  before each piece of a text is copied, so it can stop a long copy. A vector that grows asks
+  for all pieces first and then moves without interruption.
 
 | Account | Accepts |
 | --- | --- |

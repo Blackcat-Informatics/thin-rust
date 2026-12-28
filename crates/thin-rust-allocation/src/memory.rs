@@ -69,6 +69,10 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
     /// released. Successful returned payloads keep their original grant unchanged.
     /// This never observes or adopts a resident factory's returned payload.
     ///
+    /// The body may grow or release only the buffers that it made. The refund after a
+    /// failure takes back every charge of the body, so a buffer of the caller that the
+    /// body grew would stay in use without its charge.
+    ///
     /// # Errors
     /// Returns the body's first physical failure. Refund failure after that
     /// failure cannot replace it; successful child payload keeps its original grant.
@@ -108,6 +112,10 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
 
     /// Scope native construction while preserving its original typed domain error.
     /// Failed local payloads die before their original grant delta is released.
+    ///
+    /// The body may grow or release only the buffers that it made. The refund after a
+    /// failure takes back every charge of the body, so a buffer of the caller that the
+    /// body grew would stay in use without its charge.
     ///
     /// # Errors
     /// Returns the first domain failure; a refund refusal never replaces it.
@@ -576,6 +584,8 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
     /// Its known extent is reserved before the first payload birth; uncertain
     /// extents use the same native amortized growth. Partial values die before
     /// failure cleanup. Retained element and error payloads keep their own owners.
+    /// `make` runs in the scope of the map and follows the rule of
+    /// [`try_scope`](Self::try_scope): it may grow or release only what it made.
     ///
     /// # Errors
     /// Returns the first element error, layout, admission or allocator refusal.

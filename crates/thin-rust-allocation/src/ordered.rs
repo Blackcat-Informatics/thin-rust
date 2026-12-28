@@ -367,7 +367,7 @@ impl<K, V> OrderedTable<K, V> {
 
     /// Copy only slot metadata and shallow immutable native key/value owners.
     /// The clones of the keys and values are not charged, so they must allocate
-    /// nothing themselves.
+    /// nothing themselves. A clone that panics leaves the charge of the new arena.
     ///
     /// # Errors
     /// Returns checked layout overflow, admission refusal or allocator refusal.

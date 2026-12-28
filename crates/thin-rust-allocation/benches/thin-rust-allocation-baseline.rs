@@ -54,7 +54,12 @@ impl Admission for Steps {
 }
 
 fn group(c: &mut Bench) -> BenchmarkGroup<'_> {
-    let mut group = c.benchmark_group("allocation");
+    // Both paths run some rows of the same name, so each has a group of its own.
+    let mut group = c.benchmark_group(if FORM == "base" {
+        "allocation-base"
+    } else {
+        "allocation"
+    });
     group.sample_size(25);
     group.warm_up_time(Duration::from_millis(40));
     group.measurement_time(Duration::from_millis(100));

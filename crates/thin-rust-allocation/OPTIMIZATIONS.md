@@ -150,9 +150,9 @@ this crate takes less time.
 | Walk 1,024 keys in order | 7,746 (7,704 to 7,802) | 7,692 (7,673 to 7,773) | 1.01 | 44,609 | 44,608 |
 
 One row keeps a loss in some programs. A growth of 16 words with progress takes about 1.0
-to 1.4 times the donor's time, depending on the program around it. The instructions are
-equal within 1 percent in two programs, and are 351 against 310 in a third that was built
-with one codegen unit.
+to 1.7 times the donor's time, depending on the program around it. In two programs the
+instructions are equal within 1 percent and the ratio is 1.0 to 1.4. A third, built with one
+codegen unit, gave 1.3 to 1.7, with 351 instructions against 310.
 
 A second program, written apart from the first, repeated some of these ratios: 0.63 for 64
 and for 1,024 buffers of 4 words, 0.57 for 8 buffers of 17 words, 0.48 for a growth of
@@ -209,8 +209,8 @@ buffer. A new `Shared` takes 2.36 times, a new `SharedOwned` 2.31 and `Shared::g
 1.84 times at 64 bytes and 1.09 at 4,096. A freeze takes 1.44 times at 16 words, 1.15 at
 1,024 and 1.10 at 65,536. These are the cost of a build without unsafe code.
 
-One program measured the rows in which this crate takes no more than the donor. They are
-medians of nine differences, and the brackets hold the second lowest and the second
+These are the rows in which this crate takes no more than the donor, as the first program
+measured them. They are medians of nine differences, and the brackets hold the second lowest and the second
 highest of the nine cycle counts. No second program repeated the cycles.
 
 | Work | Cycles | Donor, cycles | Instructions | Donor, instructions | Ratio |
@@ -247,10 +247,10 @@ Keep the view, and hold the reference that it gives while reading many times:
 ```rust
 use thin_rust_allocation::Shared;
 
-let view = Shared::try_new([1_u64, 2, 3])?.into_view(|words| words);
+let shared = Shared::try_new([1_u64, 2, 3]).expect("memory for three words");
+let view = shared.into_view(|words| words);
 let words: &[u64; 3] = &view;
 assert_eq!(words.iter().sum::<u64>(), 6);
-# Ok::<(), thin_rust_allocation::SharedAllocError>(())
 ```
 
 ### This crate against the standard library
