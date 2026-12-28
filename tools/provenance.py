@@ -98,8 +98,8 @@ def inventory(path, pkg, *, checkout=False):
         )
     files = record.get("files")
     require(
-        isinstance(files, dict) and "Cargo.toml.orig" in files and "README.md" in files,
-        f"{path}: list the original manifest, README and all source files",
+        isinstance(files, dict) and {"Cargo.toml.orig", "README.md", "raf.ttl"} <= files.keys(),
+        f"{path}: list the original manifest, README, raf.ttl and all source files",
     )
     local = record.get("unshipped", {})
     require(
