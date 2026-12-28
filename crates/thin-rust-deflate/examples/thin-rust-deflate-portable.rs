@@ -8,7 +8,7 @@
 
 use thin_rust_deflate::{
     Deflater, Error, ErrorKind, FeedError, GzipDecoder, Inflater, Level, MemberStatus, Status,
-    common_prefix_len, deflate, gzip, inflate,
+    common_prefix_len, deflate, gzip, inflate, zlib,
 };
 
 /// The decoded bytes, taken in chunks of `chunk` and given in pieces of 64.
@@ -135,6 +135,15 @@ fn main() {
         let limit = length - 1;
         assert_eq!(refused, Err(ErrorKind::LimitExceeded { limit }));
 
+        let idat = zlib::compress(&message, level);
+        assert_eq!(
+            zlib::decompress_with_limit(&idat, length).as_ref(),
+            Ok(&message)
+        );
+        assert_eq!(
+            zlib::decompress_with_limit(&idat, limit).map_err(|e| e.kind()),
+            Err(ErrorKind::LimitExceeded { limit })
+        );
         let raw = deflate::compress(&message, level);
         assert_eq!(inflate::decompress(&raw).as_ref(), Ok(&message));
     }

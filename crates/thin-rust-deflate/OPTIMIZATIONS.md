@@ -14,6 +14,10 @@ fallible sink. Resume after a refusal at the reported input position.
 
 ## Automatic
 
+- `zlib::compress` writes the header, compressed blocks and checksum to
+  one vector. The decoder checks distances against the declared window
+  and computes Adler-32 over the decoded slice.
+
 - The decoder reads eight bytes of input at once. After the first kilobyte of
   a block, two short literals that follow each other come from one entry of
   the table.

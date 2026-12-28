@@ -37,7 +37,7 @@ impl fmt::Display for Alphabet {
     }
 }
 
-/// A refused DEFLATE or gzip stream: the [kind](Self::kind) of refusal and its
+/// A refused DEFLATE, zlib or gzip stream: the [kind](Self::kind) of refusal and its
 /// [offset](Self::offset) in the input.
 ///
 /// Both are properties of the input bytes and of the caller's limits, never of
@@ -78,7 +78,7 @@ impl Error {
     ///   not accept: the refused field or symbol itself, or what follows it
     ///   where only the whole shows the fault, as with a set of code lengths
     ///   or a distance.
-    /// * In a gzip header or trailer, the first byte of the refused field, also
+    /// * In a zlib or gzip header or trailer, the first byte of the refused field, also
     ///   where the field is longer than the caller's limit. An extra field
     ///   begins with its length, `XLEN`. For
     ///   [`TrailingGarbage`](ErrorKind::TrailingGarbage), the first byte after
@@ -98,7 +98,7 @@ impl Error {
 /// What a decoder refused.
 ///
 /// The codes of structured inspection begin with `deflate-` for a fault in a
-/// DEFLATE stream and with `gzip-` for a fault in the container.
+/// DEFLATE stream and with `zlib-` or `gzip-` for a fault in the container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
@@ -149,22 +149,33 @@ pub enum ErrorKind {
         /// The symbol read.
         symbol: u16,
     },
-    /// A back-reference reaches before the first byte of the stream.
+    /// A back-reference exceeds the available history.
     DistanceTooFar {
         /// The distance the match names.
         distance: u32,
-        /// How many bytes the stream had produced when it was read.
+        /// Bytes available within the declared window.
         available: u64,
     },
-    /// The input ended inside a stream, a block, a gzip header or a trailer.
+    /// The input ended inside a stream, a block, a container header or a trailer.
     Truncated,
     /// Decoding would produce more than the caller's output limit.
     LimitExceeded {
         /// The limit, in decompressed bytes.
         limit: u64,
     },
-    /// Bytes follow the end of a raw DEFLATE stream decoded one-shot.
+    /// Bytes follow the end of a raw DEFLATE or zlib stream decoded as a slice.
     TrailingData,
+    /// The zlib method, window size or header check is invalid.
+    InvalidZlibHeader,
+    /// The zlib stream requires a preset dictionary.
+    PresetDictionary,
+    /// The zlib checksum differs from the checksum of the decoded bytes.
+    AdlerMismatch {
+        /// Checksum in the trailer.
+        stored: u32,
+        /// Checksum of the decoded bytes.
+        computed: u32,
+    },
     /// The input does not begin with the gzip identification bytes `1f 8b`.
     NotGzip,
     /// A gzip member names a compression method other than 8 (deflate).
@@ -257,6 +268,11 @@ impl StructuredError for ErrorKind {
         Truncated => "deflate-truncated" {},
         LimitExceeded { limit } => "deflate-limit-exceeded" { "limit" => ByteCount(u128::from(*limit)) },
         TrailingData => "deflate-trailing-data" {},
+        InvalidZlibHeader => "zlib-invalid-header" {},
+        PresetDictionary => "zlib-preset-dictionary" {},
+        AdlerMismatch { stored, computed } => "zlib-adler-mismatch" {
+            "stored" => Unsigned(u128::from(*stored)), "computed" => Unsigned(u128::from(*computed)),
+        },
         NotGzip => "gzip-not-gzip" {},
         UnsupportedMethod { method } => "gzip-unsupported-method" { "method" => Unsigned(u128::from(*method)) },
         ReservedFlags { flags } => "gzip-reserved-flags" { "flags" => Unsigned(u128::from(*flags)) },
@@ -323,13 +339,19 @@ impl fmt::Display for ErrorKind {
                 available,
             } => write!(
                 f,
-                "distance {distance} reaches before the stream start ({available} bytes produced)"
+                "distance {distance} exceeds the available history of {available} bytes"
             ),
             Self::Truncated => f.write_str("input ended inside the stream"),
             Self::LimitExceeded { limit } => {
                 write!(f, "decompressed output exceeds the {limit}-byte limit")
             }
             Self::TrailingData => f.write_str("bytes follow the end of the deflate stream"),
+            Self::InvalidZlibHeader => f.write_str("invalid zlib header"),
+            Self::PresetDictionary => f.write_str("zlib stream requires a preset dictionary"),
+            Self::AdlerMismatch { stored, computed } => write!(
+                f,
+                "zlib Adler-32 mismatch (stored {stored:#010x}, computed {computed:#010x})"
+            ),
             Self::NotGzip => f.write_str("not a gzip member (missing 1f 8b)"),
             Self::UnsupportedMethod { method } => {
                 write!(f, "gzip compression method {method} is not deflate (8)")
