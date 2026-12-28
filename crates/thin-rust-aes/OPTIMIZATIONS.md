@@ -258,8 +258,26 @@ machine, in a build for the default target, the times are:
 | GCM, new key | 1,097 ns | 82.23 ns | 13.3 |
 | GCM-SIV, new key | 728.8 ns | 60.73 ns | 12.0 |
 
-The hosted machine is shared and its processor is not recorded, so the ratios stand and
-the times are a guide.
+On the same class of hosted Arm runner with Rust 1.103.0-nightly
+(`69d1f356e`), the CBC measurements below use a reusable key and 25 samples.
+Each entry gives the median and median absolute deviation. The benchmark
+uses synthetic data and times no IV generation.
+
+| CBC operation | Portable | `Aarch64Aes` |
+| --- | ---: | ---: |
+| Encrypt 16 bytes | 360.1 ± 0.1 ns | 10.90 ± 0.002 ns |
+| Decrypt 16 bytes | 394.9 ± 0.08 ns | 10.31 ± 0.001 ns |
+| Encrypt 32 bytes | 717.9 ± 0.3 ns | 11.73 ± 0.01 ns |
+| Decrypt 32 bytes | 395.6 ± 0.07 ns | 11.53 ± 0.002 ns |
+| Encrypt 64 bytes | 1,425 ± 0.3 ns | 24.95 ± 0.02 ns |
+| Decrypt 64 bytes | 395.7 ± 0.1 ns | 14.03 ± 0.05 ns |
+| Encrypt 16,384 bytes | 361.9 ± 0.05 µs | 9.644 ± 0.002 µs |
+| Decrypt 16,384 bytes | 96.67 ± 0.02 µs | 2.533 ± 0.002 µs |
+
+For 32 bytes under a fresh key, the default Arm backend took 96.08 ± 0.17 ns
+with `encrypt_once_detached` against 108.3 ± 0.04 ns for constructing
+a reusable GCM key and encrypting once. The hosted machine is shared and
+its processor model is unrecorded. The times describe this run alone.
 
 ### Machine and command
 

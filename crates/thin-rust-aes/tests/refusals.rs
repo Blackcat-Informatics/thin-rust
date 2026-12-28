@@ -12,7 +12,8 @@ use thin_rust_aes::{Aes256Cbc, Aes256Gcm, Aes256GcmSiv, Backend, BackendUnavaila
 macro_rules! check {
     ($cipher:ident, $backend:expr) => {
         let key = [3; 32];
-        let nonce = [5; 12];
+        let mut rng = thin_rust_testkit::rng::SplitMix64::new(0x0a0b_0c0d);
+        let nonce = core::array::from_fn(|_| rng.next_u64().to_le_bytes()[0]);
         let cipher = $cipher::with_backend(&key, $backend).unwrap();
         let aad = [7; 35];
         let mut sealed = [9; 300];
@@ -60,7 +61,9 @@ macro_rules! check {
             refused(nonce, &other, sealed, tag);
         }
         refused(nonce, &aad[..34], sealed, tag);
-        refused([4; 12], &aad, sealed, tag);
+        let mut wrong = nonce;
+        wrong[0] ^= 1;
+        refused(wrong, &aad, sealed, tag);
         let opened = cipher.decrypt_in_place_detached(&nonce, &aad, &mut sealed, &tag);
         assert_eq!((opened, sealed), (Ok(()), [9; 300]));
     };
@@ -100,23 +103,21 @@ fn a_backend_of_another_target_is_refused() {
 fn cbc_rejects_before_writing() {
     use thin_rust_aes::InvalidBlockLength;
     let cipher = Aes256Cbc::new(&[7; 32]);
+    let mut rng = thin_rust_testkit::rng::SplitMix64::new(0x4342_4301);
+    let mut next_iv = || core::array::from_fn(|_| rng.next_u64().to_le_bytes()[0]);
     for length in [1, 15, 17, 47] {
+        let iv = next_iv();
         let mut data = [4; 48];
         let expected = Err(InvalidBlockLength {
             length,
             block_len: 16,
         });
-        assert_eq!(
-            cipher.encrypt_in_place(&[5; 16], &mut data[..length]),
-            expected
-        );
+        assert_eq!(cipher.encrypt_in_place(&iv, &mut data[..length]), expected);
         assert_eq!(data, [4; 48]);
-        assert_eq!(
-            cipher.decrypt_in_place(&[5; 16], &mut data[..length]),
-            expected
-        );
+        assert_eq!(cipher.decrypt_in_place(&iv, &mut data[..length]), expected);
         assert_eq!(data, [4; 48]);
     }
-    assert_eq!(cipher.encrypt_in_place(&[5; 16], &mut []), Ok(()));
-    assert_eq!(cipher.decrypt_in_place(&[5; 16], &mut []), Ok(()));
+    let iv = next_iv();
+    assert_eq!(cipher.encrypt_in_place(&iv, &mut []), Ok(()));
+    assert_eq!(cipher.decrypt_in_place(&iv, &mut []), Ok(()));
 }

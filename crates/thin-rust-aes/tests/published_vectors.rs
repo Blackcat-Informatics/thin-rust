@@ -118,7 +118,8 @@ fn cbc_matches_the_standard_in_both_directions() {
 /// inputs, including when the hash crosses the next group of powers.
 #[test]
 fn single_message_gcm_matches_reusable_gcm() {
-    let (key, nonce) = ([4; 32], [9; 12]);
+    let mut rng = thin_rust_testkit::rng::SplitMix64::new(0x4743_4d01);
+    let key = core::array::from_fn(|_| rng.next_u64().to_le_bytes()[0]);
     let cipher = Aes256Gcm::with_backend(&key, Backend::Portable).unwrap();
     for (aad, len) in [
         (0, 0),
@@ -130,6 +131,7 @@ fn single_message_gcm_matches_reusable_gcm() {
         (32, 111),
         (33, 256),
     ] {
+        let nonce = core::array::from_fn(|_| rng.next_u64().to_le_bytes()[0]);
         let aad = &[1; 33][..aad];
         let mut text = vec![5; len];
         let mut expected = text.clone();
@@ -140,7 +142,9 @@ fn single_message_gcm_matches_reusable_gcm() {
         assert_eq!((&text, own), (&expected, tag));
         Aes256Gcm::decrypt_once_detached(&key, &nonce, aad, &mut text, &tag).unwrap();
         assert_eq!(text, vec![5; len]);
-        let refused = Aes256Gcm::decrypt_once_detached(&key, &[7; 12], aad, &mut expected, &tag);
+        let mut wrong = nonce;
+        wrong[0] ^= 1;
+        let refused = Aes256Gcm::decrypt_once_detached(&key, &wrong, aad, &mut expected, &tag);
         assert_eq!(refused, Err(Error::Authentication));
         assert_eq!(expected, vec![0; len]);
     }

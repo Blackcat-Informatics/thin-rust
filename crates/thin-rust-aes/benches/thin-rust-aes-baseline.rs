@@ -16,6 +16,7 @@ use thin_rust_aes::{Aes256Cbc, Aes256Gcm, Aes256GcmSiv, Backend};
 use thin_rust_testkit::bench::{
     Bench, BenchmarkId, Throughput, bench_group, bench_main, black_box,
 };
+use thin_rust_testkit::rng::SplitMix64;
 
 const BACKENDS: [(Backend, &str); 4] = [
     (Backend::Portable, "portable"),
@@ -24,13 +25,20 @@ const BACKENDS: [(Backend, &str); 4] = [
     (Backend::Aarch64Aes, "aarch64-aes"),
 ];
 
+/// Reproducible public fixtures, drawn before measurement. Each workload
+/// uses the same bytes for all backends.
+fn sample<const N: usize>(seed: u64) -> [u8; N] {
+    let mut rng = SplitMix64::new(seed);
+    std::array::from_fn(|_| rng.next_u64().to_le_bytes()[0])
+}
+
 macro_rules! compare {
     ($c:ident, $cipher:ident, $mode:literal) => {
         let mut group = $c.benchmark_group("aes");
         group.sample_size(25);
         group.warm_up_time(Duration::from_millis(100));
         group.measurement_time(Duration::from_millis(200));
-        let (key, nonce) = ([7; 32], [1; 12]);
+        let key = sample(0x0047_434d);
         for (backend, name) in BACKENDS {
             let named = $cipher::with_backend(&key, backend);
             let portable = $cipher::with_backend(&key, Backend::Portable);
@@ -42,6 +50,7 @@ macro_rules! compare {
                 b.iter(|| $cipher::with_backend(black_box(&key), backend));
             });
             for len in [16, 32, 64, 256, 1400, 16_384] {
+                let nonce = sample(len as u64);
                 let text: Vec<u8> = (0..=u8::MAX).cycle().take(len).collect();
                 let mut sealed = text.clone();
                 let tag = portable.encrypt_in_place_detached(&nonce, b"", &mut sealed);
@@ -87,7 +96,7 @@ fn cbc(c: &mut Bench) {
     group.sample_size(25);
     group.warm_up_time(Duration::from_millis(100));
     group.measurement_time(Duration::from_millis(200));
-    let (key, iv) = ([7; 32], [3; 16]);
+    let key = sample(0x0043_4243);
     let portable = Aes256Cbc::with_backend(&key, Backend::Portable);
     assert!(portable.is_ok());
     let Ok(portable) = portable else {
@@ -102,6 +111,7 @@ fn cbc(c: &mut Bench) {
             b.iter(|| Aes256Cbc::with_backend(black_box(&key), backend));
         });
         for len in [16, 32, 64, 128, 144, 192, 208, 256, 272, 16_384] {
+            let iv = sample(len as u64);
             let mut buffer: Vec<u8> = (0..=u8::MAX).cycle().take(len).collect();
             let text = buffer.clone();
             let mut reference = text.clone();
@@ -130,8 +140,10 @@ fn fresh(c: &mut Bench) {
     group.sample_size(25);
     group.warm_up_time(Duration::from_millis(100));
     group.measurement_time(Duration::from_millis(200));
-    let (key, nonce) = ([7; 32], [1; 12]);
     for len in [16, 32, 64, 256, 16_384] {
+        let key = sample(0x1000_0000 + len as u64);
+        let nonce = sample(len as u64);
+        let iv = sample(0x2000_0000 + len as u64);
         let mut buffer = vec![3; len];
         let mut reference = buffer.clone();
         let tag = Aes256Gcm::new(&key).encrypt_in_place_detached(&nonce, &[], &mut reference);
@@ -169,8 +181,7 @@ fn fresh(c: &mut Bench) {
         if len <= 64 {
             group.bench_function(BenchmarkId::new("fresh cbc", len), |b| {
                 b.iter(|| {
-                    Aes256Cbc::new(black_box(&key))
-                        .encrypt_in_place(&[1; 16], black_box(&mut buffer))
+                    Aes256Cbc::new(black_box(&key)).encrypt_in_place(&iv, black_box(&mut buffer))
                 });
             });
         }
