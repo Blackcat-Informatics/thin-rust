@@ -216,7 +216,8 @@ and byte-class search in original Rust.
 
 **Alternative uses.** Use `find_byte_in` to locate the first byte that
 belongs to a caller's delimiter set. The caller supplies a table of
-members and the input slice. The portable example exercises this use.
+members and the input slice. The portable example compiles and runs on
+native hosts and WebAssembly.
 
 **Pairs with.** Use [`thin-rust-delimited`](#thin-rust-delimited) to parse
 records whose separators depend on field quoting.
