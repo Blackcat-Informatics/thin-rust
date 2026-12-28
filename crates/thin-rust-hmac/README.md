@@ -106,7 +106,7 @@ These can remain:
   and the results.
 
 The overwriting of the stack is tested on x86-64 and on WebAssembly, and on no other
-target, 64-bit Arm among them.
+target, 64-bit Arm among them. That test is not part of the repository.
 
 ## The `std` feature
 

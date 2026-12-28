@@ -111,7 +111,9 @@ idle machine are lower. The native build is release for
 `RUSTFLAGS='-C target-cpu=x86-64'`, and the portable column is the same build without
 `std`. The counts are those of
 `perf stat -e instructions:u,cycles:u,task-clock:u`. The WebAssembly column is for
-`wasm32-unknown-unknown` without vector instructions, in the Node.js that reports
+`wasm32-unknown-unknown` without vector instructions, built without the `RUSTFLAGS` of
+the native build, which would leave out the bulk memory instructions of the target. It
+ran in the Node.js that reports
 `v27.0.0-alpha.0.5.0`, with the flags `--single-threaded --no-liftoff
 --no-wasm-tier-up --no-wasm-dynamic-tiering`. Each run had a memory limit of 4 GiB.
 
