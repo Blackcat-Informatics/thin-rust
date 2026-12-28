@@ -27,7 +27,7 @@ the [README](README.md) for the syntax and the bounds.
   byte selects a mask of transitions. Unicode scalars test the candidate
   sets that extend beyond ASCII. The compiler closes each successor over
   branches and capture markers once.
-- On inputs of at least 128 bytes, an unmetered search for a concatenation
+- On inputs of at least 128 bytes, an ordered search for a concatenation
   can locate a mandatory literal's first scalar before starting the machine.
   The maximum byte width of the preceding terms bounds how far back the
   earliest start can be. An unbounded prefix still permits rejecting a miss.
@@ -75,6 +75,12 @@ the [README](README.md) for the syntax and the bounds.
   the relevant affix. The ordered machine charges entry, visited table
   initialization and each visited instruction. It admits each new path
   before pushing it.
+- Use `try_find_iter` or `try_captures_iter` to spend a budget as the walk
+  progresses. This admits many short matches without charging the whole
+  remaining text at every step. Use `try_captures_read` to reuse the offset
+  and search buffers over many inputs. Give `try_replace_all_into` a string
+  with enough spare capacity for the result to avoid growing it. The byte
+  ceiling applies to the result appended by this call.
 
 ## Maximum throughput
 
@@ -157,6 +163,32 @@ worker. The WebAssembly build has no extra flags and runs in Node.js 27.0.0-alph
 
 `make bench CRATE=thin-rust-regex` measures this crate alone.
 
+## Search under a budget
+
+The table gives median nanoseconds per call ± median absolute deviation
+across 25 batches. Each input has 4,096 bytes and one match ending at the
+last byte. Each call starts with the default budget. The walks continue to
+the end. Capture reads reuse warmed locations, and replacement appends a
+hyphen in place of the match into a cleared string with 4,096 bytes of
+capacity. Each case checks its answer against the ordinary operation before
+timing.
+
+| Operation | Literal | Runs | One pass | One word | Ordered |
+| --- | --- | --- | --- | --- | --- |
+| `try_find` | 900 ± 62 | 11,504 ± 2,443 | 30,421 ± 1,412 | 83,156 ± 5,639 | 127,686 ± 9,591 |
+| `try_find_iter` | 957 ± 99 | 11,115 ± 2,277 | 24,195 ± 6,944 | 88,286 ± 12,659 | 125,350 ± 11,654 |
+| `try_captures_read` | 748 ± 69 | 10,885 ± 1,774 | 20,869 ± 5,136 | 147,185 ± 10,090 | 174,428 ± 18,521 |
+| `try_captures_iter` | 1,005 ± 49 | 8,758 ± 819 | 28,777 ± 5,271 | 143,764 ± 12,180 | 137,679 ± 6,521 |
+| `try_replace_all_into` | 946 ± 119 | 11,952 ± 1,596 | 30,327 ± 2,744 | 92,654 ± 13,819 | 118,178 ± 5,873 |
+
+These are native baselines for version 0.1.1 from the command above on a
+shared AMD Ryzen AI Max+ 395 with 93 GiB of memory and Linux 7.3.8.
+The run used one worker, the Cargo bench profile, the default
+`x86_64-unknown-linux-gnu` target features, no extra flags, Rust
+1.103.0-nightly (`47a8f579a`) and Cargo 1.103.0-nightly (`27b02cce6`).
+Host load varied between batches. WebAssembly timings for these operations
+are unmeasured.
+
 ## Minimum memory
 
 Use `find` for a single span. Use noncapturing groups for parentheses that
@@ -171,7 +203,7 @@ search if the next batch needs little scratch space.
 | `is_match`, `try_is_match` | 0 | 0 | 0 | 4 |
 | `find`, a whole walk of `find_iter`, `split` or `splitn` | 0 | 0 | 4 | 4 |
 | `captures` | 0 | 1 | 12 | 12 |
-| `captures_read` with used locations | 0 | 0 | 0 | 0 |
+| `captures_read`, `try_captures_read` with used locations | 0 | 0 | 0 | 0 |
 | `replace_literal` with a match | 1 | 1 | 5 | 5 |
 | `replace_all` with groups | 1 | 2 | 13 | 13 |
 | `clone`, and reading a result | 0 | 0 | 0 | 0 |

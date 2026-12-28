@@ -6,6 +6,7 @@
 
 use alloc::vec::Vec;
 
+use crate::plan::Budget;
 use crate::tree::Condition;
 
 use crate::compile::{Op, Program};
@@ -72,18 +73,18 @@ pub(crate) struct Scratch {
 impl Scratch {
     // Replay the same winning path for successive blocks of capture slots.
     // This caps the live slot matrix even for a wide disjunction of captures.
-    pub(crate) fn search(
+    pub(crate) fn search<B: Budget>(
         &mut self,
         program: &Program,
         text: &str,
         from: usize,
         slots: &mut [usize],
-    ) -> Option<(usize, usize)> {
+        budget: &mut B,
+    ) -> Result<Option<(usize, usize)>, B::Error> {
         let mut run = |base, block: &mut [usize]| {
-            self.run::<false, _>(program, text, from, base, block, &mut |_, _| {
-                Ok::<_, core::convert::Infallible>(())
+            self.run::<false, _>(program, text, from, base, block, &mut |steps, states| {
+                budget.admit(steps, states)
             })
-            .unwrap_or_else(|never| match never {})
         };
         let Some(replay) = &program.replay else {
             return run(0, slots);
@@ -93,11 +94,18 @@ impl Scratch {
         let blocks = slots.chunks_mut(replay.width).zip(&replay.live);
         for (i, (block, &live)) in blocks.enumerate() {
             if live {
-                result = Some(run(i * replay.width, block)?);
+                result = run(i * replay.width, block)?;
+                if result.is_none() {
+                    return Ok(None);
+                }
             }
         }
         // Group zero is the span itself, even when every subgroup vanished.
-        result.or_else(|| run(0, &mut []))
+        if result.is_some() {
+            Ok(result)
+        } else {
+            run(0, &mut [])
+        }
     }
 
     #[expect(clippy::too_many_lines, reason = "one arm for each instruction")]
@@ -119,6 +127,8 @@ impl Scratch {
         }
         let width = slots.len();
         charge(program.ops.len() as u64, 1)?;
+        // A refused search can leave pending branches and register restores.
+        self.pending.clear();
         self.seen.clear();
         self.seen.resize(program.ops.len(), usize::MAX);
         self.active.threads.clear();
@@ -129,7 +139,8 @@ impl Scratch {
         loop {
             let current = text[at..].chars().next();
             if answer.is_none() && (!anchored || at == 0) {
-                charge(0, self.active.threads.len() + 1)?;
+                // Each new thread stores its offsets and loads them on entry.
+                charge(2 * width as u64, self.active.threads.len() + 1)?;
                 self.active.threads.push((program.start, at));
                 self.active
                     .slots
@@ -162,6 +173,7 @@ impl Scratch {
                                     return Ok(Some((start, at)));
                                 }
                                 answer = Some((start, at));
+                                charge(width as u64, live)?;
                                 slots.copy_from_slice(&self.registers);
                                 self.pending.clear();
                                 break 'threads;
@@ -180,6 +192,7 @@ impl Scratch {
                             Op::Save(slot, to) => {
                                 let index = slot.wrapping_sub(base);
                                 if let Some(register) = self.registers.get_mut(index) {
+                                    charge(0, live + 1)?;
                                     self.pending.push(Pending::Restore(index, *register));
                                     *register = at;
                                 }
@@ -187,6 +200,7 @@ impl Scratch {
                             }
                             Op::Char(_, to) | Op::Class(_, to) => {
                                 if current.is_some_and(|c| program.consumes(pc, c)) {
+                                    charge(2 * width as u64, live)?;
                                     self.next.threads.push((to, start));
                                     self.next.slots.extend_from_slice(&self.registers);
                                 }
