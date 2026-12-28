@@ -3,15 +3,15 @@
 
 [package]
 name = "thin-rust-deflate"
-description = "DEFLATE (RFC 1951) and gzip (RFC 1952): a push-based decoder with typed refusals and an output limit, and a deterministic encoder"
-version = "0.1.3"
+description = "Deterministic DEFLATE, gzip and zlib compression with bounded decoding and typed errors. Raw DEFLATE and gzip also support streaming."
+version = "0.1.4"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
 readme = "README.md"
-keywords = ["deflate", "gzip", "inflate", "compression", "no-std"]
+keywords = ["deflate", "gzip", "zlib", "compression", "no-std"]
 categories = ["compression", "encoding", "no-std"]
 
 [features]

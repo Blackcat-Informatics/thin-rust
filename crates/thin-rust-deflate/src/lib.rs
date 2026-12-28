@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! DEFLATE (RFC 1951) and gzip (RFC 1952), at once and in a stream.
+//! DEFLATE (RFC 1951), gzip (RFC 1952) and zlib (RFC 1950).
 //!
 //! | Operation | Items |
 //! |---|---|
-//! | compress a slice | [`gzip::compress`], [`deflate::compress`] |
+//! | compress a slice | [`zlib::compress`], [`gzip::compress`], [`deflate::compress`] |
 //! | compress in parts | [`Deflater`], `GzipWriter` |
 //! | reuse an encoder | [`Deflater::restart`], [`gzip::append_member`] |
 //! | reserve before encoding | [`Deflater::try_new`], [`gzip::try_reserve`], [`deflate::try_reserve`] |
-//! | decompress a slice | [`gzip::decompress_with_limit`], [`inflate::decompress_with_limit`], [`inflate::decompress_into`] |
+//! | decompress a slice | [`zlib::decompress_with_limit`], [`gzip::decompress_with_limit`], [`inflate::decompress_with_limit`], [`inflate::decompress_into`] |
 //! | decompress in parts | [`GzipDecoder`], [`Inflater`], `GzipReader` |
 //! | decide about each gzip member | [`GzipDecoder::feed_member`], [`MemberHeader`] |
 //! | length of a common prefix | [`common_prefix_len`] |
@@ -26,13 +26,11 @@
 //! assert_eq!(refused, Err(ErrorKind::LimitExceeded { limit: 45 }));
 //! ```
 //!
-//! The crate reads and writes raw DEFLATE streams and the gzip container. It
-//! does not provide the zlib container of RFC 1950, which has another header
-//! and an Adler-32 checksum.
+//! The [`zlib`] slice functions handle one RFC 1950 stream without a preset dictionary.
 //!
 //! # Decoding
 //!
-//! The decoders are push-based: they take input in chunks of any size, never
+//! The raw DEFLATE and gzip decoders take input in chunks of any size, never
 //! block, and report how much input they took and how much output they gave.
 //! One core serves a reader, a call for a whole slice and a stream callback in
 //! WebAssembly. Every gzip member is decoded and checked, its CRC-32 and its
@@ -122,6 +120,7 @@ mod stream;
     reason = "the tables hold values of at most sixteen bits"
 )]
 mod tables;
+pub mod zlib;
 
 pub use deflate::{Deflater, Level, UnfinishedStream};
 pub use error::{Alphabet, Error, ErrorKind};

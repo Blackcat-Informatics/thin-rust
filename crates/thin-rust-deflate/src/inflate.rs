@@ -312,6 +312,7 @@ pub struct Inflater {
     /// Bytes the stream produced before `window[0]`.
     base: u64,
     limit: u64,
+    pub(crate) history_limit: u64,
     /// Input bytes consumed by earlier calls.
     total_in: u64,
     error: Option<Error>,
@@ -382,6 +383,7 @@ impl Inflater {
             delivered: 0,
             base: 0,
             limit: u64::MAX,
+            history_limit: WINDOW as u64,
             total_in: 0,
             error: None,
             trailing: [0; 7],
@@ -942,7 +944,7 @@ impl Inflater {
 
     #[inline]
     fn check_distance(&self, distance: u32) -> Result<(), ErrorKind> {
-        let available = self.total_out();
+        let available = self.total_out().min(self.history_limit);
         if u64::from(distance) > available {
             return Err(ErrorKind::DistanceTooFar {
                 distance,
@@ -1029,10 +1031,11 @@ impl Inflater {
                     let distance = entry_value(d) + (bitbuf & ((1u64 << extra) - 1)) as u32;
                     bitbuf >>= extra;
                     nbits -= extra;
-                    if u64::from(distance) > self.base + pos as u64 {
+                    let available = (self.base + pos as u64).min(self.history_limit);
+                    if u64::from(distance) > available {
                         break Err(ErrorKind::DistanceTooFar {
                             distance,
-                            available: self.base + pos as u64,
+                            available,
                         });
                     }
                     copy_match(window, pos, distance as usize, length as usize);

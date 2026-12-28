@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- `thin-rust-deflate` 0.1.4 reads and writes zlib streams without preset
+  dictionaries. Decoding checks the window, output limit and Adler-32 trailer.
 - `thin-rust-crc32` 0.1.3 prepares a reusable shift for equal-length suffixes.
 - `thin-rust-hex` 0.1.2 decodes fragmented digits with absolute byte offsets.
   `thin-rust-error` 0.1.3 renders bounded messages beside structured errors.
