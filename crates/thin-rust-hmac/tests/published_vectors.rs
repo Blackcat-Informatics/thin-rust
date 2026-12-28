@@ -91,7 +91,52 @@ fn a_message_in_parts_gives_the_code_of_the_whole() {
             let mut state = keyed.clone();
             state.update(&message[..split]);
             state.update(&message[split..]);
-            assert_eq!(state.finalize(), whole, "a key of {len}, split at {split}");
+            assert_eq!(
+                state.finalize_reset(),
+                whole,
+                "a key of {len}, split at {split}"
+            );
+        }
+    }
+}
+
+/// After a code, and beside an unfinished clone, a value goes on as a fresh one: the next
+/// code is that of the second message alone.
+#[test]
+fn a_value_goes_on_under_its_key_after_a_code() {
+    for key in [&[0xc3; 32][..], &[0xc3; 100]] {
+        for first in [0, 5, 64, 200] {
+            let first = &[0x5a; 200][..first];
+            let mut state = Hmac::new(key);
+            state.update(first);
+            let mut unfinished = state.clone();
+            unfinished.update(b"never finished");
+            assert_eq!(state.finalize_reset(), hmac(key, first));
+            for second in [&b"the second message"[..], &[], &[0xa5; 130]] {
+                state.update(second);
+                assert_eq!(state.finalize_reset(), hmac(key, second));
+            }
+        }
+    }
+}
+
+/// `clone_from` gives the key and the place in the message of its source, whatever the
+/// value held, and leaves the source as it was.
+#[test]
+fn a_value_becomes_a_clone_of_another_in_place() {
+    for held in [&b""[..], b"held", &[1; 100]] {
+        let mut source = Hmac::new(b"key of the source");
+        source.update(b"one, ");
+        let mut state = Hmac::new(b"another key");
+        state.update(held);
+        state.clone_from(&source);
+        for state in [&mut state, &mut source] {
+            state.update(b"two");
+            assert_eq!(
+                state.finalize_reset(),
+                hmac(b"key of the source", b"one, two")
+            );
+            assert_eq!(state.finalize_reset(), hmac(b"key of the source", b""));
         }
     }
 }

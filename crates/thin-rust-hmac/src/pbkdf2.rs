@@ -7,8 +7,9 @@ use core::fmt::{self, Display, Formatter};
 
 use thin_rust_error::StructuredError;
 
+use crate::TAG_LEN;
+use crate::hmac::Keyed;
 use crate::secret::{Secret, covered};
-use crate::{Hmac, TAG_LEN};
 
 /// The longest output of [`pbkdf2`] in bytes: 2³² − 1 blocks of 32 bytes, the limit of
 /// RFC 8018. No slice on a target with 32-bit addresses is longer.
@@ -110,7 +111,7 @@ pub fn pbkdf2(
 
 /// Steps 2 to 4 of RFC 8018, section 5.2, for arguments within its limits.
 fn derive(password: &[u8], salt: &[u8], iterations: u32, out: &mut [u8]) {
-    let mut keyed = Hmac::unkeyed();
+    let mut keyed = Keyed::unkeyed();
     keyed.take_key(password);
     let mut salted = keyed.copy();
     salted.absorb(salt);

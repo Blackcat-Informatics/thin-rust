@@ -4,7 +4,7 @@
 //! Time HMAC over short and long messages and PBKDF2 for each iteration.
 //!
 //! `hmac/one-shot <bytes>` takes in a key of 32 bytes for each message.
-//! `hmac/keyed <bytes>` copies a state that has the key. `pbkdf2/<count>` derives
+//! `hmac/keyed <bytes>` goes on with a state that has the key. `pbkdf2/<count>` derives
 //! 32 bytes with that many iterations, and its rate counts iterations. `sha256/block`
 //! hashes 55 bytes, one compression, as a measure for them.
 
@@ -22,7 +22,7 @@ fn functions(c: &mut Bench) {
     group.warm_up_time(Duration::from_millis(100));
     group.measurement_time(Duration::from_millis(200));
     let key = [7; 32];
-    let keyed = Hmac::new(&key);
+    let mut keyed = Hmac::new(&key);
     for len in [32, 256, 1024, 16_384] {
         let message = vec![5; len];
         group.throughput(Throughput::Bytes(len as u64));
@@ -31,9 +31,9 @@ fn functions(c: &mut Bench) {
         });
         group.bench_function(format!("keyed {len}"), |b| {
             b.iter(|| {
-                let mut state = black_box(&keyed).clone();
+                let state = black_box(&mut keyed);
                 state.update(black_box(&message));
-                state.finalize()
+                state.finalize_reset()
             });
         });
     }

@@ -20,13 +20,14 @@ fn every_operation_allocates_nothing() {
         // A key that is padded and one that is hashed.
         for len in [32, 100] {
             let key = &black_box([1; 100])[..len];
-            let keyed = Hmac::new(key);
+            let mut keyed = Hmac::new(key);
             let mut state = keyed.clone();
             for part in black_box([2; 300]).chunks(70) {
                 state.update(part);
             }
-            assert_eq!(state.finalize(), hmac(key, &[2; 300]));
-            assert_eq!(keyed.finalize(), hmac(key, &[]));
+            assert_eq!(state.finalize_reset(), hmac(key, &[2; 300]));
+            keyed.clone_from(&state);
+            assert_eq!(keyed.finalize_reset(), hmac(key, &[]));
             let mut out = [0; 70];
             assert_eq!(pbkdf2(key, &[3; 16], 2, &mut out), Ok(()));
             assert_ne!(out, [0; 70]);

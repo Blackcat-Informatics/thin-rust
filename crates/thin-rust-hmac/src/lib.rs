@@ -6,7 +6,7 @@
 //! | Operation | Item |
 //! |---|---|
 //! | authenticate one message under a key | [`hmac`] |
-//! | authenticate a message in parts, or several messages under one key | [`Hmac`] |
+//! | authenticate a message in parts, or one message after the other under one key | [`Hmac`] |
 //! | derive a key from a password | [`pbkdf2`] |
 //!
 //! HMAC (FIPS 198-1) shows that a message comes from a holder of the key and is
@@ -22,7 +22,7 @@
 //! let mut code = Hmac::new(&key);
 //! code.update(b"to: Ada, ");
 //! code.update(b"sum: 5");
-//! assert_eq!(code.finalize(), hmac(&key, b"to: Ada, sum: 5"));
+//! assert_eq!(code.finalize_reset(), hmac(&key, b"to: Ada, sum: 5"));
 //! # Ok::<(), thin_rust_hmac::Pbkdf2Error>(())
 //! ```
 //!
@@ -41,39 +41,36 @@
 //! `thin-rust-sha2`, which computes with logical operations, sums, shifts and the SHA-256
 //! instructions of the processor. No measurement of timing differences backs it.
 //!
-//! [`hmac`], [`pbkdf2`], [`Hmac::new`], [`Hmac::update`], [`Hmac::finalize`] and the clone
-//! of an [`Hmac`] each work in two steps:
+//! [`hmac`], [`pbkdf2`] and each method of [`Hmac`] work in two steps, `clone` and
+//! `clone_from` included:
 //!
-//! 1. The work runs in a function of its own. The padded key, the keyed hash states, the
-//!    digests between them, and the steps and the sum of PBKDF2 are overwritten where they
-//!    lie as soon as they are no longer used.
-//! 2. When that function has returned, 2 KiB of the stack from the place where it began
-//!    are overwritten with zeros, 32 KiB in a build with debug assertions. That is more
-//!    than the work and all that it calls use there.
+//! 1. The work runs in a function of its own. The padded key, the hash states that it
+//!    copies, the digests between them, and the steps and the sum of PBKDF2 are
+//!    overwritten where they lie as soon as they are no longer used.
+//! 2. When that function has returned, 3 KiB of the stack from the place where it began
+//!    are overwritten with zeros, 32 KiB in a build with debug assertions.
 //!
-//! An [`Hmac`] is overwritten where it lies when it is finalized or dropped, its states
-//! with the public initial value of SHA-256 and the bytes of the message that wait for a
-//! whole block with zeros.
+//! An [`Hmac`] keeps its keyed states until it is dropped. Then they are overwritten where
+//! they lie with the public initial value of SHA-256, and the bytes of the message that
+//! wait for a whole block with zeros.
 //!
-//! Both steps are best effort. The stores are kept by `core::hint::black_box`, which does
+//! All of this is best effort. The stores are kept by `core::hint::black_box`, which does
 //! not bind the compiler, and the compiler decides how much of the stack a function uses.
-//! The sizes are chosen from builds for x86-64, where the work uses less than 1.75 KiB at
-//! the default optimization of a release and less than 24 KiB without optimization. A
-//! build with neither optimization nor debug assertions uses more than is overwritten.
+//! The two sizes are chosen for optimized and for debug builds on x86-64.
 //!
-//! These stay in memory or in registers:
+//! These can remain in memory or in registers:
 //!
-//! - **Both keyed states of an [`Hmac`], whole, wherever a caller has moved the value
-//!   from.** The call of [`Hmac::finalize`] is such a move. They are worth as much as the
-//!   key. Where that matters, call [`hmac`] with the whole message.
+//! - **The keyed states of an [`Hmac`], whole, wherever a caller has moved the value
+//!   from.** They are worth as much as the key. The documentation of [`Hmac`] names the
+//!   usual moves and the form without one.
+//! - **In a build with neither optimization nor debug assertions, any working value, the
+//!   key itself included.** Such a build uses more of the stack than is overwritten.
 //! - Values in registers.
 //! - What belongs to the caller: the key, the password, the message, the code and the
 //!   derived key.
 //!
-//! After each of these calls the used stack was read in builds for x86-64, with the SHA
-//! extensions and on the portable path, and the linear memory in builds for WebAssembly.
-//! Nothing was found but the states of a moved [`Hmac`]. The `provenance` record of the
-//! crate names the builds. 64-bit Arm was not read.
+//! The overwriting of the stack is tested on x86-64 and on WebAssembly. It is not tested
+//! on any other target, 64-bit Arm among them.
 //!
 //! # The `std` feature
 //!

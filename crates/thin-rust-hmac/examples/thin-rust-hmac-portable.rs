@@ -16,7 +16,7 @@ fn main() -> Result<(), Pbkdf2Error> {
     let mut parts = Hmac::new(b"Jefe");
     parts.update(b"what do ya want ");
     parts.update(b"for nothing?");
-    assert_eq!(parts.finalize(), code);
+    assert_eq!(parts.finalize_reset(), code);
 
     // The first example of RFC 7914, section 11.
     let mut key = [0; 64];

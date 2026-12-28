@@ -34,16 +34,14 @@ pbkdf2(b"correct horse", b"salt of this user", 1000, &mut key)?;
 
 // The code of a message, at once and in parts.
 let code = hmac(&key, b"to: Ada, sum: 5");
-let keyed = Hmac::new(&key);
-let mut parts = keyed.clone();
+let mut parts = Hmac::new(&key);
 parts.update(b"to: Ada, ");
 parts.update(b"sum: 5");
-assert_eq!(parts.finalize(), code);
+assert_eq!(parts.finalize_reset(), code);
 
 // The next message under the same key.
-let mut parts = keyed;
 parts.update(b"to: Bob, sum: 7");
-assert_ne!(parts.finalize(), code);
+assert_ne!(parts.finalize_reset(), code);
 # Ok::<(), Pbkdf2Error>(())
 ```
 
@@ -88,22 +86,27 @@ between them. The lengths and the iteration count do show in the time. This come
 the way the source is written. No measurement of timing differences and no outside
 review backs it.
 
-Each call overwrites its working state where that lies: the padded key, the keyed hash
-states, the digests between them and the steps of PBKDF2. Before it returns it also
-overwrites the part of the stack that the work used, 2 KiB of it, or 32 KiB in a build
-with debug assertions. An `Hmac` is overwritten where it lies when it is finalized or
-dropped. All of this is best effort, since no safe code can bind the compiler.
+Each call overwrites its working state where that lies: the padded key, the hash states
+that it copies, the digests between them and the steps of PBKDF2. Before it returns it
+also overwrites the part of the stack that the work used, 3 KiB of it, or 32 KiB in a
+build with debug assertions. An `Hmac` keeps its keyed states until it is dropped, and
+they are then overwritten where they lie. All of this is best effort, since no safe code
+can bind the compiler.
 
-These stay behind:
+These can remain:
 
-- both keyed states, whole, wherever the caller moved an `Hmac` from. The call of
-  `finalize` is such a move, so this happens in ordinary use. The states are worth as
-  much as the key. `hmac` leaves none;
+- the keyed states of an `Hmac`, whole, wherever the caller moved the value from. They
+  are worth as much as the key. `Box::new(Hmac::new(key))`, `Some(Hmac::new(key))`, an
+  array of values, `drop(value)` and `a = b.clone()` are such moves. Bind the result of
+  `new` directly, use it by reference and let it drop where it is, as the example does,
+  and write `a.clone_from(&b)`;
+- in a build with neither optimization nor debug assertions, any working value, the key
+  itself included;
 - values in registers, and what belongs to the caller: the key, the password, the message
   and the results.
 
-The stack of x86-64 builds and the linear memory of WebAssembly builds were read after
-each call. The crate documentation states the limits.
+The overwriting of the stack is tested on x86-64 and on WebAssembly, and on no other
+target, 64-bit Arm among them.
 
 ## The `std` feature
 

@@ -88,14 +88,14 @@ fn cover() {
 }
 
 /// The size of the cover in bytes, chosen from the stack that the calls use on x86-64. An
-/// optimized build needs between 1664 and 1792 bytes, for `pbkdf2` on the portable path. A
-/// build without optimization needs up to 24 KiB, with the SHA extensions, where each
-/// vector operation is a call. One size for both would make a short code several times
-/// as expensive.
+/// optimized build uses less than 2 KiB at every optimization level, most of it in
+/// `pbkdf2`. A build without optimization uses up to 23 KiB, with the SHA extensions,
+/// where each vector operation is a call. One size for both would make a short code
+/// several times as expensive.
 const COVERED: usize = if cfg!(debug_assertions) {
     32 << 10
 } else {
-    2 << 10
+    3 << 10
 };
 
 #[cfg(test)]
