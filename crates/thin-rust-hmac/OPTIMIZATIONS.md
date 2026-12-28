@@ -43,20 +43,20 @@ The load of the machine leaves these nearly as they are. They spread by less tha
 
 | Work | SHA extensions | Portable | WebAssembly |
 | --- | ---: | ---: | ---: |
-| `hmac`, 32 bytes | 1,444 | 16,560 | 21,004 |
-| `hmac`, 256 bytes | 2,103 | 32,356 | 39,698 |
-| `hmac`, 1,024 bytes | 3,963 | 79,492 | 95,636 |
-| `hmac`, 16,384 bytes | 41,163 | 1,022,212 | 1,214,226 |
-| Cloned `Hmac`, 32 bytes | 757 | 8,393 | 10,518 |
-| Cloned `Hmac`, 256 bytes | 1,416 | 24,189 | 29,216 |
-| Cloned `Hmac`, 1,024 bytes | 3,276 | 71,325 | 85,139 |
-| Cloned `Hmac`, 16,384 bytes | 40,476 | 1,014,045 | 1,203,727 |
-| `pbkdf2`, one iteration | 693 | 8,329 | 10,584 |
-| Two compressions within a long message | 314 | 7,860 | 9,326 |
+| `hmac`, 32 bytes | 1,368 | 16,505 | 20,784 |
+| `hmac`, 256 bytes | 2,027 | 32,301 | 39,482 |
+| `hmac`, 1,024 bytes | 3,887 | 79,437 | 95,417 |
+| `hmac`, 16,384 bytes | 41,087 | 1,022,157 | 1,214,031 |
+| Cloned `Hmac`, 32 bytes | 743 | 8,379 | 10,510 |
+| Cloned `Hmac`, 256 bytes | 1,402 | 24,175 | 29,215 |
+| Cloned `Hmac`, 1,024 bytes | 3,262 | 71,311 | 85,145 |
+| Cloned `Hmac`, 16,384 bytes | 40,462 | 1,014,031 | 1,203,796 |
+| `pbkdf2`, one iteration | 673 | 8,310 | 10,529 |
+| Two compressions within a long message | 314 | 7,860 | 9,325 |
 
 On the portable path an iteration takes 6 percent more instructions than two
 compressions within a long message. With the SHA extensions, where the compressions are
-short, the copies, the padding and the overwriting come to 55 percent of the
+short, the copies, the padding and the overwriting come to 53 percent of the
 instructions.
 
 ### Cycles
@@ -66,16 +66,16 @@ brackets.
 
 | Work | SHA extensions | Portable | WebAssembly |
 | --- | ---: | ---: | ---: |
-| `hmac`, 32 bytes | 898 (858 to 915) | 4,135 (3,863 to 4,362) | 5,928 (5,258 to 6,176) |
-| `hmac`, 256 bytes | 1,493 (1,457 to 1,575) | 7,890 (7,007 to 8,469) | 9,946 (8,994 to 10,718) |
-| `hmac`, 1,024 bytes | 3,037 (2,996 to 3,074) | 18,246 (16,077 to 19,813) | 25,488 (23,426 to 26,714) |
-| `hmac`, 16,384 bytes | 34,454 (34,067 to 34,654) | 226,695 (206,116 to 256,783) | 299,709 (283,172 to 338,811) |
-| Cloned `Hmac`, 32 bytes | 511 (485 to 523) | 2,223 (1,898 to 2,417) | 2,549 (2,093 to 2,781) |
-| Cloned `Hmac`, 256 bytes | 1,034 (1,022 to 1,082) | 5,796 (5,589 to 6,211) | 6,974 (6,373 to 8,158) |
-| Cloned `Hmac`, 1,024 bytes | 2,630 (2,604 to 2,663) | 16,655 (15,773 to 17,211) | 18,338 (15,469 to 19,298) |
-| Cloned `Hmac`, 16,384 bytes | 33,868 (33,734 to 35,345) | 237,785 (215,418 to 247,948) | 242,036 (233,788 to 273,484) |
-| `pbkdf2`, one iteration | 462 (459 to 468) | 1,784 (1,674 to 2,044) | 2,654 (2,496 to 2,810) |
-| Two compressions within a long message | 292 (282 to 296) | 1,710 (1,625 to 1,950) | 2,585 (2,134 to 2,988) |
+| `hmac`, 32 bytes | 733 (727 to 754) | 3,753 (2,902 to 4,219) | 4,719 (4,237 to 5,444) |
+| `hmac`, 256 bytes | 1,223 (1,189 to 1,338) | 6,353 (5,968 to 7,930) | 9,148 (8,302 to 9,771) |
+| `hmac`, 1,024 bytes | 2,808 (2,752 to 2,848) | 15,214 (13,485 to 16,142) | 23,042 (20,304 to 26,960) |
+| `hmac`, 16,384 bytes | 34,055 (33,992 to 34,211) | 200,084 (171,200 to 214,940) | 278,997 (239,189 to 313,178) |
+| Cloned `Hmac`, 32 bytes | 469 (461 to 489) | 1,735 (1,531 to 2,085) | 2,653 (2,370 to 2,920) |
+| Cloned `Hmac`, 256 bytes | 1,003 (985 to 1,095) | 4,608 (4,008 to 5,243) | 6,343 (5,907 to 7,084) |
+| Cloned `Hmac`, 1,024 bytes | 2,652 (2,613 to 2,677) | 15,158 (14,483 to 16,933) | 20,708 (18,852 to 21,663) |
+| Cloned `Hmac`, 16,384 bytes | 33,918 (33,795 to 34,093) | 180,767 (169,048 to 212,503) | 280,109 (253,327 to 289,884) |
+| `pbkdf2`, one iteration | 425 (410 to 443) | 1,532 (1,249 to 1,846) | 2,461 (2,144 to 2,776) |
+| Two compressions within a long message | 283 (279 to 286) | 1,399 (1,131 to 1,447) | 1,794 (1,293 to 2,464) |
 
 ### Nanoseconds
 
@@ -84,31 +84,74 @@ holds the time to fill its long message, so compare rows by their instructions o
 
 | Work | SHA extensions | Portable | WebAssembly |
 | --- | ---: | ---: | ---: |
-| `hmac`, 32 bytes | 305 (294 to 319) | 1,414 (1,312 to 1,470) | 2,058 (1,816 to 2,100) |
-| `hmac`, 256 bytes | 505 (481 to 536) | 2,724 (2,358 to 2,900) | 3,442 (3,131 to 3,615) |
-| `hmac`, 1,024 bytes | 1,046 (997 to 1,060) | 6,221 (5,470 to 6,842) | 8,692 (8,300 to 9,312) |
-| `hmac`, 16,384 bytes | 11,840 (11,530 to 12,155) | 61,980 (52,255 to 71,270) | 103,340 (97,620 to 118,315) |
-| Cloned `Hmac`, 32 bytes | 177 (167 to 180) | 544 (412 to 618) | 752 (623 to 766) |
-| Cloned `Hmac`, 256 bytes | 351 (347 to 376) | 1,423 (1,327 to 1,609) | 2,029 (1,361 to 2,235) |
-| Cloned `Hmac`, 1,024 bytes | 890 (875 to 911) | 4,604 (3,906 to 5,770) | 4,799 (4,099 to 5,338) |
-| Cloned `Hmac`, 16,384 bytes | 11,585 (11,415 to 11,695) | 80,155 (72,900 to 83,605) | 83,330 (78,260 to 111,000) |
-| `pbkdf2`, one iteration | 157 (154 to 164) | 606 (579 to 693) | 926 (794 to 991) |
-| Two compressions within a long message | 157 (143 to 168) | 624 (617 to 715) | 980 (741 to 1,069) |
+| `hmac`, 32 bytes | 251 (237 to 256) | 1,294 (917 to 1,468) | 1,622 (1,367 to 1,911) |
+| `hmac`, 256 bytes | 423 (399 to 443) | 1,556 (1,403 to 1,838) | 3,184 (2,844 to 3,376) |
+| `hmac`, 1,024 bytes | 960 (928 to 985) | 3,763 (3,490 to 3,826) | 7,902 (6,954 to 9,334) |
+| `hmac`, 16,384 bytes | 11,550 (11,330 to 11,665) | 48,860 (38,380 to 54,870) | 95,855 (79,485 to 106,680) |
+| Cloned `Hmac`, 32 bytes | 161 (154 to 166) | 389 (380 to 523) | 743 (600 to 908) |
+| Cloned `Hmac`, 256 bytes | 343 (328 to 370) | 1,479 (901 to 1,590) | 1,784 (1,163 to 2,351) |
+| Cloned `Hmac`, 1,024 bytes | 902 (878 to 916) | 5,175 (4,922 to 5,749) | 4,783 (4,681 to 5,774) |
+| Cloned `Hmac`, 16,384 bytes | 11,560 (11,300 to 11,760) | 60,945 (57,260 to 72,130) | 82,615 (53,315 to 96,470) |
+| `pbkdf2`, one iteration | 138 (136 to 151) | 521 (415 to 625) | 576 (447 to 751) |
+| Two compressions within a long message | 134 (123 to 140) | 495 (438 to 517) | 542 (384 to 861) |
 
-With the SHA extensions 5000 iterations for 32 bytes take 754 µs in the benchmark of the
+With the SHA extensions 5000 iterations for 32 bytes take 636.2 µs in the benchmark of the
 crate, the median of 25 samples.
 
 ### Machine and command
 
-The machine is an AMD Ryzen AI Max+ 395 with 32 threads and 93 GiB of memory, Linux 7.3
-and rustc 1.103.0-nightly (47a8f579a), one thread. Other work loaded it heavily, with a
-load average of 50 to 65, so times on an idle machine are lower. The native build is
-release for `RUSTFLAGS='-C target-cpu=x86-64'`, and the portable column is the same
-build without `std`. The counts are those of
+The machine is an AMD Ryzen AI Max+ 395 with 32 threads and 93 GiB of memory, Linux 7.3,
+rustc 1.103.0-nightly (47a8f579a) and Cargo 1.103.0-nightly (27b02cce6), one thread.
+The source is revision `d66fa1a5bebac461afecc9997665f1e9939a19ad` with its `Cargo.lock`.
+Other work loaded the machine heavily, with a load average of 38 to 52, so times on an
+idle machine are lower. The native build is release for
+`RUSTFLAGS='-C target-cpu=x86-64'`, and the portable column is the same build without
+`std`. The counts are those of
 `perf stat -e instructions:u,cycles:u,task-clock:u`. The WebAssembly column is for
 `wasm32-unknown-unknown` without vector instructions, in the Node.js that reports
 `v27.0.0-alpha.0.5.0`, with the flags `--single-threaded --no-liftoff
 --no-wasm-tier-up --no-wasm-dynamic-tiering`. Each run had a memory limit of 4 GiB.
+
+The measuring program is a crate of its own that depends on this one and on
+`thin-rust-sha2` by path. It calls this function with the kind of work, the length of
+the message and the number of calls or iterations. The WebAssembly module exports it:
+
+```rust
+use std::hint::black_box;
+use thin_rust_hmac::{Hmac, hmac, pbkdf2};
+use thin_rust_sha2::Sha256;
+
+static MESSAGE: [u8; 16384] = [5; 16384];
+
+#[unsafe(no_mangle)]
+pub extern "C" fn run(work: u32, len: u32, n: u32) -> u32 {
+    let message = &MESSAGE[..len as usize];
+    let key = black_box([7u8; 32]);
+    let mut kept = 0;
+    match work {
+        0 => (0..n).for_each(|_| kept ^= hmac(black_box(&key), black_box(message))[0]),
+        1 => {
+            let keyed = Hmac::new(&key);
+            for _ in 0..n {
+                let mut state = black_box(&keyed).clone();
+                state.update(black_box(message));
+                kept ^= state.finalize()[0];
+            }
+        }
+        2 => {
+            let mut out = [0; 32];
+            pbkdf2(&key, &[1; 16], n, &mut out).unwrap();
+            kept = out[0];
+        }
+        _ => {
+            let mut hasher = Sha256::new();
+            hasher.update(&vec![5; n as usize * 128]);
+            kept = hasher.finalize()[0];
+        }
+    }
+    u32::from(kept)
+}
+```
 
 The benchmark of the crate times the native operations:
 
