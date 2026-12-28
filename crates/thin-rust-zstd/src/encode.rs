@@ -67,6 +67,9 @@ impl EncoderOptions {
             .min(BLOCK)
             .min(self.unit_size.unwrap_or(BLOCK))
     }
+    fn select_tables(self) -> bool {
+        self.profile == Profile::Optimized && self.level >= 4
+    }
     fn depth(self) -> usize {
         match self.level {
             ..=3 => 1,
@@ -98,6 +101,7 @@ struct Work {
     other: Vec<u8>,
     cycle: Vec<u8>,
     tree: Vec<u8>,
+    history: pack::History,
 }
 fn capacity<T>(buf: &mut Vec<T>, size: usize) -> Fallible<()> {
     reserve(buf, size.saturating_sub(buf.len()))
@@ -112,7 +116,7 @@ impl Work {
         }
         capacity(&mut self.seq, n / 4)?;
         capacity(&mut self.lits, n)?;
-        // A sequence costs at most 24 state bits and 18 offset bits
+        // A sequence costs at most 26 state bits and 18 offset bits
         // per four matched bytes. Further length bits cost at most one
         // per additional byte. Literals cost at most 11 bits each even
         // while trying a tree. Leave room for descriptions and padding.
@@ -128,6 +132,7 @@ impl Work {
             + self.other.capacity()
             + self.cycle.capacity()
             + self.tree.capacity()
+            + self.history.bytes()
     }
 }
 
@@ -370,6 +375,9 @@ impl<'a> Encoder<'a> {
     pub fn prepare(&mut self) -> Result<(), Error> {
         let n = self.options.block();
         let dict = self.dictionary().len();
+        if self.options.select_tables() {
+            self.work.history.prepare().map_err(|k| k.at(self.frame))?;
+        }
         capacity(&mut self.input, n + dict)
             .and_then(|()| self.work.prepare(n, dict, self.options.depth()))
             .map_err(|k| k.at(self.frame))
@@ -459,12 +467,13 @@ impl<'a> Encoder<'a> {
         w.packed
             .extend_from_slice(&tag.to_le_bytes()[..if lit < 32 { 1 } else { 2 }]);
         w.packed.extend_from_slice(&raw[..lit]);
-        pack::sequences(
-            &mut w.packed,
-            &[Sequence::new(lit, n - lit, period as u32 + 3)],
-            &mut w.other,
-            false,
-        );
+        let seq = [Sequence::new(lit, n - lit, period as u32 + 3)];
+        if self.options.select_tables() {
+            w.history
+                .write(&mut w.packed, &seq, &mut w.other, self.options.level, n);
+        } else {
+            pack::sequences(&mut w.packed, &seq, &mut w.other, false);
+        }
         if !last {
             w.cycle.clear();
             capacity(&mut w.cycle, period)?;
@@ -482,6 +491,9 @@ impl<'a> Encoder<'a> {
         }
         if self.frame == 0 {
             self.work.tree.clear();
+            if self.options.select_tables() {
+                self.work.history.start(self.dict)?;
+            }
             self.header(out, last, n);
         }
         if self.options.checksum {
@@ -513,12 +525,17 @@ impl<'a> Encoder<'a> {
             let w = &mut self.work;
             w.packed.clear();
             let tree = pack::literals(&w.lits, &mut w.packed, &mut w.other, &w.tree);
-            pack::sequences(
-                &mut w.packed,
-                &w.seq,
-                &mut w.other,
-                self.options.profile == Profile::Optimized,
-            );
+            if self.options.select_tables() {
+                w.history
+                    .write(&mut w.packed, &w.seq, &mut w.other, self.options.level, n);
+            } else {
+                pack::sequences(
+                    &mut w.packed,
+                    &w.seq,
+                    &mut w.other,
+                    self.options.profile == Profile::Optimized,
+                );
+            }
             if w.packed.len() < n {
                 emit(out, &w.packed, w.packed.len(), 2, last);
                 if !tree.is_empty() {

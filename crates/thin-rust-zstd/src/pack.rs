@@ -8,6 +8,9 @@
 use crate::entropy::{DEFAULTS, Fse, LB, LL, MB, ML};
 use alloc::vec::Vec;
 
+mod select;
+pub(crate) use select::History;
+
 struct Bits<'a> {
     out: &'a mut Vec<u8>,
     word: u64,
@@ -42,6 +45,7 @@ impl<'a> Bits<'a> {
 }
 
 // Invert each decoding interval by indexing the states of a symbol in ascending order.
+#[derive(Clone, Debug)]
 struct Inverse {
     log: u8,
     base: [u16; 53],
@@ -79,19 +83,26 @@ impl Inverse {
     }
     #[inline]
     fn push(&self, b: &mut Bits<'_>, symbol: u8, next: Option<u16>) -> u16 {
+        if let Some(state) = next {
+            let (index, width) = self.advance(symbol, state);
+            b.put(u32::from(state), width);
+            index
+        } else {
+            self.first(symbol)
+        }
+    }
+    fn first(&self, symbol: u8) -> u16 {
+        self.index[usize::from(self.base[usize::from(symbol)])]
+    }
+    #[inline]
+    fn advance(&self, symbol: u8, state: u16) -> (u16, u8) {
         let s = usize::from(symbol);
         let count = self.counts[s];
-        let mut pos = self.base[s];
-        if let Some(state) = next {
-            let v = state + (1 << self.log);
-            let mut width = self.log - count.ilog2() as u8;
-            if v >> width < count {
-                width -= 1;
-            }
-            pos += (v >> width) - count;
-            b.put(u32::from(state), width);
-        }
-        self.index[pos as usize]
+        let v = state + (1 << self.log);
+        let mut width = self.log - count.ilog2() as u8;
+        width -= u8::from(v >> width < count);
+        let pos = self.base[s] + ((v >> width) - count);
+        (self.index[usize::from(pos)], width)
     }
 }
 static INVERSE: [Inverse; 3] = [
@@ -99,6 +110,16 @@ static INVERSE: [Inverse; 3] = [
     Inverse::new(&DEFAULTS[1]),
     Inverse::new(&DEFAULTS[2]),
 ];
+
+fn field(remaining: u32, freq: u32) -> (u32, u8) {
+    let n = (remaining + 1).ilog2() as u8;
+    let cut = (2 << n) - remaining - 2;
+    let v = freq + 1;
+    (
+        if v >= 1 << n { v + cut } else { v },
+        n + u8::from(v >= cut),
+    )
+}
 
 pub(crate) fn describe(dest: &mut Vec<u8>, log: u8, counts: &[i16]) {
     let mut bits = Bits::new(dest);
@@ -108,14 +129,8 @@ pub(crate) fn describe(dest: &mut Vec<u8>, log: u8, counts: &[i16]) {
     while remaining != 0 {
         let freq = u32::from(counts[i].unsigned_abs());
         i += 1;
-        let n = (remaining + 1).ilog2() as u8;
-        let cut = (2 << n) - remaining - 2;
-        let v = freq + 1;
-        if v < cut {
-            bits.put(v, n);
-        } else {
-            bits.put(if v >= 1 << n { v + cut } else { v }, n + 1);
-        }
+        let (v, width) = field(remaining, freq);
+        bits.put(v, width);
         remaining -= freq;
         if freq == 0 {
             let mut zeros = 0;
@@ -199,8 +214,7 @@ fn send(out: &mut Vec<u8>, seq: &[Sequence], tables: &[&Inverse; 3]) {
     b.end();
 }
 
-pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>, fast: bool) {
-    let n = seq.len();
+fn prefix(out: &mut Vec<u8>, n: usize) {
     if n < 128 {
         out.push(n as u8);
     } else if n < 0x7f00 {
@@ -209,6 +223,31 @@ pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>
         out.push(255);
         out.extend_from_slice(&((n - 0x7f00) as u16).to_le_bytes());
     }
+}
+
+fn precision(n: usize, stream: usize) -> u8 {
+    if n > 512 {
+        8
+    } else if stream == 1 {
+        5
+    } else {
+        6
+    }
+}
+
+fn histograms(seq: &[Sequence]) -> [[u32; 53]; 3] {
+    let mut hist = [[0u32; 53]; 3];
+    for s in seq {
+        for (row, sym) in hist.iter_mut().zip(s.codes) {
+            row[sym as usize] += 1;
+        }
+    }
+    hist
+}
+
+pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>, fast: bool) {
+    let n = seq.len();
+    prefix(out, n);
     if n == 0 {
         return;
     }
@@ -223,12 +262,7 @@ pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>
     if n < 12 {
         return;
     }
-    let mut hist = [[0u32; 53]; 3];
-    for s in seq {
-        for (row, sym) in hist.iter_mut().zip(s.codes) {
-            row[sym as usize] += 1;
-        }
-    }
+    let hist = histograms(seq);
     other.clear();
     other.push(0);
     let tables: [Inverse; 3] = core::array::from_fn(|i| {
@@ -238,13 +272,7 @@ pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>
             other.push(first);
             Inverse::new(&Fse::single(first))
         } else {
-            let log = if n > 512 {
-                8
-            } else if i == 1 {
-                5
-            } else {
-                6
-            };
+            let log = precision(n, i);
             let counts = normalized(&hist[i], n as u32, log);
             other[0] |= 2 << (6 - 2 * i);
             describe(other, log, &counts);

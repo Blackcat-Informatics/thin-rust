@@ -39,6 +39,12 @@ additional capacity to avoid output growth. A level from −131072 through
 is 20. Set `unit_size` for independently compressed records at fixed byte
 boundaries. The last record can be shorter. The default includes a checksum.
 
+For the optimized profile, level 4 compares sequence table modes,
+level 7 adds several table sizes, level 13 prices table descriptions
+during normalization and level 19 tries small changes to the frequencies.
+These searches trade encoding time for smaller sequence sections.
+See the [measurements](OPTIMIZATIONS.md#sequence-table-search).
+
 Keep an `Encoder` for repeated calls. Use `write` and `finish` when the
 length is unknown. Chunk boundaries do not change the result. Use
 `flush_frame` to request an explicit boundary, and `reset` before reuse.

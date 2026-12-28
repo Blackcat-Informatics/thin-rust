@@ -85,3 +85,51 @@ fn prepared_streams_and_inspection_do_not_grow() -> Result<(), Box<dyn std::erro
     assert_eq!(plain, data);
     Ok(())
 }
+
+#[test]
+fn prepared_table_search_reuses_storage_across_frames() -> Result<(), Box<dyn std::error::Error>> {
+    let options = EncoderOptions {
+        level: 22,
+        window_log: 12,
+        unit_size: Some(16384),
+        ..EncoderOptions::default()
+    };
+    let dictionary = Trainer {
+        id: 88_888,
+        capacity: 512,
+    }
+    .create(b"repeated sensor data")?;
+    let dict = Dictionary::Formatted(&dictionary).prepare()?;
+    let mut enc = Encoder::new(options)?;
+    enc.set_dictionary(&dict)?;
+    let mut data = Vec::new();
+    for i in 0..512u32 {
+        data.extend_from_slice(b"temp");
+        data.extend_from_slice(&i.to_le_bytes());
+    }
+    let block = data.clone();
+    data.extend_from_slice(&b"abc!".repeat(1024));
+    data.extend_from_slice(&[7; 4096]);
+    data.extend_from_slice(&block);
+    data.extend_from_within(..);
+    let mut out = Vec::with_capacity(compress_bound(data.len(), options).ok_or("bound")?);
+    let mut split = Vec::with_capacity(out.capacity());
+    let window = CurrentThreadWindow::open();
+    enc.prepare()?;
+    assert_eq!(window.close().requested_bytes, enc.workspace_bytes() as u64);
+    let window = CurrentThreadWindow::open();
+    enc.compress_into(&data, &mut out)?;
+    enc.reset();
+    for piece in data.chunks(211) {
+        enc.write(piece, &mut split)?;
+    }
+    enc.finish(&mut split)?;
+    assert_eq!(window.close().allocations, 0);
+    assert_eq!(split, out);
+    let mut dec = Decoder::new(DecodeLimits::http(data.len() as u64));
+    dec.set_dictionary(&dict)?;
+    let mut plain = Vec::new();
+    dec.decompress_into(&out, &mut plain)?;
+    assert_eq!(plain, data);
+    Ok(())
+}

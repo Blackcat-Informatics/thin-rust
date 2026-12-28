@@ -20,8 +20,9 @@ positions inside matches and keeps only the latest position in each slot.
 It weighs the estimated cost of short matches against the cost of keeping
 the literals. The estimate includes a fixed charge for executing a sequence
 and a smaller offset cost for a repeat.
-For more than 512 sequences in a block the optimized profile writes
-adaptive tables directly. A predefined table can sometimes cost less.
+Through level three, the optimized profile writes adaptive tables
+directly for more than 512 sequences in a block. From level four it
+compares the encoded costs of the available modes for each alphabet.
 
 The decoder interleaves four independent Huffman streams and loads up to
 five codes per lane together. Each sequence table entry includes the
@@ -196,8 +197,8 @@ minimizes the Kullback–Leibler divergence in exact arithmetic.
 The experiment scans the gains using floating point comparisons for
 the three FSE sequence tables. The objective omits the size of the
 table descriptions, the final states and padding. The experiment
-saves 100 bytes across the five inputs. The encoder keeps integer
-normalization to preserve deterministic behavior and avoid the search.
+saves 100 bytes across the five inputs. Level three keeps the cheaper integer
+normalization. Higher levels use the integer search below.
 
 ### Match selection
 
@@ -252,6 +253,147 @@ between runs. Small timing differences fall within the observed spread.
 | Lookahead control | 1901 (1865 to 2481) | 610 (599 to 712) |
 | Lookahead with charge 8 | 2196 (2084 to 3838) | 626 (609 to 747) |
 | Lookahead with charge 8 and KL | 2300 (2218 to 2522) | 623 (612 to 778) |
+
+## Sequence table search
+
+For a fixed parse, every sequence contributes one symbol to each of
+three finite state entropy (FSE) tables. The alphabets represent literal
+length, offset and match length. A table costs its description in whole
+bytes, the width of the transmitted state and the transition bits for
+the actual symbol order. The encoder starts at the first row for the
+last symbol. It counts transitions with the same rule used to emit them.
+
+Let `J` be the sum of those three costs in bits, `E` the extra bits for
+lengths and offsets and `P` the byte length of the sequence count.
+A nonempty section occupies `P + 1 + ceil((J + E + 1) / 8)` bytes.
+The first addition pays for the modes byte. The last bit terminates
+the shared stream. Byte-aligned descriptions commute with rounding.
+The ceiling is monotone, so the cheapest candidate for each alphabet
+gives a shortest section over their Cartesian product. Rounding each
+alphabet separately would change the objective.
+
+This guarantee fixes the input sequences and incoming tables. It
+covers the candidates tried in this block. It leaves open better
+distributions, different parses and savings from reuse in later blocks.
+
+| Optimized levels | Cumulative search |
+| --- | --- |
+| 4 through 6 | Compare predefined, valid repeat, constant-symbol and baseline normalized tables. |
+| 7 through 12 | Add integer KL proposals for every feasible precision from 5 through 9 for lengths and 5 through 8 for offsets. |
+| 13 through 18 | Add a dynamic program that prices the padded description together with estimated payload bits. |
+| 19 through 22 | For a winning new distribution try up to twelve transfers of one state between consecutive observed symbols, in both directions where possible. |
+
+For KL proposals a tournament tree selects the largest marginal gain
+using base-two logarithms with 40 fractional bits. The result minimizes
+the discrete model to that precision. Each observed symbol has positive
+mass. A prefix in the dynamic program may differ from the KL prefix
+by at most two states. Each of the five deviations keeps eight costs,
+one per possible bit residue in the description. Transitions charge
+the count field and any intervening zero run. The final step charges
+padding. The encoder evaluates the resulting proposals with actual
+transitions, keeping the first candidate on ties. Only compressed
+blocks that carry sequences replace the history. A formatted dictionary
+supplies the initial tables, including the row order of negative counts.
+
+### Controlled comparison
+
+The control is `75d8ce1`. The host and release compiler match the native
+measurements above. One worker on logical CPU 1 uses the default window,
+no checksum, a prepared encoder and a reused output. The five inputs
+above total 1562983 bytes. After warming each variant, rotate the order
+over 15 batches per input. Each batch makes one plus the integer quotient
+of 300000 and the input size in calls. For each batch index sum the five
+per-call times. Times below give the median and range of those sums.
+Both the Rust decoder and Zstandard CLI 1.6.0 reproduce all five inputs.
+
+| Level | Control bytes | Search bytes | Control ms | Search ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 387400 | 387400 | 16.2 (14.3 to 28.9) | 16.4 (13.7 to 21.8) |
+| 4 | 403092 | 403005 | 25.4 (21.6 to 31.2) | 32.3 (28.7 to 65.5) |
+| 7 | 401221 | 400346 | 33.3 (31.0 to 40.6) | 45.2 (42.0 to 49.2) |
+| 13 | 387489 | 386615 | 44.3 (39.7 to 65.4) | 55.2 (51.2 to 164.8) |
+| 19 | 387393 | 386525 | 53.6 (49.7 to 87.5) | 77.4 (70.2 to 114.6) |
+
+At level 19 the search saves 868 bytes, about 0.22 percent, for a
+44 percent increase in median encoding time. From level four the
+prepared encoder reserves 1840898 bytes in vectors, up from 1837184.
+The extra 3714 bytes hold the three previous tables. These totals
+exclude stack storage. The prepared allocation test covers repeated
+and fragmented calls with a dictionary and independent frames.
+
+To separate table choice from match selection, the next comparison
+holds search depth at 64. Each column adds one step to the previous
+column. Values are complete frame sizes in bytes.
+
+| Input | Control | Modes | KL | Header model | Transfers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Logs | 47507 | 47497 | 47467 | 47467 | 47464 |
+| Narrow alphabet | 175134 | 175090 | 174578 | 174578 | 174575 |
+| Excerpt | 231 | 231 | 229 | 227 | 227 |
+| JSON lines | 81440 | 81403 | 81281 | 81281 | 81276 |
+| Sensor CSV | 83081 | 83073 | 82988 | 82987 | 82983 |
+| Total | 387393 | 387294 | 386543 | 386540 | 386525 |
+
+Multiple precisions with KL save another 751 bytes after mode selection.
+The header model adds three bytes of savings and transfers add fifteen.
+The small, synthetic sample and overlapping timing ranges limit how
+far these results generalize. Higher levels can produce larger frames
+because they also change the parse. The narrow alphabet alone costs
+17121 more bytes at level 19 than at level three.
+
+### Order and rounding
+
+A separate exhaustive experiment fixes literal length codes 0 and 6,
+offset code 0 and match length code 1 with sufficient incoming history.
+Try all 31 positive binary splits of 32 states for each nonconstant
+trace of 16 literal length codes. Both other tables use constant mode.
+The cost formula matches all 2031554 serialized section lengths.
+KL and the padded model choose the same counts here. They miss the
+minimum bit count on 15719 of 65534 traces. Each miss costs one bit,
+which increases the section by a byte on only 825 traces.
+
+For example, write 1 for code 6 and 0 for code 0 in decode order.
+The trace `1111111111111000` minimizes the literal length cost at
+three through six states for code 0. The trace `1111111111010101`
+has the same histogram and a unique minimum at seven states.
+The KL choice of six states costs 40 bits on the second trace.
+Seven states cost 39 bits, leaving room for the end bit in five bytes.
+
+### Parallel counters
+
+Independent candidates share a symbol load. The encoder advances
+four counters together, then pairs and single counters for the tail.
+Running the same search one counter at a time gives identical bytes
+and median times of 51.1, 61.1 and 89.3 ms at levels 7, 13 and 19.
+The corresponding interleaved medians are 45.2, 55.2 and 77.4 ms.
+
+A separate release experiment compares scalar, portable and x86
+gather loops on a deterministic trace over 16 symbols. The timer
+includes widening and rearranging the tables for gathers. Incomplete
+vectors use scalar tails. Each run checks bit counts and terminal
+states against the scalar loop. The table gives median nanoseconds
+over 15 batches on the same CPU for 8192 symbols.
+
+| Candidates | Scalar | Two lanes | Four lanes | AVX2 | AVX-512F |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 163714 | 100097 | 80101 | 164950 | 164122 |
+| 12 | 376472 | 191264 | 129829 | 206032 | 378723 |
+| 16 | 451244 | 225860 | 156157 | 141633 | 95077 |
+
+Sixteen candidates fill an AVX-512 vector. The encoder has at most
+eleven normalized proposals and a separate group of at most twelve
+transfers. It uses the portable loop. Native Arm timing is unavailable.
+
+### Related objectives
+
+[Encoding of probability distributions for Asymmetric Numeral Systems](https://arxiv.org/abs/2106.06438)
+combines model description cost and expected KL loss in equation 3.
+[Efficiency of ANS Entropy Encoders](https://arxiv.org/abs/2201.02514v4)
+discusses state overhead and combined costs on pages 22 and 23.
+[Asymmetric numeral systems](https://arxiv.org/abs/0902.0271)
+discusses initial state choice in section 7.3. The comparison here
+charges the exact transitions and shared rounding specified by
+[RFC 8878](https://www.rfc-editor.org/rfc/rfc8878#section-4.1.1).
 
 ## Further reading
 
