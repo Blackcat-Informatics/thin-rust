@@ -5,7 +5,7 @@
 
 DEFLATE ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951)) and gzip
 ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)), for a whole slice or a
-stream in parts. The decoder checks every gzip member, holds a limit on its
+stream in parts. The zlib functions take whole slices. The decoder checks every gzip member, holds a limit on its
 output and says what it refuses and where. The encoder gives the same bytes
 on every machine.
 
@@ -15,7 +15,7 @@ targets that have `core` and `alloc` only. It contains no unsafe code.
 
 ```toml
 [dependencies]
-thin-rust-deflate = "0.1.3"
+thin-rust-deflate = "0.1.4"
 ```
 
 ## Example
@@ -65,9 +65,21 @@ assert_eq!(text, "line\n");
 | Borrow the decoder window | `GzipDecoder::try_feed_member_with` | `Inflater::try_feed_with` |
 | Decide about each member | `GzipDecoder::feed_member` | |
 
-The crate does not provide the zlib container of
-[RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), which has another header
-and an Adler-32 checksum. It has no preset dictionary. It reports whether a
+For PNG image data, pass all filtered rows to `zlib::compress` once.
+Join the IDAT payloads before calling `zlib::decompress_with_limit`.
+It checks the [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950) header,
+window size and Adler-32 checksum and refuses preset dictionaries and
+bytes after the trailer.
+
+```rust
+use thin_rust_deflate::{Level, zlib};
+
+let row = [0, 255, 0, 0];
+let idat = zlib::compress(&row, Level::DEFAULT);
+assert_eq!(zlib::decompress_with_limit(&idat, 4), Ok(row.to_vec()));
+```
+
+The gzip decoder reports whether a
 gzip header has an extra field, a name, a comment or a time, and does not
 return their contents.
 
@@ -117,7 +129,7 @@ original length to truncate the provisional output on failure.
 
 `Error::kind` names what is wrong and `Error::offset` says where in the
 input. Both are the same however the input is divided. The error implements
-`StructuredError`. Its codes begin with `deflate-` or `gzip-`, and its last
+`StructuredError`. Its codes begin with `deflate-`, `zlib-` or `gzip-`, and its last
 field is `offset`. With the `std` feature it converts to `std::io::Error`.
 
 | Refused | Kinds |
@@ -125,6 +137,7 @@ field is `offset`. With the `std` feature it converts to `std::io::Error`.
 | A block | `InvalidBlockType`, `StoredLengthMismatch` |
 | A dynamic header | `TooManyLengthCodes`, `RepeatWithoutPrevious`, `CodeLengthsOverrun`, `OversubscribedCode`, `MissingEndOfBlock` |
 | Data | `InvalidCode`, `InvalidLengthSymbol`, `InvalidDistanceSymbol`, `DistanceTooFar` |
+| A zlib stream | `InvalidZlibHeader`, `PresetDictionary`, `AdlerMismatch` |
 | A gzip header | `NotGzip`, `UnsupportedMethod`, `ReservedFlags`, `HeaderCrcMismatch` |
 | A gzip trailer | `CrcMismatch`, `SizeMismatch` |
 | The end | `Truncated`, `Empty`, `TrailingData`, `TrailingGarbage` |

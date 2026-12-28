@@ -9,7 +9,7 @@
 use crate::support::{Bits, Random, canonical, decode, lines, member, text};
 use thin_rust_crc32::Crc32;
 use thin_rust_deflate::{
-    Alphabet, Error, ErrorKind, GzipDecoder, Inflater, Level, deflate, gzip, inflate,
+    Alphabet, Error, ErrorKind, GzipDecoder, Inflater, Level, deflate, gzip, inflate, zlib,
 };
 
 /// The kind and the offset of a refusal.
@@ -678,4 +678,73 @@ fn what_follows_the_last_member_must_be_a_member() {
         gzip::decompress(&[one, empty].concat()),
         Ok(b"member".to_vec())
     );
+}
+
+#[test]
+fn zlib_png_row_and_frame_boundaries() {
+    // One unfiltered red RGB pixel, compressed by zlib 1.3.1.
+    let row = [0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0, 0, 3, 1, 1, 0];
+    assert_eq!(zlib::decompress_with_limit(&row, 4), Ok(vec![0, 255, 0, 0]));
+    for end in 0..row.len() {
+        assert_eq!(
+            refusal(zlib::decompress_with_limit(&row[..end], 4)),
+            Some((ErrorKind::Truncated, end as u64))
+        );
+    }
+    for (header, kind, offset) in [
+        ([0x77, 0], ErrorKind::InvalidZlibHeader, 0),
+        ([0x88, 28], ErrorKind::InvalidZlibHeader, 0),
+        ([0x78, 0], ErrorKind::InvalidZlibHeader, 1),
+        ([0x78, 32], ErrorKind::PresetDictionary, 1),
+    ] {
+        assert_eq!(
+            refusal(zlib::decompress_with_limit(&header, 4)),
+            Some((kind, offset))
+        );
+    }
+    assert_eq!(
+        refusal(zlib::decompress_with_limit(&[0x78, 1, 7], 4)),
+        Some((ErrorKind::InvalidBlockType, 2))
+    );
+    assert_eq!(
+        refusal(zlib::decompress_with_limit(&row.repeat(2), 4)),
+        Some((ErrorKind::TrailingData, 12))
+    );
+    let mut damaged = row;
+    damaged[11] = 1;
+    assert_eq!(
+        refusal(zlib::decompress_with_limit(&damaged, 4)),
+        Some((
+            ErrorKind::AdlerMismatch {
+                stored: 0x0301_0101,
+                computed: 0x0301_0100
+            },
+            8
+        ))
+    );
+}
+
+#[test]
+fn zlib_declared_history_bounds_matches() {
+    let mut block: Vec<_> = (0..=255_u8).collect();
+    block.push(0);
+    let data = block.repeat(3);
+    let mut packed = zlib::compress(&data, Level::BEST);
+    packed[..2].copy_from_slice(&[0x18, 0x19]); // 512 bytes
+    assert_eq!(zlib::decompress_with_limit(&packed, 771), Ok(data));
+    packed[..2].copy_from_slice(&[8, 29]); // 256 bytes
+    assert!(matches!(
+        refusal(zlib::decompress_with_limit(&packed, 771)),
+        Some((ErrorKind::DistanceTooFar { available: 256, .. }, _))
+    ));
+}
+
+#[test]
+fn zlib_stored_empty_stream_and_large_checksum() {
+    assert_eq!(
+        zlib::compress(&[], Level::NONE),
+        [0x78, 1, 1, 0, 0, 255, 255, 0, 0, 0, 1]
+    );
+    let packed = zlib::compress(&[255; 12_000], Level::DEFAULT);
+    assert!(packed.ends_with(&0x09b1_b3d3_u32.to_be_bytes()));
 }

@@ -506,7 +506,9 @@ part have already been read and released.
 ### `thin-rust-deflate`
 
 **What it is.** DEFLATE and gzip in both directions, for a whole slice or a
-stream in parts. The zlib container is not part of it.
+stream in parts. For PNG, `zlib::compress` packs the filtered rows into one
+stream and `zlib::decompress_with_limit` checks the joined IDAT payloads
+under an output limit.
 
 **Why use it.** It contains no unsafe code, needs no outside package and
 holds a fixed amount of memory for a stream of any length. A limit stops data
