@@ -308,4 +308,8 @@ processor checks for checksums and inflation. It changes no result. The crate re
 - At level zero, compressing a whole slice allocates only its result.
 - A returned `Vec` grows as needed.
 
-[OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
+[OPTIMIZATIONS](OPTIMIZATIONS.md) records the experiments on literal
+runs, Adler-32, CPU features, alignment, PNG filters and worker counts.
+Its [research notes](OPTIMIZATIONS.md#research-and-design-limits)
+link the three papers to the parser, index and encoder. The measurements
+include output sizes and cases where parallel reads cost more.

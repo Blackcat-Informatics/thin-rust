@@ -153,6 +153,91 @@ target. The two package versions use the same dependency sources from
 the workspace lockfile at `e2a62e7`. The decoder comparison changes the
 deflate feature alone. Wall times include contention on a shared host.
 
+### Research and design limits
+
+- [Bit-Optimal Lempel-Ziv compression, sections 3 and 4](https://arxiv.org/abs/0802.0835)
+  models a parse as a shortest path. Here a vertex is a byte position.
+  An edge emits a literal or a match. A farther match pays at least as many
+  fixed distance bits, so only newly reachable lengths need pricing.
+  The search stops at span and chain limits. It estimates fixed-code costs
+  and then compares actual output lengths, including headers and padding.
+  It makes no claim of optimality for dynamic Huffman codes.
+- [Rapidgzip, section 3](https://arxiv.org/abs/2308.08955) describes
+  indexed seeking and parallel decoding. This index records the compressed
+  cursor, uncompressed offset and history together with the bit buffer,
+  code tables and running checksum. Draining pending output before saving
+  a checkpoint allows a read to resume inside a block. A sequential
+  validation pass establishes the boundaries. There is no speculative
+  block search, persistent index or speedup for initial validation.
+- [pigzpp, section 3.3](https://arxiv.org/abs/2608.24153) describes
+  parallel compression with preceding history and ordered checksum
+  combination. Here each worker processes consecutive chunks and keeps
+  its buffers between calls. An explicit flush aligns nonfinal chunks.
+  Only the final chunk ends the stream. Combining CRCs over the worker
+  spans in order gives one trailer regardless of scheduling.
+
+### Processor and alignment experiments
+
+The following exploratory measurements use the same host and compiler
+as the 0.1.5 comparisons above. They use the 0.1.4 code at `730ad8c`,
+one pinned thread and `rustc -C opt-level=3`. They describe that machine.
+They give no performance estimate for Intel, Arm or WebAssembly.
+
+- **Target features.** Compile the library for `x86-64`, `x86-64-v3` and
+  `native` with the same dependencies. Rotate the three calls over 21
+  rounds with the same 128 KiB benchmark inputs. For the raw level 6
+  stream of words, median inflation times in microseconds were 136, 117
+  and 113. For lines they were 91, 81 and 79. For noise all three took
+  about 7. The builds change several features together. The separate
+  comparison above evaluates the shipped BMI2 path.
+- **Buffer placement.** Compress 18,000 lines at level 6. Each line is
+  `http://example.org/{r} foo bar {i}` followed by a newline, with `i`
+  starting at zero and `r` equal to `i` modulo 997. Move the same 85,415
+  compressed bytes to each of the 64 offsets in a cache line and reuse
+  one inflater and output vector. Across 21 rounds per offset the aligned
+  median was 310 microseconds. The median of all offset medians was 309,
+  with the middle 80 percent between 308 and 312. For 5,000 comparisons
+  of equal 258-byte prefixes with the second buffer fixed, the aligned
+  median was 24.6 microseconds against 26.0 across offsets. Moving every
+  input to an aligned copy has no demonstrated benefit for inflation.
+- **Adler-32.** With a 1 MiB buffer aligned to 64 bytes, the scalar loop
+  and prototypes with 8, 16 and 32 columns gave 2.9, 10.2, 3.9 and
+  8.1 GB/s for `x86-64`. A `native` build gave 2.9, 3.2, 14.3 and
+  21.0 GB/s. These are checksum-only medians across 13 rotating rounds.
+  On 64-byte slices the 32-column native prototype fell to 2.1 GB/s
+  against 8.1 for 16 columns. The shipped version selects 16 columns
+  for an AVX2 build and 8 otherwise.
+
+### PNG filtering experiment
+
+Make 256 rows of 512 RGB pixels with coordinates starting at zero. Take
+the low byte of each of `x`, `y` and `(x + y) / 2` with integer division.
+Prefix each row with its filter byte. For
+[PNG Sub](https://www.w3.org/TR/png-3/#9Filters), subtract the preceding
+pixel in each channel modulo 256, taking zero before the first pixel of
+each row. Pass all 393,472 bytes to `zlib::compress` in one call.
+
+| Row filter | Level 1 bytes | Level 6 bytes | Level 9 bytes |
+| --- | --- | --- | --- |
+| None | 337888 | 337888 | 337888 |
+| Sub | 3183 | 1829 | 1626 |
+
+These are zlib payload sizes for one synthetic gradient with 0.1.4. The
+image writer chooses a filter before compression. Measure representative
+images before generalizing the result.
+
+### Compatibility experiments
+
+Compare 0.1.5 with 0.1.4 at all ten levels for a whole zlib slice and for
+raw streams written in 197-byte parts. Flush after each part whose
+zero-based index modulo 37 is one. The 510 input and level pairs gave
+identical bytes in each format. The 51 inputs cover random bytes, runs
+within noise and an alphabet of eleven values. Lengths include zero and
+the boundaries around 4 KiB, 32 KiB and 64 KiB. The comparison also
+passed with AVX2 enabled. Zlib 1.3.1 decoded all 51 dense outputs and
+all 51 gzip files made with 4 KiB chunks and a budget of three workers.
+Each gzip file contained exactly one member.
+
 ### Stored output and reuse
 
 For 32 KiB of input, these are the times in nanoseconds for a new `Deflater`,
