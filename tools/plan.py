@@ -32,7 +32,7 @@ GATES = {
 # because its examples are tests, and neither is a license text, because a
 # crate ships it.
 DOCUMENTS = re.compile(
-    r"[^/]+\.md|CITATION\.cff|docs/.+|provenance/[^/]+\.json"
+    r"[^/]+\.md|CITATION\.cff|docs/(?!composition\.md$).+|provenance/[^/]+\.json"
     r"|crates/[^/]+/OPTIMIZATIONS\.md"
     r"|\.github/(?:ISSUE_TEMPLATE/.+|[^/]+\.md)"
 )

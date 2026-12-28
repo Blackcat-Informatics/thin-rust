@@ -6,7 +6,7 @@
   "review": "Each donor file carries the first-party copyright notice and the three code licenses. Its history through the named revision has one author. The notices, license inventory, provenance records and source show no outside implementation, port or data table for either file. RFC 4180 section 2 defines the base grammar. The library adds selectable ASCII controls, UTF-8, null spelling, line ending policy, treatment of a leading mark, per-field quoting, byte ranges, width checks, cancellation and typed errors. PurRDF supplies an external comparison through its public CSV interface only. No source or test body comes from that comparison. The incremental reader and fallible prepared writer are original additions. The two readers share the grammar, byte counts, cancellation checks and field validation. Tests compare the resulting fields and refusals across chunk boundaries.",
   "files": {
     "Cargo.toml.orig": "d869b625c75aaba3f26f7a6a4d122f169ddce7e58da02a40998f858f12f4c6e6",
-    "OPTIMIZATIONS.md": "9d4860da2211bd053d52d74b3b40b3016a613b1faf13c518e169b09243e4abde",
+    "OPTIMIZATIONS.md": "c85a775451f29bdf498cd447ef8cf4889817835a4f07dd63d856a25bc6f9b882",
     "README.md": "faa3eb229efd2be2d295070f1e3b156f864759485c0ac8fa4d3936fec8229a76",
     "benches/thin-rust-delimited-baseline.rs": "4cfea054da81ca5244bbe9620a91663944fb48773fff1fe79d796d50b910d84c",
     "examples/thin-rust-delimited-portable.rs": "34fdc6a44306f5183aa763ae0e2332e90905aad52b8d77b4d428b4e46b661e5a",

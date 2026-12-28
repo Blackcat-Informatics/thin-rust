@@ -7,6 +7,11 @@ The cost of a hash is counted in AES rounds. A round is one instruction on
 x86-64, two and an exclusive or on 64-bit Arm, and sixteen lookups in tables
 elsewhere. See the [README](README.md) for the items.
 
+## Resources
+
+Build a map for trusted keys with a zero-sized state. Hash a whole byte key
+with `hash_terminal` without allocating.
+
 ## Automatic
 
 - An integer costs one round, and the end of a key two more.

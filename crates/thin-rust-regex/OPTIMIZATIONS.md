@@ -7,6 +7,12 @@ The cost of a search depends on the way that the compiler finds for a pattern: a
 literal, anchored runs, one pass, one word of states, or the ordered machine. See
 the [README](README.md) for the syntax and the bounds.
 
+## Resources
+
+Compile once and reuse capture locations. Bound search work across matches and
+limit replacement bytes. On refusal the destination retains its original
+length.
+
 ## Automatic
 
 - The parser resolves groups and nested sets with explicit stacks.

@@ -6,7 +6,7 @@
   "review": "The public contract was fixed before the implementation: the items, the refusals, the limits, no allocation, no environment variable and no generation of nonces or keys. No implementation of AES, GCM, GHASH, POLYVAL or GCM-SIV was read to write the crate. The circuit of the S-box is derived from the definition in FIPS 197: a program written for this crate searched the representations of GF(256) over GF(16) and GF(4) for the one with the fewest gates, and formed sums that occur twice once. No published circuit was read. A unit test compares the circuit with the definition on every byte. The representation of the state and the rounds without ShiftRows are derived in the documentation of src/bitslice.rs, and the products and the reduction of the hash in that of src/field.rs, from the polynomial that RFC 8452 states. Unit tests compare both with a second form that follows the definition step by step. The kernels in src/kernel.rs use the same reduction, and unit tests compare each one that the processor can run with the portable form.",
   "files": {
     "Cargo.toml.orig": "51c391d0fd5d1ab5f608910e79c5024f717f5c0f6ba2dbbbd7d8e262f19f73c0",
-    "OPTIMIZATIONS.md": "c2f6187dd608e811ad5a147f241077ef7f37e7ac097bea721f4df48025c494e6",
+    "OPTIMIZATIONS.md": "9beff0c1544d95abeb572ce45b6165f3f84d84674186f03a222ed2dae7f1399d",
     "README.md": "e4af16de04ddd8860600805b82c54a6c4ef4cbfcddf94a7969b53cb00916a8c3",
     "benches/thin-rust-aes-baseline.rs": "556617728df5a3108c1584ec69fd32d56d016e27bd03b30ce2f67d464e7045eb",
     "examples/thin-rust-aes-portable.rs": "cbf2145b55e220e1bfd63bdabe15af9ee72399ac85dc89d9020df2bc33df72e3",

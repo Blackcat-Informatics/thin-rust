@@ -39,11 +39,12 @@ The initial contracts cover [errors](docs/contracts/error.md) and
 [arguments](docs/contracts/args.md). Include the [inventory](docs/releases.md#prepare-the-package)
 with the first contribution and update the digests for every changed file.
 
-Write `OPTIMIZATIONS.md` at the crate root with the five sections that the
+Write `OPTIMIZATIONS.md` at the crate root with the sections that the
 [optimization guide](docs/HOW_TO_OPTIMIZE.md#crate-guides) names, and link
 it once in that guide's table. Add one entry for the crate to the
-[guide to uses](docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#crates). The
-repository check fails a crate without them.
+[guide to uses](docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#crates). Follow
+the optimization guide to refresh the [crate index](docs/capabilities.md)
+when adding a crate.
 
 Give each library a public caller in `examples/<crate>-portable.rs`.
 Exercise a successful operation and a refusal with explicit assertions

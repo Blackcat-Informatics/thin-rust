@@ -7,6 +7,11 @@ The cost of a call is the runs of the permutation Keccak-f\[1600\] that it
 needs: one for each rate of message, with the padding, and one for each further
 rate of output. See the [README](README.md) for the items.
 
+## Resources
+
+Reuse inline storage after finalization. Keep one SHAKE reader across short
+requests and fill the requested slice without allocating.
+
 ## Automatic
 
 - Whole blocks are added to the state from where they lie. The bytes of an

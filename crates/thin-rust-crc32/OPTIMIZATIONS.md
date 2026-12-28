@@ -42,7 +42,6 @@ Preparation took 73 ns (71 to 82). Streaming the same 8,192 bytes in
 the cost of computing each part's checksum. Each row covers 25 batches
 with Rust 1.103.0-nightly (`47a8f579a`) on a shared host.
 
-
 Use `Crc32::combine` when each part already has a checksum. It reads
 neither part. It uses one polynomial product per set bit of the suffix
 byte count and a shared 256-byte table of powers. The direct pass

@@ -92,6 +92,13 @@ fn main() -> io::Result<()> {
         }
         width!(Sha3_224);
         width!(Sha3_256);
+        let mut reused = Sha3_256::new();
+        reused.update(input);
+        assert_eq!(reused.finalize_reset(), Sha3_256::digest(input));
+        row("Sha3_256 reset", len, || {
+            reused.update(black_box(input));
+            black_box(reused.finalize_reset());
+        })?;
         width!(Sha3_384);
         width!(Sha3_512);
         macro_rules! sponge {

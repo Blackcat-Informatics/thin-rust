@@ -7,6 +7,12 @@ The cost is that of the compressions of SHA-256. A short message under a new key
 four, under a key already taken in two, and one iteration of PBKDF2 takes two. See the
 [README](README.md) for the functions.
 
+## Resources
+
+Reuse one key with `finalize_reset` and supply the output slice for password
+derivation. Allow stack space for clearing working state. Neither operation
+allocates.
+
 ## Automatic
 
 - With `std` the hash runs on the SHA-256 instructions of the processor where it has

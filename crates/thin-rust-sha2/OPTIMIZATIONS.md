@@ -7,6 +7,11 @@ The cost of a digest is one compression for each block of the padded
 message: 64 bytes for SHA-224 and SHA-256, 128 bytes for SHA-384 and
 SHA-512. See the [README](README.md) for the items.
 
+## Resources
+
+Hash short multipart records with a reusable `Sha256Batch`. Budget just over 8
+KiB of inline storage. Single streams need one partial block.
+
 ## Automatic
 
 - SHA-224 and SHA-256 run on the SHA extensions of x86-64 or the SHA2

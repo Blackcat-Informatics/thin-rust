@@ -41,6 +41,18 @@ fn sha1(c: &mut Bench) {
             });
         });
     }
+    let lengths = [0_usize, 16, 55, 56, 63, 64, 128, 1024];
+    let inputs = lengths.map(|n| &message[..n]);
+    let mut output = [[0; 20]; 8];
+    assert_eq!(Sha1::digest_many_into(&inputs, &mut output), Ok(()));
+    assert_eq!(output, inputs.map(Sha1::digest));
+    group.throughput(Throughput::Bytes(lengths.iter().sum::<usize>() as u64));
+    group.bench_function("mixed single", |b| {
+        b.iter(|| black_box(inputs).map(Sha1::digest));
+    });
+    group.bench_function("mixed batch", |b| {
+        b.iter(|| Sha1::digest_many_into(black_box(&inputs), black_box(&mut output)));
+    });
     group.finish();
 }
 
