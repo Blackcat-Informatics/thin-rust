@@ -124,5 +124,6 @@
     "version": "0.1.1",
     "bytes": 22604,
     "sha256": "b297ead98c6610598669305bb46d9d1652e58d9bda2d41c69f29e91866fb318b"
-  }
+  },
+  "thin-rust-zstd": null
 }

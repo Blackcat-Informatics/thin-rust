@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- `thin-rust-zstd` 0.1.0 reads bounded Zstandard streams, trains dictionaries
+  and writes deterministic frames on native targets and WebAssembly.
 - `thin-rust-crc32` 0.1.3 prepares a reusable shift for equal-length suffixes.
 - `thin-rust-hex` 0.1.2 decodes fragmented digits with absolute byte offsets.
   `thin-rust-error` 0.1.3 renders bounded messages beside structured errors.

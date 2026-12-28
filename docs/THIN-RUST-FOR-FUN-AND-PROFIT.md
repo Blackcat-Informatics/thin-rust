@@ -37,6 +37,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Hash bytes with SHA-3, or derive output of any length with SHAKE | [`thin-rust-sha3`](#thin-rust-sha3) |
 | Find accidental damage in data, or write the checksum of gzip, zip or PNG | [`thin-rust-crc32`](#thin-rust-crc32) |
 | Compress data, or decompress a gzip file under a limit | [`thin-rust-deflate`](#thin-rust-deflate) |
+| Compress Zstandard streams or train a dictionary for short records | [`thin-rust-zstd`](#thin-rust-zstd) |
 | Check a Zstandard frame or a Parquet Bloom filter, or find accidental damage in bytes | [`thin-rust-xxh64`](#thin-rust-xxh64) |
 | Give a short text a stable 64-bit name, also at compile time | [`thin-rust-fnv`](#thin-rust-fnv) |
 | Make test data that a seed makes again, or spread the bits of a key | [`thin-rust-mix`](#thin-rust-mix) |
@@ -541,6 +542,27 @@ The others were not compiled or run for this guide.
 `thin-rust-error`, whose visitor reads the code and the fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-deflate/OPTIMIZATIONS.md)
+
+### `thin-rust-zstd`
+
+**What it is.** A Zstandard reader, writer and dictionary trainer. An encoder
+can split the input into independently decodable frames.
+
+**Why use it.** Set a window limit and a total output budget before decoding.
+Check the length and dictionary identifier of each frame before reading its
+content. Reuse storage across pages of a column or records of a log.
+
+**Where it came from.** An independent implementation of
+[RFC 8878](https://www.rfc-editor.org/rfc/rfc8878).
+
+**Try it.** Train a dictionary on representative records. Measure the size
+of records kept out of training, with and without the dictionary. Include
+the cost of delivering the dictionary in the comparison.
+
+**Pairs with.** `thin-rust-xxh64` supplies the frame checksum and
+`thin-rust-error` inspects failures.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-zstd/OPTIMIZATIONS.md)
 
 ### `thin-rust-xxh64`
 
