@@ -154,6 +154,11 @@ to 1.7 times the donor's time, depending on the program around it. In two progra
 instructions are equal within 1 percent and the ratio is 1.0 to 1.4. A third, built with one
 codegen unit, gave 1.3 to 1.7, with 351 instructions against 310.
 
+This loss is open. With one codegen unit the compiler inlines the donor's `reserve` into the
+caller and leaves the one of this crate a function of its own. A caller whose vectors make
+many small growths measures its own growth path when it adopts the crate. If that shows a
+loss, a short path of `reserve` that the compiler can inline is the change to try.
+
 A second program, written apart from the first, repeated some of these ratios: 0.63 for 64
 and for 1,024 buffers of 4 words, 0.57 for 8 buffers of 17 words, 0.48 for a growth of
 65,536 words, 0.31 for a read of a `SharedOwned`, and 0.32 for 64 buffers of 1,024 words,
