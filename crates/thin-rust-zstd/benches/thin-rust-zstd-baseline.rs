@@ -31,10 +31,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         mixed.extend_from_slice(i.to_string().as_bytes());
     }
     let repeated = row.repeat(2500);
+    let mut logs = Vec::new();
+    let mut value = 5u32;
+    for i in 0..6000 {
+        value = value.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        writeln!(
+            logs,
+            "row {i} records from <https://example.org/namespace/{}> value \"{}\"",
+            i % 31,
+            value >> 12
+        )?;
+    }
     for (name, input, count) in [
         ("short", row.as_slice(), 300),
         ("repeated", &repeated, 24),
         ("mixed", &mixed, 10),
+        ("logs", &logs, 4),
     ] {
         for backend in Backend::available() {
             let opts = EncoderOptions {

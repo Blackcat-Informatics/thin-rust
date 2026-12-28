@@ -54,10 +54,13 @@ impl<'a> Dictionary<'a> {
         let id = word(&bytes[4..]);
         let mut src = &bytes[8..];
         tables.huff = Some(Huffman::parse(&mut src).map_err(|_cause| bad(8))?);
-        let mut seq = core::array::from_fn(|_cause| Fse::single(0));
+        let mut seq = crate::entropy::PREDEFINED.clone();
         for i in [1, 2, 0] {
             let offset = (bytes.len() - src.len()) as u64;
-            seq[i] = Fse::parse(&mut src, MAX[i], LOG[i]).map_err(|_cause| bad(offset))?;
+            seq[i] = Fse::from_symbols(
+                &Fse::parse(&mut src, MAX[i], LOG[i]).map_err(|_cause| bad(offset))?,
+                i,
+            );
         }
         tables.seq = Some(seq);
         let offset = (bytes.len() - src.len()) as u64;

@@ -5,7 +5,9 @@
 
 A Zstandard codec for bytes in memory or in parts. The wire contract is
 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878), with verified errata
-6441, 6442 and 7297. The caller owns its input, selects a maximum window
+[6441](https://www.rfc-editor.org/errata/eid6441),
+[6442](https://www.rfc-editor.org/errata/eid6442) and
+[7297](https://www.rfc-editor.org/errata/eid7297). The caller owns its input, selects a maximum window
 and sets a cumulative output limit across the entire stream. Frame inspection
 checks structure. Only decoding checks content and checksums.
 
@@ -26,7 +28,7 @@ assert_eq!(decompress(&packed, DecodeLimits::http(4096))?, data);
 
 Use `Frames::new` to find the exact byte ranges of concatenated and skippable
 frames. It sums declared sizes. A missing size contributes nothing to this
-sum. Set independent input and output limits. For HTTP content encoding use
+sum. Set independent input and output limits. For [HTTP content encoding](https://www.rfc-editor.org/rfc/rfc9659) use
 `DecodeLimits::http` and keep the encoder window log at or below 23.
 
 ## Write
@@ -83,4 +85,6 @@ The library uses `core`, `alloc`, `thin-rust-error` and `thin-rust-xxh64`.
 Disable default features for a target without the standard library.
 The default `std` feature adds I/O adapters and runtime CPU detection.
 No file, clock, thread or environment variable is required.
-[Optimization guide](OPTIMIZATIONS.md) describes allocation and dispatch.
+The [optimization guide](OPTIMIZATIONS.md) covers allocation, CPU dispatch,
+[mixed-log decoding](OPTIMIZATIONS.md#mixed-log-decoding) and the
+[frequency and match selection experiments](OPTIMIZATIONS.md#encoder-experiments).

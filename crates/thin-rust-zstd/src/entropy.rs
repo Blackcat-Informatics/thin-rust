@@ -76,7 +76,7 @@ impl<'a> Reverse<'a> {
         })
     }
     #[inline]
-    fn window(&self) -> u64 {
+    pub(crate) fn window(&self) -> u64 {
         let end = self.left.div_ceil(8);
         let mut raw = [0; 8];
         if end >= 8 {
@@ -84,7 +84,7 @@ impl<'a> Reverse<'a> {
         } else {
             raw[8 - end..].copy_from_slice(&self.src[..end]);
         }
-        u64::from_le_bytes(raw) << (end * 8 - self.left)
+        u64::from_le_bytes(raw) << (self.left.wrapping_neg() & 7)
     }
     #[inline]
     fn peek(&self, n: usize) -> u32 {
@@ -128,10 +128,55 @@ pub(crate) struct Entry {
     pub sym: u8,
 }
 #[derive(Clone, Debug)]
-pub(crate) struct Fse {
+pub(crate) struct Fse<T = Entry> {
     pub log: u8,
-    pub rows: [Entry; 512],
+    pub rows: [T; 512],
 }
+// Sequence decoding combines the FSE transition and the length or
+// offset range in one lookup. Weight decoding only needs the symbol.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Code {
+    pub value: u32,
+    pub base: u16,
+    pub bits: u8,
+    pub extra: u8,
+}
+impl Fse<Code> {
+    pub(crate) const fn from_symbols(table: &Fse, stream: usize) -> Self {
+        let mut rows = [Code {
+            value: 0,
+            base: 0,
+            bits: 0,
+            extra: 0,
+        }; 512];
+        let mut i = 0;
+        while i < 1 << table.log {
+            let Entry { base, bits, sym } = table.rows[i];
+            let index = sym as usize;
+            let (value, extra) = match stream {
+                0 => (LL[index], LB[index]),
+                1 => (1 << sym, sym),
+                _ => (ML[index], MB[index]),
+            };
+            rows[i] = Code {
+                value,
+                base,
+                bits,
+                extra,
+            };
+            i += 1;
+        }
+        Self {
+            log: table.log,
+            rows,
+        }
+    }
+}
+pub(crate) static PREDEFINED: [Fse<Code>; 3] = [
+    Fse::from_symbols(&DEFAULTS[0], 0),
+    Fse::from_symbols(&DEFAULTS[1], 1),
+    Fse::from_symbols(&DEFAULTS[2], 2),
+];
 impl Fse {
     pub(crate) const fn single(sym: u8) -> Self {
         Self {
@@ -390,7 +435,7 @@ impl Huffman {
 #[derive(Clone, Debug)]
 pub(crate) struct Tables {
     pub huff: Option<Huffman>,
-    pub seq: Option<[Fse; 3]>,
+    pub seq: Option<[Fse<Code>; 3]>,
     pub reps: [u32; 3],
 }
 impl Tables {
@@ -401,22 +446,21 @@ impl Tables {
             reps: [1, 4, 8],
         }
     }
+    #[inline]
     pub(crate) fn offset(&mut self, raw: u32, empty: bool) -> Fallible<usize> {
-        let index = if raw > 3 {
-            4
+        let [a, b, c] = self.reps;
+        let (first, second, third) = if raw > 3 {
+            (raw - 3, a, b)
         } else {
-            raw - 1 + u32::from(empty)
+            match raw + u32::from(empty) {
+                1 => (a, b, c),
+                2 => (b, a, c),
+                3 => (c, a, b),
+                _ if a > 1 => (a - 1, a, b),
+                _ => return Err(crate::ErrorKind::Sequence),
+            }
         };
-        let distance = match index {
-            0..=2 => self.reps[index as usize],
-            3 => self.reps[0] - 1,
-            _ => raw - 3,
-        };
-        if distance == 0 {
-            return Err(crate::ErrorKind::Sequence);
-        }
-        self.reps[..=(index as usize).min(2)].rotate_right(1);
-        self.reps[0] = distance;
-        Ok(distance as usize)
+        self.reps = [first, second, third];
+        Ok(first as usize)
     }
 }

@@ -221,12 +221,21 @@ fn parse(
     while i + 4 <= data.len() {
         let prev = search.insert(i);
         let (len, distance) = search.best(i, prev);
-        if distance == 0
-            || (options.profile == Profile::Optimized
-                && options.level <= 3
-                && len == 4
-                && distance > 255)
-        {
+        if distance == 0 {
+            i += step;
+            continue;
+        }
+        // At level three, price a short match against four bits per
+        // literal. Charge six bits for the codes and eight more for the
+        // work of executing a sequence. A repeat needs at most one
+        // extra bit and therefore always pays for four bytes.
+        let skip = if sparse && len <= 8 {
+            let repeat = (i != anchor && distance == reps[0]) || reps[1..].contains(&distance);
+            !repeat && len * 4 <= 14 + (distance + 3).ilog2() as usize
+        } else {
+            options.profile == Profile::Optimized && options.level < 3 && len == 4 && distance > 255
+        };
+        if skip {
             i += step;
             continue;
         }

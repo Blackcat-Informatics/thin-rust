@@ -4,9 +4,7 @@
 use crate::{
     ErrorKind::{self, Block, Entropy, Sequence},
     Fallible,
-    entropy::{
-        self, DEFAULTS, Fse, Huffman, LB, LL, LOG, MAX, MB, ML, Reverse, Tables, byte, take,
-    },
+    entropy::{self, Code, Fse, Huffman, LOG, MAX, PREDEFINED, Reverse, Tables, byte, take},
     frame::word,
     reserve,
 };
@@ -78,20 +76,19 @@ fn setup(src: &mut &[u8], tables: &mut Tables) -> Fallible<usize> {
         return Err(Entropy);
     }
     let repeat = tables.seq.is_some();
-    let states = tables
-        .seq
-        .get_or_insert_with(|| core::array::from_fn(|_cause| Fse::single(0)));
+    let states = tables.seq.get_or_insert_with(|| PREDEFINED.clone());
     for i in 0..3 {
         match (modes >> (6 - i * 2)) & 3 {
-            0 => states[i] = DEFAULTS[i].clone(),
+            0 if repeat => states[i] = PREDEFINED[i].clone(),
+            0 => {}
             1 => {
                 let sym = byte(src)?;
                 if sym > MAX[i] {
                     return Err(Entropy);
                 }
-                states[i] = Fse::single(sym);
+                states[i] = Fse::from_symbols(&Fse::single(sym), i);
             }
-            2 => states[i] = Fse::parse(src, MAX[i], LOG[i])?,
+            2 => states[i] = Fse::from_symbols(&Fse::parse(src, MAX[i], LOG[i])?, i),
             _ if !repeat => return Err(Entropy),
             _ => {}
         }
@@ -104,7 +101,7 @@ struct Sequences<'a> {
     state: [usize; 3],
 }
 impl<'a> Sequences<'a> {
-    fn start(src: &'a [u8], f: &[Fse; 3]) -> Fallible<Self> {
+    fn start(src: &'a [u8], f: &[Fse<Code>; 3]) -> Fallible<Self> {
         let mut bits = Reverse::new(src)?;
         let mut state = [0; 3];
         for i in 0..3 {
@@ -113,21 +110,55 @@ impl<'a> Sequences<'a> {
         Ok(Self { bits, state })
     }
     #[inline]
-    fn read(&mut self, f: &[Fse; 3], last: bool) -> Fallible<(usize, usize, u32)> {
-        let [l, o, m] = core::array::from_fn(|i| f[i].rows[self.state[i]]);
-        let (lc, mc) = (usize::from(l.sym), usize::from(m.sym));
-        let [distance, matched, literal] = self.bits.three(o.sym, MB[mc], LB[lc])?;
-        let raw = (1u32 << o.sym) + distance;
-        let length = ML[mc] + matched;
-        let literals = LL[lc] + literal;
-        if !last {
-            let [ll, ml, of] = self.bits.three(l.bits, m.bits, o.bits)?;
+    fn read(&mut self, tables: &[Fse<Code>; 3], last: bool) -> Fallible<(usize, usize, u32)> {
+        let [l, o, m] = core::array::from_fn(|i| tables[i].rows[self.state[i]]);
+        // End positions in wire order. The last sequence omits the
+        // transitions. Up to seven high bits are lost to alignment.
+        let offset_end = o.extra;
+        let match_end = offset_end + m.extra;
+        let literal_end = match_end + l.extra;
+        let ll_end = literal_end + l.bits;
+        let ml_end = ll_end + m.bits;
+        let width = ml_end + o.bits;
+        let [distance, matched, literal] = if width <= 57 && !last {
+            let word = self.bits.window();
+            self.bits.left = self
+                .bits
+                .left
+                .checked_sub(usize::from(width))
+                .ok_or(Entropy)?;
+            // A leading field of width zero shifts by 64 and has offset_end zero mask.
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the mask selects at most 31 low bits"
+            )]
+            let get =
+                |end: u8, n: u8| word.wrapping_shr(u32::from(64 - end)) as u32 & ((1u32 << n) - 1);
             self.state = [
-                l.base as usize + ll as usize,
-                o.base as usize + of as usize,
-                m.base as usize + ml as usize,
+                l.base as usize + get(ll_end, l.bits) as usize,
+                o.base as usize + get(width, o.bits) as usize,
+                m.base as usize + get(ml_end, m.bits) as usize,
             ];
-        }
+            [
+                get(offset_end, o.extra),
+                get(match_end, m.extra),
+                get(literal_end, l.extra),
+            ]
+        } else {
+            let extras = self.bits.three(offset_end, m.extra, l.extra)?;
+            if !last {
+                let [ll, ml, of] = self.bits.three(l.bits, m.bits, o.bits)?;
+                self.state = [
+                    l.base as usize + ll as usize,
+                    o.base as usize + of as usize,
+                    m.base as usize + ml as usize,
+                ];
+            }
+            extras
+        };
+        let raw = o.value + distance;
+        let length = m.value + matched;
+        let literals = l.value + literal;
         Ok((literals as usize, length as usize, raw))
     }
 }
@@ -162,7 +193,7 @@ impl History<'_> {
         }
         Ok(())
     }
-    #[inline]
+    #[inline(never)]
     fn copy(&mut self, distance: usize, mut n: usize) -> Fallible<()> {
         let produced = self.frame_size + (self.bytes.len() - self.start) as u64;
         if distance as u64 > produced {
@@ -207,10 +238,42 @@ impl History<'_> {
         }
         if count > 0 {
             let mut stream = Sequences::start(src, tables.seq.as_ref().ok_or(Entropy)?)?;
+            // In whole-buffer mode the destination can contain older
+            // frames. Streaming mode can retain only part of this frame.
+            let history = self
+                .start
+                .min(usize::try_from(self.frame_size).unwrap_or(usize::MAX));
             for index in 0..count {
                 let (l, m, raw) =
                     stream.read(tables.seq.as_ref().ok_or(Entropy)?, index + 1 == count)?;
                 let distance = tables.offset(raw, l == 0)?;
+                // Fixed-size copies avoid two variable-length copies on
+                // short, non-overlapping matches. Both writes fit the
+                // window history, block budget and existing allocation.
+                // Truncation exposes only the requested prefix.
+                let pos = self.bytes.len();
+                let ahead = pos - self.start;
+                #[expect(
+                    clippy::needless_bitwise_bool,
+                    reason = "evaluate independent bounds together in the short-match loop"
+                )]
+                if (l <= 8)
+                    & (m <= 64)
+                    & (distance >= 64)
+                    & (distance as u64 <= self.window)
+                    & (distance <= history + ahead + l)
+                    & (lit.len() >= 8)
+                    & (self.bytes.capacity() - pos >= 72)
+                    & (ahead + 72 <= self.max.min(self.allowed))
+                {
+                    self.bytes.extend_from_slice(&lit[..8]);
+                    self.bytes.truncate(pos + l);
+                    lit = &lit[l..];
+                    let start = pos + l - distance;
+                    self.bytes.extend_from_within(start..start + 64);
+                    self.bytes.truncate(pos + l + m);
+                    continue;
+                }
                 self.room(l + m)?;
                 self.bytes
                     .extend_from_slice(entropy::take(&mut lit, l).map_err(|_cause| Sequence)?);

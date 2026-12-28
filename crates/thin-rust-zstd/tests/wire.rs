@@ -238,4 +238,20 @@ fn a_skipped_prefix_cannot_be_used_as_history() {
         ErrorKind::Sequence
     );
     assert_eq!(data, b"prefix");
+
+    // Even with space for both fixed-size copies, the 64 bytes already in
+    // the destination cannot satisfy a distance of 64 in a fresh frame.
+    let mut data = Vec::with_capacity(256);
+    data.resize(64, 42);
+    let invalid = [
+        0x28, 0xb5, 0x2f, 0xfd, 0, 0, 0x7d, 0, 0, 0x40, 1, 2, 3, 4, 5, 6, 7, 8, 1, 0x54, 0, 6, 0,
+        0x43,
+    ];
+    assert_eq!(
+        decompress_into(&invalid, &mut data, LIMITS)
+            .unwrap_err()
+            .kind,
+        ErrorKind::Sequence
+    );
+    assert_eq!(data, [42; 64]);
 }
