@@ -56,7 +56,7 @@ using a new operation.
 | --- | --- | --- | --- | --- | --- | ---: |
 | `aes` | 0.1.0 | `block`, `error` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-aes/0.1.0) | 70,738 |
 | `alloc-probe` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-alloc-probe/0.1.2) | 27,656 |
-| `allocation` | 0.1.1 | `error` | `std`★ | yes | — | — |
+| `allocation` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
 | `args` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |
 | `blake3` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
 | `block` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-block/0.1.3) | 17,469 |
@@ -67,13 +67,13 @@ using a new operation.
 | `error` | 0.1.3 | — | `std`★ | — | [0.1.3](https://crates.io/crates/thin-rust-error/0.1.3) | 40,147 |
 | `fixed-hash` | 0.1.0 | `mix` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-fixed-hash/0.1.0) | 92,589 |
 | `fnv` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-fnv/0.1.1) | 17,059 |
-| `frame` | 0.1.2 | — | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-frame/0.1.1) | 26,017 |
+| `frame` | 0.1.2 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-frame/0.1.2) | 26,204 |
 | `hex` | 0.1.2 | `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-hex/0.1.2) | 42,992 |
 | `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
-| `md5` | 0.1.2 | `block` | — | — | [0.1.1](https://crates.io/crates/thin-rust-md5/0.1.1) | 21,366 |
+| `md5` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-md5/0.1.2) | 21,479 |
 | `mix` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-mix/0.1.1) | 19,649 |
 | `multiset` | 0.1.2 | `error`, `frame` | — | — | [0.1.1](https://crates.io/crates/thin-rust-multiset/0.1.1) | 27,148 |
-| `regex` | 0.1.1 | `error`, `hex` | `std`★ | — | [0.1.0](https://crates.io/crates/thin-rust-regex/0.1.0) | 258,050 |
+| `regex` | 0.1.1 | `error`, `hex` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-regex/0.1.1) | 264,203 |
 | `sha1` | 0.1.1 | `block` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-sha1/0.1.1) | 27,172 |
 | `sha2` | 0.1.2 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha2/0.1.2) | 52,273 |
 | `sha3` | 0.1.1 | `block` | — | — | [0.1.1](https://crates.io/crates/thin-rust-sha3/0.1.1) | 37,343 |
