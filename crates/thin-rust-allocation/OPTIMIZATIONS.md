@@ -21,6 +21,9 @@ growth. The cost of an operation is that of its allocations and copies. See the
 
 ## Opt-in
 
+- For strictly increasing keys, use `OrderedTable::from_sorted`. With an exact
+  size hint, one allocation holds every slot of a nonempty table. For arbitrary
+  keys, reserve additional entries with `OrderedTable::reserve`.
 - Reserve a known size once with `Memory::reserve`. A growth can copy the vector, and
   the account carries both layouts until it is complete.
 - Give `Memory::boxed_slice` a vector of exact capacity. A vector with spare capacity is
@@ -302,6 +305,32 @@ make bench CRATE=thin-rust-allocation
 RUSTFLAGS='--cfg thin_rust_allocation_base' make bench CRATE=thin-rust-allocation
 ```
 
+### Sorted tables
+
+The `sorted 1024` rows of the baseline use 1,024 consecutive `u64` keys
+starting at zero, each paired with its own value. Both builders reserve
+the same number of slots. A walk sums the values of an existing table.
+Times in microseconds show the median and 95 percent interval of 25 samples.
+The stack comparison used a separate traversal of the bulk table with
+128 local slot indices. The baseline retains the two public walks.
+
+| Operation | Median, µs | Interval, µs |
+| --- | ---: | ---: |
+| Reserve and insert each pair | 121.6 | 108.9 to 144.8 |
+| Build from sorted pairs | 11.46 | 10.92 to 11.81 |
+| Follow parent links after insertion | 8.044 | 7.411 to 8.150 |
+| Walk with a local stack | 3.645 | 3.576 to 3.663 |
+| Fold consecutive slots after bulk construction | 0.963 | 0.868 to 1.097 |
+
+The bulk table uses adjacent indices for predecessors and successors. It
+needs no link cache per slot. Inserting a new key or removing a key switches
+the table to parent links. Replacing a value preserves the consecutive walk.
+
+These rows use version 0.1.1 with its workspace lockfile, one thread on the
+machine above, Linux 7.3.8, Cargo 1.103.0-nightly (`27b02cce6`), the release
+benchmark profile and default target features. The machine also ran other
+work. The intervals describe this run only.
+
 ## Minimum memory
 
 `tests/allocations.rs` holds the number of allocations of every operation on both paths.
@@ -336,5 +365,5 @@ RUSTFLAGS='--cfg thin_rust_allocation_base' make bench CRATE=thin-rust-allocatio
   original.
 - A growing vector asks for all of its progress steps before it moves. A refused step
   leaves the original complete, and the move after the last step is not interrupted.
-- `OrderedTable` is slower than `BTreeMap` in every row above. It is for a table whose
+- `OrderedTable` is slower than `BTreeMap` in the direct comparisons above. It is for a table whose
   storage must be charged and refused.

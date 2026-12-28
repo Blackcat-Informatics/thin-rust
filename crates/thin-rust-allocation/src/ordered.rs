@@ -14,9 +14,44 @@
 )]
 
 use alloc::vec::Vec;
-use core::{cmp::Ordering, mem};
+use core::{cmp::Ordering, fmt, mem};
 
 use crate::{Admission, Memory, StorageError};
+
+/// A refusal while constructing an [`OrderedTable`] from increasing keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SortedError {
+    /// The key at this zero-based position is equal to or below its predecessor.
+    OutOfOrder {
+        /// Position of the first offending entry.
+        index: usize,
+    },
+    /// The storage or progress account refused the operation.
+    Storage(StorageError),
+}
+
+impl fmt::Display for SortedError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OutOfOrder { index } => write!(
+                f,
+                "key at index {index} does not follow its predecessor in strict order"
+            ),
+            Self::Storage(cause) => cause.fmt(f),
+        }
+    }
+}
+
+thin_rust_error::error_sources!(SortedError, Storage);
+thin_rust_error::variant_from!(SortedError { Storage(StorageError) });
+
+impl thin_rust_error::StructuredError for SortedError {
+    thin_rust_error::error_visit! {
+        OutOfOrder { index } => "ordered-key-out-of-order" { "index" => Unsigned(*index as u128) },
+        Storage(cause) => "ordered-storage" { "cause" => Cause(cause) },
+    }
+}
 
 #[derive(Clone)]
 struct Entry<K, V> {
@@ -127,6 +162,7 @@ impl<K, V> OrderedEntry<'_, K, V> {
                     table.root = Some(index);
                 }
                 table.len = len;
+                table.contiguous = false;
                 table.rebalance(parent);
                 (OrderedSlot(index), None)
             }
@@ -144,6 +180,8 @@ pub struct OrderedTable<K, V> {
     root: Option<usize>,
     free: Option<usize>,
     len: usize,
+    // Only a bulk load establishes that every slot is live and in key order.
+    contiguous: bool,
 }
 
 impl<K, V> Default for OrderedTable<K, V> {
@@ -153,6 +191,7 @@ impl<K, V> Default for OrderedTable<K, V> {
             root: None,
             free: None,
             len: 0,
+            contiguous: false,
         }
     }
 }
@@ -257,6 +296,13 @@ impl<K, V> OrderedTable<K, V> {
     }
 
     fn neighbor(&self, mut index: usize, forward: bool) -> Option<usize> {
+        if self.contiguous {
+            return if forward {
+                (index + 1 < self.len).then_some(index + 1)
+            } else {
+                index.checked_sub(1)
+            };
+        }
         let child = if forward {
             self.entry(index).right
         } else {
@@ -279,7 +325,7 @@ impl<K, V> OrderedTable<K, V> {
         None
     }
 
-    /// Walk key order using parent links, without a heap traversal stack.
+    /// Walk key order without a heap traversal stack.
     #[must_use]
     pub fn ordered(&self) -> OrderedIter<'_, K, V> {
         OrderedIter {
@@ -338,6 +384,7 @@ impl<K, V> OrderedTable<K, V> {
         // The table is empty before any destructor of a key or value can panic.
         self.root = None;
         self.free = None;
+        self.contiguous = false;
         self.len = 0;
         self.slots.clear();
     }
@@ -387,6 +434,7 @@ impl<K, V> OrderedTable<K, V> {
             root: self.root,
             free: self.free,
             len: self.len,
+            contiguous: self.contiguous,
         })
     }
 
@@ -487,6 +535,24 @@ impl<K, V> OrderedTable<K, V> {
 }
 
 impl<K, V> OrderedTable<K, V> {
+    /// Ensure room for `additional` new keys, including any reusable slots.
+    /// Use the same memory account for all reservations and for release.
+    /// A refusal preserves the associations and their locators.
+    ///
+    /// # Errors
+    /// Returns count or layout overflow, admission refusal or allocation failure.
+    pub fn reserve<S: Admission + ?Sized>(
+        &mut self,
+        additional: usize,
+        memory: &mut Memory<'_, S>,
+    ) -> Result<(), StorageError> {
+        let required = self
+            .len
+            .checked_add(additional)
+            .ok_or(StorageError::SizeOverflow)?;
+        memory.reserve(&mut self.slots, required)
+    }
+
     /// Reserve the actual next array layout without modifying any key/value.
     /// Consumers may reserve their parallel output destination before insertion.
     ///
@@ -676,6 +742,7 @@ impl<K, V> OrderedTable<K, V> {
             unreachable!("scope removal names a vacant slot");
         };
         self.free = Some(index);
+        self.contiguous = false;
         self.len -= 1;
         self.rebalance(rebalance);
         (entry.key, entry.value)
@@ -697,6 +764,72 @@ impl<K, V> OrderedTable<K, V> {
 }
 
 impl<K: Ord, V> OrderedTable<K, V> {
+    /// Build a balanced table in linear time from strictly increasing keys.
+    /// An exact size hint permits a single arena allocation. The table charges
+    /// its slots to `memory`. Keep separate accounts for any owned payloads.
+    /// Release the result through [`Self::release`] with the original account.
+    ///
+    /// # Errors
+    /// Returns [`SortedError::OutOfOrder`] for the first repeated or descending key,
+    /// or [`SortedError::Storage`] for a layout, allocation or account refusal.
+    /// The iterator and partial table are dropped on failure. Refunds follow
+    /// [`Memory::try_scope`].
+    pub fn from_sorted<S: Admission + ?Sized>(
+        pairs: impl IntoIterator<Item = (K, V)>,
+        memory: &mut Memory<'_, S>,
+    ) -> Result<Self, SortedError> {
+        memory.try_scope(|memory| {
+            let pairs = pairs.into_iter();
+            let mut table = Self::default();
+            table.reserve(pairs.size_hint().0, memory)?;
+            for (key, value) in pairs {
+                if table.len != 0 && table.entry(table.len - 1).key >= key {
+                    return Err(SortedError::OutOfOrder { index: table.len });
+                }
+                memory.push(
+                    &mut table.slots,
+                    Slot::Live(Entry {
+                        key,
+                        value,
+                        parent: None,
+                        left: None,
+                        right: None,
+                        height: 1,
+                    }),
+                )?;
+                table.len += 1;
+            }
+            table.root = table.link_sorted(0, table.len, None, memory)?;
+            table.contiguous = true;
+            Ok(table)
+        })
+    }
+
+    // Halving each range bounds the call depth by the number of bits in usize.
+    fn link_sorted<S: Admission + ?Sized>(
+        &mut self,
+        start: usize,
+        end: usize,
+        parent: Option<usize>,
+        memory: &mut Memory<'_, S>,
+    ) -> Result<Option<usize>, StorageError> {
+        if start == end {
+            return Ok(None);
+        }
+        if memory.admission().progress_enabled() {
+            memory.admission_mut().checkpoint(1)?;
+        }
+        let mid = start + (end - start) / 2;
+        let left = self.link_sorted(start, mid, Some(mid), memory)?;
+        let right = self.link_sorted(mid + 1, end, Some(mid), memory)?;
+        let entry = self.entry_mut(mid);
+        entry.parent = parent;
+        entry.left = left;
+        entry.right = right;
+        entry.height = (end - start).ilog2() as usize + 1;
+        Ok(Some(mid))
+    }
+
     /// Borrow the payload associated with an exactly ordered key.
     pub fn get(&self, key: &K) -> Option<&V> {
         self.get_by(|candidate| key.cmp(candidate))
@@ -814,6 +947,21 @@ impl<'a, K, V> Iterator for OrderedIter<'a, K, V> {
         let entry = self.table.entry(index);
         Some((&entry.key, &entry.value))
     }
+    fn fold<B, F: FnMut(B, Self::Item) -> B>(self, mut acc: B, mut f: F) -> B {
+        if self.table.contiguous {
+            let start = self.front.unwrap_or(0);
+            for index in start..start + self.remaining {
+                let entry = self.table.entry(index);
+                acc = f(acc, (&entry.key, &entry.value));
+            }
+        } else {
+            for pair in self {
+                acc = f(acc, pair);
+            }
+        }
+        acc
+    }
+
     fn size_hint(&self) -> (usize, Option<usize>) {
         (self.remaining, Some(self.remaining))
     }

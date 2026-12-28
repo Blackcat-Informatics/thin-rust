@@ -67,10 +67,26 @@ fn main() {
     ));
     assert_eq!(found.paths_iter("file").count(), 2);
 
+    let mut workspace = prepared.workspace();
+    for _ in 0..2 {
+        let Ok(view) = workspace.parse(&line, &meta) else {
+            unreachable!("the workspace accepts the same line")
+        };
+        assert_eq!(view.occurrences().len(), 5);
+        assert!(
+            view.occurrences()
+                .next()
+                .is_some_and(|key| key.value.as_deref() == Some(std::ffi::OsStr::new("a")))
+        );
+    }
     let line = tokens(&["--key", "a", "--order=sideways"]);
-    let Err(Outcome::Usage(refusal)) = prepared.parse_borrowed(&line, &meta) else {
+    let Err(Outcome::Usage(borrowed)) = prepared.parse_borrowed(&line, &meta) else {
         unreachable!("an undeclared order is refused")
     };
+    let Err(Outcome::Usage(refusal)) = workspace.parse(&line, &meta) else {
+        unreachable!("an undeclared order is refused")
+    };
+    assert_eq!(refusal.to_string(), borrowed.to_string());
     assert_eq!(refusal.index, Some(2));
     assert!(matches!(
         &refusal.kind,

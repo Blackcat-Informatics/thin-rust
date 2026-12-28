@@ -63,6 +63,15 @@ from a supplied empty value. Value iterators omit bare occurrences.
 A Windows option with an attached non-Unicode value returns an owned value
 with the same wide units. `help_into` appends root help to caller storage.
 
+A `PreparedSpec` can lend its declaration and index to a `ParseWorkspace`.
+Each successful workspace parse returns a `ParsedView` borrowing the workspace
+and the current argument list. Its occurrence iterator preserves bare values,
+native units, defaults and naming indices. The workspace owns attached
+non-Unicode values on Windows. It retains no borrow of an argument list
+between calls. A refusal leaves it ready for another parse. `clear` drops
+results and retains capacity at each command depth. `release` frees that
+capacity and leaves the workspace bound to the same declaration.
+
 ## Acceptance command
 
 Declare `parcel` version `1.0.0` with subcommand `pack`. Its options in

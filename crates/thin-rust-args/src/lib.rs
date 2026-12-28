@@ -28,6 +28,7 @@ mod spec;
 pub use error::{UsageError, UsageKind};
 pub use matches::{ArgError, Matches, Occurrence, ValueChoice, parse_number};
 pub use parse::{
-    BorrowedOccurrence, BorrowedParsed, Meta, Outcome, PreparedSpec, parse, parse_spec,
+    BorrowedOccurrence, BorrowedParsed, Meta, Outcome, ParseWorkspace, ParsedView, PreparedSpec,
+    parse, parse_spec,
 };
 pub use spec::{Arg, Check, Group, Kind, Node, Parsed, Spec, Subcommands, Variant};
