@@ -14,7 +14,7 @@ use thin_rust_error::{ErrorVisitor, StructuredError};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Error {
     /// The text is longer than `P_MAX` of the mode, or the associated data are
-    /// longer than its `A_MAX`.
+    /// longer than its `A_MAX`, or a combined buffer cannot hold the tag.
     Length,
     /// The tag does not belong to the key, the nonce, the associated data and the
     /// ciphertext.
@@ -24,7 +24,7 @@ pub enum Error {
 impl Display for Error {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Length => "the text or the associated data are longer than the mode allows",
+            Self::Length => "invalid text, associated data or tag space length",
             Self::Authentication => "the tag does not match the message",
         })
     }

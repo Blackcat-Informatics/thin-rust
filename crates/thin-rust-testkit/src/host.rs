@@ -45,6 +45,36 @@ pub(crate) const MESSAGE_SLOT: &str = "\u{0}thin-rust-testkit-message\u{0}";
 /// Where the elapsed seconds, to two decimals, go in an armed report.
 pub(crate) const ELAPSED_SLOT: &str = "\u{0}thin-rust-testkit-elapsed\u{0}";
 
+/// An empty name cannot address an OS environment variable. A host that
+/// answers this query with "sections-1" starts a fresh set of report rows.
+/// Older hosts get complete reports on each arm.
+pub(crate) fn start_sections() -> Option<Sections> {
+    if env_var("").as_deref() == Some("sections-1") {
+        Some(Sections)
+    } else {
+        None
+    }
+}
+
+/// End a suite on any return, including an output error. Restore an outer
+/// pending case if this suite ran inside one of its tests.
+pub(crate) struct Sections;
+
+impl Drop for Sections {
+    fn drop(&mut self) {
+        arm("", "\0end\0", 0.0);
+    }
+}
+
+/// In sections-1, an arm starting with either tag records a completed
+/// case. The failure tag is followed by its message, possibly empty.
+/// All other arms set the pending case. The host fills the two slots on
+/// abort in execution order for messages and UTF-8 order for names.
+pub(crate) const PASS: &str = "\0pass\0";
+pub(crate) const FAIL: &str = "\0fail\0";
+pub(crate) const SUCCESSES: &str = "\0successes\0";
+pub(crate) const FAILURES: &str = "\0failures\0";
+
 mod import {
     // SAFETY: each declaration has the parameters and the result that the
     // convention above gives the host function of that name, and the host
@@ -107,7 +137,7 @@ fn refuse(reason: &str) -> ! {
 /// The text that `fill` writes into the buffer it is given, or `None` where it
 /// answers [`ABSENT`]. `what` names the text in a refusal.
 fn receive(what: &str, mut fill: impl FnMut(&mut [u8]) -> u32) -> Option<String> {
-    let mut buffer = vec![0; FIRST_CAPACITY];
+    let mut buffer = [0; FIRST_CAPACITY];
     let length = fill(&mut buffer);
     if length == ABSENT {
         return None;
@@ -117,16 +147,16 @@ fn receive(what: &str, mut fill: impl FnMut(&mut [u8]) -> u32) -> Option<String>
             "the host gives {length} bytes for {what}, more than {MAX_TEXT}"
         ));
     }
-    if length > length_of(&buffer) {
-        buffer = vec![0; length as usize];
-        if fill(&mut buffer) != length {
+    let bytes = if length <= length_of(&buffer) {
+        buffer[..length as usize].to_vec()
+    } else {
+        let mut bytes = vec![0; length as usize];
+        if fill(&mut bytes) != length {
             refuse(&format!("the host changed the length of {what}"));
         }
-    }
-    buffer.truncate(length as usize);
-    // Many short arguments would otherwise hold a first buffer each.
-    buffer.shrink_to_fit();
-    match String::from_utf8(buffer) {
+        bytes
+    };
+    match String::from_utf8(bytes) {
         Ok(text) => Some(text),
         Err(_) => refuse(&format!("the host gives no UTF-8 for {what}")),
     }

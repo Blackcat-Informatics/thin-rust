@@ -448,7 +448,7 @@ fn a_returned_failure_is_reported_with_its_message() {
     let conclusion = harness::run(
         &arguments,
         vec![
-            Trial::test("returns_err", || Err(Failed::from("a returned failure"))),
+            Trial::static_test("returns_err", || Err(Failed::from("a returned failure"))),
             Trial::test("returns_ok", || Ok(())),
         ],
         &mut out,
@@ -479,8 +479,10 @@ fn duplicate_case_names_are_refused_and_distinct_names_run() {
     let error = harness::run(
         &Arguments::default(),
         vec![
+            Trial::static_test("same", || Ok(())),
+            Trial::test("earlier_alphabetically", || Ok(())),
             Trial::test("same", || Ok(())),
-            Trial::test("same", || Ok(())),
+            Trial::static_test("earlier_alphabetically", || Ok(())),
         ],
         &mut out,
     )

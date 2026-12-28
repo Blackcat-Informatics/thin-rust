@@ -4,7 +4,7 @@
 //! Running a property: cases, rejects, shrinking and the failure report.
 
 use std::any::Any;
-use std::cmp::Ordering;
+use std::cell::{Cell, Ref, RefCell};
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
 
@@ -304,6 +304,67 @@ pub struct Runner {
     config: Config,
     name: String,
     seed: u64,
+    retained_draw_bytes: usize,
+}
+
+/// A failed property or a run that did too little useful work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoverageError {
+    /// The property failed before reaching its required case count.
+    Property(Failure),
+    /// Fewer passing cases exercised the requested behavior than required.
+    Insufficient {
+        /// Required hits.
+        minimum: u32,
+        /// Passing cases that exercised the behavior.
+        hits: u32,
+        /// Total number of passing cases.
+        cases: u32,
+    },
+}
+
+impl fmt::Display for CoverageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Property(failure) => failure.fmt(f),
+            Self::Insufficient {
+                minimum,
+                hits,
+                cases,
+            } => write!(
+                f,
+                "only {hits} of {cases} cases exercised the behavior, expected at least {minimum}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CoverageError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Property(failure) => Some(failure),
+            Self::Insufficient { .. } => None,
+        }
+    }
+}
+
+// A borrowed case lives through one callback. The borrow ends on unwind as
+// well, so shrinking and replay can safely reuse the same storage.
+struct Buffered<'a, T, F> {
+    storage: &'a RefCell<T>,
+    fill: F,
+}
+
+impl<'a, T: fmt::Debug, F> Strategy for Buffered<'a, T, F>
+where
+    F: Fn(&mut Choices, &mut T) -> Result<(), Invalid>,
+{
+    type Value = Ref<'a, T>;
+
+    fn generate(&self, choices: &mut Choices) -> Result<Self::Value, Invalid> {
+        (self.fill)(choices, &mut self.storage.borrow_mut())?;
+        Ok(self.storage.borrow())
+    }
 }
 
 enum Outcome {
@@ -339,7 +400,92 @@ impl Runner {
             config,
             name: name.to_owned(),
             seed,
+            retained_draw_bytes: 64 * 1024,
         }
+    }
+
+    /// Keep at most `bytes` of draw storage between random cases (default
+    /// 64 KiB). A zero limit releases it after each case. This leaves input
+    /// storage, the draw count limit and the seeded stream unchanged.
+    #[must_use]
+    pub const fn with_retained_draw_bytes(mut self, bytes: usize) -> Self {
+        self.retained_draw_bytes = bytes;
+        self
+    }
+
+    /// Run a byte-vector strategy with one reusable buffer for the run.
+    /// Its cases and replay sequences match [`Self::run`] with the same strategy.
+    ///
+    /// # Errors
+    ///
+    /// The failures of [`Self::run`], including exhaustion of either budget.
+    pub fn run_bytes<S: Strategy<Value = u8>>(
+        &self,
+        strategy: &super::collection::VecStrategy<S>,
+        test: impl Fn(&[u8]) -> Result<(), TestCaseError>,
+    ) -> Result<RunSummary, Failure> {
+        let buffer = RefCell::new(Vec::new());
+        self.run(
+            &Buffered {
+                storage: &buffer,
+                fill: |c: &mut Choices, out: &mut Vec<u8>| strategy.fill(c, out),
+            },
+            |bytes| test(&bytes),
+        )
+    }
+
+    /// Run a [text strategy](super::text) with one reusable string for the run.
+    /// Its cases and replay sequences match [`Self::run`] with the same strategy.
+    ///
+    /// # Errors
+    ///
+    /// The failures of [`Self::run`], including exhaustion of either budget.
+    pub fn run_text(
+        &self,
+        strategy: &super::text::Text<'_>,
+        test: impl Fn(&str) -> Result<(), TestCaseError>,
+    ) -> Result<RunSummary, Failure> {
+        let buffer = RefCell::new(String::new());
+        self.run(
+            &Buffered {
+                storage: &buffer,
+                fill: |c: &mut Choices, out: &mut String| strategy.fill(c, out),
+            },
+            |text| test(&text),
+        )
+    }
+
+    /// Count passing cases returning `Ok(true)` as hits. Return the summary
+    /// and hit count once all cases pass and at least `minimum` hit.
+    ///
+    /// # Errors
+    ///
+    /// [`CoverageError::Property`] on any failure of [`Self::run`].
+    /// [`CoverageError::Insufficient`] when too few cases hit.
+    pub fn run_covered<S: Strategy + ?Sized>(
+        &self,
+        strategy: &S,
+        minimum: u32,
+        test: impl Fn(S::Value) -> Result<bool, TestCaseError>,
+    ) -> Result<(RunSummary, u32), CoverageError> {
+        let hits = Cell::new(0_u32);
+        let summary = self
+            .run(strategy, |value| {
+                if test(value)? {
+                    hits.set(hits.get().saturating_add(1));
+                }
+                Ok(())
+            })
+            .map_err(CoverageError::Property)?;
+        let hits = hits.get();
+        if hits < minimum {
+            return Err(CoverageError::Insufficient {
+                minimum,
+                hits,
+                cases: summary.cases,
+            });
+        }
+        Ok((summary, hits))
     }
 
     /// The seed the runner draws its cases from.
@@ -378,13 +524,23 @@ impl Runner {
                             rejects: self.config.max_rejects - rejects_left,
                         });
                     }
-                    choices.restart_random(stream.next_u64(), rejects_left);
+                    choices.restart_random(
+                        stream.next_u64(),
+                        rejects_left,
+                        self.retained_draw_bytes,
+                    );
                     continue;
                 }
                 Outcome::Fail(message) => {
                     #[cfg(target_arch = "wasm32")]
                     running::failed(&choices, &message);
-                    return Err(self.shrink(strategy, &test, choices.values(), message, passed));
+                    return Err(self.shrink(
+                        strategy,
+                        &test,
+                        choices.values().collect(),
+                        message,
+                        passed,
+                    ));
                 }
                 Outcome::Invalid(Invalid::RejectLimit) => choices
                     .take_reject_reason()
@@ -406,7 +562,11 @@ impl Runner {
                     reason,
                 });
             }
-            choices.restart_random(stream.next_u64(), rejects_left - 1);
+            choices.restart_random(
+                stream.next_u64(),
+                rejects_left - 1,
+                self.retained_draw_bytes,
+            );
         }
     }
 
@@ -426,12 +586,14 @@ impl Runner {
             strategy,
             test,
             best: values,
+            replay: Choices::replay_values(Vec::new()),
             message,
             budget: self.config.max_shrink_iters,
             shrinks: 0,
         };
         shrinker.run();
-        let mut replay = Choices::replay_values(shrinker.best.clone(), Choices::replay_budget());
+        let mut replay = shrinker.replay;
+        replay.edit_replay(&shrinker.best, |_| {});
         let minimal = match panic::catch_unwind(AssertUnwindSafe(|| strategy.generate(&mut replay)))
         {
             Ok(Ok(value)) => format!("{value:?}"),
@@ -505,38 +667,42 @@ mod running {
         name: String,
         seed: u64,
         stage: Stage,
+        input: Input,
     }
 
     enum Stage {
         /// The generator makes the input of the next case.
         Generating,
         /// The case runs on this input.
-        Testing(Input),
+        Testing,
         /// A case returned a failure, and the shrinking looks for a simpler
         /// input than this one, which fails with the message.
-        Shrinking(Input, String),
+        Shrinking(String),
     }
 
     /// The record of an input as far as a report prints it.
-    enum Input {
-        Bytes(Vec<u8>),
-        TooLong(usize),
+    #[derive(Default)]
+    struct Input {
+        bytes: Vec<u8>,
+        draws: usize,
     }
 
     impl Input {
-        fn of(choices: &Choices) -> Self {
-            if choices.len() > MOST_CHOICES {
-                Self::TooLong(choices.len())
-            } else {
-                Self::Bytes(choices.to_bytes())
+        fn record(&mut self, choices: &Choices) {
+            self.bytes.clear();
+            self.draws = choices.len();
+            if self.draws <= MOST_CHOICES {
+                choices.write_bytes(&mut self.bytes);
             }
         }
 
         fn describe(&self) -> String {
-            match self {
-                Self::Bytes(bytes) if bytes.is_empty() => "(empty)".to_owned(),
-                Self::Bytes(bytes) => thin_rust_hex::encode(bytes),
-                Self::TooLong(count) => format!("({count} choices, too many to print)"),
+            if self.draws > MOST_CHOICES {
+                format!("({} choices, too many to print)", self.draws)
+            } else if self.bytes.is_empty() {
+                "(empty)".to_owned()
+            } else {
+                thin_rust_hex::encode(&self.bytes)
             }
         }
     }
@@ -556,40 +722,45 @@ mod running {
                 name: name.to_owned(),
                 seed,
                 stage: Stage::Generating,
+                input: Input::default(),
             });
         });
         Leave
     }
 
-    fn update(stage: impl FnOnce(&Stage) -> Option<Stage>) {
+    fn update(set: impl FnOnce(&mut Property)) {
         RUNNING.with_borrow_mut(|running| {
-            if let Some(property) = running.last_mut()
-                && let Some(next) = stage(&property.stage)
-            {
-                property.stage = next;
+            if let Some(property) = running.last_mut() {
+                set(property);
             }
         });
     }
 
     /// A case begins. The failure that is being shrunk stays the one to report.
     pub(super) fn generating() {
-        update(|stage| match stage {
-            Stage::Testing(_) => Some(Stage::Generating),
-            Stage::Generating | Stage::Shrinking(..) => None,
+        update(|p| {
+            if matches!(p.stage, Stage::Testing) {
+                p.stage = Stage::Generating;
+            }
         });
     }
 
     /// The input of the case is made.
     pub(super) fn testing(choices: &Choices) {
-        update(|stage| match stage {
-            Stage::Generating | Stage::Testing(_) => Some(Stage::Testing(Input::of(choices))),
-            Stage::Shrinking(..) => None,
+        update(|p| {
+            if !matches!(p.stage, Stage::Shrinking(_)) {
+                p.input.record(choices);
+                p.stage = Stage::Testing;
+            }
         });
     }
 
     /// The input of `choices` is the simplest one so far that fails.
     pub(super) fn failed(choices: &Choices, message: &str) {
-        update(|_| Some(Stage::Shrinking(Input::of(choices), message.to_owned())));
+        update(|p| {
+            p.input.record(choices);
+            p.stage = Stage::Shrinking(message.to_owned());
+        });
     }
 
     /// The seed and the input of each property that a panic interrupts, the
@@ -597,20 +768,26 @@ mod running {
     pub(crate) fn interrupted() -> String {
         RUNNING.with_borrow(|running| {
             let mut text = String::new();
-            for Property { name, seed, stage } in running.iter().rev() {
+            for Property {
+                name,
+                seed,
+                stage,
+                input,
+            } in running.iter().rev()
+            {
                 let _ = match stage {
                     Stage::Generating => writeln!(
                         text,
                         "property `{name}` ended here: the generator of the next case panicked"
                     ),
-                    Stage::Testing(input) => writeln!(
+                    Stage::Testing => writeln!(
                         text,
                         "property `{name}` ended here, unshrunk: a panic ends a wasm32 run. \
                          prop_assert! returns the failure and is shrunk\n\
                          choice sequence (hex, for Choices::from_hex): {}",
                         input.describe()
                     ),
-                    Stage::Shrinking(input, message) => writeln!(
+                    Stage::Shrinking(message) => writeln!(
                         text,
                         "property `{name}` had failed before this panic: {message}\n\
                          the shrinking ended with this panic\n\
@@ -660,21 +837,12 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
     crate::harness::panic_message(payload).unwrap_or("a panic with a non-string payload")
 }
 
-/// Shortlex order: a shorter sequence is simpler; between equal lengths the
-/// lexicographically smaller one is.
-fn simpler(candidate: &[u64], best: &[u64]) -> bool {
-    match candidate.len().cmp(&best.len()) {
-        Ordering::Less => true,
-        Ordering::Greater => false,
-        Ordering::Equal => candidate < best,
-    }
-}
-
 /// Minimises a failing choice sequence by replaying edited copies of it.
 struct Shrinker<'a, S: ?Sized, F> {
     strategy: &'a S,
     test: &'a F,
     best: Vec<u64>,
+    replay: Choices,
     message: String,
     budget: u32,
     shrinks: u32,
@@ -685,38 +853,43 @@ where
     S: Strategy + ?Sized,
     F: Fn(S::Value) -> Result<(), TestCaseError>,
 {
-    /// Replay `candidate`; keep what it actually drew if that still fails and
-    /// is simpler than the best so far.
-    fn consider(&mut self, candidate: Vec<u64>) -> bool {
+    /// Compare the draws actually taken, first by length and then
+    /// lexicographically. A shorter sequence wins even with a larger first draw.
+    fn consider(&mut self, edit: impl FnOnce(&mut Vec<u64>)) -> bool {
         if self.budget == 0 {
             return false;
         }
         self.budget -= 1;
-        let mut choices = Choices::replay_values(candidate, Choices::replay_budget());
-        if let Outcome::Fail(message) = evaluate(self.strategy, self.test, &mut choices) {
-            let drawn = choices.values();
-            if simpler(&drawn, &self.best) {
-                #[cfg(target_arch = "wasm32")]
-                running::failed(&choices, &message);
-                self.best = drawn;
-                self.message = message;
-                self.shrinks += 1;
-                return true;
-            }
+        self.replay.edit_replay(&self.best, edit);
+        if let Outcome::Fail(message) = evaluate(self.strategy, self.test, &mut self.replay)
+            && self
+                .replay
+                .len()
+                .cmp(&self.best.len())
+                .then_with(|| self.replay.values().cmp(self.best.iter().copied()))
+                .is_lt()
+        {
+            #[cfg(target_arch = "wasm32")]
+            running::failed(&self.replay, &message);
+            self.best.clear();
+            self.best.extend(self.replay.values());
+            self.message = message;
+            self.shrinks += 1;
+            return true;
         }
         false
     }
 
     fn run(&mut self) {
         loop {
-            let before = self.best.clone();
+            let before = self.shrinks;
             self.delete_spans();
             self.lower_and_delete();
             self.zero_spans();
             self.minimise_each();
             self.redistribute();
             self.sort_adjacent();
-            if self.best == before || self.budget == 0 {
+            if self.shrinks == before || self.budget == 0 {
                 return;
             }
         }
@@ -728,9 +901,9 @@ where
             let mut start = self.best.len().saturating_sub(width);
             loop {
                 if start + width <= self.best.len() {
-                    let mut candidate = self.best.clone();
-                    candidate.drain(start..start + width);
-                    self.consider(candidate);
+                    self.consider(|candidate| {
+                        candidate.drain(start..start + width);
+                    });
                 }
                 if start == 0 || self.budget == 0 {
                     break;
@@ -750,10 +923,11 @@ where
         while index < self.best.len() && self.budget > 0 {
             if self.best[index] > 0 {
                 for later in index + 1..(index + 1 + REACH).min(self.best.len()) {
-                    let mut candidate = self.best.clone();
-                    candidate[index] -= 1;
-                    candidate.remove(later);
-                    if self.consider(candidate) || self.budget == 0 {
+                    if self.consider(|candidate| {
+                        candidate[index] -= 1;
+                        candidate.remove(later);
+                    }) || self.budget == 0
+                    {
                         break;
                     }
                 }
@@ -771,9 +945,7 @@ where
                     .iter()
                     .any(|&value| value != 0)
                 {
-                    let mut candidate = self.best.clone();
-                    candidate[start..start + width].fill(0);
-                    self.consider(candidate);
+                    self.consider(|candidate| candidate[start..start + width].fill(0));
                 }
                 start += 1;
             }
@@ -792,20 +964,15 @@ where
     }
 
     fn minimise(&mut self, index: usize) {
-        let with = |best: &[u64], value: u64| {
-            let mut candidate = best.to_vec();
-            candidate[index] = value;
-            candidate
-        };
         let current = self.best[index];
-        if current == 0 || self.consider(with(&self.best, 0)) {
+        if current == 0 || self.consider(|candidate| candidate[index] = 0) {
             return;
         }
         let mut low = 0u64;
         let mut high = current;
         while high - low > 1 && self.budget > 0 {
             let middle = low + (high - low) / 2;
-            if self.consider(with(&self.best, middle)) {
+            if self.consider(|candidate| candidate[index] = middle) {
                 if index >= self.best.len() {
                     return;
                 }
@@ -829,15 +996,15 @@ where
                 && self.best[index] > 0
                 && self.budget > 0
             {
-                let moved = |best: &[u64], amount: u64| {
-                    let mut candidate = best.to_vec();
-                    candidate[index] -= amount;
-                    candidate[later] = candidate[later].saturating_add(amount);
-                    candidate
-                };
                 // The whole value first, then halves of it down to one.
                 let mut amount = self.best[index];
-                while amount > 0 && self.budget > 0 && !self.consider(moved(&self.best, amount)) {
+                while amount > 0
+                    && self.budget > 0
+                    && !self.consider(|candidate| {
+                        candidate[index] -= amount;
+                        candidate[later] = candidate[later].saturating_add(amount);
+                    })
+                {
                     amount /= 2;
                 }
                 if later >= self.best.len() || index >= self.best.len() {
@@ -854,9 +1021,7 @@ where
         let mut index = 0;
         while index + 1 < self.best.len() && self.budget > 0 {
             if self.best[index] > self.best[index + 1] {
-                let mut candidate = self.best.clone();
-                candidate.swap(index, index + 1);
-                self.consider(candidate);
+                self.consider(|candidate| candidate.swap(index, index + 1));
             }
             index += 1;
         }

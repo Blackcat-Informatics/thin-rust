@@ -29,6 +29,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Find the first delimiter or member of a byte class | [`thin-rust-byte-search`](#thin-rust-byte-search) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
+| Validate one JSON document or compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
@@ -254,6 +255,27 @@ remaining cases illustrate other uses.
 buffer length to a diagnostic visitor.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-delimited/OPTIMIZATIONS.md)
+
+### `thin-rust-json`
+
+**What it is.** A JSON event reader and writer with bounded formatting
+and a comparison that gives the first differing JSON Pointer.
+
+**Why use it.** A report can keep array order, repeated names and exact
+number spellings. Choose ordered output for a stable rendering, sort
+object keys when order carries no meaning or keep the original bytes.
+
+**Where it came from.** The grammar follows RFC 8259. RFC 6901 defines
+the path notation. The parser, writer and comparison are original.
+
+**Alternative uses.** The portable example checks nested values from
+encoded bytes and a typed record. A caller can also inspect a stream of
+events, reject repeated keys or hide named fields before rendering.
+
+**Pairs with.** `thin-rust-testkit` compares JSON against an inline
+expectation or a file.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json/OPTIMIZATIONS.md)
 
 ### `thin-rust-hex`
 
@@ -849,9 +871,10 @@ preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
 
 ### `thin-rust-aes`
 
-**What it is.** Authenticated encryption with AES-256 in GCM by NIST SP 800-38D and
-in GCM-SIV by RFC 8452. It encrypts a buffer in place and returns the tag. An
-opening with a tag that does not match clears the buffer.
+**What it is.** AES-256 in GCM and GCM-SIV with either a detached tag or a tag
+in the last 16 bytes of the buffer. A failed opening clears the buffer.
+For protocols that require unpadded CBC, `Aes256Cbc` transforms whole blocks in
+place. The protocol supplies authentication and a fresh unpredictable IV.
 
 **Why use it.** Every target has a portable form without tables, so its time shows
 nothing of the key or the text. x86-64 and 64-bit Arm take the instructions of the
@@ -860,8 +883,8 @@ takes the ones that the build target states, and the portable form where it stat
 none. It needs only `core` and two crates of this family, allocates nothing and
 clears its keys. It makes no nonce and no key, so the host keeps the choice of both.
 
-**Where it came from.** Written for this project from FIPS 197, NIST SP 800-38D and
-RFC 8452.
+**Where it came from.** Written for this project from FIPS 197, NIST SP 800-38A,
+NIST SP 800-38D and RFC 8452.
 
 **Alternative uses.** The first two were compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
@@ -877,6 +900,8 @@ example. The others were not compiled or run for this guide.
   shows the difference of two texts and lets tags be forged.
 - Seal from several writers under one key that share no counter: `Aes256GcmSiv` shows
   only the equality of two messages if two of them draw the same nonce.
+- Exchange unpadded blocks under CTAP 2.1 PIN/UV protocol two. Reserve 16 bytes
+  for the IV and call `Aes256Cbc::encrypt_in_place` on the rest.
 - Authenticate without encrypting: seal an empty buffer with the message as
   associated data. The nonce rules stay the same.
 - Seal in a program without an allocator: every method works on the caller's buffer.
@@ -1020,6 +1045,12 @@ example. The others were not compiled or run for this guide.
 - Replace an implementation and prove that no answer changed: write the old
   answers with `vectors::Recorder`, delete the old code and check the new one
   with `CompactVectors::replay`.
+- Compare exact text or bytes with `assert_snapshot!` or
+  `assert_snapshot_bytes!`. Use the embedded form on WebAssembly.
+  Review runtime fixture changes with `cargo thin-snap`. Add
+  `thin-rust-json` for `assert_json_snapshot!`.
+- Exercise a parser on each generated case with `Runner::run_text` and
+  `prop::text::utf8`. Choose lengths in bytes.
 - Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
   records. Use `into_compact` for random access through a shared field
   table or `into_indexed` for a slice of records with separate vectors.

@@ -60,6 +60,26 @@ fn compound_fields_keep_their_code_and_their_own_fields() {
     let codes: Vec<&str> = entries.iter().map(|entry| entry.code).collect();
     assert_eq!(codes, ["point", "caller-refused"]);
     assert_eq!(unsigned(&entries[0], "x"), 2);
+
+    let view = capture.view();
+    assert!(matches!(
+        view.child("place").field("x"),
+        ErrorValue::Unsigned(1)
+    ));
+    let mut entries = view.records("entries");
+    let Some(first) = entries.next() else {
+        panic!("missing inline record")
+    };
+    assert!(matches!(first.events, std::borrow::Cow::Borrowed(_)));
+    assert!(matches!(first.field("x"), ErrorValue::Unsigned(2)));
+    let Some(last) = entries.next() else {
+        panic!("missing referenced record")
+    };
+    assert!(matches!(
+        last.field("limit"),
+        ErrorValue::Unsigned(u128::MAX)
+    ));
+    assert!(entries.next().is_none());
 }
 
 fn a_given_buffer_is_emptied_and_used() {

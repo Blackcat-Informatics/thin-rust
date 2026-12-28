@@ -116,12 +116,12 @@ fn deviation_median(values: &mut [f64], center: f64) -> f64 {
 
 /// Preserves sample order for resampling. Only the scratch copy is sorted
 /// and then overwritten with absolute deviations.
-pub(super) fn summarize(values: &[f64]) -> (f64, f64, Outliers) {
+pub(super) fn summarize(values: &[f64]) -> (f64, f64, Outliers, Vec<f64>) {
     let mut scratch = sorted(values);
     let median = quantile(&scratch, 0.5);
     let outliers = classify_sorted(&scratch);
     let mad = deviation_median(&mut scratch, median);
-    (median, mad, outliers)
+    (median, mad, outliers, scratch)
 }
 
 /// Tukey's fences over `values`, in any order.
@@ -196,12 +196,27 @@ pub fn bootstrap_median(samples: &[f64], resamples: usize, confidence: f64, seed
         "the bootstrap of no samples is undefined"
     );
     assert!(resamples > 0, "a bootstrap needs at least one resample");
+    median_interval(
+        samples,
+        resamples,
+        confidence,
+        seed,
+        &mut vec![0.0; samples.len()],
+    )
+}
+
+pub(super) fn median_interval(
+    samples: &[f64],
+    resamples: usize,
+    confidence: f64,
+    seed: u64,
+    buffer: &mut [f64],
+) -> Interval {
     let mut rng = Xoshiro256::from_seed(seed);
-    let mut buffer = vec![0.0; samples.len()];
     let statistics = (0..resamples)
         .map(|_| {
-            resample(samples, &mut buffer, &mut rng);
-            median_in_place(&mut buffer)
+            resample(samples, buffer, &mut rng);
+            median_in_place(buffer)
         })
         .collect();
     percentile_interval(statistics, confidence)

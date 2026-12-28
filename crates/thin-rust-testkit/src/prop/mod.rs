@@ -79,14 +79,15 @@ mod runner;
 pub mod sample;
 pub mod state_machine;
 mod strategy;
+pub mod text;
 
 pub use arbitrary::{AnyBool, AnyChar, AnyInt, Arbitrary, any};
 pub use choices::{Choices, HexError, Invalid};
 #[cfg(target_arch = "wasm32")]
 pub(crate) use runner::interrupted;
 pub use runner::{
-    CASES_VARIABLE, Config, FailedCase, Failure, RunSummary, Runner, SEED_VARIABLE, TestCaseError,
-    cases_from_env, parse_cases, parse_seed, replay, run_test, seed_for,
+    CASES_VARIABLE, Config, CoverageError, FailedCase, Failure, RunSummary, Runner, SEED_VARIABLE,
+    TestCaseError, cases_from_env, parse_cases, parse_seed, replay, run_test, seed_for,
 };
 pub use strategy::{BoxedStrategy, Filter, FilterMap, FlatMap, Just, Map, Strategy, Union};
 

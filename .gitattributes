@@ -2,3 +2,5 @@
 *.png binary
 # The exact bytes of a golden file, which include a carriage return.
 /crates/thin-rust-testkit/tests/golden/macro_probe.txt -text
+
+/crates/*/tests/snapshots/* -text whitespace=-trailing-space

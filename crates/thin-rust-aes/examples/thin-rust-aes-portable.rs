@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Seal and open a message in both modes, and see a changed one refused and cleared.
+//! Authenticate messages in both AEAD modes and exchange an unpadded CBC record.
 
 #![forbid(unsafe_code)]
 
-use thin_rust_aes::{Aes256Gcm, Aes256GcmSiv, Backend, Error};
+use thin_rust_aes::{Aes256Cbc, Aes256Gcm, Aes256GcmSiv, Backend, Error};
 
 const TEXT: [u8; 12] = *b"pay 5 to Ada";
 
@@ -43,5 +43,26 @@ fn main() -> Result<(), Error> {
         gcm.decrypt_in_place_detached(&nonce, order, &mut other, &tag)?;
         assert_eq!(other, TEXT);
     }
+    // CTAP 2.1 PIN/UV protocol 2 carries the IV before the unpadded
+    // ciphertext. A host supplies fresh random bytes and authenticates
+    // the fields required by its protocol separately.
+    let cbc = Aes256Cbc::new(&core::array::from_fn(|i| i.to_le_bytes()[0]));
+    let mut wire = [7; 48];
+    let Some((iv, text)) = wire.split_first_chunk_mut::<16>() else {
+        return Err(Error::Length);
+    };
+    *iv = 0x1011_1213_1415_1617_1819_1a1b_1c1d_1e1f_u128.to_be_bytes();
+    assert_eq!(cbc.encrypt_in_place(iv, text), Ok(()));
+    assert_eq!(
+        text[..16],
+        0x057c_187e_c833_d2dc_aa3d_7eea_8ab4_c591_u128.to_be_bytes()
+    );
+    assert_eq!(
+        text[16..],
+        0xd0d5_8e34_87e2_1fde_a99c_0e53_3cb8_d9eb_u128.to_be_bytes()
+    );
+    assert!(cbc.decrypt_in_place(iv, &mut text[1..]).is_err());
+    assert_eq!(cbc.decrypt_in_place(iv, text), Ok(()));
+    assert_eq!(text, [7; 32]);
     Ok(())
 }

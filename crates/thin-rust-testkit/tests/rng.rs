@@ -23,6 +23,16 @@ fn byte_streams_are_the_little_endian_words_truncated_to_the_length() {
     let first = splitmix64_next(&mut state).to_le_bytes();
     assert_eq!(splitmix64_bytes(5, 11), first[..5]);
     assert_eq!(xoshiro256_bytes(0, 7), []);
+    let mut scratch = [0; 11];
+    let mut stream = Xoshiro256::from_seed(7);
+    stream.fill_bytes(&mut []);
+    stream.fill_bytes(&mut scratch);
+    assert_eq!(scratch, words[..11]);
+    assert_eq!(stream.next_u64(), rng.next_u64(), "partial word consumed");
+    let mut stream = SplitMix64::new(11);
+    stream.fill_bytes(&mut scratch[..5]);
+    assert_eq!(scratch[..5], first[..5]);
+    assert_eq!(stream.next_u64(), splitmix64_next(&mut state));
 }
 
 fn below_reduces_the_splitmix64_stream_modulo_the_bound() {

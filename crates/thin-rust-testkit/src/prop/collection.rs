@@ -142,12 +142,29 @@ impl<S: Strategy> Strategy for VecStrategy<S> {
     type Value = Vec<S::Value>;
 
     fn generate(&self, choices: &mut Choices) -> Result<Self::Value, Invalid> {
-        let sizer = Sizer::start(choices, self.size);
         let mut out = Vec::new();
+        self.fill(choices, &mut out)?;
+        Ok(out)
+    }
+}
+
+impl<S: Strategy> VecStrategy<S> {
+    pub(super) fn fill(
+        &self,
+        choices: &mut Choices,
+        out: &mut Vec<S::Value>,
+    ) -> Result<(), Invalid> {
+        let sizer = Sizer::start(choices, self.size);
+        out.clear();
+        // The replay target is the maximum, even for an empty sequence.
+        if choices.is_random() {
+            let cap = (64 * 1024) / size_of::<S::Value>().max(1);
+            out.reserve(sizer.target.min(cap));
+        }
         while sizer.more(choices, out.len(), false)? {
             out.push(self.element.generate(choices)?);
         }
-        Ok(out)
+        Ok(())
     }
 }
 

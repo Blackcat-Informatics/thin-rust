@@ -74,24 +74,34 @@ impl Natural {
     }
 
     fn trim(mut self) -> Self {
+        self.trim_mut();
+        self
+    }
+    fn trim_mut(&mut self) {
         while self.limbs.last() == Some(&0) {
             self.limbs.pop();
         }
-        self
     }
 
     /// `self × factor`.
     #[must_use]
     pub fn mul_small(&self, factor: u32) -> Self {
-        let mut carry = 0_u64;
-        let mut limbs = Vec::with_capacity(self.limbs.len() + 1);
-        for &limb in &self.limbs {
-            let product = u64::from(limb) * u64::from(factor) + carry;
-            limbs.push((product & 0xFFFF_FFFF) as u32);
+        let mut product = self.clone();
+        product.mul_add_small(factor, 0);
+        product
+    }
+
+    fn mul_add_small(&mut self, factor: u32, add: u32) {
+        let mut carry = u64::from(add);
+        for limb in &mut self.limbs {
+            let product = u64::from(*limb) * u64::from(factor) + carry;
+            *limb = product as u32;
             carry = product >> 32;
         }
-        limbs.push(carry as u32);
-        Self { limbs }.trim()
+        if carry != 0 {
+            self.limbs.push(carry as u32);
+        }
+        self.trim_mut();
     }
 
     /// `self × 2^shift`.
@@ -123,7 +133,12 @@ impl Natural {
     /// `self × 10^exponent`.
     #[must_use]
     pub fn mul_pow10(&self, exponent: u32) -> Self {
-        (0..exponent).fold(self.clone(), |value, _| value.mul_small(10))
+        let mut product = self.clone();
+        for _ in 0..exponent / 9 {
+            product.mul_add_small(1_000_000_000, 0);
+        }
+        product.mul_add_small(10_u32.pow(exponent % 9), 0);
+        product
     }
 
     /// `self + other`.
@@ -150,18 +165,19 @@ impl Natural {
     #[must_use]
     pub fn sub(&self, other: &Self) -> Self {
         assert!(*self >= *other, "a natural difference is not negative");
-        let mut limbs = Vec::with_capacity(self.limbs.len());
-        let mut borrow = 0_i64;
-        for (index, &limb) in self.limbs.iter().enumerate() {
-            let mut difference =
-                i64::from(limb) - i64::from(other.limbs.get(index).copied().unwrap_or(0)) - borrow;
-            borrow = i64::from(difference < 0);
-            if difference < 0 {
-                difference += 1 << 32;
-            }
-            limbs.push(u32::try_from(difference).expect("a limb"));
+        let mut result = self.clone();
+        result.sub_assign(other);
+        result
+    }
+
+    fn sub_assign(&mut self, other: &Self) {
+        let mut borrow = false;
+        for (index, limb) in self.limbs.iter_mut().enumerate() {
+            (*limb, borrow) =
+                limb.borrowing_sub(other.limbs.get(index).copied().unwrap_or(0), borrow);
         }
-        Self { limbs }.trim()
+        debug_assert!(!borrow);
+        self.trim_mut();
     }
 
     /// `self × other`.
@@ -194,27 +210,26 @@ impl Natural {
     #[must_use]
     pub fn div_rem(&self, divisor: &Self) -> (Self, Self) {
         assert!(!divisor.is_zero(), "division by zero");
-        let mut quotient = Self::default();
-        let mut remainder = Self::default();
-        for bit in (0..self.bit_len()).rev() {
-            remainder = remainder.shl(1);
-            if self.bit(bit) {
-                remainder = remainder.add(&Self::from_u128(1));
-            }
-            quotient = quotient.shl(1);
-            if remainder >= *divisor {
-                remainder = remainder.sub(divisor);
-                quotient = quotient.add(&Self::from_u128(1));
+        if let [single] = divisor.limbs.as_slice() {
+            let (quotient, remainder) = self.div_small(*single);
+            return (quotient, Self::from_u128(u128::from(remainder)));
+        }
+        let mut quotient = Self {
+            limbs: vec![0; self.limbs.len()],
+        };
+        let mut remainder = Self {
+            limbs: Vec::with_capacity(self.limbs.len().min(divisor.limbs.len() + 1)),
+        };
+        for (i, limb) in self.limbs.iter().enumerate().rev() {
+            for bit in (0..32).rev() {
+                remainder.mul_add_small(2, (limb >> bit) & 1);
+                if remainder >= *divisor {
+                    remainder.sub_assign(divisor);
+                    quotient.limbs[i] |= 1 << bit;
+                }
             }
         }
-        (quotient, remainder)
-    }
-
-    fn bit(&self, index: u64) -> bool {
-        usize::try_from(index / 32)
-            .ok()
-            .and_then(|limb| self.limbs.get(limb))
-            .is_some_and(|limb| (limb >> (index % 32)) & 1 == 1)
+        (quotient.trim(), remainder)
     }
 
     /// The value, when it fits a `u128`.
@@ -348,13 +363,22 @@ impl Rational {
             return None;
         }
         let mut digits = Natural::default();
+        let mut group = 0;
+        let mut width = 0;
         for byte in whole.bytes().chain(fraction.bytes()) {
             if !byte.is_ascii_digit() {
                 return None;
             }
-            digits = digits
-                .mul_small(10)
-                .add(&Natural::from_u128(u128::from(byte - b'0')));
+            group = group * 10 + u32::from(byte - b'0');
+            width += 1;
+            if width == 9 {
+                digits.mul_add_small(1_000_000_000, group);
+                group = 0;
+                width = 0;
+            }
+        }
+        if width != 0 {
+            digits.mul_add_small(10_u32.pow(width), group);
         }
         let shift = exponent.checked_sub(i64::try_from(fraction.len()).ok()?)?;
         let power = u32::try_from(shift.unsigned_abs()).ok()?;

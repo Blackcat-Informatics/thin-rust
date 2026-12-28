@@ -10,9 +10,19 @@ for the modules.
 ## Resources
 
 Compare every two-part split with `check_splits`. Use short fixtures because
-replaying the whole input at each split costs quadratic time.
+replaying the whole input at each split costs quadratic time. Compare
+resident snapshots without allocation. Reuse input with `Runner::run_text`
+and `run_bytes`.
 
 ## Automatic
+
+- Matching resident snapshots compare bytes directly. File checks stream
+  into a comparator. Differences use three context lines and an 8 KiB
+  diagnostic budget by default. The line diff searches up to 48 edits
+  before showing a local excerpt. Binary output uses hexadecimal windows.
+- Serial cases share an output buffer. Success names survive only with
+  `--show-output`. Sorted unique names need no index for validation.
+  `Trial::static_test` takes a borrowed name and a function pointer.
 
 - `harness` runs cases on as many threads as the machine offers. A program with
   one case, or with one that a filter leaves, starts none.
@@ -31,6 +41,13 @@ replaying the whole input at each split costs quadratic time.
   same samples give the same interval.
 
 ## Opt-in
+
+- Choose `check_splits_at` or `check_chunks` for large fixtures.
+  Keep exhaustive checks on small fixtures.
+- Use `with_retained_draw_bytes` to keep a larger replay buffer across
+  cases. A high limit trades live capacity for fewer resizes.
+- Supply capacity once to `Estimates::write_json_into` or
+  `CountReport::write_json_into`. Both append the encoded record.
 
 - Build the tests with the release profile. Generated input and exact
   arithmetic gain most from it.
@@ -138,6 +155,30 @@ The samples are all 7.0. `Estimates::from_samples` takes ownership of the
 existing vector, with two iterations per sample, no throughput and seed 17.
 The dumps use bytes of value 42. These counts give no timing estimate.
 
+### Workloads in 0.1.3
+
+Run the single-thread counter separately from timing. Add `-- --counts`
+on Linux with access to perf instruction events. Set `THIN_TESTKIT_SIZE`
+to change the byte bound, record count and number of cases in the
+corresponding rows. Decimal and estimate inputs are fixed.
+
+```sh
+cargo bench --locked -p thin-rust-testkit --bench thin-rust-testkit-counts
+```
+
+On the machine and compiler above, a release build with default target
+features and one thread gives these current-thread counts. Calls include
+resizes. Preparation precedes each window. Dropping an input allocated
+before a window can give a negative change in retained bytes.
+
+| Workload | Calls | Requested bytes |
+| --- | ---: | ---: |
+| Resident comparison of 4,096 bytes | 0 | 0 |
+| Verify and scan 4,096 two-field rows | 1 | 128 |
+| Write estimates of 100 samples into reserved space | 0 | 0 |
+| Parse and round `12345.678901` | 13 | 164 |
+| Borrow 256 byte vectors with lengths below 4,096 and seed 1, retaining up to 128 KiB of draws | 14 | 271,728 |
+
 ## Trade-offs
 
 - Verification scans the complete file before exposing a record. Lazy
@@ -155,5 +196,9 @@ The dumps use bytes of value 42. These counts give no timing estimate.
   in the middle of a range.
 - A panic ends a run on WebAssembly at the first failing case. Run the native
   suite first, which reports every failure.
+- The Node host keeps previous failures and requested success names for a
+  WebAssembly panic. A host without the optional report protocol receives
+  the complete pending report per case. Large failure lists and `--show-output`
+  can require quadratic work on such a host.
 - Cases on several threads share the processor. Measure with `bench`, not with
   the elapsed time of a suite.

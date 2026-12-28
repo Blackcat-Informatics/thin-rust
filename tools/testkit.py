@@ -103,6 +103,15 @@ HOLDS = "the module holds"
 # Arguments, change of the host, exit status, text that the output has and text it
 # lacks.
 LIMITS = (
+    # A host without incremental reporting still gets the entire pending report.
+    (
+        '["--show-output", "--quiet", "--color=never"]',
+        "host.imports.thin_rust_testkit_host.envVar = () => 0xffffffff;",
+        101,
+        ["..F\nsuccesses:\n\nsuccesses:\n    alpha_passes\n    beta_passes\n",
+         "the planted failure", tally("FAILED", 2, 1, 0)],
+        ["gamma_passes"],
+    ),
     ("[]", COUNTS % 2, 101, [tally("FAILED", 2, 1, 0)], [HOLDS]),
     ("[]", COUNTS % (2**20 + 1), 101, ["the host counts 1048577 arguments"], ["running ", HOLDS]),
     ("[]", COUNTS % (2**32 - 1), 101, ["the host counts 4294967295 arguments"], ["running ", HOLDS]),
@@ -114,6 +123,19 @@ LIMITS = (
 
 # Fixture, arguments, exit status, text that the output has and text it lacks.
 OBSERVATIONS = (
+    (
+        f"{CRATE}-harness-serial-fixture",
+        ["--show-output", "--color=never"],
+        101,
+        [
+            "successes:\n    alpha_passes\n",
+            "---- earlier_error stdout ----\nfirst message\n---- delta_panics stdout ----",
+            "the planted serial failure",
+            "failures:\n    delta_panics\n    earlier_error\n",
+            tally("FAILED", 1, 2, 0),
+        ],
+        ["ignored case ran", "inner_pass"],
+    ),
     (
         HARNESS,
         [],
@@ -128,6 +150,18 @@ OBSERVATIONS = (
             tally("FAILED", 2, 1, 0),
         ],
         ["gamma_passes ... ok"],
+    ),
+    (
+        HARNESS,
+        ["--show-output", "--quiet", "--color=never"],
+        101,
+        [
+            "..F\nsuccesses:\n\nsuccesses:\n    alpha_passes\n    beta_passes\n",
+            "---- delta_panics stdout ----\n",
+            "the planted failure",
+            tally("FAILED", 2, 1, 0),
+        ],
+        ["gamma_passes"],
     ),
     (
         HARNESS,

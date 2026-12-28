@@ -112,6 +112,14 @@ fn a_root_that_is_a_file_is_an_error_and_a_directory_root_is_accepted() {
     );
     let inner = TempDir::new_in(holder.path()).expect("a directory root is accepted");
     assert!(inner.path().starts_with(holder.path()));
+    let case = holder.child_dir().expect("isolated child");
+    let file = holder.child_file().expect("isolated file");
+    assert_eq!(case.path().parent(), Some(holder.path()));
+    assert_eq!(file.path().parent(), Some(holder.path()));
+    let path = case.path().to_owned();
+    drop(case);
+    assert!(!path.exists());
+    assert!(file.path().is_file());
 }
 
 #[test]

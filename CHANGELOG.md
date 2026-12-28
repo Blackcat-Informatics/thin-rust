@@ -5,6 +5,17 @@
 
 ## Unreleased
 
+- `thin-rust-testkit` 0.1.3 adds exact snapshots and the native
+  `cargo thin-snap` review command. It reuses generated inputs and replay
+  storage, reduces runner and oracle allocations and adds borrowed fixture,
+  process output and diagnostic views.
+- `thin-rust-json` 0.1.0 validates and formats JSON events and wire bytes.
+  It preserves duplicate keys and number spellings by default.
+
+- `thin-rust-aes` 0.1.1 adds unpadded AES-256-CBC for protocols with their
+  own authentication, in-place trailing tags for GCM and GCM-SIV, and
+  single-message GCM with a fresh key. All operations use caller storage.
+
 - `thin-rust-zstd` 0.1.0 reads bounded Zstandard streams, trains dictionaries
   and writes deterministic frames on native targets and WebAssembly.
 - `thin-rust-deflate` 0.1.5 adds cost-aware raw compression, parallel gzip
