@@ -194,10 +194,25 @@ class UnsafePolicy(unittest.TestCase):
             ("in a // SAFETY: comment", "unsafe impl Send for A {}\n"),
             ("in a // SAFETY: comment", "/// # Safety\n/// Checked.\nunsafe impl Send for A {}\n"),
             ("implementations only", "// SAFETY: checked.\nunsafe trait A {}\n"),
-            ("implementations only", '// SAFETY: checked.\nunsafe extern "C" {}\n'),
         ):
             with self.subTest(kernel=kernel), self.assertRaisesRegex(SystemExit, reason):
                 self.accelerated(kernel=kernel)
+
+    def test_a_declared_kernel_may_hold_proved_declarations_of_platform_functions(self):
+        block = 'unsafe extern "C" {\n    fn getpid() -> i32;\n}\n'
+        self.accelerated(kernel=f"// SAFETY: the signature is the documented one.\n{block}")
+        for reason, kernel in (
+            ("in a // SAFETY: comment", block),
+            ("implementations only", '// SAFETY: a.\nunsafe extern "C" fn f() {}\n'),
+            (
+                "state the contract of the unsafe function",
+                f"// SAFETY: a.\n{block}".replace("    fn", "    // SAFETY: b.\n    unsafe fn"),
+            ),
+        ):
+            with self.subTest(kernel=kernel), self.assertRaisesRegex(SystemExit, reason):
+                self.accelerated(kernel=kernel)
+        with self.assertRaisesRegex(SystemExit, "belongs in kernel.rs"):
+            self.accelerated(safe=f"// SAFETY: a.\n{block}")
 
     def test_unsafe_code_outside_the_rule_fails(self):
         proof = "    // SAFETY: the caller has checked it,\n    // twice.\n"

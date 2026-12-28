@@ -1,0 +1,25 @@
+{
+  "crate": "thin-rust-delimited",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "The field grammar in src/read.rs and src/write.rs comes from token and append in crates/isotrip-columnar/src/delimited.rs of Isotrip (https://github.com/Blackcat-Informatics/isotrip) at revision 79a7dffcd3e100f328057aa15587f5b85f3fd714, SHA-256 5fa5b44bf0dba6886441324ead787192a481ca1893be49a8cd9acea64ee7e05e. Blackcat Informatics Inc. holds the copyright and offers the source under MIT OR Apache-2.0 OR MulanPSL-2.0. The line interface in src/lines.rs adapts the separator-inclusive ranges, leading mark check and four line forms of crates/isotrip-octets/src/operation/framing.rs in the same repository at cccd3898a19893e6712eeff025f43a61979a6724, SHA-256 3f2d4daaaa6a266c59ae281389ad379bf09f8fa8639685ffe9af0fe9b89acd2c. The iterator also reports the ending slice. All three source files keep the notice and license choice. The field scan, quote decision and doubling use caller buffers, bounds and stream positions. Typed cell interpretation and date rendering stay in Isotrip. The rest of the library, tests, example, benchmark, manifest and documents are original. The documents are available under CC-BY-4.0.",
+  "review": "Each donor file carries the first-party copyright notice and the three code licenses. Its history through the named revision has one author. The notices, license inventory, provenance records and source show no outside implementation, port or data table for either file. RFC 4180 section 2 defines the base grammar. The library adds selectable ASCII controls, UTF-8, null spelling, line ending policy, treatment of a leading mark, per-field quoting, byte ranges, width checks, cancellation and typed errors. PurRDF supplies an external comparison through its public CSV interface only. No source or test body comes from that comparison.",
+  "files": {
+    "Cargo.toml.orig": "0458dbbd647330790d46e1505458b4ce4ca207899eea6705562694de0d119d92",
+    "OPTIMIZATIONS.md": "59e0f50360c15f7fd7e7310cb266c0ed4eff549e94e97247f0b2b27fa1bc801c",
+    "README.md": "41468830cb15bde2ecf788a21483f84f47e46753ae4fd3b5567a7f27b3e78397",
+    "benches/thin-rust-delimited-baseline.rs": "4cfea054da81ca5244bbe9620a91663944fb48773fff1fe79d796d50b910d84c",
+    "examples/thin-rust-delimited-portable.rs": "8be97fcfdd6f3b2f9f043da54a54896da603264fbe9f8a60c6e978a817b90776",
+    "src/lib.rs": "715733f5c41e773e24eef9d46cf8d7245756d6b6a7b7a16025d8093839f0ecb3",
+    "src/lines.rs": "19893df3278af6b943bde3599201c4f054ffe615d2ea033f90626abf7e6f901f",
+    "src/read.rs": "357065c7568ac8a9c15f2cea9800c9bb9bc1b93f95f7b8b63690c8e3a58ce498",
+    "src/write.rs": "1e4438dfae29e3976451013b6ccd2cfe8c7c0687c9debdc6b33e90cbe396aefd",
+    "tests/allocations.rs": "0cf792cee8b63047fab24c361684a589fb746a39483457964ae625ed937ec958",
+    "tests/contract.rs": "5651b189ea5a5a3d6ce96fc394750f44551f69180c8a7e0fb27e9a0aa0ee00a0"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
+    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e"
+  }
+}

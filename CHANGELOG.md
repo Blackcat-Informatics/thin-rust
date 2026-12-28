@@ -9,6 +9,12 @@
   table, shared owners and shared buffers to an account before each allocation, and
   refuse them with a typed error at the limit of the caller. One kernel module makes
   boxes and shared owners in one allocation, beside a safe base path.
+- `thin-rust-stack` 0.1.0 — Measure the stack that a thread has left, refuse a deep
+  recursion before it overflows, run a closure on a stack of a stated size, and bound
+  a recursion by a count of levels.
+- `thin-rust-delimited` 0.1.0 reads and writes bounded CSV and TSV in caller
+  buffers and splits plain lines. It reports the original byte ranges, quoting
+  and record endings needed to reproduce the input.
 - `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
   expressions, where one search takes time linear in the text, and read the resolved
   syntax tree of a pattern.

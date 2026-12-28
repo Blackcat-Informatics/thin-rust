@@ -27,6 +27,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Hold a computation under a memory limit and get an error at the limit | [`thin-rust-allocation`](#thin-rust-allocation) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
+| Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
@@ -45,6 +46,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
 | Encrypt a buffer in place and refuse it if anyone changed it | [`thin-rust-aes`](#thin-rust-aes) |
 | Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
+| Refuse input that nests too deeply before the stack overflows | [`thin-rust-stack`](#thin-rust-stack) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -192,6 +194,37 @@ portable example. The others were not compiled or run for this guide.
 refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-args/OPTIMIZATIONS.md)
+
+### `thin-rust-delimited`
+
+**What it is.** A reader and writer of delimited UTF-8 records and a
+separate iterator over plain lines. The caller supplies the buffers,
+grammar and limits.
+
+**Why use it.** A bare empty field and two enclosing quotes can mean
+different things in a table. Each field gives its original spelling,
+byte range, decoded value and following separator. The writer can
+reproduce those choices and refuse an ambiguous spelling.
+
+**Where it came from.** The field scanner and quoting rules come from
+`isotrip-columnar`. The line ranges, mark check and line classification
+come from `isotrip-octets`. Typed values and recovery decisions stay in
+Isotrip.
+
+**Alternative uses.** The portable example runs the first case. The
+remaining cases illustrate other uses.
+
+- Replay a CSV or TSV file with mixed line endings and an unterminated
+  last record in a fixed buffer.
+- Mark the span of an invalid value in an editor with `Field::range`.
+- Check a log for a common record width without keeping its records.
+- Build a line index with `lines`, retaining the byte order mark and CR.
+- Size an outgoing record one field at a time with `Writer::prepare`.
+
+**Pairs with.** `thin-rust-error` exposes the byte offset and the required
+buffer length to a diagnostic visitor.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-delimited/OPTIMIZATIONS.md)
 
 ### `thin-rust-hex`
 
@@ -837,6 +870,46 @@ example. The others were not compiled or run for this guide.
 `thin-rust-args`, whose values often hold a pattern.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-regex/OPTIMIZATIONS.md)
+
+### `thin-rust-stack`
+
+**What it is.** A measure of the stack that the running thread has left, and a typed
+refusal for a recursion that would use its last part. It also runs a closure on a stack
+of a stated size.
+
+**Why use it.** A limit on nesting guesses at the stack: the same depth fits one thread and
+overflows another. This crate measures it, and a check costs a few instructions. The
+caller gets an error it can report in place of an aborted process or a trapped instance. A
+count of levels bounds a recursion on a system where the crate cannot read the stack, and
+in WebAssembly, whose engine keeps the calls on a stack that no program can measure.
+
+**Where it came from.** PurRDF's `purrdf-stack`, which guards the recursions of that
+workspace. The budget counted in levels is written for this crate.
+
+**Alternative uses.** The first was compiled and run as the crate's portable example. The
+others were not compiled or run for this guide.
+
+- Visit a tree with a function that cannot return an error: `walk` around it and
+  `walk_is_low` in each level. The caller drops what the visitor wrote when the scope
+  refuses.
+- Find how much stack a function needs: run it in `on_stack` with smaller and smaller
+  sizes until its checks refuse. The caller adds a check to each level, because two
+  checks may be at most `MARGIN_BYTES` of stack apart.
+- Give one deep pass of a small worker thread its own large stack with
+  `on_stack_scoped`, which lets the closure borrow from the worker.
+- Choose between a recursive and an iterative form of an algorithm at run time from
+  `remaining`. The caller supplies both forms.
+- Schedule coroutines on stacks of their own, so that every check measures the right
+  stack. The host installs `Context::on_floor` with `replace_context` once, when a
+  coroutine starts. When it switches away it keeps the context that `replace_context`
+  returns, and it puts that context back when the coroutine resumes. The kept context
+  holds the open walks, reserves and levels of the coroutine. A new context in its place
+  loses them, and a walk that must refuse no longer does.
+
+**Pairs with.** `thin-rust-error`, which reads the fields of a refusal, and
+`thin-rust-args`, whose values may set the size for `on_stack`.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-stack/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 

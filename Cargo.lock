@@ -67,6 +67,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-delimited"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+]
+
+[[package]]
 name = "thin-rust-ed25519"
 version = "0.1.1"
 dependencies = [
@@ -179,6 +187,15 @@ dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
  "thin-rust-hex",
+]
+
+[[package]]
+name = "thin-rust-stack"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-testkit",
 ]
 
 [[package]]

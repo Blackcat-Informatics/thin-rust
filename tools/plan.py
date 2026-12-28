@@ -24,6 +24,7 @@ GATES = {
     "msrv": "rust",
     "arm": "arm",
     "windows": "windows",
+    "macos": "macos",
     "documents": "documents",
 }
 
@@ -38,7 +39,8 @@ DOCUMENTS = re.compile(
 WORKFLOW = ".github/workflows/rust.yml"
 # These files change what every platform builds or runs.
 EVERYWHERE = {WORKFLOW, "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"}
-WINDOWS = re.compile(r"\bcfg\w*!?\s*\([^];{]*\bwindows\b")
+# A condition that names the platform, the word of its group.
+PLATFORM = r"\bcfg\w*!?\s*\([^];{]*\b%s\b"
 
 
 def arm_crates(root):
@@ -50,16 +52,17 @@ def arm_crates(root):
     return crates
 
 
-def windows_crates(root):
-    """Return the folder names of the crates with code of their own for Windows."""
+def platform_crates(root, name):
+    """Return the folder names of the crates with code of their own for a platform."""
+    condition = re.compile(PLATFORM % name)
     return {
         path.relative_to(root).parts[1]
         for path in (root / "crates").rglob("*.rs")
-        if WINDOWS.search(path.read_text(encoding="utf-8"))
+        if condition.search(path.read_text(encoding="utf-8"))
     }
 
 
-def plan(paths, arm, windows, every_platform):
+def plan(paths, arm, windows, macos, every_platform):
     """Return whether each group of paths is touched.
 
     A path that is no known document counts as Rust. Where every platform is
@@ -74,6 +77,7 @@ def plan(paths, arm, windows, every_platform):
         "documents": bool(paths) and not code,
         "arm": whole or bool(crates & arm),
         "windows": whole or bool(crates & windows),
+        "macos": whole or bool(crates & macos),
     }
 
 
@@ -115,10 +119,11 @@ def main():
     if event in ("pull_request", "push"):
         paths = changed(event, os.environ["BEFORE"])
         root = Path.cwd()
-        groups = plan(paths, arm_crates(root), windows_crates(root), event == "push")
+        windows, macos = (platform_crates(root, name) for name in ("windows", "macos"))
+        groups = plan(paths, arm_crates(root), windows, macos, event == "push")
     else:
         # A release checks its commit in full, whatever changed last.
-        groups = plan([WORKFLOW], set(), set(), True)
+        groups = plan([WORKFLOW], set(), set(), set(), True)
     for name, due in groups.items():
         print(f"{name}={'true' if due else 'false'}")
     print(groups, file=sys.stderr)
