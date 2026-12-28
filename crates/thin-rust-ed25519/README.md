@@ -130,13 +130,25 @@ named as well. The refusals implement `StructuredError` of `thin-rust-error`.
   address depends on a secret. The compiled code has not been examined for that
   property, and the compiler does not promise it.
 - Verification handles public data, and its time varies.
-- Dropping a `SigningKey` overwrites its secrets, as a best effort. The compiler
-  and copies in registers or on the stack are outside the control of the crate.
+- Dropping a `SigningKey` overwrites its secrets. Key expansion, signing and
+  `x25519` overwrite the stack that their steps used before they return. Both
+  are best effort in safe Rust, since the compiler does not promise to keep the
+  stores.
+- The overwrite is tested on x86-64, on 32-bit x86 and in WebAssembly. It has
+  not been run on 64-bit Arm or any other target, where the steps can use more
+  stack than an operation overwrites.
+- On the tested targets, what can remain is the copy that moving a `SigningKey` leaves behind, the
+  caller's own copies of a seed or a shared secret, and values in processor
+  registers. Make a key where it stays and pass it by reference. A build with
+  neither optimization nor debug assertions uses more stack than an operation
+  overwrites.
 - `Debug` of a `SigningKey` shows the public key alone. There is no `Clone`.
 
 ## Cost
 
-No operation allocates. The multiples of the base point take 30 KiB of
+No operation allocates. In a build with debug assertions, key expansion, signing
+and `x25519` overwrite 48 KiB of stack, so a thread that calls them needs a stack
+of at least 56 KiB. The multiples of the base point take 30 KiB of
 constants, or 37.5 KiB on a 32-bit target and WebAssembly. No environment
 variable is read. [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
 

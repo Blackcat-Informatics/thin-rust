@@ -67,11 +67,26 @@
 //! the compiled code has not been examined for it. The length of a message is
 //! not secret. Verification handles public data, and its time varies.
 //!
-//! A [`SigningKey`] overwrites its secrets on drop, and the scalars and digits
-//! of an operation are overwritten when it ends. The stores go through
-//! `core::hint::black_box` and a compiler fence, but Rust does not promise that
-//! they are kept. Digests, points and copies that the compiler makes in
-//! registers and on the stack are not overwritten.
+//! A [`SigningKey`] overwrites its secrets on drop. [`SigningKey::from_bytes`],
+//! [`SigningKey::sign`], [`SigningKey::sign_parts`] and [`x25519()`] overwrite the
+//! stack that their steps used before they return. The result alone stays,
+//! where the caller receives it.
+//!
+//! This is best effort in safe Rust. The stores go through
+//! `core::hint::black_box`, and Rust does not promise that they are kept. An
+//! operation overwrites 6 KiB of stack, and 48 KiB in a build with debug
+//! assertions, whose steps use more. This is tested on x86-64, on 32-bit x86 and
+//! in WebAssembly. It has not been run on 64-bit Arm or any other target, where
+//! the steps can use more stack than that. On the tested targets these can
+//! remain:
+//!
+//! * the copy that moving a [`SigningKey`] can leave behind. Make the key where
+//!   it stays, and pass it by reference;
+//! * the caller's own copies of a seed or a scalar, of the bytes that
+//!   [`SigningKey::to_bytes`] returns and of a secret from [`x25519()`];
+//! * values in processor registers;
+//! * parts of the steps in a build with neither optimization nor debug
+//!   assertions, which uses more stack than an operation overwrites.
 //!
 //! # Targets
 //!
@@ -89,6 +104,7 @@ extern crate std;
 #[cfg(test)]
 use thin_rust_alloc_probe as _;
 
+mod cover;
 mod error;
 mod field;
 mod key;

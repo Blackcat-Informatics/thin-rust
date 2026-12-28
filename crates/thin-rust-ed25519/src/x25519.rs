@@ -5,6 +5,7 @@
 
 use core::hint::black_box;
 
+use crate::cover::covered;
 use crate::field::{Element, bytes, words};
 use crate::key::clamped;
 use crate::multiply;
@@ -42,6 +43,11 @@ const BASE_U: [u64; 4] = [9, 0, 0, 0];
 /// ```
 #[must_use]
 pub fn x25519(scalar: &[u8; 32], coordinate: &[u8; 32]) -> [u8; 32] {
+    covered(|| multiple(scalar, coordinate))
+}
+
+#[inline(never)]
+fn multiple(scalar: &[u8; 32], coordinate: &[u8; 32]) -> [u8; 32] {
     let scalar = clamped(scalar);
     let mut u = words(coordinate);
     u[3] &= u64::MAX >> 1;
