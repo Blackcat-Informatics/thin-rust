@@ -7,6 +7,18 @@
 
 - Overwrite the working stack after each operation on a secret in
   `thin-rust-ed25519` 0.1.2.
+- `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in
+  parts, and derive a key from a password with PBKDF2-HMAC-SHA-256. The crate is
+  written from FIPS 198-1 and RFC 8018. Each call overwrites its working state and
+  the stack that it used. This is best effort, and the documentation names what can
+  remain.
+- `thin-rust-allocation` 0.1.0 — Charge vectors, strings, boxes, heaps, an ordered
+  table, shared owners and shared buffers to an account before each allocation, and
+  refuse them with a typed error at the limit of the caller. One kernel module makes
+  boxes and shared owners in one allocation, beside a safe base path.
+- `thin-rust-stack` 0.1.0 — Measure the stack that a thread has left, refuse a deep
+  recursion before it overflows, run a closure on a stack of a stated size, and bound
+  a recursion by a count of levels.
 - `thin-rust-delimited` 0.1.0 reads and writes bounded CSV and TSV in caller
   buffers and splits plain lines. It reports the original byte ranges, quoting
   and record endings needed to reproduce the input.

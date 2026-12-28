@@ -20,8 +20,9 @@ bodies, with its reason. It is the right answer for inherent one-line methods
 on unrelated types in independent crates, where a shared crate would add a
 dependency for one line. It also covers a body that only composes inherent
 methods of its own type, on unrelated types, where one home would need a
-public trait that no caller uses for dispatch. A body that does more has one
-home.
+public trait that no caller uses for dispatch. It covers the shared and the
+exclusive accessor of one private field, `&self` and `&mut self`, which one
+safe function cannot express. A body that does more has one home.
 
 `make census` also compares the workspace with each donor listed in
 `census-donors.toml`. A donor table is named after the donor's checkout
@@ -58,8 +59,8 @@ feature set of each sealed package as the consumer enables it. A crate
 without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
 `thin-rust-blake3`, `thin-rust-sha1`, `thin-rust-sha2`, `thin-rust-crc32`,
 `thin-rust-deflate`, `thin-rust-fixed-hash`, `thin-rust-frame`,
-`thin-rust-ed25519`, `thin-rust-aes` and `thin-rust-regex` have the default
-feature `std`. A consumer that builds without
+`thin-rust-ed25519`, `thin-rust-aes`, `thin-rust-hmac`, `thin-rust-regex` and
+`thin-rust-allocation` have the default feature `std`. A consumer that builds without
 the standard library states an empty set for them.
 
 ```sh
@@ -85,7 +86,10 @@ cargo raf-census check \
   --registry-features thin-rust-multiset= \
   --registry-features thin-rust-ed25519=default,std \
   --registry-features thin-rust-aes=default,std \
+  --registry-features thin-rust-hmac=default,std \
   --registry-features thin-rust-regex=default,std \
+  --registry-features thin-rust-allocation=default,std \
+  --registry-features thin-rust-stack= \
   --registry-features thin-rust-testkit=
 ```
 
@@ -96,7 +100,7 @@ it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
 
 Deny the packages that do the same job in `deny.toml`. The table lists
 the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
-`thin-rust-frame` and `thin-rust-multiset`.
+`thin-rust-frame`, `thin-rust-multiset` and `thin-rust-allocation`.
 `thin-rust-testkit` and its packages concern development dependencies alone.
 
 | thin-rust crate | Denied packages |
@@ -118,7 +122,9 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-fixed-hash` | `ahash`, `foldhash`, `fxhash`, `rustc-hash`, `wyhash` |
 | `thin-rust-ed25519` | `curve25519-dalek`, `ed25519`, `ed25519-compact`, `ed25519-dalek`, `ed25519-zebra`, `x25519-dalek` |
 | `thin-rust-aes` | `aes`, `aes-gcm`, `aes-gcm-siv`, `aes-soft`, `aesni`, `ghash`, `polyval` |
+| `thin-rust-hmac` | `fastpbkdf2`, `hmac`, `hmac-sha256`, `pbkdf2` |
 | `thin-rust-regex` | `fancy-regex`, `onig`, `pcre2`, `regex`, `regex-automata`, `regex-lite`, `regex-syntax` |
+| `thin-rust-stack` | `psm`, `recursive`, `stacker` |
 | `thin-rust-testkit` | `criterion`, `divan`, `expect-test`, `goldenfile`, `insta`, `libtest-mimic`, `proptest`, `quickcheck`, `tempfile`, `wasm-bindgen-test` |
 
 ### Ban local alternatives

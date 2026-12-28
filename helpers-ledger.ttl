@@ -1,9 +1,10 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/2e54cfbd6f70790a306f515772bc65d8c4ef6aab7a659f8f09881d343c47fd67>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/ef7e38b7771ce0b9eeac9051b7e9dd5ead43ce0e96dcb73f456400fec3218294>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/2> .
+<> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/3> .
 <> <https://blackcatinformatics.ca/raf/report/1#normalForm> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#reportForm> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#root> "." .
@@ -28,3 +29,10 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/2e54cfbd6f7079
 <#distinct/2> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_crc32::kernel::x86_64::operands" .
 <#distinct/2> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_fixed_hash::kernel::hardware::x86_64::join" .
 <#distinct/2> <https://blackcatinformatics.ca/raf/report/1#reason> "One intrinsic that loads two words into a vector register, inside the private x86-64 kernel of each of two independent crates. It must stand inline in a function compiled for the instructions of its own kernel, and a shared home would be a public item of a processor type for that one line." .
+<#distinct/3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Distinct> .
+<#distinct/3> <https://blackcatinformatics.ca/raf/report/1#anchor> <urn:raf:code:thin_rust_allocation::ordered::OrderedTable::entry> .
+<#distinct/3> <https://blackcatinformatics.ca/raf/report/1#criterion> "borrow" .
+<#distinct/3> <https://blackcatinformatics.ca/raf/report/1#kind> "body" .
+<#distinct/3> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_allocation::ordered::OrderedTable::entry" .
+<#distinct/3> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_allocation::ordered::OrderedTable::entry_mut" .
+<#distinct/3> <https://blackcatinformatics.ca/raf/report/1#reason> "The shared and the exclusive borrow of one private slot. A function returns one kind of borrow, so the two accessors cannot be one safe function." .
