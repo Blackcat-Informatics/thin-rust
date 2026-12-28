@@ -305,3 +305,39 @@ fn the_other_operations_allocate_nothing() {
     });
     assert_eq!(taken.allocations, 0);
 }
+
+#[test]
+fn reused_zlib_buffers_rollback_bad_frames_without_growing() {
+    use thin_rust_deflate::{ZlibDecoder, zlib};
+    let data = lines(12_000);
+    let mut encoder = Deflater::try_new(Level::DEFAULT).expect("space for the encoder");
+    let mut decoder = ZlibDecoder::default();
+    let mut packed = Vec::with_capacity(zlib::compress_bound(data.len()).expect("small record"));
+    let mut out = Vec::with_capacity(data.len() + 1);
+    out.push(42);
+    let limit = data.len() as u64;
+    let frame = zlib::compress(&data, Level::DEFAULT);
+    decoder
+        .decompress_into(&frame, &mut out, limit)
+        .expect("warm tables");
+    out.truncate(1);
+    let taken = cost(|| {
+        for corrupt in [true, false] {
+            packed.clear();
+            zlib::append_stream(&mut encoder, &data, &mut packed).expect("independent stream");
+            assert_eq!(packed, frame);
+            if corrupt {
+                let last = packed.len() - 1;
+                packed[last] ^= 1;
+                assert!(decoder.decompress_into(&packed, &mut out, limit).is_err());
+                assert_eq!(out, [42]);
+            } else {
+                decoder
+                    .decompress_into(&packed, &mut out, limit)
+                    .expect("recover after checksum failure");
+                assert_eq!(&out[1..], data);
+            }
+        }
+    });
+    assert_eq!(taken, Measurement::default());
+}

@@ -6,6 +6,10 @@
 //! | Operation | Items |
 //! |---|---|
 //! | compress a slice | [`zlib::compress`], [`gzip::compress`], [`deflate::compress`] |
+//! | compare cost-aware parsing with level 9 | [`deflate::compress_dense`] |
+//! | encode one member in chunks | [`gzip::ChunkEncoder`] |
+//! | validate and seek | [`gzip::GzipIndex`] |
+//! | reuse zlib buffers | [`zlib::append_stream`], [`ZlibDecoder`] |
 //! | compress in parts | [`Deflater`], `GzipWriter` |
 //! | reuse an encoder | [`Deflater::restart`], [`gzip::append_member`] |
 //! | reserve before encoding | [`Deflater::try_new`], [`gzip::try_reserve`], [`deflate::try_reserve`] |
@@ -48,7 +52,7 @@
 //!
 //! # Encoding
 //!
-//! The output depends only on the input bytes, the level and the places of
+//! For the standard levels, output depends on the input, level and places of
 //! explicit flushes. It is the same on every processor and target, however the
 //! input is split over calls. The gzip header carries no time, no name and no
 //! operating system (`MTIME` 0, `XFL` 0, `OS` 255). A later minor version may
@@ -59,8 +63,9 @@
 //!
 //! The crate links `core` and `alloc`. The default feature `std` adds
 //! `GzipReader` and `GzipWriter` over [`std::io`](https://doc.rust-lang.org/std/io/)
-//! and the conversion of an [`Error`] into `std::io::Error`. It changes no
-//! other item and no result. No environment variable is read.
+//! and the conversion of an [`Error`] into `std::io::Error`. Native builds with
+//! `std` also offer parallel chunk encoding and indexed reads with an explicit
+//! thread budget. No environment variable is read.
 //!
 //! # Cost
 //!
@@ -71,7 +76,7 @@
 //! A whole slice at level zero allocates only its result. For streaming
 //! output the caller supplies a buffer and can drain it after each call.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![no_std]
 
 extern crate alloc;
@@ -108,6 +113,11 @@ mod huffman;
     reason = "a mask keeps each value within the width of its field"
 )]
 pub mod inflate;
+#[cfg_attr(
+    all(target_arch = "x86_64", target_endian = "little"),
+    expect(unsafe_code, reason = "guarded BMI2 symbol decoding")
+)]
+mod kernel;
 mod prefix;
 #[cfg(feature = "std")]
 #[expect(
@@ -129,6 +139,7 @@ pub use inflate::{FeedError, Inflater, Progress, Status};
 pub use prefix::common_prefix_len;
 #[cfg(feature = "std")]
 pub use stream::{GzipReader, GzipWriter};
+pub use zlib::ZlibDecoder;
 
 /// Compiles the examples of the README as documentation tests.
 #[cfg(all(doctest, feature = "std"))]

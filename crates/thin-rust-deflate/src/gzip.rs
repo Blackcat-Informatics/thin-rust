@@ -15,6 +15,11 @@
 //! The encoder writes one member with `FLG` 0, `MTIME` 0, `XFL` 0 and `OS` 255
 //! (unknown), so its bytes carry no time and no host.
 
+mod chunks;
+mod index;
+pub use chunks::ChunkEncoder;
+pub use index::GzipIndex;
+
 use core::fmt;
 
 use alloc::collections::TryReserveError;
@@ -193,6 +198,7 @@ pub struct MemberProgress {
 /// assert_eq!((out.as_slice(), decoder.members()), (b"next file".as_slice(), 1));
 /// # Ok::<(), Error>(())
 /// ```
+#[derive(Clone)]
 pub struct GzipDecoder {
     stage: Stage,
     flags: u8,
@@ -942,6 +948,31 @@ fn write_member(deflater: &mut Deflater, data: &[u8], out: &mut Vec<u8>) {
     deflater.finish_with(data, out);
     out.extend_from_slice(&Crc32::checksum(data).to_le_bytes());
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+}
+
+#[cfg(all(feature = "std", not(target_family = "wasm")))]
+fn run_workers<T: Send>(
+    mut jobs: impl Iterator<Item = T>,
+    work: impl Fn(T) -> std::io::Result<()> + Sync,
+) -> std::io::Result<()> {
+    let Some(first) = jobs.next() else {
+        return Ok(());
+    };
+    let work = &work;
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for job in jobs {
+            handles.push(std::thread::Builder::new().spawn_scoped(scope, move || work(job))?);
+        }
+        let mut result = work(first);
+        for handle in handles {
+            let status = handle
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            result = result.and(status);
+        }
+        result
+    })
 }
 
 #[cfg(test)]

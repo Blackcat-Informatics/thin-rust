@@ -509,8 +509,10 @@ stream in parts. For PNG, `zlib::compress` packs the filtered rows into one
 stream and `zlib::decompress_with_limit` checks the joined IDAT payloads
 under an output limit.
 
-**Why use it.** It contains no unsafe code, needs no outside package and
-holds a fixed amount of memory for a stream of any length. A limit stops data
+**Why use it.** Streaming uses bounded working memory and no outside
+package. For repeated reads, `gzip::GzipIndex` validates a file once and
+supports seeks across members. `gzip::ChunkEncoder` splits work across
+threads with the same compressed bytes for every worker count. A limit stops data
 that expands without end, a refusal names its offset, and the encoder gives
 the same bytes on every machine. `GzipDecoder::try_feed_member_with`
 lends the decoded data to a parser and can resume after a sink refusal.

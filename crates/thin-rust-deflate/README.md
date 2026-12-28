@@ -11,11 +11,12 @@ on every machine.
 
 The dependencies are `thin-rust-crc32` and `thin-rust-error`. The crate
 builds for `wasm32-unknown-unknown`, and without its default feature for
-targets that have `core` and `alloc` only. It contains no unsafe code.
+targets that have `core` and `alloc` only. The only unsafe operation
+selects the BMI2 decoder loop after checking processor support on x86-64.
 
 ```toml
 [dependencies]
-thin-rust-deflate = "0.1.4"
+thin-rust-deflate = "0.1.5"
 ```
 
 ## Example
@@ -241,16 +242,61 @@ flushes. They return `None` if the bound exceeds `usize`. Each `try_reserve`
 reserves additional room after existing bytes. It reports a capacity or
 allocation failure as `TryReserveError`.
 
+## Choosing a parser and reusing buffers
+
+For raw data that will be read often, `deflate::compress_dense` tries a
+second parse and keeps the smaller complete stream. It costs more time and
+memory than level 9. It can use three-byte matches and choose a shorter
+match when that makes the remaining bytes cheaper. Its estimate uses
+fixed Huffman prices. Dynamic code costs depend on the entire block.
+
+For separate zlib records, keep a `Deflater` and call `zlib::append_stream`
+with a destination that has `zlib::compress_bound` bytes of spare capacity.
+Reuse a `ZlibDecoder::default()` with `decompress_into`. On refusal the
+destination retains its original contents.
+
+## Chunk encoding and indexed reads
+
+`gzip::ChunkEncoder` produces one member. Each chunk uses up to 32 KiB of
+preceding input as history. Keep the chunk size fixed for repeatable bytes.
+The ordinary gzip bound excludes explicit flushes and does not apply here.
+
+`gzip::GzipIndex` accepts existing gzip files, including concatenated
+members. Construction checks the entire file once under an output limit.
+It borrows the input and saves decoder state at intervals of at least
+128 KiB. Reads use uncompressed offsets. Increase the spacing to reduce
+memory at the cost of decoding farther for each seek.
+
+```rust
+use core::num::NonZeroUsize;
+use thin_rust_deflate::{Level, gzip};
+
+let spacing = NonZeroUsize::new(256 * 1024).unwrap();
+let mut encoder = gzip::ChunkEncoder::new(Level::FASTEST, spacing);
+let mut file = Vec::new();
+encoder.compress_into(b"alpha beta gamma", &mut file);
+let index = gzip::GzipIndex::new(&file, 1024, spacing)?;
+let mut word = [0; 4];
+assert_eq!(index.read_at(6, &mut word)?, 4);
+assert_eq!(&word, b"beta");
+# Ok::<(), thin_rust_deflate::Error>(())
+```
+
+On native targets with `std`, use `compress_parallel_into` or
+`read_parallel_at` with a final `NonZeroUsize` thread budget that includes
+the caller. The encoder keeps compressed output and an encoder per worker.
+Indexed reads split at checkpoints. A short read may need just one worker.
+
 ## The `std` feature
 
 | Form | Dependency line | Holds |
 | --- | --- | --- |
-| Default | `thin-rust-deflate = "0.1.2"` | Everything |
-| `core` and `alloc` | `thin-rust-deflate = { version = "0.1.2", default-features = false }` | Everything but the items below |
+| Default | `thin-rust-deflate = "0.1.5"` | Everything |
+| `core` and `alloc` | `thin-rust-deflate = { version = "0.1.5", default-features = false }` | Everything but the items below |
 
 The feature adds `GzipReader`, `GzipWriter` and the conversion to
-`std::io::Error`. With it, the checksum asks the processor which instructions
-it has. It changes no result. The crate reads no environment variable.
+`std::io::Error`. It also enables the native parallel methods and runtime
+processor checks for checksums and inflation. It changes no result. The crate reads no environment variable.
 
 ## Cost
 

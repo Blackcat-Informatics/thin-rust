@@ -10,7 +10,7 @@ the items.
 ## Resources
 
 Bound expansion and reuse the decoder window. Pass borrowed output to a
-fallible sink. Resume after a refusal at the reported input position.
+fallible sink. Use a gzip index for seeks and a chunk encoder for parallel writes.
 
 ## Automatic
 
@@ -73,6 +73,85 @@ fallible sink. Resume after a refusal at the reported input position.
   `thin-rust-crc32` needs in the build target.
 
 ## Maximum throughput
+
+### Literal runs, checksums and x86-64 inflation
+
+The encoder looks for runs without an earlier four-byte key. It updates
+the hash chains in order and stops before a possible match, a long chain
+or a block decision. Reuse advances the position beyond the old history
+and clears the hash heads only near wraparound. Adler-32 adds eight
+independent columns of bytes, or sixteen in an AVX2 build. The weighted
+sum counts complete rows before adding the within-row contributions.
+
+With `std` on x86-64, the decoder checks BMI2 at runtime. Without `std`
+it uses the build target. The only unsafe call enters the same symbol loop
+compiled for BMI2 after the check. The portable loop handles other processors
+and WebAssembly. Neither loop requires aligned buffers.
+
+Times are median microseconds with quartiles for 256 KiB from the
+`thin-rust-deflate-baseline` input generator. Each row measures the whole
+slice operation, including result allocation. The middle column of times
+uses the portable build of 0.1.5 without its default feature. The other
+two use `std`. For raw inflation, the input is the raw stream from 0.1.4
+at level 6.
+
+| Operation and input | 0.1.4 | 0.1.5 portable | 0.1.5 with dispatch |
+| --- | --- | --- | --- |
+| Raw encode, level 1, noise | 6388 (6360 to 6414) | 4560 (4527 to 4572) | 4543 (4523 to 4570) |
+| Raw encode, level 6, noise | 5615 (4654 to 5701) | 4173 (3938 to 4218) | 4222 (4091 to 4273) |
+| Raw encode, level 6, lines | 858 (848 to 870) | 859 (833 to 863) | 867 (859 to 875) |
+| Zlib encode, level 0, noise | 82.3 (80.6 to 85.2) | 25.2 (24.8 to 25.4) | 24.6 (24.5 to 25.3) |
+| Inflate words | 210 (206 to 213) | 200 (197 to 202) | 182 (179 to 185) |
+| Inflate lines | 150 (149 to 151) | 146 (145 to 147) | 133 (132 to 134) |
+| Inflate noise | 10.1 (10.0 to 10.3) | 10.2 (10.1 to 10.3) | 10.1 (10.0 to 10.3) |
+
+BMI2 reduces time for coded blocks on this processor. Stored blocks
+bypass the symbol loop. The comparison rotates the three builds in one
+process on one core for 21 batches after three warmups. A batch holds
+16 calls for inflation and zlib and one for raw compression. All three
+results agree. With one reused encoder and destination, appending the
+53 bytes of `small repeated buffer data small repeated buffer data` with
+`gzip::append_member` at level 6 takes 1.78 microseconds (1.77 to 1.81)
+against 2.60 (2.54 to 2.64) in 0.1.4, over 15 alternating pairs of
+500 calls after two warmups.
+
+### Dense streams and parallel gzip
+
+`deflate::compress_dense` compares complete streams. On the first 64 KiB
+of the 4 MiB inputs below the level 9 and dense lengths in bytes are
+9412 and 9099 for words, 5492 and 4021 for lines and 65548 and 65546
+for noise. Budget a second pass and up to 4096 candidates per position.
+The fixed prices bound the search objective to each span.
+
+The table gives median milliseconds with quartiles for 4 MiB in 0.1.5.
+Compression uses a reused `gzip::ChunkEncoder` at level 1. The index
+covers a gzip file from 0.1.4 at level 6. The time for a full indexed
+read excludes initial validation. Chunk size and minimum checkpoint
+spacing are 256 KiB. Each pair alternates which call runs first. The
+15 pairs follow two warmups. The thread budget includes the caller.
+Both encodings agree and reads reproduce the source.
+
+| Operation | One thread | Four threads |
+| --- | --- | --- |
+| Compress words | 20.9 (20.3 to 22.5) | 16.6 (12.4 to 22.2) |
+| Compress lines | 5.35 (5.03 to 6.07) | 3.30 (3.10 to 4.49) |
+| Read words | 2.93 (2.81 to 3.03) | 1.92 (1.14 to 3.30) |
+| Read lines | 1.95 (1.84 to 2.04) | 1.41 (1.19 to 1.65) |
+| Read noise | 0.26 (0.25 to 0.26) | 0.34 (0.27 to 0.45) |
+
+Stored noise takes longer with four threads. Prefer sequential decoding
+for a single pass and for small reads. Each checkpoint holds up to
+32 KiB of history plus the decoder state and code tables. Each active
+read needs a decoder. A chunk encoder keeps one output buffer and one
+encoder per worker used so far.
+
+Both comparisons use a Ryzen AI Max+ 395 with 93 GiB of memory on Linux
+7.3.8, rustc 1.103.0-nightly (`47a8f579a`) and Cargo 1.103.0-nightly
+(`27b02cce6`). The caller and libraries build directly with `rustc
+--edition=2024 -C opt-level=3` for the default `x86_64-unknown-linux-gnu`
+target. The two package versions use the same dependency sources from
+the workspace lockfile at `e2a62e7`. The decoder comparison changes the
+deflate feature alone. Wall times include contention on a shared host.
 
 ### Stored output and reuse
 
@@ -222,8 +301,7 @@ These are the lengths in bytes of the gzip form of 1 MiB.
 
 The donor is PurRDF's `purrdf-deflate` at revision
 `ab0828acfe6772b35b4b2999c49739ce26f8eefe`. It copies matches, compares
-prefixes and hashes positions with vector and pointer kernels. This crate has
-no unsafe code. Compared with those kernels on x86-64 it takes less time in
+prefixes and hashes positions with vector and pointer kernels. The measured portable build uses safe Rust. Compared with those kernels on x86-64 it takes less time in
 every row of the table but `noise`, when it decodes. There both copy stored
 bytes and take the same time, except for 4 KiB in the build with fat LTO. There
 this crate takes 3 to 4 percent more in two runs, at most 5 ns.
