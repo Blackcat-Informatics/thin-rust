@@ -1,0 +1,35 @@
+{
+  "crate": "thin-rust-zstd",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Original Blackcat Informatics® Inc. Rust, tests, examples, benchmark and documentation. The frame and dictionary contracts are RFC 8878 (https://www.rfc-editor.org/rfc/rfc8878) with verified errata 6441, 6442 and 7297 and RFC 9659 (https://www.rfc-editor.org/rfc/rfc9659) for HTTP. These IETF specifications supply format facts and numeric distributions. No reference program or external test body is included. Section 3.1.1.3.2 of RFC 8878 defines the sequence constants and section 4 defines the entropy coding rules. The non-normative research citations in OPTIMIZATIONS.md cover frequency normalization (arXiv:2605.00579v2), model and state costs (arXiv:2106.06438, arXiv:2201.02514v4, arXiv:0902.0271 and arXiv:1311.2540), symbol arrangements (doi:10.3390/e25040672 and doi:10.1109/ITW62417.2025.11240525), match cost (doi:10.1137/17M1121457), Huffman decoding (doi:10.1109/DCC66757.2026.00029), interleaved entropy coding (arXiv:1402.3392v1) and dictionary coverage (doi:10.1145/2872427.2883042). Only mathematical objectives and published research findings inform these independent experiments. No text, code, figures or data from the papers are distributed.",
+  "review": "The independent rewrite uses the public wire contract and original cases. Blackcat Informatics® Inc. offers the code under all three workspace licenses and the documentation under CC-BY-4.0. The reference bytes in tests/wire.rs are the output of the Zstandard CLI 1.6.0 with -cq -5 on the original log records constructed there. Only the encoded records ship under the same three code terms. The portable example fixes the output of the original stable encoder. The command line codec and PurRDF run as separate interoperability checks. No source, patches or test bodies from those codecs enter the crate. The CPU loads are confined to src/kernel.rs and checked against portable Rust.",
+  "files": {
+    "Cargo.toml.orig": "8aff3fa92ba1c024059df2f7edbc83aef208b735f699bd48f8dda2204677d76b",
+    "OPTIMIZATIONS.md": "e130142384e06d03c05984b19ca94782f74260883b7dacf97147e67794f8ecff",
+    "README.md": "ddb2436ca1b42802d3db44cd1d3370f777950bc2116b591c1d279c8f14fa6cc7",
+    "benches/thin-rust-zstd-baseline.rs": "ea6106e5d81cfe617e08fc3ab1a60254bc26c13eca91cd5ef0c731030fe62ddc",
+    "examples/thin-rust-zstd-portable.rs": "034710cda0c673fec3b2dab430f822b0b535467e7c0eeff06b4c69f920959507",
+    "raf.ttl": "67bdff9fa29edeaca852c80b63b77dc50b6c30968bc30e5b7f02c1ffdd8fa107",
+    "src/block.rs": "62ce4e3b49f86a5101ab182e5b99d1aa2dd467eb1f1c823be0dd45a98a8a517b",
+    "src/decode.rs": "d5476fa9929a8eee58f990f34c794690be6e48c9d936d6971c9f5c4de371abf4",
+    "src/dictionary.rs": "58374b15d4265e99b44fd95e6a3e899be696b9606138eb76347681af9c8fd336",
+    "src/encode.rs": "348df899fc99ff4639e5715b8016375dc7b57db9b23706913be7584f9b724b4f",
+    "src/entropy.rs": "baf75146edddf9a124bbc1546caea10f62740b4e5e0bd8b8f9a4eaa860cbfdcf",
+    "src/frame.rs": "70d91d7788aed43648f02d460d60b33b674d4ed7214117b061e3488b532f7ece",
+    "src/io.rs": "d07defb66a2c79126f48e362a9a884e3868ee50f4ac1bc1f462c3ec542b2f4bb",
+    "src/kernel.rs": "d513c52c9ceaf448be45cbab36bebcd45ba73bfd35c76ef61e8a3ea28eaba034",
+    "src/lib.rs": "1e3ae100d4867f642a822a4f230eed8c949480d87d1f1f6ca77e56c816aa478f",
+    "src/pack.rs": "377f0c0cff23e67c2194cb6d4d7326f514d6bcc709b2e2340ffe84e4f8d00afb",
+    "src/pack/select.rs": "da4bccad4c7535c1b3bc6e6b95c72e6e216b511a5ead3cd27a4932bb82fafcd6",
+    "src/pack/select/tests.rs": "d22104261566309f02732c921e13d0497538aa916fe9881299918124661c0e1e",
+    "tests/allocations.rs": "3695b81e3546018f1650073b890b32dcb4c56be55d0423a40a644131203975b0",
+    "tests/wire.rs": "09964285f25afa2a81b6372ba9ae41d5541315d194ada332b6cd9b6f1d77fc11"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "a68455b9fc27f258e3af12c539f173b2434a0f5fb680ad20b46b9fd36931e53a",
+    "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511",
+    "thin-rust-xxh64": "b297ead98c6610598669305bb46d9d1652e58d9bda2d41c69f29e91866fb318b"
+  }
+}

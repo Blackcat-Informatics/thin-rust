@@ -11,7 +11,7 @@ measure a caller on each target.
 
 | Crate | Resources and limits in this checkout | Try it |
 | --- | --- | --- |
-| [`aes`](../crates/thin-rust-aes/README.md) | Encrypt in place and return a detached tag. Reuse the key without heap storage. Keep GCM nonces unique under each key. | [Costs](../crates/thin-rust-aes/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-aes/examples/thin-rust-aes-portable.rs) |
+| [`aes`](../crates/thin-rust-aes/README.md) | Use caller storage for GCM and GCM-SIV with a trailing or detached tag. Keep GCM nonces unique per key. CBC takes whole blocks, an explicit IV and authentication by the protocol. No operation allocates. | [Costs](../crates/thin-rust-aes/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-aes/examples/thin-rust-aes-portable.rs) |
 | [`alloc-probe`](../crates/thin-rust-alloc-probe/README.md) | Count allocations and resizes across joined workers with `try_measure_process`. A busy ledger refuses the closure. Format the totals outside the window. | [Costs](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-alloc-probe/examples/thin-rust-alloc-probe-portable.rs) |
 | [`allocation`](../crates/thin-rust-allocation/README.md) | Charge each buffer to a memory account before allocation. Reserve table capacity for a batch or build from sorted unique keys. A limit refusal leaves the account usable. | [Costs](../crates/thin-rust-allocation/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-allocation/examples/thin-rust-allocation-portable.rs) |
 | [`args`](../crates/thin-rust-args/README.md) | Prepare a command once. Reuse a parse workspace and borrow its successful results until the next parse. Release retained capacity after large invocations. | [Costs](../crates/thin-rust-args/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-args/examples/thin-rust-args-portable.rs) |
@@ -38,6 +38,7 @@ measure a caller on each target.
 | [`stack`](../crates/thin-rust-stack/README.md) | Guard recursion by depth and stack margin. Reserve 128 KiB on native hosts and 64 KiB on WebAssembly. A depth limit also bounds calls on the engine stack. | [Costs](../crates/thin-rust-stack/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-stack/examples/thin-rust-stack-portable.rs) |
 | [`testkit`](../crates/thin-rust-testkit/README.md) | Compare every two-part split with `check_splits`. Use short fixtures because replaying the whole input at each split costs quadratic time. Compare resident snapshots without allocation. Reuse input with `Runner::run_text` and `run_bytes`. | [Costs](../crates/thin-rust-testkit/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-testkit/examples/thin-rust-testkit-portable.rs) |
 | [`xxh64`](../crates/thin-rust-xxh64/README.md) | Keep a common prefix in an 80-byte state and hash independent suffixes with `finish_with`. A whole slice needs no buffer. | [Costs](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-xxh64/examples/thin-rust-xxh64-portable.rs) |
+| [`zstd`](../crates/thin-rust-zstd/README.md) | Set the window and cumulative output limits. The streaming decoder keeps one window and up to two further blocks of history, partial input and literals. A block holds at most 128 KiB. Frame inspection allocates nothing. | [Costs](../crates/thin-rust-zstd/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-zstd/examples/thin-rust-zstd-portable.rs) |
 
 ## Dependencies and distribution
 
@@ -55,7 +56,7 @@ using a new operation.
 
 | Crate | Workspace | Dependencies | Features | Native kernel | Release | Archive bytes |
 | --- | --- | --- | --- | --- | --- | ---: |
-| `aes` | 0.1.0 | `block`, `error` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-aes/0.1.0) | 70,738 |
+| `aes` | 0.1.1 | `block`, `error` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-aes/0.1.0) | 70,738 |
 | `alloc-probe` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-alloc-probe/0.1.2) | 27,656 |
 | `allocation` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
 | `args` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |
@@ -82,3 +83,4 @@ using a new operation.
 | `stack` | 0.1.0 | `error` | — | yes | [0.1.0](https://crates.io/crates/thin-rust-stack/0.1.0) | 53,012 |
 | `testkit` | 0.1.3 | `error`, `fnv`, `hex`, `mix`, `sha2` | — | — | [0.1.2](https://crates.io/crates/thin-rust-testkit/0.1.2) | 164,199 |
 | `xxh64` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-xxh64/0.1.1) | 22,604 |
+| `zstd` | 0.1.0 | `error`, `xxh64` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-zstd/0.1.0) | 58,600 |

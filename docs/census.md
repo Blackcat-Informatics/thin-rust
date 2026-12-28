@@ -133,7 +133,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-fnv` | `fnv`, `fnv_rs`, `const-fnv1a-hash` |
 | `thin-rust-fixed-hash` | `ahash`, `foldhash`, `fxhash`, `rustc-hash`, `wyhash` |
 | `thin-rust-ed25519` | `curve25519-dalek`, `ed25519`, `ed25519-compact`, `ed25519-dalek`, `ed25519-zebra`, `x25519-dalek` |
-| `thin-rust-aes` | `aes`, `aes-gcm`, `aes-gcm-siv`, `aes-soft`, `aesni`, `ghash`, `polyval` |
+| `thin-rust-aes` | `aes`, `aes-gcm`, `aes-gcm-siv`, `aes-soft`, `aesni`, `cbc`, `ghash`, `polyval` |
 | `thin-rust-hmac` | `fastpbkdf2`, `hmac`, `hmac-sha256`, `pbkdf2` |
 | `thin-rust-regex` | `fancy-regex`, `onig`, `pcre2`, `regex`, `regex-automata`, `regex-lite`, `regex-syntax` |
 | `thin-rust-stack` | `psm`, `recursive`, `stacker` |

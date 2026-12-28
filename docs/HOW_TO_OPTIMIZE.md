@@ -51,6 +51,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash whole messages with `digest_many` or reuse `Sha256Batch` for short multipart input. |
 | [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Use `digest` for a whole message. Reuse storage with `finalize_reset` or `finalize_into_reset`. Keep a SHAKE reader for successive requests. |
 | [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. Use `Crc32Combiner` for repeated joins of equal-length suffixes. |
+| [`thin-rust-zstd`](../crates/thin-rust-zstd/OPTIMIZATIONS.md) | Reuse prepared encoders, decoders and dictionaries. Inspect frame sizes before allocating. |
 | [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Reuse a `Deflater` with `gzip::append_member` or call `restart` after a raw stream. Use `gzip::GzipIndex` for repeated seeks or `gzip::ChunkEncoder` for parallel writes. |
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Use `hash` for a whole slice and `hash_parts` for borrowed fragments. Use `finish_with` for a reusable prefix. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. Fold borrowed parts or independent suffixes. |
@@ -59,7 +60,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Size and feed a digest with `frame_le_len` and `frame_le_with`, submit both pieces with `frame_le_parts`, or check capacity with `frame_le_into`. |
 | [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Use `insert_slice` or `remove_slice` for atomic population changes. Size the preimage before calling `try_sorted_preimage_with` or `try_accounting_preimage_with`. |
 | [`thin-rust-ed25519`](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) | Use `sign_parts` and `verify_strict_parts` for separate buffers. Use `VerifyingKey::prepare` to reuse setup under one key. |
-| [`thin-rust-aes`](../crates/thin-rust-aes/OPTIMIZATIONS.md) | Make a key once with `new` and use it for many messages. Take `Aes256Gcm` for short messages where no nonce repeats. |
+| [`thin-rust-aes`](../crates/thin-rust-aes/OPTIMIZATIONS.md) | Reuse a cipher with `new`. For a fresh key per message take `Aes256Gcm::encrypt_once_detached`. CBC encryption is serial. Decrypt whole records together. |
 | [`thin-rust-hmac`](../crates/thin-rust-hmac/OPTIMIZATIONS.md) | Keep one `Hmac` for all messages under a key and end each with `finalize_reset`. Ask `pbkdf2` for no more than 32 bytes. |
 | [`thin-rust-regex`](../crates/thin-rust-regex/OPTIMIZATIONS.md) | Compile a pattern once and share it. Ask for `is_match` or `find` where groups do not matter, and reuse `CaptureLocations` where they do. Share `MatchLimits` across bounded searches and replacements. |
 | [`thin-rust-stack`](../crates/thin-rust-stack/OPTIMIZATIONS.md) | Call `check_margin` once for each level of a recursion. Run one `on_stack` around a whole pass that needs more stack than the thread has. |

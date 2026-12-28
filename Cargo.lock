@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "thin-rust-aes"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -236,4 +236,13 @@ name = "thin-rust-xxh64"
 version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
+]
+
+[[package]]
+name = "thin-rust-zstd"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-xxh64",
 ]

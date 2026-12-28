@@ -264,6 +264,70 @@ const fn further<const ROWS: u32, const COLUMNS: u32>(plane: u64) -> u64 {
     }
 }
 
+/// Multiply each byte by x in the field of FIPS 197.
+#[inline]
+fn double([s0, s1, s2, s3, s4, s5, s6, s7]: [u64; 8]) -> [u64; 8] {
+    [s7, s0 ^ s7, s1, s2 ^ s7, s3 ^ s7, s4, s5, s6]
+}
+
+impl Schedule {
+    /// Undo each transformed round using its original key, which already
+    /// includes the affine constant. The last shift is its own inverse.
+    pub(crate) fn decrypt<const LANES: usize>(&self, blocks: &mut [[u128; 4]; LANES]) {
+        let mut state: State<LANES> = [[0; LANES]; 8];
+        for (lane, group) in blocks.iter().enumerate() {
+            for (plane, word) in state.iter_mut().zip(pack(&group.map(columns))) {
+                plane[lane] = word;
+            }
+        }
+        for number in (1..=ROUNDS).rev() {
+            let keys = self.planes(number);
+            for lane in 0..LANES {
+                let words = from_fn(|bit| state[bit][lane] ^ keys[bit]);
+                let unmixed = match number {
+                    ROUNDS => words.map(shift_rows_twice),
+                    _ => match number % 4 {
+                        0 => unmix::<0>(words),
+                        1 => unmix::<1>(words),
+                        2 => unmix::<2>(words),
+                        _ => unmix::<3>(words),
+                    },
+                };
+                // substitute = A ∘ inversion, so its inverse is A⁻¹ ∘ substitute ∘ A⁻¹.
+                let plain = inverse_linear(substitute(inverse_linear(unmixed)));
+                for (plane, word) in state.iter_mut().zip(plain) {
+                    plane[lane] = word;
+                }
+            }
+        }
+        let first = self.planes(0);
+        for (lane, group) in blocks.iter_mut().enumerate() {
+            unpack(from_fn(|bit| state[bit][lane] ^ first[bit]), group);
+        }
+        state = [[0; LANES]; 8];
+        black_box(&mut state);
+    }
+}
+
+/// The inverse of the linear part of the affine map in FIPS 197 section 5.1.1.
+#[inline]
+fn inverse_linear(x: [u64; 8]) -> [u64; 8] {
+    from_fn(|i| x[(i + 7) % 8] ^ x[(i + 5) % 8] ^ x[(i + 2) % 8])
+}
+
+/// `MixColumns` has order four. Its square adds four times the difference
+/// from the opposite row to each byte in the same transformed column.
+#[inline]
+fn unmix<const TURN: u32>(state: [u64; 8]) -> [u64; 8] {
+    let opposite = state.map(if TURN.is_multiple_of(2) {
+        further::<2, 0>
+    } else {
+        further::<2, 2>
+    });
+    let correction = double(double(from_fn(|i| state[i] ^ opposite[i])));
+    mix::<TURN>(from_fn(|i| state[i] ^ correction[i]))
+}
+
 /// `MixColumns` where a column goes `TURN` places on with each row.
 ///
 /// With `u = s_r + s_{r+1}`, the new row is `2 u + s_{r+1} + u_{r+2}`.
@@ -282,8 +346,7 @@ fn mix<const TURN: u32>(state: [u64; 8]) -> [u64; 8] {
         further::<2, 2>
     });
     // Twice a byte moves its bits up, and bit 7 comes back as `0x1b`.
-    let [s0, s1, s2, s3, s4, s5, s6, s7] = sums;
-    let doubled = [s7, s0 ^ s7, s1, s2 ^ s7, s3 ^ s7, s4, s5, s6];
+    let doubled = double(sums);
     from_fn(|bit| doubled[bit] ^ next[bit] ^ far[bit])
 }
 
