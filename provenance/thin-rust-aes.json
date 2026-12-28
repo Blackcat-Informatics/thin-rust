@@ -6,7 +6,7 @@
   "review": "The public contract was fixed before the implementation: the items, the refusals, the limits, no allocation, no environment variable and no generation of nonces or keys. No implementation of AES, GCM, GHASH, POLYVAL or GCM-SIV was read to write the crate. The circuit of the S-box is derived from the definition in FIPS 197: a program written for this crate searched the representations of GF(256) over GF(16) and GF(4) for the one with the fewest gates, and formed sums that occur twice once. No published circuit was read. A unit test compares the circuit with the definition on every byte. The representation of the state and the rounds without ShiftRows are derived in the documentation of src/bitslice.rs, and the products and the reduction of the hash in that of src/field.rs, from the polynomial that RFC 8452 states. Unit tests compare both with a second form that follows the definition step by step. The kernels in src/kernel.rs use the same reduction, and unit tests compare each one that the processor can run with the portable form. The CBC rounds invert the original bit plane representation using the FIPS 197 field and linear maps. Original messages include the portable example with a 32-byte payload checked against OpenSSL as a black box. The test values from SP 800-38A are numerical facts from a United States government publication. No external implementation or test source enters the package.",
   "files": {
     "Cargo.toml.orig": "a3ffa3b08ca8733d736471a89029b14ad29521d95336ed5e3055f4a327869aa2",
-    "OPTIMIZATIONS.md": "3b6d4eb6addc4e174e503a15d3177c5121abf89f4da4eaab23b943393c88af76",
+    "OPTIMIZATIONS.md": "e51d66063621bd5df47f0035a4de4a093b09c9488cec398d6812e154cb62f010",
     "README.md": "09bd180554fe353a605d135cdc72e8b3914115d7b488c68ff27c23a2d57b0053",
     "benches/thin-rust-aes-baseline.rs": "bc1a3a45cb7c3f1d6bd5b6834f89b1f1b2ef5d0b2bc656eae00ccac20a983463",
     "examples/thin-rust-aes-portable.rs": "a087914af6f23a8bbbdded5e2a25485895eb33de562c281843f1dc5ac4af8e09",
@@ -17,7 +17,7 @@
     "src/cbc.rs": "e6e1767522d3d3b134d88d0b338b1882252a7760b0dbd305f9241088e082ee2b",
     "src/error.rs": "919cfd9ac5da12587830cc6f703b7092833dc74afd12ca74fea896c9bbc014a1",
     "src/field.rs": "3d42c0589358cccb38de460b9e19edb74b4da92f82c981c3a4a98eadc026a096",
-    "src/kernel.rs": "d14b125295b109166f47d6bf17b9ab9d910172e46b339b6da4c9d6a96e029956",
+    "src/kernel.rs": "767ecdd584ef2cac5bdd3f1e21291417a01ce4d33da17899209169e7fbfab48c",
     "src/lib.rs": "154d06b22931051739fc1c1aae4fd287a4bf1f89a3ec487cede4c0cca0601a84",
     "src/modes.rs": "f4edddd084c6b5a3b0be98dcc79eb2a0e8a66c3aca6f62146748b0758e461f85",
     "src/portable.rs": "d763f7af6002febb0affc80baa5fa7b16d9612be2ec689999da5e426435d41f7",
