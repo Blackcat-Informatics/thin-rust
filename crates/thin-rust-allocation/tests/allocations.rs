@@ -11,9 +11,9 @@ use std::collections::BinaryHeap;
 
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 use thin_rust_allocation::{
-    CapacityError, Memory, OrderedTable, OwnedAdmission, OwnedText, Resident, Shared, SharedBuffer,
-    SharedOwned, SharedText, StorageError, increment_count, retain_native_cause, try_boxed,
-    try_boxed_one,
+    CapacityError, Ceiling, Memory, OrderedTable, OwnedAdmission, OwnedText, Resident, Shared,
+    SharedBuffer, SharedOwned, SharedText, StorageError, increment_count, retain_native_cause,
+    try_boxed, try_boxed_one,
 };
 
 #[global_allocator]
@@ -99,7 +99,7 @@ fn a_charged_buffer_takes_one_allocation_or_one_resize() {
                 m.boxed_slice(values).map(drop)
             },
         ),
-        ("shared buffers", 1 + 2 * 3, 0, |m| {
+        ("shared buffers", if BASE { 1 + 2 * 3 } else { 2 }, 0, |m| {
             SharedBuffer::new_array_with_memory(3, 5, 0_u64, m).map(drop)
         }),
     ];
@@ -109,6 +109,32 @@ fn a_charged_buffer_takes_one_allocation_or_one_resize() {
         });
         assert_eq!((seen_fresh, seen_resized), (fresh, resized), "{name}");
     }
+}
+
+/// The kernel requests the bytes that the account admits, and the base path more.
+#[test]
+fn an_array_of_shared_buffers_requests_what_it_charges() {
+    fn check<T: Copy + Default>() {
+        for (buffers, capacity) in [(1, 0), (2, 3), (1024, 1), (3, 100)] {
+            let charged = SharedBuffer::<T>::required_bytes(buffers, capacity).unwrap();
+            let mut account = Ceiling(charged);
+            let mut memory = Memory::new(&mut account);
+            let window = CurrentThreadWindow::open();
+            let made =
+                SharedBuffer::new_array_with_memory(buffers, capacity, T::default(), &mut memory);
+            let requested = window.close_detailed().measurement.requested_bytes;
+            assert_eq!(made.map(|all| all.len()), Ok(buffers));
+            assert_eq!(memory.admitted_bytes(), charged);
+            assert!(BASE || requested == charged as u64, "{requested} {charged}");
+        }
+    }
+    #[derive(Clone, Copy, Default)]
+    #[repr(align(64))]
+    struct Line([u8; 3]);
+    assert_eq!(Line::default().0, [0; 3]);
+    check::<u8>();
+    check::<u64>();
+    check::<Line>();
 }
 
 /// Peaks are those of a value of 64 bytes. An owner on the kernel takes one block

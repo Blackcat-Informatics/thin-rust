@@ -8,6 +8,10 @@ use core::alloc::Layout;
 
 use crate::StorageError;
 
+/// The least extent, in bytes, that is resized in place. A copy of fewer bytes
+/// takes less time than the call that resizes the allocation.
+pub(crate) const IN_PLACE: usize = 1024;
+
 /// Increase an exact operation count, preserving its value on overflow.
 ///
 /// # Errors
@@ -61,10 +65,12 @@ pub fn growth_capacity<T>(capacity: usize, required: usize) -> Result<usize, Sto
 
 /// Amortized array capacity for vectors that grow with a whole data set.
 /// A nonempty buffer grows by a quarter of its capacity, by the required extent
-/// when that is larger, and an empty one starts as [`growth_capacity`] does. At
-/// most a quarter of the buffer is slack, and while a replacement is copied the
-/// old and new buffers together hold at most 2.25 times the stored length,
-/// where doubling would hold up to three times. The returned concrete layout
+/// when that is larger, and an empty one starts as [`growth_capacity`] does. No
+/// growth is smaller than that first capacity. Where a quarter of the capacity is
+/// at least as large, at most a fifth of the new buffer is slack, and while a
+/// replacement is copied the old and new buffers together hold at most 2.25 times
+/// the stored length, where doubling would hold up to three times. A smaller buffer
+/// can pass both bounds: four elements grow to eight. The returned concrete layout
 /// must be admitted before allocating; this function itself allocates nothing.
 ///
 /// # Errors

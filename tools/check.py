@@ -241,7 +241,7 @@ def check_kernel(path, source, code):
         if contract:
             heads = [at for at, line in enumerate(comment) if re.fullmatch(r"\s*/// # Safety", line)]
             require(
-                any(re.match(r"\s*/// \S", line) for at in heads for line in comment[at + 1 : at + 2]),
+                any(re.match(r"\s*/// (?!#)\S", line) for at in heads for line in comment[at + 1 : at + 2]),
                 f"{path}:{row + 1}: state the contract of the unsafe function under"
                 " /// # Safety directly above it",
             )

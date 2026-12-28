@@ -189,6 +189,7 @@ class UnsafePolicy(unittest.TestCase):
             (contract, "// SAFETY: the caller has checked it.\nunsafe fn go() {}\n"),
             (contract, "/// # Safety\nunsafe fn go() {}\n"),
             (contract, "/// # Safety\n///\nunsafe fn go() {}\n"),
+            (contract, "/// # Safety\n/// # Panics\n/// Never.\nunsafe fn go() {}\n"),
             (contract, "/// # Safety\n/// Checked.\n\nunsafe fn go() {}\n"),
             ("in a // SAFETY: comment", "unsafe impl Send for A {}\n"),
             ("in a // SAFETY: comment", "/// # Safety\n/// Checked.\nunsafe impl Send for A {}\n"),

@@ -31,113 +31,215 @@ growth. The cost of an operation is that of its allocations and copies. See the
   nested view calls one for each level.
 - Keep the reference that a `Deref` gives for the length of a loop, so that the owner is
   followed once.
-- Leave `Admission::progress_enabled` false where nothing can cancel the work. A growth
-  with progress always takes a second buffer.
+- Leave `Admission::progress_enabled` false where nothing can cancel the work. A string
+  that grows with progress always takes a second buffer, and so does a vector of less than
+  1,024 bytes.
 - Take `bounded_growth_capacity` for a vector as large as a whole data set. It copies more
   often and holds less.
 
 ## Maximum throughput
 
-Every table gives the time of one operation as a median with the 95 percent interval in
-brackets. A freeze is `Memory::boxed_slice` of a vector that holds a quarter more than it
-uses, and a word has 8 bytes.
+Unless a table says otherwise, it gives the time of one operation as a median with the 95
+percent interval in brackets. A freeze is `Memory::boxed_slice` of a vector that holds a
+quarter more than it uses, a growth is `Memory::reserve` of twice the capacity of a full
+vector, and a word has 8 bytes. Every row that makes a value includes its release, and a
+freeze or a growth includes making the vector that it starts with.
 
 ### The kernel against the base path
 
-One program linked both builds of the crate. It timed 61 pairs of batches of each row and
-changed the order of the two in every pair, so that both saw the same load. The
-instructions are those of the processor in user mode, as the difference of two run
-lengths divided by the operations. Rows that make a value include its release.
+One program linked both builds of the crate and the [donor](#comparison-with-the-donor).
+It timed 61 rounds of batches of each row and changed the order of the three in every
+round, so that all saw the same load. The instructions are those of the processor in user
+mode, as the difference of two run lengths divided by the operations. The program is not
+part of the repository.
 
 | Work | Kernel, ns | Base, ns | Kernel, instructions | Base, instructions |
 | --- | ---: | ---: | ---: | ---: |
-| Box 64 bytes | 6.58 (5.30 to 6.91) | 15.3 (12.6 to 16.4) | 78 | 185 |
-| Box 4,096 bytes | 69.6 (65.5 to 77.1) | 84.7 (81.4 to 91.1) | 544 | 833 |
-| Freeze 16 words | 18.1 (16.5 to 21.0) | 17.5 (16.5 to 19.7) | 276 | 271 |
-| Freeze 128 words | 23.9 (23.6 to 24.7) | 31.2 (30.8 to 32.3) | 530 | 540 |
-| Freeze 256 words | 28.0 (26.5 to 31.8) | 51.2 (47.6 to 60.5) | 579 | 829 |
-| Freeze 1,024 words | 72.1 (70.5 to 79.9) | 140 (136 to 146) | 841 | 1,377 |
-| Freeze 65,536 words | 3,838 (3,783 to 3,912) | 14,474 (14,184 to 14,898) | 23,182 | 47,766 |
-| `Shared::try_new`, 64 bytes | 10.5 (10.3 to 10.7) | 21.5 (21.0 to 22.1) | 82 | 182 |
-| Clone and drop a `Shared` | 13.9 (13.8 to 14.6) | 14.0 (13.8 to 14.4) | 17 | 14 |
-| Read a word of a `Shared` | 0.53 (0.41 to 0.67) | 0.74 (0.61 to 1.14) | 6 | 9 |
-| `Shared::get_mut` | 0.99 (0.96 to 1.00) | 8.67 (8.63 to 8.70) | 11 | 18 |
-| Clone an owner into a view | 14.9 (14.1 to 15.2) | 33.2 (32.3 to 34.3) | 16 | 119 |
-| Project a view | 13.9 (13.7 to 14.1) | 46.0 (45.7 to 47.0) | 18 | 134 |
-| Clone and drop a view | 14.2 (13.8 to 14.9) | 28.0 (27.6 to 28.8) | 19 | 23 |
-| Read a view | 0.38 (0.38 to 0.39) | 1.75 (1.72 to 1.79) | 6 | 19 |
-| Read a view of a view | 0.44 (0.39 to 0.49) | 3.61 (3.40 to 3.84) | 6 | 31 |
-| `SharedOwned`, 64 bytes | 10.7 (10.5 to 11.2) | 23.7 (23.2 to 24.5) | 85 | 191 |
-| Clone and drop a `SharedOwned` | 15.1 (15.0 to 15.5) | 14.0 (13.8 to 14.2) | 34 | 15 |
-| Read a word of a `SharedOwned` | 2.16 (2.08 to 2.22) | 2.16 (2.08 to 2.21) | 12 | 14 |
-| Make 8 shared buffers of 17 words | 215 (205 to 222) | 261 (250 to 272) | 2,185 | 2,265 |
-| Clone and drop a shared buffer | 14.5 (14.2 to 14.9) | 14.3 (14.0 to 14.5) | 20 | 16 |
-| Read a word of a shared buffer | 0.84 (0.77 to 0.92) | 0.75 (0.74 to 0.79) | 13 | 13 |
+| Box 64 bytes | 4.07 (3.88 to 4.83) | 10.7 (9.77 to 12.5) | 78 | 185 |
+| Box 4,096 bytes | 92.4 (77.7 to 93.3) | 119 (103 to 120) | 544 | 833 |
+| Freeze 16 words | 25.0 (24.8 to 26.2) | 24.9 (24.8 to 25.6) | 307 | 302 |
+| Freeze 128 words | 39.8 (36.5 to 47.7) | 44.6 (42.4 to 47.0) | 567 | 585 |
+| Freeze 256 words | 47.1 (40.2 to 53.6) | 72.6 (63.0 to 83.2) | 616 | 874 |
+| Freeze 1,024 words | 80.6 (77.2 to 83.9) | 142 (140 to 150) | 878 | 1,423 |
+| Freeze 65,536 words | 3,869 (3,805 to 3,943) | 13,214 (12,855 to 13,444) | 23,219 | 47,810 |
+| `Shared::try_new`, 64 bytes | 10.1 (10.1 to 10.3) | 20.8 (20.6 to 20.9) | 82 | 182 |
+| Clone and drop a `Shared` | 13.8 (13.6 to 13.9) | 13.7 (13.6 to 13.8) | 17 | 14 |
+| Read a word of a `Shared` | 0.42 (0.40 to 0.44) | 0.62 (0.60 to 0.64) | 6 | 9 |
+| `Shared::get_mut` | 0.85 (0.77 to 0.93) | 8.53 (8.45 to 8.64) | 12 | 18 |
+| Clone an owner into a view | 14.8 (14.7 to 15.2) | 33.9 (33.4 to 34.3) | 16 | 120 |
+| Project a view | 14.3 (14.2 to 14.7) | 53.3 (53.1 to 53.9) | 18 | 152 |
+| Clone and drop a view | 14.4 (14.2 to 14.6) | 28.0 (27.8 to 28.5) | 19 | 23 |
+| Read a view | 0.42 (0.41 to 0.44) | 2.09 (2.03 to 2.13) | 6 | 19 |
+| Read a view of a view | 0.45 (0.44 to 0.47) | 4.02 (3.95 to 4.32) | 6 | 32 |
+| `SharedOwned`, 64 bytes | 11.2 (11.1 to 11.6) | 22.9 (22.1 to 23.6) | 86 | 191 |
+| Clone and drop a `SharedOwned` | 13.7 (13.5 to 13.8) | 14.0 (13.9 to 14.1) | 19 | 15 |
+| Read a word of a `SharedOwned` | 0.68 (0.63 to 0.77) | 2.08 (2.04 to 2.16) | 8 | 14 |
+| Make 1 shared buffer of 4 words | 43.9 (42.5 to 45.5) | 55.8 (55.4 to 56.9) | 386 | 490 |
+| Make 4 shared buffers of 4 words | 92.6 (91.5 to 93.2) | 153 (152 to 155) | 530 | 1,240 |
+| Make 64 shared buffers of 4 words | 1,142 (1,114 to 1,156) | 4,176 (4,094 to 4,254) | 3,136 | 43,388 |
+| Make 1,024 shared buffers of 4 words | 17,624 (17,555 to 17,753) | 70,852 (70,207 to 71,308) | 42,205 | 747,824 |
+| Make 8 shared buffers of 17 words | 162 (147 to 177) | 273 (239 to 283) | 961 | 2,374 |
+| Make 64 shared buffers of 32 words | 1,107 (1,094 to 1,150) | 3,289 (3,023 to 3,433) | 3,274 | 39,486 |
+| Make 64 shared buffers of 1,024 words | 5,886 (5,580 to 6,195) | 8,848 (7,165 to 9,414) | 17,023 | 55,023 |
+| Fill a shared buffer of 17 words | 19.9 (18.4 to 20.9) | 17.7 (17.1 to 18.5) | 162 | 168 |
+| Clone and drop a shared buffer | 14.9 (14.7 to 15.1) | 14.8 (14.6 to 15.0) | 18 | 16 |
+| Read a word of a shared buffer | 0.68 (0.67 to 0.68) | 1.01 (1.01 to 1.03) | 9 | 13 |
 
 A box and a shared owner cost one allocation in place of two. A read of a `Shared` or of
-its view follows one pointer less. `SharedOwned` keeps its form for the cost of making
-one, and its clone takes about a nanosecond longer than on the base path. A freeze below
-1,024 bytes has one form.
+its view follows one pointer less, and a `SharedOwned` finds its value by an offset. An
+array of shared buffers costs two allocations whatever its number of buffers, where the
+base path makes two for each buffer. A freeze below 1,024 bytes has one form.
 
-### Forms without a gain
+Two unsafe forms are left out, because they have no clear gain over their base form.
+Resizing a buffer below 1,024 bytes in place takes longer than the copy. A vector that
+grows with progress asks for all of its steps first and is then resized by the allocator.
+A copy that asks before each piece of 256 bytes is slower, as the growths from 1,024 words
+in the next table show.
 
-The crate leaves these unsafe forms out, because none of them has a clear gain over its
-base form. The method is the same, and the base forms are in use on every path.
+### Comparison with the donor
 
-| Work | Kernel, ns | Base, ns | Kernel, instructions | Base, instructions |
-| --- | ---: | ---: | ---: | ---: |
-| Freeze 16 words, resized in place | 51.5 (50.7 to 67.3) | 25.1 (25.0 to 25.1) | 530 | 271 |
-| Freeze 64 words, resized in place | 49.1 (48.9 to 49.2) | 27.8 (27.4 to 31.5) | 523 | 288 |
-| Move 16 words, a step before each piece | 27.4 (26.9 to 27.9) | 26.2 (25.7 to 26.6) | 311 | 300 |
-| Move 1,024 words, the same | 274 (264 to 281) | 225 (217 to 229) | 2,271 | 1,687 |
-| Move 65,536 words, the same | 17,759 (17,322 to 17,982) | 18,807 (18,539 to 19,110) | 105,106 | 66,218 |
-| Make 8 packed buffers of 17 words | 336 (331 to 354) | 271 (269 to 282) | 2,022 | 2,235 |
-| Make 64 packed buffers of 1,024 words | 38,718 (37,568 to 39,407) | 9,232 (9,024 to 9,364) | 462,435 | 53,874 |
-| Fill a packed buffer of 17 words | 14.3 (11.7 to 15.3) | 16.6 (15.7 to 16.9) | 186 | 168 |
-| Clone and drop a packed buffer | 27.8 (27.6 to 28.1) | 14.1 (14.0 to 14.3) | 42 | 16 |
-| Read a word of a packed buffer | 1.43 (1.41 to 1.45) | 1.02 (1.00 to 1.03) | 18 | 13 |
+The donor is the allocation module of PurRDF's `purrdf-lex` at revision
+`ab0828acfe6772b35b4b2999c49739ce26f8eefe`, which has unsafe forms on every target. "This
+crate" is the kernel. The ratio is that of the medians, and a value below 1 means that
+this crate takes less time.
 
-Resizing in place starts to gain at 128 words. A copy with a step before each piece of 256
-bytes takes 22 percent longer than one copy after all steps at 1,024 words and 6 percent
-less at 65,536, for 35 and 59 percent more instructions. Packing all destinations of an
-array into one block of elements takes four allocations whatever their number. It counts
-twice for each clone and writes its elements one by one.
+| Work | This crate, ns | Donor, ns | Ratio | This crate, instructions | Donor, instructions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Box 64 bytes | 4.07 (3.88 to 4.83) | 4.00 (3.87 to 4.31) | 1.02 | 78 | 78 |
+| Box 4,096 bytes | 92.4 (77.7 to 93.3) | 92.1 (89.2 to 92.9) | 1.00 | 544 | 544 |
+| Freeze 16 words | 25.0 (24.8 to 26.2) | 42.0 (40.7 to 44.2) | 0.60 | 307 | 553 |
+| Freeze 128 words | 39.8 (36.5 to 47.7) | 43.9 (38.9 to 48.8) | 0.91 | 567 | 563 |
+| Freeze 256 words | 47.1 (40.2 to 53.6) | 57.5 (52.8 to 59.4) | 0.82 | 616 | 612 |
+| Freeze 1,024 words | 80.6 (77.2 to 83.9) | 78.2 (76.6 to 83.3) | 1.03 | 878 | 875 |
+| Freeze 65,536 words | 3,869 (3,805 to 3,943) | 3,803 (3,768 to 3,895) | 1.02 | 23,219 | 23,216 |
+| Grow 16 words with progress | 36.7 (36.7 to 36.8) | 34.9 (34.6 to 35.1) | 1.05 | 342 | 344 |
+| Grow 1,024 words with progress | 122 (116 to 124) | 241 (239 to 245) | 0.50 | 1,166 | 2,288 |
+| Grow 65,536 words with progress | 6,581 (6,529 to 6,666) | 14,297 (14,182 to 14,718) | 0.46 | 41,484 | 103,105 |
+| `Shared::try_new`, 64 bytes | 10.1 (10.1 to 10.3) | 10.1 (10.0 to 10.2) | 1.01 | 82 | 82 |
+| Clone and drop a `Shared` | 13.8 (13.6 to 13.9) | 13.8 (13.6 to 14.1) | 1.00 | 17 | 17 |
+| Read a word of a `Shared` | 0.42 (0.40 to 0.44) | 0.43 (0.41 to 0.44) | 0.98 | 6 | 6 |
+| `Shared::get_mut` | 0.85 (0.77 to 0.93) | 0.96 (0.88 to 1.02) | 0.89 | 12 | 11 |
+| Clone an owner into a view | 14.8 (14.7 to 15.2) | 14.9 (14.6 to 15.3) | 0.99 | 16 | 15 |
+| Project a view | 14.3 (14.2 to 14.7) | 14.4 (14.2 to 15.0) | 1.00 | 18 | 17 |
+| Clone and drop a view | 14.4 (14.2 to 14.6) | 14.4 (14.3 to 14.5) | 1.00 | 19 | 19 |
+| Read a view | 0.42 (0.41 to 0.44) | 0.40 (0.38 to 0.43) | 1.05 | 6 | 6 |
+| Read a view of a view | 0.45 (0.44 to 0.47) | 0.76 (0.67 to 0.77) | 0.60 | 6 | 6 |
+| `SharedOwned`, 64 bytes | 11.2 (11.1 to 11.6) | 11.5 (11.3 to 12.1) | 0.97 | 86 | 86 |
+| Clone and drop a `SharedOwned` | 13.7 (13.5 to 13.8) | 15.6 (15.5 to 15.9) | 0.88 | 19 | 37 |
+| Read a word of a `SharedOwned` | 0.68 (0.63 to 0.77) | 2.11 (2.07 to 2.19) | 0.32 | 8 | 11 |
+| Make 1 shared buffer of 4 words | 43.9 (42.5 to 45.5) | 83.8 (82.8 to 87.0) | 0.52 | 386 | 703 |
+| Make 4 shared buffers of 4 words | 92.6 (91.5 to 93.2) | 164 (163 to 166) | 0.56 | 530 | 931 |
+| Make 64 shared buffers of 4 words | 1,142 (1,114 to 1,156) | 1,769 (1,732 to 1,796) | 0.65 | 3,136 | 5,632 |
+| Make 1,024 shared buffers of 4 words | 17,624 (17,555 to 17,753) | 27,437 (27,125 to 27,531) | 0.64 | 42,205 | 79,326 |
+| Make 8 shared buffers of 17 words | 162 (147 to 177) | 360 (296 to 372) | 0.45 | 961 | 2,191 |
+| Make 64 shared buffers of 32 words | 1,107 (1,094 to 1,150) | 2,844 (2,496 to 3,022) | 0.39 | 3,274 | 19,977 |
+| Make 64 shared buffers of 1,024 words | 5,886 (5,580 to 6,195) | 46,656 (40,031 to 49,347) | 0.13 | 17,023 | 528,005 |
+| Fill a shared buffer of 17 words | 19.9 (18.4 to 20.9) | 42.4 (40.5 to 44.8) | 0.47 | 162 | 524 |
+| Clone and drop a shared buffer | 14.9 (14.7 to 15.1) | 29.4 (29.0 to 29.8) | 0.51 | 18 | 42 |
+| Read a word of a shared buffer | 0.68 (0.67 to 0.68) | 1.57 (1.54 to 1.59) | 0.43 | 9 | 18 |
+| Push 1,024 words | 1,843 (1,805 to 1,877) | 1,832 (1,790 to 1,880) | 1.01 | 20,674 | 20,675 |
+| Push 200 texts of 9 bytes | 1,304 (1,276 to 1,325) | 1,201 (1,167 to 1,250) | 1.09 | 10,403 | 10,250 |
+| Push 256 words on a heap | 1,944 (1,910 to 1,992) | 3,384 (3,253 to 3,463) | 0.57 | 23,821 | 23,316 |
+| Sort 256 words | 4,674 (4,580 to 4,725) | 4,780 (4,680 to 4,818) | 0.98 | 50,500 | 50,499 |
+| Format a number | 50.9 (49.6 to 51.7) | 48.9 (48.2 to 49.8) | 1.04 | 420 | 400 |
+| Fill a table with 1,024 keys | 81,163 (76,155 to 90,121) | 83,047 (71,788 to 96,692) | 0.98 | 981,483 | 978,400 |
+| Find 1,024 keys | 20,019 (19,270 to 21,604) | 19,522 (19,224 to 20,522) | 1.03 | 183,033 | 183,033 |
+| Walk 1,024 keys in order | 7,746 (7,704 to 7,802) | 7,692 (7,673 to 7,773) | 1.01 | 44,609 | 44,608 |
+
+No row shows a loss that several runs repeat. "Push 200 texts of 9 bytes" gave ratios from
+0.93 to 1.12 in six runs of this program and takes 1.5 percent more instructions. The rows
+of a heap, a table and a number differ by at most 5 percent in instructions. The largest
+gains are those of the shared buffers. The donor keeps their counts, lengths and words in
+three allocations, counts twice for each clone and writes its words one by one.
+Its vector grows with progress by a copy that asks before each piece.
+
+### WebAssembly
+
+The WebAssembly build has the base path alone. A figure is the median of nine differences
+between a run and a run with half as many operations. The brackets hold the second lowest
+and the second highest of the nine cycle counts. The ratio is that of the instructions,
+this crate to the donor, whose WebAssembly build has its unsafe forms.
+
+| Work | Cycles | Donor, cycles | Instructions | Donor, instructions | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Box 64 bytes | 123 (108 to 139) | 57 (48 to 59) | 408 | 216 | 1.89 |
+| Box 4,096 bytes | 701 (671 to 772) | 616 (544 to 680) | 2,148 | 1,959 | 1.10 |
+| Freeze 16 words | 141 (107 to 156) | 106 (81 to 127) | 615 | 453 | 1.36 |
+| Freeze 1,024 words | 1,336 (1,244 to 1,499) | 1,172 (915 to 1,209) | 4,943 | 4,350 | 1.14 |
+| Freeze 65,536 words | 104,075 (89,966 to 113,459) | 67,343 (64,441 to 76,330) | 279,140 | 254,349 | 1.10 |
+| Grow 1,024 words with progress | 1,392 (1,289 to 1,429) | 1,970 (1,763 to 2,059) | 4,739 | 7,227 | 0.66 |
+| `Shared::try_new`, 64 bytes | 143 (123 to 162) | 52 (48 to 61) | 491 | 208 | 2.36 |
+| Clone and drop a `Shared` | 5 (4 to 7) | 8 (6 to 8) | 24 | 34 | 0.71 |
+| Read a word of a `Shared` | 2 (2 to 2) | 1 (1 to 1) | 9 | 6 | 1.48 |
+| `Shared::get_mut` | 4 (4 to 5) | 3 (2 to 3) | 23 | 11 | 2.22 |
+| Clone an owner into a view | 62 (58 to 70) | 7 (6 to 9) | 235 | 30 | 7.83 |
+| Project a view | 66 (62 to 75) | 6 (5 to 8) | 284 | 32 | 8.88 |
+| Clone and drop a view | 9 (7 to 10) | 7 (6 to 9) | 45 | 37 | 1.22 |
+| Read a view | 17 (16 to 18) | 1 (1 to 2) | 51 | 6 | 8.00 |
+| `SharedOwned`, 64 bytes | 183 (161 to 205) | 69 (64 to 74) | 507 | 219 | 2.32 |
+| Clone and drop a `SharedOwned` | 6 (6 to 7) | 43 (42 to 47) | 25 | 117 | 0.21 |
+| Read a word of a `SharedOwned` | 16 (15 to 17) | 13 (12 to 14) | 45 | 37 | 1.22 |
+| Make 4 shared buffers of 4 words | 508 (448 to 577) | 354 (306 to 457) | 2,396 | 1,646 | 1.46 |
+| Make 64 shared buffers of 4 words | 8,213 (7,522 to 8,839) | 2,179 (1,799 to 2,634) | 38,507 | 10,899 | 3.53 |
+| Make 1,024 shared buffers of 4 words | 137,661 (90,695 to 149,740) | 28,249 (24,067 to 34,755) | 616,445 | 158,725 | 3.88 |
+| Make 8 shared buffers of 17 words | 1,073 (874 to 1,288) | 649 (577 to 738) | 5,124 | 3,603 | 1.42 |
+| Make 64 shared buffers of 32 words | 8,614 (7,618 to 10,560) | 6,031 (5,630 to 6,852) | 42,307 | 34,077 | 1.24 |
+| Make 64 shared buffers of 1,024 words | 45,996 (36,855 to 54,715) | 128,468 (100,251 to 228,396) | 196,024 | 859,475 | 0.23 |
+| Fill a shared buffer of 17 words | 32 (27 to 36) | 103 (90 to 117) | 216 | 557 | 0.39 |
+| Clone and drop a shared buffer | 3 (2 to 5) | 21 (14 to 23) | 25 | 112 | 0.22 |
+| Read a word of a shared buffer | 2 (2 to 3) | 4 (3 to 4) | 16 | 22 | 0.72 |
+| Push 1,024 words | 7,930 (6,064 to 9,398) | 8,020 (7,635 to 8,419) | 34,142 | 36,182 | 0.94 |
+| Push 200 texts of 9 bytes | 4,943 (4,607 to 5,322) | 5,254 (3,971 to 6,399) | 22,230 | 22,390 | 0.99 |
+| Push 256 words on a heap | 5,993 (4,825 to 6,832) | 6,545 (5,118 to 7,806) | 31,382 | 31,488 | 1.00 |
+| Sort 256 words | 14,800 (12,989 to 16,103) | 14,311 (12,631 to 17,007) | 68,800 | 68,801 | 1.00 |
+| Format a number | 170 (116 to 214) | 169 (147 to 199) | 689 | 714 | 0.97 |
+| Fill a table with 1,024 keys | 283,731 (266,072 to 314,247) | 296,777 (243,004 to 305,050) | 1,298,494 | 1,298,830 | 1.00 |
+| Find 1,024 keys | 68,789 (62,437 to 75,634) | 70,040 (65,809 to 72,385) | 265,848 | 265,994 | 1.00 |
+| Walk 1,024 keys in order | 22,101 (21,091 to 27,271) | 22,412 (20,181 to 23,252) | 59,837 | 59,847 | 1.00 |
+
+The donor takes fewer instructions wherever this crate makes a box, a shared owner or a
+view, and in most arrays of small shared buffers. The greatest losses are a view, which
+the base path selects again for each borrow and for which it allocates a closure, and an
+array of many small buffers, which takes two allocations for each. Safe code has no form of
+either without that cost, and a WebAssembly build holds no unsafe code. Clones, reads of a
+shared buffer, its changes and growths with progress take fewer instructions than in the
+donor.
 
 ### This crate against the standard library
 
 "Standard" is the form of the standard library for the same work, which charges no account
-and has no typed refusal: `Box::new`, `Arc`, `Vec::into_boxed_slice`, `Vec::push` and
-`BTreeMap`. The crate holds its kernel.
+and has no typed refusal: `Box::new`, `Arc`, `Vec::into_boxed_slice`, `Vec::push`,
+`String::push_str` and `BTreeMap`. The crate holds its kernel.
 
 | Work | This crate, ns | Standard, ns |
 | --- | ---: | ---: |
-| Box 64 bytes, `try_boxed` | 7.02 (6.34 to 7.09) | 6.56 (5.73 to 6.62) |
-| Box 64 bytes, `try_boxed_one` | 5.87 (5.43 to 6.35) | 6.56 (5.73 to 6.62) |
-| Share 64 bytes, `Shared` | 12.0 (11.6 to 12.2) | 17.8 (17.6 to 18.5) |
-| Share 64 bytes, `SharedOwned` | 11.2 (10.6 to 11.8) | 17.8 (17.6 to 18.5) |
-| Clone and drop a `Shared` | 14.2 (14.0 to 14.5) | 14.8 (14.0 to 14.9) |
-| Read a word of a `Shared` | 0.59 (0.59 to 0.64) | 0.48 (0.45 to 0.53) |
-| Freeze 16 words | 39.3 (34.7 to 42.1) | 25.7 (23.9 to 30.0) |
-| Freeze 1,024 words | 44.8 (39.1 to 56.8) | 51.8 (43.3 to 64.5) |
-| Freeze 65,536 words | 128 (121 to 137) | 131 (115 to 147) |
-| Push 1,024 words | 743 (708 to 874) | 770 (733 to 822) |
-| Fill a table with 1,024 keys | 48,800 (46,360 to 50,170) | 12,910 (12,530 to 14,270) |
-| Find 1,024 keys | 11,560 (11,440 to 11,770) | 10,020 (9,691 to 10,610) |
-| Walk 1,024 keys in order | 6,199 (6,023 to 6,542) | 702 (624 to 790) |
-
-A growth of 1,024 words to twice the capacity takes 1,637 (1,576 to 2,462) ns with
-progress and 1,604 (1,510 to 1,689) ns without it.
+| Box 64 bytes, `try_boxed` | 6.26 (6.17 to 6.41) | 5.68 (4.15 to 6.69) |
+| Box 64 bytes, `try_boxed_one` | 6.50 (6.09 to 6.78) | 5.68 (4.15 to 6.69) |
+| Share 64 bytes, `Shared` | 10.6 (8.83 to 10.9) | 14.3 (14.0 to 14.7) |
+| Share 64 bytes, `SharedOwned` | 10.1 (9.48 to 10.2) | 14.3 (14.0 to 14.7) |
+| Clone and drop a `Shared` | 11.8 (11.5 to 12.1) | 11.4 (10.9 to 12.4) |
+| Read a word of a `Shared` | 0.36 (0.36 to 0.37) | 0.40 (0.39 to 0.55) |
+| Freeze 16 words | 29.5 (29.4 to 29.7) | 39.1 (38.8 to 41.5) |
+| Freeze 1,024 words | 100 (99.9 to 101) | 101 (100.0 to 103) |
+| Push 1,024 words | 762 (734 to 797) | 750 (731 to 793) |
+| Push 200 texts of 9 bytes | 902 (655 to 911) | 612 (584 to 659) |
+| Fill a table with 1,024 keys | 55,060 (53,330 to 56,460) | 14,800 (14,600 to 14,950) |
+| Find 1,024 keys | 13,060 (12,930 to 13,220) | 13,210 (9,625 to 13,670) |
+| Walk 1,024 keys in order | 5,797 (5,724 to 7,165) | 591 (495 to 743) |
 
 ### Machine and command
 
 The machine is an AMD Ryzen AI Max+ 395 with 32 threads and 93 GiB of memory, Linux 7.3
 and rustc 1.103.0-nightly (47a8f579a), release profile, default target features, one
 thread and the allocator of the GNU C library. Other work loaded it heavily, with a load
-average of 35 to 56. The times are therefore higher and more scattered than on a quiet
+average of 34 to 60. The times are therefore higher and more scattered than on a quiet
 machine, and the order of two rows whose intervals meet is not established. The
-instruction counts do not depend on the load. WebAssembly was not measured.
+instruction counts do not depend on the load. The WebAssembly figures are for
+`wasm32-unknown-unknown` in the Node.js that reports `v27.0.0-alpha.0.5.0`, with the flags
+`--single-threaded --no-liftoff --no-wasm-tier-up --no-wasm-dynamic-tiering`.
 
-The first command gives the last table. The second gives the same rows for the base path.
+The first command gives the last table. The second gives the rows of this crate for the
+base path.
 
 ```sh
 make bench CRATE=thin-rust-allocation
@@ -157,14 +259,15 @@ RUSTFLAGS='--cfg thin_rust_allocation_base' make bench CRATE=thin-rust-allocatio
 | `Shared`, `SharedOwned`, `SharedText` | 1 | 2 |
 | `retain_native_cause` | 2 | 4 |
 | `Shared::into_view`, `SharedView::try_project` | 0 | 1 |
-| `n` shared buffers | `1 + 2n` | `1 + 2n` |
+| `n` shared buffers | 2 | `1 + 2n` |
 | A clone, a read, a missed projection | 0 | 0 |
 
 - The account sees the requested layouts alone. The README lists the words beyond them for
   each shared owner. Set a limit with room for them where many small values are shared.
 - Release a buffer through its account as soon as it is done, with `release_vec`,
   `release_string` or `OrderedTable::release`. `OrderedTable::clear` keeps the array.
-- A `SharedView` keeps the whole value alive, however small its part is.
+- A `SharedView` keeps the whole value alive, however small its part is. On the kernel a
+  `SharedBuffer` keeps the whole array.
 
 ## Trade-offs
 
@@ -175,7 +278,7 @@ RUSTFLAGS='--cfg thin_rust_allocation_base' make bench CRATE=thin-rust-allocatio
   carry one unused word for it.
 - Freezing a vector with spare capacity charges both layouts, so that a refusal keeps the
   original.
-- A moved vector asks for all of its progress steps before it copies. A refused step
-  leaves the original complete, and the copy after the last step is not interrupted.
+- A growing vector asks for all of its progress steps before it moves. A refused step
+  leaves the original complete, and the move after the last step is not interrupted.
 - `OrderedTable` is slower than `BTreeMap` in every row above. It is for a table whose
   storage must be charged and refused.

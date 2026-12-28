@@ -20,6 +20,9 @@
 //!   selects the part again on each read.
 //! - [`OwnedBlock`] erases the type of the owner behind the one pointer of a
 //!   [`Block`].
+//! - [`Range`] is one of many counted slices in a single allocation, each of which its
+//!   sole owner may change. Safe code cannot divide an allocation between owners, and
+//!   takes two allocations for each.
 //!
 //! WebAssembly builds do not compile this module.
 
@@ -29,16 +32,15 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::alloc::Layout;
 use core::marker::PhantomData;
+use core::mem::offset_of;
 use core::ops::Deref;
 use core::ptr::NonNull;
 use core::sync::atomic::{AtomicUsize, Ordering, fence};
 
-use crate::base::{self, try_boxed_one_retaining};
+use crate::base::{self, Lent, try_boxed_one_retaining};
+use crate::growth::IN_PLACE;
+use crate::shared::{Head, Slot, block_layout};
 use crate::{SharedAllocError, SharedCloneError, StorageError};
-
-/// The least extent, in bytes, that is resized in place. A copy of fewer bytes
-/// takes less time than the call that resizes the allocation.
-const IN_PLACE: usize = 1024;
 
 /// Move a vector into storage of exactly its length by the faster of both forms.
 /// A refusal leaves the original vector and its storage unchanged.
@@ -110,6 +112,8 @@ fn clone_count(strong: &AtomicUsize) -> Result<(), SharedCloneError> {
     }
 }
 
+// The count stands first, so that an owner of an erased type reaches it.
+#[repr(C)]
 struct Header<T> {
     strong: AtomicUsize,
     value: T,
@@ -254,20 +258,27 @@ impl<T> Drop for Block<T> {
         }
         // Synchronize with earlier Release decrements before destroying T.
         fence(Ordering::Acquire);
-        // SAFETY: this was the last owner. Move its unpinned T onto the stack
-        // before freeing the concrete control block. A payload-held workspace
-        // grant therefore remains live through the original header deallocation.
-        let value = unsafe { core::ptr::addr_of!((*self.pointer.as_ptr()).value).read() };
-        // SAFETY: this header came from the global allocator for this layout,
-        // and no live owner or payload remains in it. Deallocation precedes any
-        // T destructor, including one that releases admission or unwinds.
-        unsafe { alloc::alloc::dealloc(self.pointer.as_ptr().cast(), Layout::new::<Header<T>>()) };
-        drop(value);
+        // SAFETY: this was the last owner, and nothing uses the pointer again.
+        unsafe { destroy(self.pointer) };
     }
 }
 
-/// A value that shares the one allocation of a [`Block`] as it stands.
-pub(crate) type Counted<T> = Block<T>;
+/// Free the storage of a counted value, then destroy the value.
+///
+/// # Safety
+/// `pointer` is the header of a [`Block`] whose count its last owner gave up, after an
+/// Acquire fence. Nothing else refers to it, and it is not used again.
+unsafe fn destroy<T>(pointer: NonNull<Header<T>>) {
+    // SAFETY: this was the last owner. Move its unpinned T onto the stack
+    // before freeing the concrete control block. A payload-held workspace
+    // grant therefore remains live through the original header deallocation.
+    let value = unsafe { core::ptr::addr_of!((*pointer.as_ptr()).value).read() };
+    // SAFETY: this header came from the global allocator for this layout,
+    // and no live owner or payload remains in it. Deallocation precedes any
+    // T destructor, including one that releases admission or unwinds.
+    unsafe { alloc::alloc::dealloc(pointer.as_ptr().cast(), Layout::new::<Header<T>>()) };
+    drop(value);
+}
 
 /// A descendant of a counted value, kept by its address.
 pub(crate) struct View<T, U> {
@@ -340,9 +351,9 @@ struct OwnedPayload<V, O> {
 }
 
 struct OwnedVtable {
-    borrow: unsafe fn(NonNull<()>) -> NonNull<()>,
-    clone: unsafe fn(NonNull<()>) -> Result<(), SharedCloneError>,
-    drop: unsafe fn(NonNull<()>),
+    /// The bytes from the header to the value.
+    value: usize,
+    destroy: unsafe fn(NonNull<()>),
 }
 
 /// A counted value beside an owner whose type the private vtable erases.
@@ -376,9 +387,8 @@ impl<V: Send + Sync + 'static> OwnedBlock<V> {
             pointer,
             vtable: const {
                 &OwnedVtable {
-                    borrow: owned_borrow::<V, O>,
-                    clone: owned_clone::<V, O>,
-                    drop: owned_drop::<V, O>,
+                    value: offset_of!(Header<OwnedPayload<V, O>>, value.value),
+                    destroy: owned_destroy::<V, O>,
                 }
             },
             _value: PhantomData,
@@ -387,11 +397,15 @@ impl<V: Send + Sync + 'static> OwnedBlock<V> {
 }
 
 impl<V> OwnedBlock<V> {
+    fn strong(&self) -> &AtomicUsize {
+        // SAFETY: the factory erased a Header, which starts with its count under
+        // repr(C). This handle owns one count, so the header is live, and only
+        // atomic operations touch the count.
+        unsafe { self.pointer.cast::<AtomicUsize>().as_ref() }
+    }
+
     pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
-        // SAFETY: self owns a live reference installed by the matching factory.
-        unsafe {
-            (self.vtable.clone)(self.pointer)?;
-        }
+        clone_count(self.strong())?;
         Ok(Self {
             pointer: self.pointer,
             vtable: self.vtable,
@@ -400,60 +414,198 @@ impl<V> OwnedBlock<V> {
     }
 }
 
-/// Find the value beside its owner.
+/// Destroy a payload of an erased type.
 ///
 /// # Safety
-/// `pointer` is the live header of a `Block<OwnedPayload<V, O>>` of exactly these
-/// types, and a strong count of it lives for as long as the result is used.
-unsafe fn owned_borrow<V, O>(pointer: NonNull<()>) -> NonNull<()> {
-    // SAFETY: only the corresponding OwnedPayload<V,O> factory installs this.
-    let header = unsafe { pointer.cast::<Header<OwnedPayload<V, O>>>().as_ref() };
-    NonNull::from(&header.value.value).cast()
-}
-
-/// Count one more owner of a payload of an erased type.
-///
-/// # Safety
-/// `pointer` is the live header of a `Block<OwnedPayload<V, O>>` of exactly these
-/// types, and the caller holds a strong count of it during the call.
-unsafe fn owned_clone<V, O>(pointer: NonNull<()>) -> Result<(), SharedCloneError> {
-    let shared = core::mem::ManuallyDrop::new(Block::<OwnedPayload<V, O>> {
-        pointer: pointer.cast(),
-        _owner: PhantomData,
-    });
-    let clone = shared.try_clone()?;
-    #[expect(clippy::mem_forget, reason = "the erased handle takes over this count")]
-    core::mem::forget(clone);
-    Ok(())
-}
-
-/// Give up one strong count of a payload of an erased type.
-///
-/// # Safety
-/// `pointer` is the live header of a `Block<OwnedPayload<V, O>>` of exactly these
-/// types. The caller transfers one strong count and does not use it again.
-unsafe fn owned_drop<V, O>(pointer: NonNull<()>) {
-    // Block frees the concrete header before payload and original owner.
-    drop(Block::<OwnedPayload<V, O>> {
-        pointer: pointer.cast(),
-        _owner: PhantomData,
-    });
+/// `pointer` is the header of a `Block<OwnedPayload<V, O>>` of exactly these types and
+/// meets the contract of [`destroy`].
+unsafe fn owned_destroy<V, O>(pointer: NonNull<()>) {
+    // SAFETY: the caller keeps the contract for these types.
+    unsafe { destroy(pointer.cast::<Header<OwnedPayload<V, O>>>()) };
 }
 
 impl<V> Drop for OwnedBlock<V> {
     fn drop(&mut self) {
-        // SAFETY: each carrier owns one reference of its factory's type.
-        unsafe {
-            (self.vtable.drop)(self.pointer);
+        if self.strong().fetch_sub(1, Ordering::Release) != 1 {
+            return;
         }
+        // Synchronize with earlier Release decrements before destroying the payload.
+        fence(Ordering::Acquire);
+        // SAFETY: this was the last owner of a header of the types of its factory,
+        // which installed the matching function. The pointer is not used again.
+        unsafe { (self.vtable.destroy)(self.pointer) };
     }
 }
 
 impl<V> Deref for OwnedBlock<V> {
     type Target = V;
     fn deref(&self) -> &V {
-        // SAFETY: matching factory and a live reference; borrow tied to self.
-        unsafe { (self.vtable.borrow)(self.pointer).cast().as_ref() }
+        // SAFETY: the matching factory stored the offset of the value in its header.
+        // The pointer has the provenance of the whole block, this handle keeps the
+        // block alive, and the value is immutable while the borrow of self lasts.
+        unsafe { self.pointer.byte_add(self.vtable.value).cast().as_ref() }
+    }
+}
+
+/// One of many counted slices in a single block, and how many of its words are in use.
+///
+/// The block has the layout of [`block_layout`]: a [`Head`] of the count of living
+/// slices, their number and their capacity, then for each slice a [`Slot`] of the count
+/// of its handles and the address of the block, with its words after it. Every handle
+/// keeps the length, which only a sole owner changes, so all handles of one slice agree.
+///
+/// Invariant: `slot` points to an initialized [`Slot`] of a live block with the
+/// provenance of the whole block. This handle owns one of the counts of the slot, a slot
+/// with a count owns one of the counts of the block, and `length` is at most the capacity, which [`Lent`]
+/// checks at each change.
+pub(crate) struct Range<T> {
+    slot: NonNull<Slot>,
+    length: usize,
+    // The block owns words of T, which all handles of a slice share.
+    _words: PhantomData<Arc<[T]>>,
+}
+
+// SAFETY: handles share words that nobody changes, and a sole owner may change or hand
+// over the words of its slice alone, as with an Arc<[T]>. All counts are atomic.
+unsafe impl<T: Send + Sync> Send for Range<T> {}
+// SAFETY: a shared handle gives shared access to T and atomic access to the counts.
+unsafe impl<T: Send + Sync> Sync for Range<T> {}
+
+impl<T> Range<T> {
+    /// The bytes from a slot to its first word, as `Layout::extend` places it.
+    const WORDS: usize = size_of::<Slot>().next_multiple_of(align_of::<T>());
+
+    fn strong(&self) -> &AtomicUsize {
+        // SAFETY: the first word of the live slot is its count. After the array is
+        // published only atomic operations touch it.
+        unsafe { self.slot.cast::<AtomicUsize>().as_ref() }
+    }
+
+    fn block(&self) -> NonNull<u8> {
+        // SAFETY: the second word of the live slot holds the address of its block and
+        // never changes.
+        unsafe { self.slot.cast::<NonNull<u8>>().add(1).read() }
+    }
+
+    fn words(&self) -> NonNull<T> {
+        // SAFETY: the words follow the slot at this offset within the same block, and
+        // the pointer has the provenance of the block.
+        unsafe { self.slot.byte_add(Self::WORDS) }.cast()
+    }
+}
+
+impl<T: Copy> Range<T> {
+    /// Make `buffers` empty slices of `capacity` words and give each to `keep`.
+    pub(crate) fn try_each(
+        buffers: usize,
+        capacity: usize,
+        zero: T,
+        mut keep: impl FnMut(Self),
+    ) -> Result<(), SharedAllocError> {
+        if buffers == 0 {
+            return Ok(());
+        }
+        let (layout, first, stride) =
+            block_layout::<T>(buffers, capacity).map_err(|_| SharedAllocError)?;
+        // SAFETY: the layout holds a Head of three words, so its size is not zero.
+        let block = unsafe { alloc::alloc::alloc(layout) };
+        let block = NonNull::new(block).ok_or(SharedAllocError)?;
+        // SAFETY: the block starts with room for a Head at its alignment, and is fresh.
+        unsafe { block.cast::<Head>().write([buffers, buffers, capacity]) };
+        for index in 0..buffers {
+            // SAFETY: block_layout places slot `index` at this offset within the block,
+            // aligned for a Slot and for T.
+            let slot = unsafe { block.byte_add(first + index * stride) }.cast::<Slot>();
+            // SAFETY: a Slot is an array of two words. The first is a count and the
+            // second holds a pointer, for which a word has the size and alignment.
+            unsafe {
+                slot.cast::<usize>().write(1);
+                slot.cast::<NonNull<u8>>().add(1).write(block);
+            }
+            // SAFETY: the words follow the slot at this offset, inside its stride.
+            let words = unsafe { slot.byte_add(Self::WORDS) }.cast::<T>();
+            for at in 0..capacity {
+                // SAFETY: `at` is below the capacity that the stride has room for.
+                unsafe { words.add(at).write(zero) };
+            }
+        }
+        for index in 0..buffers {
+            // SAFETY: the same slot as above. The block counts one for it, and this
+            // handle takes the one count that the slot starts with.
+            let slot = unsafe { block.byte_add(first + index * stride) }.cast();
+            keep(Self {
+                slot,
+                length: 0,
+                _words: PhantomData,
+            });
+        }
+        Ok(())
+    }
+
+    pub(crate) fn capacity(&self) -> usize {
+        // SAFETY: the third word of the live head is the capacity and never changes.
+        unsafe { self.block().cast::<usize>().add(2).read() }
+    }
+
+    pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
+        clone_count(self.strong())?;
+        Ok(Self {
+            slot: self.slot,
+            length: self.length,
+            _words: PhantomData,
+        })
+    }
+
+    /// Lend every word and the length to a sole owner.
+    pub(crate) fn exclusive(&mut self) -> Option<Lent<'_, T>> {
+        // Acquire synchronizes with the release of every earlier handle.
+        if self.strong().load(Ordering::Acquire) != 1 {
+            return None;
+        }
+        let capacity = self.capacity();
+        // SAFETY: this handle is the only one of its slice and is borrowed mutably, so
+        // no other reference to these initialized words exists or can be made. Slices
+        // do not overlap, and the counts lie outside the words.
+        let words = unsafe { NonNull::slice_from_raw_parts(self.words(), capacity).as_mut() };
+        Some(Lent::new(words, &mut self.length))
+    }
+}
+
+impl<T: Copy> Deref for Range<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        // SAFETY: the length is at most the capacity, every word is initialized, and
+        // this handle keeps the block alive. A change needs the sole handle and a
+        // mutable borrow of it, which the borrow of self excludes.
+        unsafe { NonNull::slice_from_raw_parts(self.words(), self.length).as_ref() }
+    }
+}
+
+impl<T> Drop for Range<T> {
+    fn drop(&mut self) {
+        if self.strong().fetch_sub(1, Ordering::Release) != 1 {
+            return;
+        }
+        // The slot has no other handle, but it still owns a count of the block.
+        let block = self.block();
+        // SAFETY: the first word of the live head counts the living slices, and only
+        // atomic operations touch it after the array is published.
+        let living = unsafe { block.cast::<AtomicUsize>().as_ref() };
+        // The slice before this one gave up its words with Release as well.
+        fence(Ordering::Acquire);
+        if living.fetch_sub(1, Ordering::Release) != 1 {
+            return;
+        }
+        // Synchronize with the last use of every other slice before freeing them all.
+        fence(Ordering::Acquire);
+        // SAFETY: this was the last slice of the block, so the head has no other user.
+        let [_, buffers, capacity] = unsafe { block.cast::<Head>().read() };
+        let Ok((layout, ..)) = block_layout::<T>(buffers, capacity) else {
+            unreachable!("the block was allocated with this layout")
+        };
+        // SAFETY: the global allocator served the block for this same layout, nothing
+        // refers to it any more, and its words are Copy and need no destructor.
+        unsafe { alloc::alloc::dealloc(block.as_ptr(), layout) };
     }
 }
 

@@ -90,12 +90,77 @@ macro_rules! cases {
 
             #[test]
             fn only_a_sole_owner_changes_a_buffer() {
-                let mut words = form::Counted::try_new_with(|| Vec::from([1_u8, 2])).unwrap();
-                words.get_mut().unwrap()[0] = 3;
-                let other = words.try_clone().unwrap();
-                assert!(words.get_mut().is_none());
-                drop(words);
-                assert_eq!(*other, [3, 2]);
+                let mut made = Vec::new();
+                form::Range::try_each(2, 3, 0_u8, |range| made.push(range)).unwrap();
+                let mut buffer = made.pop().unwrap();
+                let mut lent = buffer.exclusive().unwrap();
+                lent.words()[..2].copy_from_slice(&[3, 2]);
+                lent.set_length(2);
+                let other = buffer.try_clone().unwrap();
+                assert!(buffer.exclusive().is_none());
+                drop(buffer);
+                assert_eq!(
+                    (&*other, other.capacity(), &*made[0]),
+                    (&[3, 2][..], 3, &[][..])
+                );
+            }
+
+            fn ranges<T: Copy>(count: usize, capacity: usize, zero: T) -> Vec<form::Range<T>> {
+                let mut made = Vec::new();
+                form::Range::try_each(count, capacity, zero, |range| made.push(range)).unwrap();
+                assert_eq!(made.len(), count);
+                made
+            }
+
+            #[test]
+            fn a_buffer_holds_words_of_any_layout_and_refuses_a_length_beyond_them() {
+                #[derive(Clone, Copy)]
+                #[repr(align(64))]
+                struct Line(u8);
+                for mut line in ranges(3, 2, Line(7)) {
+                    let mut lent = line.exclusive().unwrap();
+                    assert!(lent.words().iter().all(|line| line.0 == 7));
+                    assert_eq!(lent.words().as_ptr().addr() % 64, 0);
+                    lent.words()[1] = Line(8);
+                    lent.set_length(2);
+                    assert_eq!((line[0].0, line[1].0), (7, 8));
+                }
+                for (count, capacity) in [(0, 4), (2, 0)] {
+                    assert!(
+                        ranges(count, capacity, 0_u8)
+                            .iter()
+                            .all(|all| all.is_empty())
+                    );
+                }
+                let mut units = ranges(2, 3, ()).pop().unwrap();
+                units.exclusive().unwrap().set_length(3);
+                assert_eq!((units.len(), units.capacity()), (3, 3));
+                let beyond = catch_unwind(AssertUnwindSafe(|| {
+                    units.exclusive().unwrap().set_length(4);
+                }));
+                assert!(beyond.is_err());
+                assert_eq!(units.len(), 3);
+            }
+
+            /// Each thread changes one buffer of an array and shares it. The array ends
+            /// with whichever handle is the last.
+            #[test]
+            #[cfg(not(target_family = "wasm"))]
+            fn threads_divide_an_array_and_end_it_together() {
+                std::thread::scope(|scope| {
+                    for (index, mut buffer) in ranges(4, 5, 0_usize).into_iter().enumerate() {
+                        scope.spawn(move || {
+                            let mut lent = buffer.exclusive().unwrap();
+                            lent.words().fill(index);
+                            lent.set_length(5);
+                            let other = buffer.try_clone().unwrap();
+                            let reader = std::thread::spawn(move || assert_eq!(*other, [index; 5]));
+                            assert_eq!(*buffer, [index; 5]);
+                            drop(buffer);
+                            reader.join().unwrap();
+                        });
+                    }
+                });
             }
 
             /// The value dies before the owner of its charge, and both only with

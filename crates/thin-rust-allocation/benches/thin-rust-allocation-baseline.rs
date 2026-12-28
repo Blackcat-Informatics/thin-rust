@@ -5,9 +5,11 @@
 //!
 //! Each benchmark is named `allocation/<work>/<form>`. `kernel` is this crate with
 //! its native forms and `base` is this crate on the safe path alone, which the flag
-//! `--cfg thin_rust_allocation_base` selects. `standard` is the infallible, uncharged
-//! form of the standard library for the same work. Each result is checked once
-//! before its group is timed.
+//! `--cfg thin_rust_allocation_base` selects, so a run of each build gives both forms.
+//! `standard` is the infallible, uncharged form of the standard library for the same
+//! work, which the run of the base path leaves out. A time covers everything that an
+//! operation needs: the vector that a freeze or a growth starts with is made, and every
+//! result is released, within it. Each result is checked once before its group is timed.
 
 #![forbid(unsafe_code)]
 #![expect(clippy::unwrap_used, reason = "a refusal ends the measurement")]
@@ -21,7 +23,7 @@ use thin_rust_allocation::{
     try_boxed, try_boxed_one,
 };
 use thin_rust_testkit::bench::{
-    BatchSize, Bench, BenchmarkGroup, BenchmarkId, bench_group, bench_main, black_box,
+    Bench, BenchmarkGroup, BenchmarkId, bench_group, bench_main, black_box,
 };
 
 const FORM: &str = if cfg!(any(target_family = "wasm", thin_rust_allocation_base)) {
@@ -54,12 +56,15 @@ impl Admission for Steps {
 fn group(c: &mut Bench) -> BenchmarkGroup<'_> {
     let mut group = c.benchmark_group("allocation");
     group.sample_size(25);
-    group.warm_up_time(Duration::from_millis(100));
-    group.measurement_time(Duration::from_millis(200));
+    group.warm_up_time(Duration::from_millis(40));
+    group.measurement_time(Duration::from_millis(100));
     group
 }
 
 fn row<T>(group: &mut BenchmarkGroup<'_>, work: &str, form: &str, mut routine: impl FnMut() -> T) {
+    if FORM == "base" && form == STANDARD {
+        return;
+    }
     group.bench_function(BenchmarkId::new(work, form), |b| b.iter(&mut routine));
 }
 
@@ -109,36 +114,30 @@ fn freeze<S: Admission>(mut account: S, values: Vec<u64>) -> Box<[u64]> {
     memory.boxed_slice(values).unwrap()
 }
 
-fn move_buffer<S: Admission>(mut account: S, values: &mut Vec<u64>) {
+fn grow<S: Admission>(mut account: S, mut values: Vec<u64>) -> Vec<u64> {
     let live = values.capacity() * size_of::<u64>();
+    let doubled = values.capacity() * 2;
     let mut memory = Memory::resume(&mut account, live);
-    memory.reserve(values, values.capacity() * 2).unwrap();
+    memory.reserve(&mut values, doubled).unwrap();
+    values
 }
 
 fn buffers(c: &mut Bench) {
     let mut group = group(c);
-    for count in [16_usize, 1024, 65_536] {
+    for count in [16_usize, 1024] {
         // The vector holds a quarter more than it uses.
-        let filled = move || {
+        let filled = || {
             let mut values = Vec::with_capacity(count + count / 4);
-            values.extend(0..count as u64);
-            values
+            values.extend(0..black_box(count) as u64);
+            black_box(values)
         };
         assert_eq!(freeze(Resident, filled()).len(), count);
         let work = format!("freeze {count} words");
-        group.bench_function(BenchmarkId::new(&*work, FORM), |b| {
-            b.iter_batched(filled, |v| freeze(Resident, v), BatchSize::SmallInput);
-        });
-        group.bench_function(BenchmarkId::new(&*work, STANDARD), |b| {
-            b.iter_batched(filled, Vec::into_boxed_slice, BatchSize::SmallInput);
-        });
-        let work = format!("grow {count} words with progress");
-        group.bench_function(BenchmarkId::new(&*work, FORM), |b| {
-            b.iter_batched_ref(filled, |v| move_buffer(Steps, v), BatchSize::SmallInput);
-        });
-        group.bench_function(BenchmarkId::new(&*work, "no progress"), |b| {
-            b.iter_batched_ref(filled, |v| move_buffer(Resident, v), BatchSize::SmallInput);
-        });
+        row(&mut group, &work, FORM, || freeze(Resident, filled()));
+        row(&mut group, &work, STANDARD, || filled().into_boxed_slice());
+        let work = format!("grow {count} words");
+        row(&mut group, &work, FORM, || grow(Resident, filled()));
+        row(&mut group, &work, "with progress", || grow(Steps, filled()));
     }
     row(&mut group, "push 1024 words", FORM, || {
         let mut account = Resident;
@@ -156,11 +155,31 @@ fn buffers(c: &mut Bench) {
         }
         values
     });
-    row(&mut group, "8 shared buffers of 17 words", FORM, || {
+    row(&mut group, "push 200 texts of 9 bytes", FORM, || {
         let mut account = Resident;
         let mut memory = Memory::new(&mut account);
-        SharedBuffer::new_array_with_memory(8, 17, black_box(0_u64), &mut memory).unwrap()
+        let mut text = String::new();
+        for _ in 0..200 {
+            memory.push_str(&mut text, black_box("nine char")).unwrap();
+        }
+        text
     });
+    row(&mut group, "push 200 texts of 9 bytes", STANDARD, || {
+        let mut text = String::new();
+        for _ in 0..200 {
+            text.push_str(black_box("nine char"));
+        }
+        text
+    });
+    for (count, words) in [(8, 17), (64, 4)] {
+        let work = format!("{count} shared buffers of {words} words");
+        row(&mut group, &work, FORM, || {
+            let mut account = Resident;
+            let mut memory = Memory::new(&mut account);
+            SharedBuffer::new_array_with_memory(count, words, black_box(0_u64), &mut memory)
+                .unwrap()
+        });
+    }
     let mut account = Resident;
     let mut memory = Memory::new(&mut account);
     let mut buffer = SharedBuffer::new_array_with_memory(1, 17, 0_u64, &mut memory).unwrap();

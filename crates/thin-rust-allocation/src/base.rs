@@ -87,32 +87,6 @@ pub(crate) fn try_shrink_to_fit<T>(values: &mut Vec<T>) -> Result<(), StorageErr
     Ok(())
 }
 
-/// Move all elements into an empty, preallocated vector.
-///
-/// The callback admits every piece of at most 256 bytes before the first element
-/// moves, so a refusal or a panic leaves the source complete and the destination
-/// empty.
-pub(crate) fn relocate<T>(
-    source: &mut Vec<T>,
-    destination: &mut Vec<T>,
-    mut checkpoint: impl FnMut(u64) -> Result<(), StorageError>,
-) -> Result<(), StorageError> {
-    assert!(destination.is_empty());
-    assert!(destination.capacity() >= source.len());
-    let bytes = source
-        .len()
-        .checked_mul(size_of::<T>())
-        .ok_or(StorageError::SizeOverflow)?;
-    let mut offset = 0;
-    while offset < bytes {
-        let count = (bytes - offset).min(256);
-        checkpoint(count as u64)?;
-        offset += count;
-    }
-    destination.append(source);
-    Ok(())
-}
-
 /// Refuse one more owner at half of the greatest count.
 fn admit_clone(count: usize) -> Result<(), SharedCloneError> {
     if count >= usize::MAX / 2 {
@@ -156,8 +130,8 @@ impl<S: Storage> Drop for Kept<S> {
 
 /// Count one more owner.
 ///
-/// The refusal and the count are two steps. Threads that race at the limit pass
-/// it by at most their number.
+/// The refusal and the count are two steps. Threads that race for the last place can
+/// pass the limit by one, and the clone after that stops the process.
 fn share<S>(owner: &Arc<S>) -> Result<Arc<S>, SharedCloneError> {
     admit_clone(Arc::strong_count(owner))?;
     Ok(Arc::clone(owner))
@@ -352,44 +326,100 @@ impl<V> Deref for OwnedBlock<V> {
     }
 }
 
-/// A counted value beside its counts. Only the storage that the value itself holds
-/// is reserved with a refusal.
-pub(crate) struct Counted<B>(Arc<B>);
+/// All words of a destination and the count of those in use, lent to its sole owner.
+/// The count never exceeds the words.
+pub(crate) struct Lent<'a, T> {
+    words: &'a mut [T],
+    length: &'a mut usize,
+}
 
-impl<B> Counted<B> {
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the native form of the same function refuses"
-    )]
-    pub(crate) fn try_new_with(value: impl FnOnce() -> B) -> Result<Self, SharedAllocError> {
-        Ok(Self(Arc::new(value())))
+impl<'a, T> Lent<'a, T> {
+    pub(crate) fn new(words: &'a mut [T], length: &'a mut usize) -> Self {
+        Self { words, length }
     }
 
-    pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
-        share(&self.0).map(Self)
+    pub(crate) fn words(&mut self) -> &mut [T] {
+        self.words
     }
 
-    pub(crate) fn get_mut(&mut self) -> Option<&mut B> {
-        Arc::get_mut(&mut self.0)
+    pub(crate) fn capacity(&self) -> usize {
+        self.words.len()
+    }
+
+    pub(crate) fn set_length(&mut self, length: usize) {
+        assert!(length <= self.capacity(), "admitted shared buffer capacity");
+        *self.length = length;
+    }
+
+    pub(crate) fn used(&self) -> &[T] {
+        &self.words[..*self.length]
+    }
+
+    pub(crate) fn into_used(self) -> &'a mut [T] {
+        &mut self.words[..*self.length]
     }
 }
 
-impl<B> Deref for Counted<B> {
-    type Target = B;
-    fn deref(&self) -> &B {
-        &self.0
+/// The words of one shared destination, and how many of them are in use.
+///
+/// Every handle keeps the length. Only a sole owner changes it, so all handles
+/// of one destination agree. The words are reserved with a refusal, and the vector
+/// that holds them stands beside its counts in a block of its own.
+pub(crate) struct Range<T> {
+    words: Arc<Vec<T>>,
+    length: usize,
+}
+
+impl<T: Copy> Range<T> {
+    /// Make `buffers` empty destinations of `capacity` words and give each to `keep`.
+    pub(crate) fn try_each(
+        buffers: usize,
+        capacity: usize,
+        zero: T,
+        mut keep: impl FnMut(Self),
+    ) -> Result<(), SharedAllocError> {
+        for _ in 0..buffers {
+            let mut words = Vec::new();
+            if words.try_reserve_exact(capacity).is_err() {
+                return Err(SharedAllocError);
+            }
+            words.resize(capacity, zero);
+            keep(Self {
+                words: Arc::new(words),
+                length: 0,
+            });
+        }
+        Ok(())
+    }
+
+    pub(crate) fn capacity(&self) -> usize {
+        self.words.len()
+    }
+
+    pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
+        Ok(Self {
+            words: share(&self.words)?,
+            length: self.length,
+        })
+    }
+
+    /// Lend every word and the length to a sole owner.
+    pub(crate) fn exclusive(&mut self) -> Option<Lent<'_, T>> {
+        Some(Lent::new(Arc::get_mut(&mut self.words)?, &mut self.length))
+    }
+}
+
+impl<T: Copy> Deref for Range<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        &self.words[..self.length]
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use alloc::rc::Rc;
-    use alloc::vec::Vec;
-    use core::cell::Cell;
-    use core::sync::atomic::{AtomicUsize, Ordering};
-
     use super::admit_clone;
-    use crate::{Memory, Resident, SharedCloneError, StorageError};
+    use crate::SharedCloneError;
 
     /// The refusal stands at half of the greatest count.
     #[test]
@@ -398,90 +428,5 @@ mod tests {
         assert_eq!(admit_clone(usize::MAX / 2 - 1), Ok(()));
         assert_eq!(admit_clone(usize::MAX / 2), Err(SharedCloneError));
         assert_eq!(admit_clone(usize::MAX), Err(SharedCloneError));
-    }
-
-    /// Cancellation and unwinding during relocation retain one payload owner;
-    /// successful relocation transfers that owner without duplicating drops.
-    #[test]
-    #[expect(
-        clippy::items_after_statements,
-        reason = "each payload stands beside its part of the case"
-    )]
-    fn relocation_preserves_owning_payloads_across_refusal_and_unwind() {
-        struct Payload(Rc<Cell<usize>>);
-        impl Drop for Payload {
-            fn drop(&mut self) {
-                self.0.set(self.0.get() + 1);
-            }
-        }
-        let drops = Rc::new(Cell::new(0));
-        let mut source: Vec<_> = (0..100).map(|_| Payload(Rc::clone(&drops))).collect();
-        let mut destination = Vec::with_capacity(source.len() + 17);
-        let pointer = source.as_ptr();
-        let mut calls = 0;
-        let refused = super::relocate(&mut source, &mut destination, |_| {
-            calls += 1;
-            if calls == 2 {
-                Err(StorageError::AdmissionFailed)
-            } else {
-                Ok(())
-            }
-        });
-        assert!(refused.is_err());
-        assert_eq!(source.as_ptr(), pointer);
-        assert_eq!(source.len(), 100);
-        assert!(destination.is_empty());
-        assert_eq!(drops.get(), 0);
-        let mut calls = 0;
-        let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            super::relocate(&mut source, &mut destination, |_| {
-                calls += 1;
-                assert!(calls != 2, "injected relocation callback panic");
-                Ok(())
-            })
-        }));
-        assert!(unwind.is_err());
-        assert_eq!(source.len(), 100);
-        assert!(destination.is_empty());
-        super::relocate(&mut source, &mut destination, |_| Ok(())).unwrap();
-        assert!(source.is_empty());
-        assert_eq!(destination.len(), 100);
-        drop(source);
-        assert_eq!(drops.get(), 0);
-        let mut resident = Resident;
-        let mut memory =
-            Memory::resume(&mut resident, destination.capacity() * size_of::<Payload>());
-        let frozen = memory.boxed_slice(destination).unwrap();
-        assert_eq!(frozen.len(), 100);
-        assert_eq!(memory.admitted_bytes(), 100 * size_of::<Payload>());
-        assert_eq!(drops.get(), 0);
-        drop(frozen);
-        memory.release_bytes(100 * size_of::<Payload>()).unwrap();
-        assert_eq!(memory.admitted_bytes(), 0);
-        assert_eq!(drops.get(), 100);
-
-        let empty = Vec::<Payload>::with_capacity(17);
-        let mut memory = Memory::resume(&mut resident, empty.capacity() * size_of::<Payload>());
-        let frozen = memory.boxed_slice(empty).unwrap();
-        assert!(frozen.is_empty());
-        assert_eq!(memory.admitted_bytes(), 0);
-        drop(frozen);
-        assert_eq!(drops.get(), 100);
-
-        static ZST_DROPS: AtomicUsize = AtomicUsize::new(0);
-        struct ZeroSized;
-        impl Drop for ZeroSized {
-            fn drop(&mut self) {
-                ZST_DROPS.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        let mut zero_sized = Vec::new();
-        zero_sized.resize_with(3, || ZeroSized);
-        let mut memory = Memory::new(&mut resident);
-        let frozen = memory.boxed_slice(zero_sized).unwrap();
-        assert_eq!(frozen.len(), 3);
-        assert_eq!(memory.admitted_bytes(), 0);
-        drop(frozen);
-        assert_eq!(ZST_DROPS.load(Ordering::Relaxed), 3);
     }
 }

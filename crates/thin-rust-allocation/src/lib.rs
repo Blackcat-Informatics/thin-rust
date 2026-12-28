@@ -26,16 +26,18 @@
 //! # What is charged
 //!
 //! The account receives each total before the allocation and after the release. It sees
-//! the requested layouts. The layout of a shared value, as
-//! [`Shared::allocation_layout`] and [`SharedBuffer::required_bytes`] state it, holds the
-//! value and one count. A limit therefore refuses the same inputs on every path.
+//! the requested layouts. [`Shared::allocation_layout`] states the
+//! layout of a shared value beside one count, and [`SharedBuffer::required_bytes`] that
+//! of all destinations of an array. The kernel requests exactly these layouts. The base
+//! path requests some words more for each owner and charges the same, so that a limit
+//! refuses the same inputs on every path.
 //!
 //! # Two paths
 //!
 //! The base path is safe code. It is built on every target, and WebAssembly holds it
 //! alone. On every other target one kernel module replaces the forms that safe code
 //! cannot express in one allocation: [`try_boxed`], [`Shared`], [`SharedView`],
-//! [`SharedOwned`], the owner of a [`SharedBuffer`] and the shrink of a boxed slice from
+//! [`SharedOwned`], the array of a [`SharedBuffer`] and the shrink of a boxed slice from
 //! 1,024 bytes. The items, their results and their refusals are the same on both paths.
 //! The compiler flag `--cfg thin_rust_allocation_base` selects the base path alone.
 //!
@@ -54,13 +56,16 @@
 //!   fails directly after a reservation of the same layout was served and freed.
 //!
 //! On both paths the rendering of `StandardCause::presentation` and the conversion of a
-//! borrowed text into an [`OwnedText`] allocate as the standard library does.
+//! `String` or a borrowed text into an [`OwnedText`] allocate as the standard library
+//! does. Both conversions copy the text.
 //!
 //! # The limit of owners
 //!
 //! A clone is refused at half of the greatest count. With the kernel the refusal is
 //! exact: the check and the count are one atomic step. On the base path they are two,
-//! so threads that race at the limit can pass it by at most their number.
+//! so threads that race for the last place can pass it. The count then exceeds the limit
+//! by one, and the next of these threads stops the process, as a clone of the standard
+//! shared pointer does there.
 //!
 //! # Features
 //!
@@ -97,11 +102,11 @@ mod error;
 mod form {
     #[cfg(not(all(not(target_family = "wasm"), not(thin_rust_allocation_base))))]
     pub(crate) use crate::base::{
-        Block, Counted, OwnedBlock, View, try_boxed_retaining, try_shrink_to_fit,
+        Block, OwnedBlock, Range, View, try_boxed_retaining, try_shrink_to_fit,
     };
     #[cfg(all(not(target_family = "wasm"), not(thin_rust_allocation_base)))]
     pub(crate) use crate::kernel::{
-        Block, Counted, OwnedBlock, View, try_boxed_retaining, try_shrink_to_fit,
+        Block, OwnedBlock, Range, View, try_boxed_retaining, try_shrink_to_fit,
     };
 }
 #[cfg(test)]

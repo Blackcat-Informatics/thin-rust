@@ -100,24 +100,32 @@ its address spaces and passes them to `CapacityError`.
   closure that selects the part once, when the view is made. The base path stores the
   closure and runs it once for each borrow, so keep it constant-time where a loop
   borrows. It must give the same part each time: on the base path a closure of
-  `try_project` that later returns nothing makes the borrow panic.
+  `try_project` that later returns nothing makes the borrow panic. What the closure
+  captures lives as long as the view on the base path, and the kernel drops it when the
+  view is made. A captured `Shared` therefore stays in `strong_count` on the base path
+  alone.
 - `SharedBuffer` is one of several destinations that are admitted together. Its sole
-  handle can change it within its capacity.
+  handle can change it within its capacity. The kernel keeps all of them in one block,
+  which is freed with the last handle to any of them.
 
-A caller admits the layout that `allocation_layout` or `required_bytes` states. These
-state the value and one count for each owner, and are the same on both paths, as is the
-size of each handle. The allocator is asked for more in some forms, which no account sees:
+A caller admits the layout that `allocation_layout` or `required_bytes` states. The first
+is the value and one count. The second is the handles and one block: three words, and for
+each destination two words and its elements. Both are the same on every path, as is the
+size of each handle. The kernel requests exactly these layouts. The base path asks the
+allocator for more, which no account sees:
 
 | Owner | Kernel, words beyond the stated layout | Base path, words beyond the stated layout |
 | --- | --- | --- |
 | `Shared` | 0 | 2 |
 | `SharedOwned`, `SharedText` | 0 | 3 |
-| `SharedBuffer` | 2 for each buffer, less 8 for each array | 3 for each buffer, less 8 for each array |
+| `SharedBuffer` | 0 | 3 for each buffer, less 3 for each array and any padding between buffers |
 | `SharedView` | 0 | 2 and the captures of its closure; a nested view also 2 for the view it extends |
 
 `clone` panics where `try_clone` refuses, at half of the greatest count of owners. The
 refusal of the kernel is exact. On the base path the check and the count are two steps, so
-threads that race at the limit can pass it by at most their number.
+threads that race for the last place can pass it. The count then exceeds the limit by one,
+and the next of these threads stops the process, as a clone of the standard shared pointer
+does there.
 
 ## Where the process can stop
 
@@ -136,8 +144,8 @@ memory is exhausted at exactly one of them:
   retained causes use such a box.
 
 On both paths `StandardCause::presentation` renders its text with the standard formatter,
-which has no refusal, and `OwnedText` copies a borrowed text into a standard shared string
-the same way.
+which has no refusal. `OwnedText::from` copies a `String` or a borrowed text into a
+standard shared string the same way.
 
 ## Unsafe code
 

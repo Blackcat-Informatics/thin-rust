@@ -14,9 +14,8 @@ use alloc::vec::Vec;
 use core::alloc::Layout;
 use core::fmt;
 
-use crate::base;
 use crate::form;
-use crate::growth::{growth_capacity, heap_insertion_layout, string_with_reserve};
+use crate::growth::{IN_PLACE, growth_capacity, heap_insertion_layout, string_with_reserve};
 use crate::{Admission, StorageError};
 
 /// Exact accounting of the live buffers of one computation.
@@ -155,9 +154,11 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
     /// Move an originally admitted array into another admitted array.
     /// Empty destinations reuse the original buffer; otherwise both buffers stay
     /// covered through growth and the source capacity is released after destruction.
+    /// A refusal destroys and refunds the source as well. The destination then keeps
+    /// the elements that moved before it, in order.
     ///
     /// # Errors
-    /// Returns checked layout, allocator or original admission refusal.
+    /// Returns the first checked layout, allocator or original admission refusal.
     pub fn append<T>(
         &mut self,
         destination: &mut Vec<T>,
@@ -167,13 +168,12 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
             let previous = core::mem::replace(destination, source);
             return self.release_vec(previous);
         }
-        let capacity = source.capacity();
-        self.extend(destination, source)?;
-        self.release_bytes(
-            Layout::array::<T>(capacity)
-                .map_err(|_| StorageError::SizeOverflow)?
-                .size(),
-        )
+        let bytes = Layout::array::<T>(source.capacity())
+            .map_err(|_| StorageError::SizeOverflow)?
+            .size();
+        let moved = self.extend(destination, source);
+        let refund = self.release_bytes(bytes);
+        moved.and(refund)
     }
 
     /// Release a concrete layout only after destroying its original allocation.
@@ -209,11 +209,14 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
     }
 
     /// Replace a vector buffer while both old and new layouts remain admitted.
-    /// The old contents survive admission or allocator refusal unchanged. The buffer
-    /// must already belong to this memory's live total if it is nonempty.
+    /// The old contents survive every refusal unchanged. The buffer must already
+    /// belong to this memory's live total if it is nonempty. An account with progress
+    /// enabled admits each piece of at most 256 bytes of the old contents before the
+    /// allocator is asked and before any element moves.
     ///
     /// # Errors
-    /// Returns checked layout overflow, admission refusal or allocator refusal.
+    /// Returns checked layout overflow, or the first refusal of the admission, a
+    /// progress step or the allocator.
     pub fn reserve<T>(&mut self, values: &mut Vec<T>, required: usize) -> Result<(), StorageError> {
         if required <= values.capacity() {
             return Ok(());
@@ -225,50 +228,57 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
             .map_err(|_| StorageError::SizeOverflow)?
             .size();
         self.add(next)?;
-        if !self.storage.progress_enabled() {
-            // The allocator may grow this buffer in place. Admission still
-            // covers both layouts, including an allocator that must move it.
-            if values.try_reserve_exact(required - values.len()).is_err() {
+        if self.storage.progress_enabled()
+            && let Err(cause) = self.admit_move(size_of_val(values.as_slice()))
+        {
+            let _ = self.release_bytes(next);
+            return Err(cause);
+        }
+        if self.storage.progress_enabled() && size_of_val(values.as_slice()) < IN_PLACE {
+            let mut replacement = Vec::new();
+            if replacement.try_reserve_exact(required).is_err() {
                 let _ = self.release_bytes(next);
                 return Err(StorageError::AllocationFailed);
             }
-            if size_of::<T>() != 0 && values.capacity() != required {
-                // A broken capacity certificate is a hard invariant failure.
-                // Destroy the mutated buffer before independently refunding
-                // the two layouts we charged, preserving the original error.
-                drop(core::mem::take(values));
+            // Global Vec's exact reservation requests precisely the certified Layout.
+            // Refuse a violated allocator/collection certificate before using it.
+            if size_of::<T>() != 0 && replacement.capacity() != required {
+                drop(replacement);
                 let _ = self.release_bytes(next);
-                let _ = self.release_bytes(old);
                 return Err(StorageError::SizeOverflow);
             }
+            replacement.append(values);
+            drop(core::mem::replace(values, replacement));
             return self.remove(old);
         }
-        let mut replacement = Vec::new();
-        if replacement.try_reserve_exact(required).is_err() {
-            drop(replacement);
-            // Keep the allocator's original failure if a caller refuses refund.
+        // The allocator may grow this buffer in place. Admission still
+        // covers both layouts, including an allocator that must move it.
+        if values.try_reserve_exact(required - values.len()).is_err() {
             let _ = self.release_bytes(next);
             return Err(StorageError::AllocationFailed);
         }
-        // Global Vec's exact reservation requests precisely the certified Layout.
-        // Refuse a violated allocator/collection certificate before using it.
-        if size_of::<T>() != 0 && replacement.capacity() != required {
-            drop(replacement);
+        if size_of::<T>() != 0 && values.capacity() != required {
+            // A broken capacity certificate is a hard invariant failure.
+            // Destroy the mutated buffer before independently refunding
+            // the two layouts we charged, preserving the original error.
+            drop(core::mem::take(values));
             let _ = self.release_bytes(next);
+            let _ = self.release_bytes(old);
             return Err(StorageError::SizeOverflow);
         }
-        if self.storage.progress_enabled() {
-            if let Err(cause) = base::relocate(values, &mut replacement, |units| {
-                self.storage.checkpoint(units)
-            }) {
-                let _ = self.release_vec(replacement);
-                return Err(cause);
-            }
-        } else {
-            replacement.append(values);
-        }
-        drop(core::mem::replace(values, replacement));
         self.remove(old)
+    }
+
+    /// Ask for every piece of at most 256 bytes of a move before it starts, so that
+    /// a refusal leaves the source complete.
+    fn admit_move(&mut self, bytes: usize) -> Result<(), StorageError> {
+        let mut offset = 0;
+        while offset < bytes {
+            let count = (bytes - offset).min(256);
+            self.storage.checkpoint(count as u64)?;
+            offset += count;
+        }
+        Ok(())
     }
 
     /// Admit a single boxed value before fallible physical construction.
@@ -454,7 +464,9 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
 
     /// Grow a native binary heap through the same admitted vector home.
     /// Admission and allocation refusal leave the original entries untouched.
-    /// Successful replacement destroys the old buffer before refunding it.
+    /// Successful replacement destroys the old buffer before refunding it. Where
+    /// the account refuses that refund, the heap keeps its entries in the new
+    /// buffer, and `value` is destroyed.
     ///
     /// # Errors
     /// Returns checked layout, admission, allocator or refund refusal.
@@ -474,8 +486,8 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
             let mut original = core::mem::take(heap).into_vec();
             replacement.append(&mut original);
             drop(original);
-            self.release_bytes(previous)?;
             *heap = alloc::collections::BinaryHeap::from(replacement);
+            self.release_bytes(previous)?;
         }
         heap.push(value);
         Ok(())
@@ -511,7 +523,8 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
 
     /// Stably sort admitted payload slots through native admitted index buffers.
     /// Original indices break comparison ties; the unstable index sorter itself
-    /// allocates nothing. Payloads stay in their original array throughout.
+    /// allocates nothing. Payloads stay in their original array throughout. A
+    /// refusal before the first move leaves their order and refunds both buffers.
     ///
     /// # Errors
     /// Returns checked index layout, allocator or original admission refusal.
@@ -523,25 +536,27 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
         if values.len() < 2 {
             return Ok(());
         }
-        let mut order = Vec::new();
-        self.reserve(&mut order, values.len())?;
-        order.extend(0..values.len());
-        order.sort_unstable_by(|a, b| compare(&values[*a], &values[*b]).then(a.cmp(b)));
-        let mut destinations = Vec::new();
-        self.reserve(&mut destinations, values.len())?;
-        destinations.resize(values.len(), 0);
-        for (destination, original) in order.iter().copied().enumerate() {
-            destinations[original] = destination;
-        }
-        self.release_vec(order)?;
-        for first in 0..values.len() {
-            while destinations[first] != first {
-                let next = destinations[first];
-                values.swap(first, next);
-                destinations.swap(first, next);
+        self.scope(|memory| {
+            let mut order = Vec::new();
+            memory.reserve(&mut order, values.len())?;
+            order.extend(0..values.len());
+            order.sort_unstable_by(|a, b| compare(&values[*a], &values[*b]).then(a.cmp(b)));
+            let mut destinations = Vec::new();
+            memory.reserve(&mut destinations, values.len())?;
+            destinations.resize(values.len(), 0);
+            for (destination, original) in order.iter().copied().enumerate() {
+                destinations[original] = destination;
             }
-        }
-        self.release_vec(destinations)
+            memory.release_vec(order)?;
+            for first in 0..values.len() {
+                while destinations[first] != first {
+                    let next = destinations[first];
+                    values.swap(first, next);
+                    destinations.swap(first, next);
+                }
+            }
+            memory.release_vec(destinations)
+        })
     }
 
     /// Collect native values through the same fallible vector growth home.
@@ -641,6 +656,7 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
     ///
     /// # Errors
     /// Returns checked layout overflow, admission refusal or allocator refusal.
+    #[inline]
     pub fn reserve_string(
         &mut self,
         text: &mut String,
@@ -649,11 +665,32 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
         if required <= text.capacity() {
             return Ok(());
         }
+        self.grow_string(text, required)
+    }
+
+    /// Replace or resize the buffer. It stands apart so that an append within the
+    /// capacity stays small enough to be inlined.
+    #[inline(never)]
+    fn grow_string(&mut self, text: &mut String, required: usize) -> Result<(), StorageError> {
         let next = Layout::array::<u8>(required)
             .map_err(|_| StorageError::SizeOverflow)?
             .size();
         let old = text.capacity();
         self.add(next)?;
+        if !self.storage.progress_enabled() && text.len() >= IN_PLACE {
+            // As for a vector: the allocator may grow this buffer in place.
+            if text.try_reserve_exact(required - text.len()).is_err() {
+                let _ = self.release_bytes(next);
+                return Err(StorageError::AllocationFailed);
+            }
+            if text.capacity() != required {
+                drop(core::mem::take(text));
+                let _ = self.release_bytes(next);
+                let _ = self.release_bytes(old);
+                return Err(StorageError::SizeOverflow);
+            }
+            return self.remove(old);
+        }
         let mut replacement = String::new();
         if replacement.try_reserve_exact(required).is_err() {
             drop(replacement);
@@ -691,11 +728,15 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
     }
 
     /// Append borrowed UTF-8 after admitting any amortized buffer growth.
-    /// The original text survives admission or allocator refusal unchanged.
+    /// The original text survives every refusal unchanged: of the account, of the
+    /// allocator and of any progress step. Its buffer may have grown by then and
+    /// stays admitted.
     /// Its nonempty buffer must already belong to this memory's live total.
     ///
     /// # Errors
-    /// Returns checked layout overflow, admission refusal or allocator refusal.
+    /// Returns checked layout overflow, or the first refusal of the admission, the
+    /// allocator or a progress step.
+    #[inline]
     pub fn push_str(&mut self, text: &mut String, suffix: &str) -> Result<(), StorageError> {
         let required = text
             .len()
@@ -706,24 +747,36 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
             self.reserve_string(text, capacity)?;
         }
         if self.storage.progress_enabled() {
-            let mut start = 0;
-            while start < suffix.len() {
-                let mut end = start.saturating_add(256).min(suffix.len());
-                while !suffix.is_char_boundary(end) {
-                    end -= 1;
-                }
-                self.storage.checkpoint((end - start) as u64)?;
-                text.push_str(&suffix[start..end]);
-                start = end;
+            return self.append_in_steps(text, suffix);
+        }
+        text.push_str(suffix);
+        Ok(())
+    }
+
+    /// Append within the capacity, asking before each piece of at most 256 bytes.
+    /// It stands apart so that an append without progress stays small.
+    #[inline(never)]
+    fn append_in_steps(&mut self, text: &mut String, suffix: &str) -> Result<(), StorageError> {
+        let original = text.len();
+        let mut start = 0;
+        while start < suffix.len() {
+            let mut end = start.saturating_add(256).min(suffix.len());
+            while !suffix.is_char_boundary(end) {
+                end -= 1;
             }
-        } else {
-            text.push_str(suffix);
+            if let Err(refusal) = self.storage.checkpoint((end - start) as u64) {
+                text.truncate(original);
+                return Err(refusal);
+            }
+            text.push_str(&suffix[start..end]);
+            start = end;
         }
         Ok(())
     }
 
     /// Append UTF-8 with bounded progress checks through the original account.
-    /// Existing destination bytes remain admitted if a later extent is refused.
+    /// A refusal at any step leaves the text as [`push_str`](Self::push_str) states.
+    ///
     /// # Errors
     /// Returns the first physical or progress refusal.
     pub fn push_str_with_progress(
@@ -765,10 +818,12 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
 
     /// Render borrowed native fields once, admitting each actual UTF-8 growth
     /// before allocation. The Display implementation must itself allocate no
-    /// payload storage; this sink owns the rendered destination.
+    /// payload storage; this sink owns the rendered destination. A failure
+    /// destroys the partial text and refunds it.
     ///
     /// # Errors
-    /// Preserves physical failures and distinguishes a formatter's own failure.
+    /// Preserves physical failures, also where the Display implementation hides
+    /// them, and distinguishes a formatter's own failure.
     pub fn format(&mut self, value: &(impl fmt::Display + ?Sized)) -> Result<String, StorageError> {
         self.format_native(value, false)
     }
@@ -798,10 +853,15 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
             failure: None,
             progress,
         };
-        match write!(&mut sink, "{value}") {
-            Ok(()) => Ok(text),
-            Err(_) => Err(sink.failure.unwrap_or(StorageError::FormattingFailed)),
-        }
+        let written = write!(&mut sink, "{value}");
+        // An implementation may ignore the refusal of its writer.
+        let cause = match (sink.failure, written) {
+            (None, Ok(())) => return Ok(text),
+            (Some(refusal), _) => refusal,
+            (None, Err(_)) => StorageError::FormattingFailed,
+        };
+        let _ = self.release_string(text);
+        Err(cause)
     }
 
     /// Copy borrowed text into an admitted, fallibly allocated UTF-8 destination.
@@ -898,10 +958,112 @@ impl<S: Admission + ?Sized> crate::TextOut for FormatSink<'_, '_, S> {
 #[cfg(test)]
 mod resumed_memory_regressions {
     use alloc::format;
+    use alloc::rc::Rc;
     use alloc::string::ToString;
     use alloc::vec::Vec;
+    use core::cell::Cell;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
 
     use super::{Admission, Memory, StorageError};
+    use crate::Resident;
+
+    /// Asks for progress and ends the second step with a refusal or a panic.
+    struct Second {
+        calls: u32,
+        end: Option<bool>,
+    }
+    impl Admission for Second {
+        fn progress_enabled(&self) -> bool {
+            true
+        }
+        fn checkpoint(&mut self, _: u64) -> Result<(), StorageError> {
+            self.calls += 1;
+            match self.end {
+                Some(panics) if self.calls == 2 => {
+                    assert!(!panics, "injected progress panic");
+                    Err(StorageError::AdmissionFailed)
+                }
+                _ => Ok(()),
+            }
+        }
+        fn resize(&mut self, _: usize) -> Result<(), StorageError> {
+            Ok(())
+        }
+    }
+
+    /// Cancellation and unwinding during relocation retain one payload owner;
+    /// successful relocation transfers that owner without duplicating drops.
+    #[test]
+    #[expect(
+        clippy::items_after_statements,
+        reason = "each payload stands beside its part of the case"
+    )]
+    fn relocation_preserves_owning_payloads_across_refusal_and_unwind() {
+        struct Payload(Rc<Cell<usize>>);
+        impl Drop for Payload {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+        let drops = Rc::new(Cell::new(0));
+        let mut source: Vec<_> = (0..100).map(|_| Payload(Rc::clone(&drops))).collect();
+        let pointer = source.as_ptr();
+        let capacity = source.len() + 17;
+        let bytes = source.capacity() * size_of::<Payload>();
+        for end in [Some(false), Some(true), None] {
+            let mut account = Second { calls: 0, end };
+            let mut memory = Memory::resume(&mut account, bytes);
+            let moved = catch_unwind(AssertUnwindSafe(|| memory.reserve(&mut source, capacity)));
+            match end {
+                Some(true) => assert!(moved.is_err()),
+                Some(false) => assert_eq!(moved.unwrap(), Err(StorageError::AdmissionFailed)),
+                None => assert_eq!(moved.unwrap(), Ok(())),
+            }
+            if end.is_some() {
+                assert_eq!((source.as_ptr(), source.capacity()), (pointer, 100));
+            }
+            assert_eq!((source.len(), drops.get()), (100, 0));
+        }
+        let destination = source;
+        assert_eq!(destination.len(), 100);
+        assert_eq!(drops.get(), 0);
+        let mut resident = Resident;
+        let mut memory =
+            Memory::resume(&mut resident, destination.capacity() * size_of::<Payload>());
+        let frozen = memory.boxed_slice(destination).unwrap();
+        assert_eq!(frozen.len(), 100);
+        assert_eq!(memory.admitted_bytes(), 100 * size_of::<Payload>());
+        assert_eq!(drops.get(), 0);
+        drop(frozen);
+        memory.release_bytes(100 * size_of::<Payload>()).unwrap();
+        assert_eq!(memory.admitted_bytes(), 0);
+        assert_eq!(drops.get(), 100);
+
+        let empty = Vec::<Payload>::with_capacity(17);
+        let mut memory = Memory::resume(&mut resident, empty.capacity() * size_of::<Payload>());
+        let frozen = memory.boxed_slice(empty).unwrap();
+        assert!(frozen.is_empty());
+        assert_eq!(memory.admitted_bytes(), 0);
+        drop(frozen);
+        assert_eq!(drops.get(), 100);
+
+        static ZST_DROPS: AtomicUsize = AtomicUsize::new(0);
+        struct ZeroSized;
+        impl Drop for ZeroSized {
+            fn drop(&mut self) {
+                ZST_DROPS.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let mut zero_sized = Vec::new();
+        zero_sized.resize_with(3, || ZeroSized);
+        let mut memory = Memory::new(&mut resident);
+        let frozen = memory.boxed_slice(zero_sized).unwrap();
+        assert_eq!(frozen.len(), 3);
+        assert_eq!(memory.admitted_bytes(), 0);
+        drop(frozen);
+        assert_eq!(ZST_DROPS.load(Ordering::Relaxed), 3);
+    }
 
     #[test]
     fn capacity_counts_preserve_full_width_numeric_identity_without_wide_alignment() {

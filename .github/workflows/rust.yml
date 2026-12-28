@@ -163,7 +163,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.arm == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 4
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -203,6 +203,7 @@ jobs:
           make bench CRATE=thin-rust-fixed-hash
           make bench CRATE=thin-rust-aes
           make bench CRATE=thin-rust-allocation
+          RUSTFLAGS='--cfg thin_rust_allocation_base' make bench CRATE=thin-rust-allocation
           cargo bench --locked --package thin-rust-fixed-hash --bench thin-rust-fixed-hash-baseline --no-default-features
 
   windows:

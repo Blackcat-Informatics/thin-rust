@@ -17,6 +17,8 @@ use crate::form::{Block, OwnedBlock, View};
 use crate::{Admission, StorageError};
 
 mod buffers;
+#[cfg(all(not(target_family = "wasm"), not(thin_rust_allocation_base)))]
+pub(crate) use buffers::{Head, Slot, block_layout};
 pub use buffers::{SharedBuffer, SharedBufferMut};
 
 /// Allocation refusal while constructing an immutable shared owner.
@@ -169,7 +171,9 @@ impl<T> Shared<T> {
     /// in a loop therefore keeps the selection constant-time. It must give the same
     /// descendant each time, so its answer may depend on the borrowed value and on
     /// captured constants alone. The base path allocates the kept closure without a
-    /// refusal. The kernel allocates nothing.
+    /// refusal, and its captures live as long as the view and its projections. The
+    /// kernel allocates nothing and drops the captures before it returns, so an owner
+    /// among them stays in [`strong_count`](Self::strong_count) on the base path alone.
     ///
     /// ```
     /// use thin_rust_allocation::Shared;
@@ -234,8 +238,10 @@ impl<T> Shared<T> {
     ///
     /// # Errors
     /// Refuses at half of the greatest count without changing the existing count.
-    /// The native kernel refuses in one atomic step. On the base path threads that
-    /// race at the limit can pass it by at most their number.
+    /// The native kernel refuses in one atomic step. On the base path the check and
+    /// the count are two steps, so threads that race for the last place can pass it.
+    /// The count then exceeds the limit by one, and the next of these threads stops
+    /// the process, as a clone of the standard shared pointer does there.
     pub fn try_clone(&self) -> Result<Self, SharedCloneError> {
         self.block.try_clone().map(|block| Self { block })
     }
@@ -341,7 +347,9 @@ impl SharedOwned<()> {
     ///
     /// # Errors
     /// Preserves checked layout, original admission and physical refusal. On
-    /// failure the original account remains in `storage` for payload cleanup.
+    /// failure the original account remains in `storage` for payload cleanup, and
+    /// its total is `admitted` as before the call. An account that refuses even that
+    /// smaller total keeps the greater one.
     pub fn retain_current<S: Admission + Send + Sync + 'static>(
         storage: &mut S,
         replacement: S,
@@ -353,9 +361,21 @@ impl SharedOwned<()> {
             .and_then(|bytes| bytes.checked_add(Self::allocation_layout::<S>().size()))
             .ok_or(StorageError::SizeOverflow)?;
         storage.resize(total)?;
-        Self::try_from_admitted_with(|| ((), core::mem::replace(storage, replacement)))
-            .map(|owner| (owner, total))
-            .map_err(|_| StorageError::AllocationFailed)
+        let allocated =
+            Self::try_from_admitted_with(|| ((), core::mem::replace(&mut *storage, replacement)));
+        Self::settle(allocated, storage, admitted).map(|owner| (owner, total))
+    }
+
+    /// Give a refused control allocation back to the account that admitted it.
+    fn settle<S: Admission>(
+        allocated: Result<Self, SharedAllocError>,
+        storage: &mut S,
+        admitted: usize,
+    ) -> Result<Self, StorageError> {
+        allocated.map_err(|_| {
+            let _ = storage.resize(admitted);
+            StorageError::AllocationFailed
+        })
     }
 }
 
@@ -500,7 +520,7 @@ impl core::hash::Hash for SharedText {
 
 impl fmt::Display for SharedText {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.as_str())
+        formatter.pad(self.as_str())
     }
 }
 
@@ -518,6 +538,21 @@ mod tests {
 
     use super::*;
     use core::sync::atomic::Ordering;
+
+    #[test]
+    fn a_refused_control_allocation_restores_the_admitted_total() {
+        struct Total(usize);
+        impl Admission for Total {
+            fn resize(&mut self, live: usize) -> Result<(), StorageError> {
+                self.0 = live;
+                Ok(())
+            }
+        }
+        let mut account = Total(34);
+        let refused = SharedOwned::settle(Err(SharedAllocError), &mut account, 10);
+        assert_eq!(refused.map(drop), Err(StorageError::AllocationFailed));
+        assert_eq!(account.0, 10);
+    }
 
     struct DropProbe(Arc<AtomicUsize>);
     impl Drop for DropProbe {

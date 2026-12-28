@@ -7,75 +7,50 @@ use alloc::vec::Vec;
 use core::alloc::Layout;
 use core::fmt;
 use core::ops::{Deref, DerefMut};
-use core::sync::atomic::AtomicUsize;
 
-use super::{SharedAllocError, SharedCloneError};
-use crate::form::Counted;
+use super::SharedCloneError;
+use crate::base::Lent;
+use crate::form::Range;
 use crate::{Admission, Memory, StorageError};
 
-/// The admitted count and length of one destination.
-type Slot = (AtomicUsize, usize);
+/// The head of an array: the count of its living destinations, how many there are,
+/// and their capacity.
+pub(crate) type Head = [usize; 3];
 
-/// The admitted control of one whole array: a count, two vectors and a capacity,
-/// which are eight machine words.
-type Control = [usize; 8];
+/// The head of one destination: the count of its handles and the address of its array.
+pub(crate) type Slot = [usize; 2];
 
-/// The words of one shared destination, and how many of them are in use.
+/// The one block of a whole array, the offset of its first destination and the
+/// distance from one to the next. The words of a destination follow its [`Slot`].
 ///
-/// Every handle keeps the length. Only a sole owner changes it, so all handles
-/// of one destination agree.
-struct Range<T> {
-    words: Counted<Vec<T>>,
-    length: usize,
+/// A caller admits this layout on every path, and the native kernel requests it.
+pub(crate) fn block_layout<T>(
+    buffers: usize,
+    capacity: usize,
+) -> Result<(Layout, usize, usize), StorageError> {
+    let block = || {
+        let words = Layout::array::<T>(capacity).ok()?;
+        let (one, _) = Layout::new::<Slot>().extend(words).ok()?;
+        let one = one.pad_to_align();
+        let all = one.size().checked_mul(buffers)?;
+        let all = Layout::from_size_align(all, one.align()).ok()?;
+        let (block, first) = Layout::new::<Head>().extend(all).ok()?;
+        Some((block.pad_to_align(), first, one.size()))
+    };
+    block().ok_or(StorageError::SizeOverflow)
 }
 
-impl<T: Copy> Range<T> {
-    /// Reserve and fill one destination of `capacity` words.
-    fn try_new(capacity: usize, zero: T) -> Result<Self, SharedAllocError> {
-        let mut words = Vec::new();
-        if words.try_reserve_exact(capacity).is_err() {
-            return Err(SharedAllocError);
-        }
-        words.resize(capacity, zero);
-        Ok(Self {
-            words: Counted::try_new_with(|| words)?,
-            length: 0,
-        })
-    }
-
-    fn capacity(&self) -> usize {
-        self.words.len()
-    }
-
-    fn try_clone(&self) -> Result<Self, SharedCloneError> {
-        Ok(Self {
-            words: self.words.try_clone()?,
-            length: self.length,
-        })
-    }
-
-    /// Lend every word and the length to a sole owner.
-    fn exclusive(&mut self) -> Option<(&mut [T], &mut usize)> {
-        Some((self.words.get_mut()?, &mut self.length))
-    }
-}
-
-impl<T: Copy> Deref for Range<T> {
-    type Target = [T];
-    fn deref(&self) -> &[T] {
-        &self.words[..self.length]
-    }
-}
-
-/// One bounded destination of an array that is admitted as a whole. Immutable
-/// clones do not allocate. Its elements stay initialized for its lifetime, and
+/// One bounded destination of an array that is admitted as a whole. On the native
+/// kernel the array is one block, which lives as long as any handle to any of its
+/// destinations. Immutable clones do not allocate. Its elements stay initialized for its lifetime, and
 /// mutation is possible only through the sole handle to this destination.
 pub struct SharedBuffer<T: Copy>(Range<T>);
 
 impl<T: Copy> SharedBuffer<T> {
     /// The bytes that a caller admits for `buffers` destinations of `capacity`
-    /// elements: their handles, counts, lengths and elements, and one control.
-    /// It is the same on every path.
+    /// elements: their handles, and one block with a head of three words and, for each
+    /// destination, two words and its elements, padded to the alignment of both.
+    /// It is the same on every path, and the native kernel requests exactly this.
     ///
     /// # Errors
     /// Refuses checked array or address-space overflow.
@@ -83,25 +58,16 @@ impl<T: Copy> SharedBuffer<T> {
         if buffers == 0 {
             return Ok(0);
         }
-        let words = buffers
-            .checked_mul(capacity)
-            .ok_or(StorageError::SizeOverflow)?;
-        let arrays = [
-            Layout::array::<Self>(buffers),
-            Layout::array::<Slot>(buffers),
-            Layout::array::<T>(words),
-        ];
-        arrays
-            .into_iter()
-            .try_fold(Layout::new::<Control>().size(), |bytes, layout| {
-                bytes
-                    .checked_add(layout.map_err(|_| StorageError::SizeOverflow)?.size())
-                    .ok_or(StorageError::SizeOverflow)
-            })
+        Layout::array::<Self>(buffers)
+            .map_err(|_| StorageError::SizeOverflow)?
+            .size()
+            .checked_add(block_layout::<T>(buffers, capacity)?.0.size())
+            .ok_or(StorageError::SizeOverflow)
     }
 
     /// Construct all destinations through the original admission account.
     /// The enclosing native owner retains this account through final destruction.
+    /// Every byte is admitted before the destinations are allocated.
     ///
     /// # Errors
     /// Preserves original admission, layout or allocation refusal. Partial
@@ -116,30 +82,13 @@ impl<T: Copy> SharedBuffer<T> {
         if buffers == 0 {
             return Ok(Vec::new());
         }
-        let words = buffers
-            .checked_mul(capacity)
-            .ok_or(StorageError::SizeOverflow)?;
+        let (block, ..) = block_layout::<T>(buffers, capacity)?;
         memory.scope(|memory| {
             let mut handles = Vec::new();
             memory.reserve(&mut handles, buffers)?;
-            memory.add_bytes(
-                Layout::array::<Slot>(buffers)
-                    .map_err(|_| StorageError::SizeOverflow)?
-                    .size(),
-            )?;
-            let elements = Layout::array::<T>(words)
-                .map_err(|_| StorageError::SizeOverflow)?
-                .size();
-            memory.add_bytes(elements)?;
-            for _ in 0..buffers {
-                let Ok(range) = Range::try_new(capacity, zero) else {
-                    drop(handles);
-                    let _ = memory.release_bytes(elements);
-                    return Err(StorageError::AllocationFailed);
-                };
-                handles.push(Self(range));
-            }
-            memory.add_bytes(Layout::new::<Control>().size())?;
+            memory.add_bytes(block.size())?;
+            Range::try_each(buffers, capacity, zero, |range| handles.push(Self(range)))
+                .map_err(|_| StorageError::AllocationFailed)?;
             Ok(handles)
         })
     }
@@ -152,9 +101,7 @@ impl<T: Copy> SharedBuffer<T> {
 
     /// Borrow this destination for mutation only when no immutable clone exists.
     pub fn get_mut(&mut self) -> Option<SharedBufferMut<'_, T>> {
-        self.0
-            .exclusive()
-            .map(|(words, length)| SharedBufferMut { words, length })
+        self.0.exclusive().map(SharedBufferMut)
     }
 
     /// Clone this range without allocating or copying its elements.
@@ -188,10 +135,7 @@ impl<T: Copy + fmt::Debug> fmt::Debug for SharedBuffer<T> {
 }
 
 /// Exclusive mutation of one unique bounded destination. Methods never allocate.
-pub struct SharedBufferMut<'a, T: Copy> {
-    words: &'a mut [T],
-    length: &'a mut usize,
-}
+pub struct SharedBufferMut<'a, T: Copy>(Lent<'a, T>);
 
 impl<T: Copy + fmt::Debug> fmt::Debug for SharedBufferMut<'_, T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -203,22 +147,18 @@ impl<'a, T: Copy> SharedBufferMut<'a, T> {
     /// Consume the guard into its exclusively borrowed initialized range.
     #[must_use]
     pub fn into_slice(self) -> &'a mut [T] {
-        &mut self.words[..*self.length]
+        self.0.into_used()
     }
 
     /// The original admitted capacity, unchanged by mutation.
     #[must_use]
     pub fn capacity(&self) -> usize {
-        self.words.len()
-    }
-
-    fn set_length(&mut self, length: usize) {
-        *self.length = length;
+        self.0.capacity()
     }
 
     /// Empty the initialized destination without releasing or reallocating it.
     pub fn clear(&mut self) {
-        self.set_length(0);
+        self.0.set_length(0);
     }
 
     /// Append within the original admitted capacity.
@@ -228,15 +168,15 @@ impl<'a, T: Copy> SharedBufferMut<'a, T> {
     pub fn push(&mut self, value: T) {
         let length = self.len();
         assert!(length < self.capacity(), "admitted shared buffer capacity");
-        self.words[length] = value;
-        self.set_length(length + 1);
+        self.0.words()[length] = value;
+        self.0.set_length(length + 1);
     }
 
     /// Remove the last initialized element without allocating.
     pub fn pop(&mut self) -> Option<T> {
         let length = self.len().checked_sub(1)?;
         let value = self[length];
-        self.set_length(length);
+        self.0.set_length(length);
         Some(value)
     }
 
@@ -249,20 +189,21 @@ impl<'a, T: Copy> SharedBufferMut<'a, T> {
         while self.len() < length {
             self.push(value);
         }
-        self.set_length(length);
+        self.0.set_length(length);
     }
 }
 
 impl<T: Copy> Deref for SharedBufferMut<'_, T> {
     type Target = [T];
     fn deref(&self) -> &[T] {
-        &self.words[..*self.length]
+        self.0.used()
     }
 }
 
 impl<T: Copy> DerefMut for SharedBufferMut<'_, T> {
     fn deref_mut(&mut self) -> &mut [T] {
-        &mut self.words[..*self.length]
+        let length = self.len();
+        &mut self.0.words()[..length]
     }
 }
 

@@ -112,6 +112,6 @@ impl fmt::Debug for OwnedText {
 }
 impl fmt::Display for OwnedText {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self)
+        f.pad(self)
     }
 }

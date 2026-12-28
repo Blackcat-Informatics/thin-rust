@@ -335,10 +335,11 @@ impl<K, V> OrderedTable<K, V> {
 
     /// Drop all keys/values, retaining the already-admitted backing capacity.
     pub fn clear(&mut self) {
-        self.slots.clear();
+        // The table is empty before any destructor of a key or value can panic.
         self.root = None;
         self.free = None;
         self.len = 0;
+        self.slots.clear();
     }
 
     /// Exact original arena capacity, for a containing owner's destruction.

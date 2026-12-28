@@ -27,6 +27,9 @@ type Operation = fn(&mut Memory<'_, Ceiling>) -> Result<(), StorageError>;
 /// an old buffer beside its replacement, and is refused one byte below it.
 #[test]
 fn an_operation_is_admitted_at_its_exact_limit_and_refused_below_it() {
+    let shared = SharedBuffer::<u64>::required_bytes(2, 3).unwrap();
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(shared, 2 * 16 + 3 * 8 + 2 * (16 + 24));
     let operations: [(&str, usize, Operation); 13] = [
         ("string", 3, |m| m.string("abc").map(drop)),
         ("format", 8, |m| m.format(&1234).map(drop)),
@@ -49,7 +52,7 @@ fn an_operation_is_admitted_at_its_exact_limit_and_refused_below_it() {
             values.extend([1_u32, 2, 3]);
             m.boxed_slice(values).map(drop)
         }),
-        ("shared_buffers", 16 * WORD + 48, |m| {
+        ("shared_buffers", shared, |m| {
             SharedBuffer::new_array_with_memory(2, 3, 0_u64, m).map(drop)
         }),
         ("shared", 2 * WORD, |m| {
@@ -140,7 +143,7 @@ fn a_refused_growth_leaves_the_original_unchanged() -> Result<(), StorageError> 
 fn shared_buffers_of_an_impossible_size_are_refused_and_refunded() {
     let mut resident = Resident;
     let mut memory = Memory::new(&mut resident);
-    let capacity = usize::try_from(isize::MAX).unwrap() / 2;
+    let capacity = usize::try_from(isize::MAX).unwrap() / 4;
     let refused = SharedBuffer::new_array_with_memory(2, capacity, 0_u8, &mut memory);
     assert_eq!(refused.map(drop), Err(StorageError::AllocationFailed));
     assert_eq!(memory.admitted_bytes(), 0);
@@ -155,6 +158,7 @@ fn the_growth_policies_double_or_add_a_quarter() {
     assert_eq!(growth_capacity::<u32>(100, 100), Ok(100));
     assert_eq!(growth_capacity::<u32>(4, 9), Ok(9));
     assert_eq!(bounded_growth_capacity::<u32>(0, 1), Ok(4));
+    assert_eq!(bounded_growth_capacity::<u32>(4, 5), Ok(8));
     assert_eq!(bounded_growth_capacity::<u32>(100, 101), Ok(125));
     assert_eq!(bounded_growth_capacity::<u32>(100, 300), Ok(300));
     for policy in [growth_capacity::<u8>, bounded_growth_capacity::<u8>] {
@@ -201,8 +205,10 @@ fn a_long_copy_reports_progress_in_steps_of_256_bytes() {
     let units = &mut memory.admission_mut().units;
     units.clear();
     let mut values: Vec<u64> = (0..70).collect();
+    memory.add_bytes(values.capacity() * 8).unwrap();
     memory.reserve(&mut values, 100).unwrap();
     assert!(values.iter().copied().eq(0..70));
+    assert_eq!(memory.admitted_bytes(), copy.capacity() + 100 * 8);
     assert_eq!(memory.admission().units, [256, 256, 48]);
 
     memory.admission_mut().budget = Some(4);

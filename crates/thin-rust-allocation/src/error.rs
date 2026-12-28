@@ -6,6 +6,9 @@
 use core::fmt;
 
 /// A refusal of an account, of the allocator or of a named address space.
+///
+/// The standard source of [`StorageError::Capacity`] is its [`CapacityError`]. Its text
+/// is the text of that cause, so a report that prints the whole chain states it twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StorageError {
     /// A logical address space refused the requested count before mutation.
@@ -32,7 +35,7 @@ impl fmt::Display for StorageError {
     }
 }
 
-impl core::error::Error for StorageError {}
+thin_rust_error::error_sources!(StorageError, Capacity);
 
 impl thin_rust_error::StructuredError for StorageError {
     thin_rust_error::error_visit! {
