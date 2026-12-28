@@ -18,13 +18,19 @@ Use `lines` for plain lines. No field grammar runs on this path.
 Choose `next_with` or `write_with` to poll a stop request during a scan.
 Set the four ceilings in `Limits` before opening an untrusted input.
 
+With fragmented input, use `StreamReader` and reuse one buffer for
+unfinished fields. A complete field and ending in one chunk need no copy.
+The scanner resumes at the next byte of a split field. It validates
+UTF-8 once the spelling and ending are known.
+
 ## Maximum throughput
 
 Use `raw` for unchanged fields. When a changed field needs a fresh spelling,
 `Writer::prepare` counts the embedded quotes and reports the complete
 destination size. Reserve that many bytes and call `Prepared::write`.
 For a growing buffer, reserve the same amount and use `Prepared::emit`
-to append the pieces directly. Only a value with embedded quotes needs
+to append the pieces directly. Use `try_emit` when appending can fail.
+Only a value with embedded quotes needs
 another search for those quotes.
 
 ## Minimum memory

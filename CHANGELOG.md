@@ -32,9 +32,17 @@
 - `thin-rust-delimited` 0.1.0 reads and writes bounded CSV and TSV in caller
   buffers and splits plain lines. It reports the original byte ranges, quoting
   and record endings needed to reproduce the input.
+- `thin-rust-delimited` 0.1.1 reads CSV and TSV in arbitrary chunks
+  and sends prepared fields to a fallible sink.
+- `thin-rust-deflate` 0.1.3 lends decoded slices to a fallible sink and
+  resumes with the refused bytes. Append gzip output to a reusable vector
+  with `gzip::decompress_into`.
 - `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
   expressions, where one search takes time linear in the text, and read the resolved
   syntax tree of a pattern.
+- `thin-rust-regex` 0.1.1 — Share a work budget across ordered searches,
+  capture reads and walks. Bound replacement bytes in a caller buffer and
+  restore its contents on refusal.
 - Add raw process reports, fallible windows, separate resize counts and checked
   resident memory readings in `thin-rust-alloc-probe` 0.1.1. Closing a process
   window now includes both halves of each admitted resize.
@@ -52,6 +60,10 @@
 - `thin-rust-xxh64` 0.1.1 — Hash borrowed fragments in order or finish a
   borrowed suffix without consuming the prefix.
 - `thin-rust-error` 0.1.2 — Skip the work of computing omitted lists and records.
+- `thin-rust-allocation` 0.1.1 — Reserve table slots in bulk and build a
+  balanced table from strictly increasing keys in linear time.
+- `thin-rust-args` 0.1.2 — Reuse command and occurrence buffers and read a
+  borrowed view of each invocation.
 - `thin-rust-args` 0.1.1 — Prepare declarations, borrow native arguments,
   move or borrow match values and append help into reusable storage.
 - `thin-rust-hex` 0.1.1 — Iterate validated digits or decode in place.

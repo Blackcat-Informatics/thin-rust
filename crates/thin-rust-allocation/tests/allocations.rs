@@ -270,3 +270,42 @@ fn the_last_owner_frees_its_storage_before_it_destroys_the_value() {
     let owned = || SharedOwned::try_from_admitted([0_u64; 8], Witness).unwrap();
     assert_eq!(live_at_destruction(owned), on(0, 4) * word);
 }
+
+#[test]
+fn sorted_tables_use_a_single_allocation_and_traverse_without_scratch() {
+    let mut account = Resident;
+    let mut memory = Memory::new(&mut account);
+    let window = CurrentThreadWindow::open();
+    let mut table =
+        OrderedTable::from_sorted((0..1024).map(|key| (key, key * 2)), &mut memory).unwrap();
+    let seen = window.close_detailed();
+    assert_eq!((seen.fresh_allocations, seen.reallocations), (1, 0));
+    assert_eq!(
+        seen.measurement.requested_bytes,
+        memory.admitted_bytes() as u64
+    );
+    let seen = cost(|| {
+        let mut values = table.ordered();
+        assert_eq!(values.next(), Some((&0, &0)));
+        assert_eq!(values.next_back(), Some((&1023, &2046)));
+        assert_eq!(values.map(|(_, value)| *value).sum::<i32>(), 1022 * 1023);
+        assert!(
+            table
+                .range(100..999)
+                .rev()
+                .map(|(key, _)| *key)
+                .eq((100..999).rev())
+        );
+        assert_eq!(table.remove(&512), Some(1024));
+        assert_eq!(table.insert(1024, 2048, &mut memory), Ok(None));
+        assert!(
+            table
+                .ordered()
+                .map(|(key, _)| *key)
+                .eq((0..=1024).filter(|key| *key != 512))
+        );
+    });
+    assert_eq!(seen, (0, 0, 0));
+    table.release(&mut memory).unwrap();
+    assert_eq!(memory.admitted_bytes(), 0);
+}

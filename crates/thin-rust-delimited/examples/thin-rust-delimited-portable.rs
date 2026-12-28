@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_delimited::{
-    Dialect, End, Error, Kind, Limits, Quote, Reader, Summary, Width, Writer, lines,
+    Dialect, End, Error, Kind, Limits, Quote, Reader, StreamReader, Summary, Width, Writer, lines,
 };
 
 fn replay(input: &[u8], dialect: Dialect) -> Result<(), Error> {
@@ -33,6 +33,70 @@ fn replay(input: &[u8], dialect: Dialect) -> Result<(), Error> {
         })
     );
     assert_eq!(&output[..used], input);
+    Ok(())
+}
+
+/// Compare each delivered field to the slice reader, including its original
+/// range and any unescaping, for every possible boundary between two chunks.
+fn splits(input: &[u8], dialect: Dialect) -> Result<(), Error> {
+    for at in 0..=input.len() {
+        let mut space = [0; 16];
+        let mut stream = StreamReader::new(dialect, Limits::UNBOUNDED, Width::First, &mut space)?;
+        let mut reader = Reader::new(input, dialect, Limits::UNBOUNDED, Width::First)?;
+        let mut visit = |field: thin_rust_delimited::Field<'_>| {
+            let Ok(Some(expected)) = reader.next_field() else {
+                unreachable!("one more field")
+            };
+            assert_eq!(field.range(), expected.range());
+            assert_eq!(field.raw(), expected.raw());
+            assert_eq!(field.quoted(), expected.quoted());
+            assert_eq!(field.end(), expected.end());
+            assert_eq!(field.decode(&mut [0; 16]), expected.decode(&mut [0; 16]));
+        };
+        stream.feed(&input[..at], &mut visit)?;
+        stream.feed(&[], &mut visit)?;
+        stream.feed(&input[at..], &mut visit)?;
+        let summary = stream.finish(visit)?;
+        assert_eq!(reader.summary(), Some(summary));
+    }
+    Ok(())
+}
+
+fn streaming() -> Result<(), Error> {
+    splits(
+        "\u{feff}α,\"b\"\r\n\"c\"\"d\n\",\r\"\",".as_bytes(),
+        Dialect::PERMISSIVE,
+    )?;
+    splits(b"\t\"x\t\"\r\ny\t", Dialect::TSV)?;
+    let bad = b"a,\"b\"\"";
+    for at in 0..=bad.len() {
+        let mut space = [0; 4];
+        let mut stream =
+            StreamReader::new(Dialect::CSV, Limits::UNBOUNDED, Width::First, &mut space)?;
+        stream.feed(&bad[..at], |_| {})?;
+        stream.feed(&bad[at..], |_| {})?;
+        assert_eq!(
+            stream.finish(|_| {}),
+            Err(Error {
+                kind: Kind::Quote,
+                offset: bad.len()
+            })
+        );
+    }
+    let mut writer = Writer::new(Dialect::CSV)?;
+    let prepared = writer.prepare(Some("x\"y"), Quote::Minimal, End::Eof, || false)?;
+    let mut accepted = 0;
+    let refused = prepared.try_emit(|part| {
+        if accepted >= 3 {
+            return Err(accepted);
+        }
+        accepted += part.len();
+        Ok(())
+    });
+    assert_eq!(refused, Err(3));
+    let mut out = [0; 6];
+    writer.write(Some("x\"y"), Quote::Minimal, End::Eof, &mut out)?;
+    assert_eq!(&out, b"\"x\"\"y\"");
     Ok(())
 }
 
@@ -65,4 +129,5 @@ fn check() -> Result<(), Error> {
 
 fn main() {
     assert_eq!(check(), Ok(()));
+    assert_eq!(streaming(), Ok(()));
 }

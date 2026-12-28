@@ -51,6 +51,19 @@ assert_eq!(memory.admitted_bytes(), 0);
 # Ok::<(), StorageError>(())
 ```
 
+## Ordered tables
+
+Use `table.reserve(additional, &mut memory)` to make room for new keys.
+Vacant slots count toward that space. A refused reservation preserves the
+entries and their locators. As with vector growth, the account must cover
+both layouts during a replacement.
+
+Use `OrderedTable::from_sorted(pairs, &mut memory)` for strictly increasing
+keys. The first equal or decreasing key returns `SortedError::OutOfOrder`
+with its zero-based index. Storage and progress refusals return
+`SortedError::Storage`. A failed load drops the partial table and requests
+a refund. The caller accounts separately for any storage in keys and values.
+
 ## Accounts
 
 `Admission` is the trait of an account. `resize` receives the next total of live bytes

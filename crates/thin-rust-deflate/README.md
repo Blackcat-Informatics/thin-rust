@@ -15,7 +15,7 @@ targets that have `core` and `alloc` only. It contains no unsafe code.
 
 ```toml
 [dependencies]
-thin-rust-deflate = "0.1.2"
+thin-rust-deflate = "0.1.3"
 ```
 
 ## Example
@@ -60,8 +60,9 @@ assert_eq!(text, "line\n");
 | Compress in parts | `GzipWriter` | `Deflater` |
 | Reuse an encoder | `gzip::append_member` | `Deflater::restart` |
 | Bound the output and reserve room | `gzip::compress_bound`, `gzip::try_reserve` | `deflate::compress_bound`, `deflate::try_reserve` |
-| Decompress a slice | `gzip::decompress`, `gzip::decompress_with_limit` | `inflate::decompress`, `inflate::decompress_with_limit`, `inflate::decompress_into` |
+| Decompress a slice | `gzip::decompress`, `gzip::decompress_with_limit`, `gzip::decompress_into` | `inflate::decompress`, `inflate::decompress_with_limit`, `inflate::decompress_into` |
 | Decompress in parts | `GzipDecoder`, `GzipReader` | `Inflater` |
+| Borrow the decoder window | `GzipDecoder::try_feed_member_with` | `Inflater::try_feed_with` |
 | Decide about each member | `GzipDecoder::feed_member` | |
 
 The crate does not provide the zlib container of
@@ -91,6 +92,28 @@ encoder measures a match with it, and it serves alone for sorted keys.
   success as after a refusal. It keeps the buffers and the limits.
 - Decoded bytes arrive before the checksum that covers them. Trust them only
   when the decoder has finished without an error.
+
+### Fallible output
+
+Use `try_feed_member_with` or `try_feed_with` to parse, hash or write
+decoded bytes directly from the window. Return `Ok(())` for the whole
+piece or `Err(error)` before taking any of it. Each successful call
+reports the same progress as its slice counterpart. A member call
+stops at each header and checked trailer. Limit compressed bytes
+separately by bounding the input passed to the decoder.
+
+On `FeedError::Sink { error, consumed, accepted }`, advance the input
+by `consumed` bytes and retain the `accepted` output bytes from this call.
+The next call offers the refused piece again, even with empty input.
+If processing the piece had side effects, undo them before resuming.
+`FeedError::Decode` holds the decoder's persistent refusal. A failed
+checksum can follow output already accepted by the sink.
+
+For a reusable vector, `gzip::decompress_into(data, out, limit)` appends
+the bytes of all members. The limit covers new bytes alone. Save the
+original length to truncate the provisional output on failure.
+
+### Refusals
 
 `Error::kind` names what is wrong and `Error::offset` says where in the
 input. Both are the same however the input is divided. The error implements

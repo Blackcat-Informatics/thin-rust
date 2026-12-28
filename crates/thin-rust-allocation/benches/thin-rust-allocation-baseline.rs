@@ -214,6 +214,31 @@ fn tables(c: &mut Bench) {
     let map: BTreeMap<u64, u64> = keys.iter().map(|&key| (key, key)).collect();
     assert!(table.ordered().eq(&map));
 
+    let sorted = || (0..1024_u64).map(|key| (key, key));
+    let load = || OrderedTable::from_sorted(sorted(), &mut Memory::new(&mut Resident)).unwrap();
+    let insert = || {
+        let mut account = Resident;
+        let mut memory = Memory::new(&mut account);
+        let mut table = OrderedTable::default();
+        table.reserve(1024, &mut memory).unwrap();
+        for (key, value) in sorted() {
+            table.insert(key, value, &mut memory).unwrap();
+        }
+        table
+    };
+    let bulk = load();
+    let incremental = insert();
+    assert!(bulk.ordered().eq(&map));
+    assert!(incremental.ordered().eq(&map));
+    row(&mut group, "sorted 1024 bulk load", FORM, load);
+    row(&mut group, "sorted 1024 reserved inserts", FORM, insert);
+    row(&mut group, "sorted 1024 contiguous walk", FORM, || {
+        bulk.ordered().map(|(_, value)| value).sum::<u64>()
+    });
+    row(&mut group, "sorted 1024 parent walk", FORM, || {
+        incremental.ordered().map(|(_, value)| value).sum::<u64>()
+    });
+
     row(&mut group, "fill a table of 1024", FORM, || {
         fill(&mut Memory::new(&mut Resident))
     });

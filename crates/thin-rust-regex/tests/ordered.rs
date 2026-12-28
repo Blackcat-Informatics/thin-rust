@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 #![expect(clippy::string_slice, reason = "the slice removes one ASCII letter")]
 
-use thin_rust_regex::Regex;
+use thin_rust_regex::{Captures, Match, MatchLimits, Regex, ReplaceError};
 
 #[test]
 fn ordered_alternatives_restore_groups_and_choose_the_first_viable_span() {
@@ -37,7 +37,7 @@ fn ordered_alternatives_restore_groups_and_choose_the_first_viable_span() {
         let found = re.captures(input).unwrap();
         assert_eq!(
             (0..found.len())
-                .map(|i| found.get(i).map(thin_rust_regex::Match::as_str))
+                .map(|i| found.get(i).map(Match::as_str))
                 .collect::<Vec<_>>(),
             expected,
             "/{pattern}/"
@@ -45,9 +45,7 @@ fn ordered_alternatives_restore_groups_and_choose_the_first_viable_span() {
     }
     let re = Regex::new("a*").unwrap();
     assert_eq!(
-        re.find_iter("aé!")
-            .map(thin_rust_regex::Match::range)
-            .collect::<Vec<_>>(),
+        re.find_iter("aé!").map(Match::range).collect::<Vec<_>>(),
         [0..1, 3..3, 4..4]
     );
     assert_eq!(re.replace_literal("aé!", "$"), "$é$!$");
@@ -171,7 +169,7 @@ fn modes_and_character_set_operators_apply_before_repetition() {
 fn absolute_starts_keep_live_paths_and_line_starts_can_retry() {
     let input = format!("{}b", "a".repeat(64));
     let re = Regex::new(r"^a{64}b").unwrap();
-    let mut limits = thin_rust_regex::MatchLimits {
+    let mut limits = MatchLimits {
         steps: 200,
         states: 1,
     };
@@ -191,7 +189,20 @@ fn wide_captures_clear_erased_groups_between_live_groups_on_reuse() {
     let mut slots = seed.capture_locations();
     seed.captures_read(&mut slots, "abcde").unwrap();
     let re = Regex::new(r"(a)(x){0}(y){0}(z){0}(b)(?:c{40000}|d)").unwrap();
-    re.captures_read(&mut slots, "éabd").unwrap();
+    // One replay block fits in this budget. The later blocks must also pay.
+    let mut limits = MatchLimits {
+        steps: 50_000,
+        states: 64,
+    };
+    let refusal = re
+        .try_captures_read(&mut slots, "éabd", &mut limits)
+        .unwrap_err();
+    assert!(refusal.requested > limits.steps && limits.steps < 10_000);
+    assert_eq!(slots.get(0), None);
+    assert_eq!(slots.get(1), None);
+    re.try_captures_read(&mut slots, "éabd", &mut MatchLimits::default())
+        .unwrap()
+        .unwrap();
     assert_eq!(slots.get(0), Some((2, 5)));
     assert_eq!(slots.get(1), Some((2, 3)));
     assert_eq!(slots.get(2), None);
@@ -211,7 +222,7 @@ fn mandatory_suffix_bounds_the_search_without_changing_captures() {
     let re = Regex::new("(ab){1,100}c").unwrap();
     assert!(!re.is_match(&prefix));
     assert!(re.is_match(&input));
-    let mut limits = thin_rust_regex::MatchLimits {
+    let mut limits = MatchLimits {
         steps: input.len() as u64,
         states: 1,
     };
@@ -280,7 +291,7 @@ fn named_replacements_resolve_greedy_references_and_reset_absent_groups() {
 fn an_exhausted_match_budget_reports_what_was_left_and_what_was_requested() {
     let re = Regex::new("(ab){1,100}c").unwrap();
     let input = "ab".repeat(4096);
-    let mut limits = thin_rust_regex::MatchLimits {
+    let mut limits = MatchLimits {
         steps: 8,
         states: 4,
     };
@@ -290,6 +301,136 @@ fn an_exhausted_match_budget_reports_what_was_left_and_what_was_requested() {
     assert_eq!(refused.steps, limits.steps);
     assert_eq!(refused.maximum_states, 4);
     assert!(refused.requested > refused.steps, "{refused:?}");
-    let mut ample = thin_rust_regex::MatchLimits::default();
+    let mut ample = MatchLimits::default();
     assert_eq!(re.try_is_match("abc", &mut ample), Ok(true));
+}
+
+#[test]
+fn bounded_walks_preserve_spans_and_group_order_across_plans() {
+    let groups = |caps: Captures<'_>| {
+        (0..caps.len())
+            .map(|i| caps.get(i).map(Match::range))
+            .collect::<Vec<_>>()
+    };
+    for (pattern, input) in [
+        ("é", "aéé!"),
+        ("é$", "xé"),
+        ("^[a-z]+$", "abc"),
+        (r"(\d+)-(\d+)", "🍐12-34 5-67"),
+        ("(a|ab)(c|bcd)", "abcd abcd"),
+        (r"\b(a|ab)(c|bcd)\b", "é abcd!"),
+        ("(a)ab", "aaab"),
+        ("(a*)", "aé!"),
+        ("", "🍐é"),
+    ] {
+        let re = Regex::new(pattern).unwrap();
+        let mut limits = MatchLimits::default();
+        assert!(
+            re.try_find_iter(input, &mut limits)
+                .map(|m| m.unwrap().range())
+                .eq(re.find_iter(input).map(Match::range)),
+            "/{pattern}/"
+        );
+        assert!(
+            re.try_captures_iter(input, &mut limits)
+                .map(|caps| groups(caps.unwrap()))
+                .eq(re.captures_iter(input).map(groups)),
+            "/{pattern}/"
+        );
+    }
+}
+
+#[test]
+fn a_refused_search_discards_offsets_and_pending_branches_before_reuse() {
+    let re = Regex::new(r"\b(a|ab)(b?)").unwrap();
+    let mut slots = re.capture_locations();
+    let mut limits = MatchLimits::default();
+    assert!(re.try_find_at("éab", 2, &mut limits).unwrap().is_none());
+    let input = "é ab";
+    re.try_captures_read_at(&mut slots, input, 3, &mut limits)
+        .unwrap()
+        .unwrap();
+    assert_eq!(slots.get(2), Some((4, 5)));
+    let before = limits;
+    assert!(
+        re.try_captures_read_at(&mut slots, input, 1, &mut limits)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(limits, before);
+    assert_eq!(slots.get(2), None);
+    limits.states = 2;
+    let refused = re
+        .try_captures_read(&mut slots, "ab", &mut limits)
+        .unwrap_err();
+    assert!(refused.active_states > limits.states);
+    assert_eq!(slots.get(0), None);
+    let other = Regex::new(r"\bq").unwrap();
+    assert_eq!(other.captures_read(&mut slots, "q").unwrap().as_str(), "q");
+    assert_eq!(slots.get(1), None);
+}
+
+#[test]
+fn candidate_search_and_empty_match_progress_spend_the_same_budget() {
+    let re = Regex::new("[ab]c").unwrap();
+    let mut limits = MatchLimits {
+        steps: 6,
+        states: 1,
+    };
+    let input = "é".repeat(80);
+    let refused = re.try_find(&input, &mut limits).unwrap_err();
+    // Four bytes fit after entry. A partial scalar stays available.
+    assert_eq!((refused.steps, limits.steps), (1, 1));
+    let empty = Regex::new("").unwrap();
+    let mut limits = MatchLimits::default();
+    let before = limits.steps;
+    empty.try_find("é", &mut limits).unwrap().unwrap();
+    let search = before - limits.steps;
+    limits.steps = search;
+    {
+        let mut walk = empty.try_find_iter("é", &mut limits);
+        assert_eq!(walk.next().unwrap().unwrap_err().requested, 1);
+        assert!(walk.next().is_none());
+    }
+    assert_eq!(limits.steps, 0);
+    limits.steps = search + 1;
+    let mut walk = empty.try_captures_iter("é", &mut limits);
+    assert_eq!(walk.next().unwrap().unwrap().get(0).unwrap().range(), 0..0);
+    assert!(walk.next().unwrap().is_err());
+    assert!(walk.next().is_none());
+    assert!(walk.next().is_none());
+}
+
+#[test]
+fn bounded_replacement_appends_atomically_and_charges_failed_attempts() {
+    let re = Regex::new(r"(?<word>\p{L}+)(?:-(\d+))?").unwrap();
+    let mut limits = MatchLimits::default();
+    for (input, template) in [
+        ("é-42 abc!", "$word $$ $0 $2a ${1}a $missing"),
+        ("a b", "${oops $${ $1"),
+        ("123", "none"),
+        ("a b", "🍐"),
+    ] {
+        let expected = re.replace_all(input, template);
+        let mut out = String::from("prefix/");
+        re.try_replace_all_into(input, template, &mut out, expected.len(), &mut limits)
+            .unwrap();
+        assert_eq!(out, format!("prefix/{expected}"));
+        let before = limits.steps;
+        assert!(matches!(
+            re.try_replace_all_into(input, template, &mut out, expected.len() - 1, &mut limits),
+            Err(ReplaceError::Output { needed, .. }) if needed == expected.len() as u128
+        ));
+        assert_eq!(out, format!("prefix/{expected}"));
+        assert!(limits.steps < before);
+    }
+    let mut out = String::from("prefix/");
+    limits.steps = 3;
+    let literal = Regex::new("a").unwrap();
+    assert!(matches!(
+        literal.try_replace_all_into("aa", "b", &mut out, 2, &mut limits),
+        Err(ReplaceError::Match(_))
+    ));
+    assert_eq!(out, "prefix/");
+    assert_eq!(limits.steps, 0);
 }

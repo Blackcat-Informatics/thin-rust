@@ -132,6 +132,20 @@ fn reused_locations_allocate_nothing() {
         let counted = allocations(|| {
             assert!(regex.captures_read(&mut slots, text).is_some());
             assert!(slots.get(0).is_some());
+            let mut limits = MatchLimits::default();
+            assert!(
+                regex
+                    .try_captures_read(&mut slots, text, &mut limits)
+                    .unwrap()
+                    .is_some()
+            );
+            assert!(
+                regex
+                    .try_captures_read_at(&mut slots, miss, 0, &mut limits)
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(slots.get(0).is_none());
             assert!(regex.captures_read_at(&mut slots, miss, 0).is_none());
         });
         assert_eq!(counted, 0, "/{pattern}/");

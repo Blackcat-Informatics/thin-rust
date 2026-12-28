@@ -209,7 +209,14 @@ because no single place is at fault.
 | `invalid UTF-8 escape` | `(?-u)\xff` | The `\` |
 | `byte class can split UTF-8` | `(?-u)[^a]` | The outermost `[` |
 
-Both errors implement `StructuredError` of `thin-rust-error`.
+The compilation errors, `MatchLimit` and `ReplaceError` implement
+`StructuredError` of `thin-rust-error`. A replacement reports one of three codes.
+
+| Code | Fields |
+| --- | --- |
+| `regex-replace-match` | The `cause` is the refused `MatchLimit`. |
+| `regex-replace-output` | `limit` and `needed` count appended bytes up to the first refused write. |
+| `regex-replace-allocation` | `additional` counts the requested bytes. The `cause` code is `std-try-reserve`. The standard error source retains the original `TryReserveError`. |
 
 ## Bounds
 
@@ -224,46 +231,60 @@ Both errors implement `StructuredError` of `thin-rust-error`.
   of single characters are one set. `x{n,m}` counts as `n` times `x` and `m - n` times
   `x?`, and `x{n,}` as `n` times `x` with one `+`, or as `x*` for zero.
 - **One search.** `try_is_match` takes at most `I * (n + 2) + 1` steps for `I`
-  instructions and a text of `n` bytes. The other searches do the same work without
-  counting it, and may first look for a required character and try one pass. A program
-  with more offsets of groups than one pass holds repeats the search for each block of
-  them.
+  instructions and a text of `n` bytes. An ordered search can also look for a
+  required character, try one pass and replay the search for each block of group
+  offsets that it needs.
 - **All matches.** Each match of an iterator, of `split` and of a replacement is a
-  search of its own, so the time for all of them can reach the number of matches times
-  the length of the text. With `[^z]*z|a` on a run of `a` it does, because each search
-  reads on to the end.
-- **A shared budget.** `try_is_match` draws on `MatchLimits`, which bounds the steps
-  over many searches and the states at one time. It refuses with `MatchLimit` where
-  the next step does not fit. The walks draw on no budget of their own. A caller that
-  takes patterns or texts from outside charges the rest of the text before each match:
+  search of its own. With `[^z]*z|a` on a run of `a`, every search reads to the end.
+  A walk can therefore take time quadratic in the length of the text.
+
+### Share a budget
+
+Pass the same `MatchLimits` to each operation on a request. The budget counts
+steps across calls and limits the number of states live at once. An operation
+returns `MatchLimit` on the first request that exceeds either bound. Earlier
+work stays charged. A miss is a successful search with no match.
+
+- Use `try_is_match` for a verdict and `try_find` for the first span. To read
+  groups, pass reusable `CaptureLocations` to `try_captures_read`. A miss or
+  refusal clears the offsets. The forms `try_find_at` and `try_captures_read_at`
+  keep the context before a starting byte. A start outside the text or inside
+  a character gives a miss without spending steps.
+- `try_find_iter` and `try_captures_iter` charge each search, including the last
+  miss. They yield a refusal once and then end. Advancing over an empty match
+  costs a step, including when that match touches the preceding match and the
+  walk skips it.
+- A search charges one step on entry. Literal and candidate scans charge the
+  bytes through the first hit or the end of the available UTF-8 prefix.
+  Anchored literals charge the affix. Runs charge each predicate. A search
+  in one pass charges instructions and the bytes tested in its fast loop.
+  The ordered machine charges the visited table and instructions on every
+  pass. Its states include pending paths and restores. It charges one step
+  per capture slot for setup and for each copy of a thread’s offsets.
+- `try_replace_all_into` charges the template length in bytes on entry and
+  again for each expansion that contains a dollar sign. A named reference
+  also charges one step per entry in the name table. The separate byte limit
+  bounds the output appended to the caller’s string, including unchanged text
+  on a miss. Any `ReplaceError` leaves the original contents intact. The
+  string can retain extra capacity.
 
 ```rust
-use thin_rust_regex::{MatchLimit, MatchLimits, Regex};
+use thin_rust_regex::{MatchLimits, Regex, ReplaceError};
 
-fn count(pattern: &Regex, text: &str, limits: &mut MatchLimits) -> Result<usize, MatchLimit> {
-    let mut matches = pattern.find_iter(text);
-    let (mut at, mut found) = (0, 0);
-    loop {
-        limits.admit((text.len() - at) as u64 + 1, 1)?;
-        let Some(next) = matches.next() else {
-            return Ok(found);
-        };
-        at = next.end();
-        found += 1;
-    }
-}
-
+let pattern = Regex::new("a").unwrap();
 let text = "a".repeat(1_000);
-let mut limits = MatchLimits { steps: 100_000, states: 1 };
-assert_eq!(count(&Regex::new("a+").unwrap(), &text, &mut limits), Ok(1));
-assert!(count(&Regex::new("[^z]*z|a").unwrap(), &text, &mut limits).is_err());
-```
+let mut limits = MatchLimits { steps: 5_000, states: 1 };
+let count = pattern.try_find_iter(&text, &mut limits)
+    .try_fold(0, |count, found| found.map(|_| count + 1));
+assert_eq!(count, Ok(1_000));
 
-The charge is the most that a search can read, so the budget also refuses a walk of
-many short matches over a long text, as `a` over a long run of `a`. Such a step stands
-for at most a fixed multiple of the instructions of the program, which
-`RegexBuilder::size_limit` bounds. `splitn` and `replacen` bound the number of
-matches instead.
+let mut out = String::from("prefix/");
+assert!(matches!(
+    pattern.try_replace_all_into("aa", "é", &mut out, 3, &mut limits),
+    Err(ReplaceError::Output { limit: 3, needed: 4 })
+));
+assert_eq!(out, "prefix/");
+```
 
 ## License
 

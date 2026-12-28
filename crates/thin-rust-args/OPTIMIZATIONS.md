@@ -30,6 +30,11 @@ option names for each command. The index borrows static names. The prepared
 parser borrows the declaration. Use `parse` on it for an owned tree and
 `parse_borrowed` to keep native values in the supplied argument list.
 
+For repeated calls that consume the result before parsing again, create one
+`prepared.workspace()`. The workspace reuses command, first-occurrence and
+result buffers. Its view reads values from the current input or static text
+and borrows any native value the workspace has to own.
+
 ## Maximum throughput
 
 Read each result once. Use `into_values_os` to transfer ownership and
@@ -68,6 +73,19 @@ The measurements use `thin-rust-alloc-probe` on one thread on a Ryzen AI
 Max+ 395 with 93 GiB on x86-64 Linux. Rust `1.103.0-nightly`
 (`47a8f579a`) uses optimization level 3 and the default target features.
 The libraries use the versions in the respective workspace lock files.
+
+The workspace test in `tests/parcel.rs` measures a root with one global
+option and a child with 128 occurrences. The first successful call to
+version 0.1.2 requests 14,792 bytes in 10 allocator calls. Peak and retained
+storage are both 7,848 bytes. After a refusal, 16 pairs of complete and
+default-only invocations, including reading the views and clearing results,
+request zero bytes in zero allocator calls. The window excludes the prepared
+index, the inputs and the refusal. Releasing the workspace returns all
+7,848 bytes. The same machine, compiler and profiler as above apply.
+
+A deeper path, a wider declaration or more occurrences at a depth can grow
+the buffers. Calls to checks and choices may allocate. An attached
+non-Unicode option on Windows needs owned storage.
 
 ## Trade-offs
 

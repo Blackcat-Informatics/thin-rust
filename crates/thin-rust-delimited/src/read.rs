@@ -139,14 +139,7 @@ impl<'a> Field<'a> {
 #[derive(Debug)]
 pub struct Reader<'a> {
     input: &'a [u8],
-    dialect: Dialect,
-    controls: [bool; 256],
-    limits: Limits,
-    width: Width,
-    at: usize,
-    record: usize,
-    count: usize,
-    summary: Summary,
+    records: Records,
     failure: Option<Error>,
 }
 
@@ -163,30 +156,13 @@ impl<'a> Reader<'a> {
         limits: Limits,
         width: Width,
     ) -> Result<Self, Error> {
-        dialect.check()?;
-        let at = if input.starts_with(MARK) {
-            match dialect.mark {
-                Mark::Reject => return Err(Error::at(Kind::Mark, 0)),
-                Mark::Strip => MARK.len(),
-                Mark::Keep => 0,
-            }
-        } else {
-            0
-        };
-        let mut controls = [false; 256];
-        for byte in [dialect.delimiter, dialect.quote, b'\r', b'\n'] {
-            controls[usize::from(byte)] = true;
+        let mut records = Records::new(dialect, limits, width)?;
+        if input.starts_with(MARK) {
+            records.mark()?;
         }
         Ok(Self {
             input,
-            dialect,
-            controls,
-            limits,
-            width,
-            at,
-            record: at,
-            count: 0,
-            summary: Summary::default(),
+            records,
             failure: None,
         })
     }
@@ -196,8 +172,8 @@ impl<'a> Reader<'a> {
     #[must_use]
     #[inline]
     pub fn summary(&self) -> Option<Summary> {
-        (self.failure.is_none() && self.at == self.input.len() && self.count == 0)
-            .then_some(self.summary)
+        (self.failure.is_none() && self.records.at == self.input.len() && self.records.count == 0)
+            .then_some(self.records.summary)
     }
 
     /// Return one field with its following delimiter or ending, or none at
@@ -225,7 +201,7 @@ impl<'a> Reader<'a> {
         if let Some(error) = self.failure {
             return Err(error);
         }
-        if self.at == self.input.len() && self.count == 0 {
+        if self.records.at == self.input.len() && self.records.count == 0 {
             return Ok(None);
         }
         let result = self.take(&mut stop);
@@ -237,46 +213,84 @@ impl<'a> Reader<'a> {
 
     #[inline]
     fn take(&mut self, stop: &mut impl FnMut() -> bool) -> Result<Field<'a>, Error> {
-        let start = self.at;
-        if stop() {
-            return Err(Error::at(Kind::Cancelled, start));
+        let input = &self.input[self.records.at..];
+        let mut scan = Scan::default();
+        let end = self.records.scan(&mut scan, input, true, stop)?;
+        self.records
+            .field(&input[..scan.len], &scan, end.unwrap_or(End::Eof))
+    }
+}
+
+/// State shared by the slice and chunk readers, with absolute stream positions.
+#[derive(Debug)]
+struct Records {
+    dialect: Dialect,
+    controls: [bool; 256],
+    limits: Limits,
+    width: Width,
+    at: usize,
+    record: usize,
+    count: usize,
+    summary: Summary,
+}
+
+/// Progress within one field. A final quote or CR needs another byte or EOF.
+#[derive(Debug, Default)]
+struct Scan {
+    len: usize,
+    quoted: bool,
+    pairs: usize,
+    pending_quote: bool,
+    pending_cr: bool,
+    poll: usize,
+}
+
+const POLL: usize = 32 * 1024;
+
+impl Records {
+    fn new(dialect: Dialect, limits: Limits, width: Width) -> Result<Self, Error> {
+        dialect.check()?;
+        let mut controls = [false; 256];
+        for byte in [dialect.delimiter, dialect.quote, b'\r', b'\n'] {
+            controls[usize::from(byte)] = true;
         }
-        if self.summary.records >= self.limits.records {
-            return Err(Error::at(Kind::Records, start));
-        }
-        if self.count >= self.limits.fields {
-            return Err(Error::at(Kind::Fields, start));
-        }
-        let d = self.dialect;
-        let record_limit = self.record.saturating_add(self.limits.record_bytes);
-        let field_limit = start.saturating_add(self.limits.field_bytes);
-        let ceiling = field_limit.min(record_limit);
-        let bound = if record_limit < field_limit {
-            Kind::RecordBytes
-        } else {
-            Kind::FieldBytes
-        };
-        let quoted = self.input.get(self.at) == Some(&d.quote);
-        let (at, pairs) = self.scan(quoted, ceiling, bound, stop)?;
-        let end = match self.input.get(at) {
-            None => End::Eof,
-            Some(&b) if b == d.delimiter => {
-                if at == record_limit {
-                    return Err(Error::at(Kind::RecordBytes, at));
-                }
-                End::Delimiter
+        Ok(Self {
+            dialect,
+            controls,
+            limits,
+            width,
+            at: 0,
+            record: 0,
+            count: 0,
+            summary: Summary::default(),
+        })
+    }
+
+    fn mark(&mut self) -> Result<(), Error> {
+        match self.dialect.mark {
+            Mark::Reject => return Err(Error::at(Kind::Mark, 0)),
+            Mark::Strip => {
+                self.at = MARK.len();
+                self.record = self.at;
             }
-            Some(b'\n') => End::Lf,
-            Some(b'\r') if self.input.get(at + 1) == Some(&b'\n') => End::CrLf,
-            Some(b'\r') => End::Cr,
-            _ => return Err(Error::at(Kind::Quote, at)),
-        };
+            Mark::Keep => {}
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn field<'a>(&mut self, bytes: &'a [u8], scan: &Scan, end: End) -> Result<Field<'a>, Error> {
+        let start = self.at;
+        let at = start + bytes.len();
+        let d = self.dialect;
+        if end == End::Delimiter && at - self.record == self.limits.record_bytes {
+            return Err(Error::at(Kind::RecordBytes, at));
+        }
         if !d.endings.allows(end) {
             return Err(Error::at(Kind::Ending, at));
         }
-        let raw = core::str::from_utf8(&self.input[start..at])
+        let raw = core::str::from_utf8(bytes)
             .map_err(|e| Error::at(Kind::Utf8, start + e.valid_up_to()))?;
-        let null = d.null.matches(raw.as_bytes());
         self.at = at + d.suffix(end).len();
         self.count += 1;
         self.complete(end, at)?;
@@ -285,9 +299,9 @@ impl<'a> Reader<'a> {
             start,
             end,
             quote: d.quote,
-            quoted,
-            pairs,
-            null,
+            quoted: scan.quoted,
+            pairs: scan.pairs,
+            null: d.null.matches(bytes),
         })
     }
 
@@ -322,52 +336,280 @@ impl<'a> Reader<'a> {
     }
 
     #[inline]
+    fn begin(
+        &self,
+        scan: &mut Scan,
+        input: &[u8],
+        stop: &mut impl FnMut() -> bool,
+    ) -> Result<(), Error> {
+        if stop() {
+            return Err(Error::at(Kind::Cancelled, self.at));
+        }
+        if self.summary.records >= self.limits.records {
+            return Err(Error::at(Kind::Records, self.at));
+        }
+        if self.count >= self.limits.fields {
+            return Err(Error::at(Kind::Fields, self.at));
+        }
+        scan.quoted = input.first() == Some(&self.dialect.quote);
+        scan.len = usize::from(scan.quoted);
+        scan.poll = scan.len + POLL;
+        Ok(())
+    }
+
+    /// Consume only the new bytes. A missing ending needs another chunk.
+    #[inline]
     fn scan(
         &self,
-        quoted: bool,
-        ceiling: usize,
-        bound: Kind,
+        scan: &mut Scan,
+        input: &[u8],
+        eof: bool,
         stop: &mut impl FnMut() -> bool,
-    ) -> Result<(usize, usize), Error> {
+    ) -> Result<Option<End>, Error> {
+        if scan.pending_cr {
+            return Ok(Some(if input.first() == Some(&b'\n') {
+                End::CrLf
+            } else {
+                End::Cr
+            }));
+        }
+        let base = scan.len;
+        if base == 0 {
+            self.begin(scan, input, stop)?;
+        }
+        let record = self.limits.record_bytes - (self.at - self.record);
+        let ceiling = self.limits.field_bytes.min(record);
+        let bound = if record < self.limits.field_bytes {
+            Kind::RecordBytes
+        } else {
+            Kind::FieldBytes
+        };
+        let available = base + input.len();
+        let last = ceiling.min(available);
         let d = self.dialect;
-        let mut pos = self.at + usize::from(quoted);
-        let mut pairs = 0;
-        let last = ceiling.min(self.input.len());
-        let mut cut = pos.saturating_add(32 * 1024).min(last);
-        while pos < last {
-            let rest = &self.input[pos..cut];
-            if quoted {
+        loop {
+            if scan.pending_quote {
+                if scan.len == available && !eof {
+                    return Ok(None);
+                }
+                if input.get(scan.len - base) != Some(&d.quote) {
+                    break;
+                }
+                scan.pending_quote = false;
+                scan.len += 1;
+                scan.pairs += 1;
+            }
+            if scan.len >= last {
+                if scan.len > ceiling
+                    || (scan.len < available
+                        && (scan.quoted
+                            || ![d.delimiter, b'\r', b'\n'].contains(&input[scan.len - base])))
+                {
+                    return Err(Error::at(bound, self.at + ceiling));
+                }
+                if scan.len == available && !eof {
+                    return Ok(None);
+                }
+                if scan.quoted {
+                    return Err(Error::at(Kind::Quote, self.at + scan.len));
+                }
+                break;
+            }
+            if scan.len >= scan.poll {
+                if stop() {
+                    return Err(Error::at(Kind::Cancelled, self.at + scan.len));
+                }
+                scan.poll = scan.len.saturating_add(POLL);
+            }
+            let cut = scan.poll.min(last);
+            let rest = &input[scan.len - base..cut - base];
+            if scan.quoted {
                 if let Some(n) = rest.iter().position(|&b| b == d.quote) {
-                    pos += n + 1;
-                    if self.input.get(pos) != Some(&d.quote) {
-                        return Ok((pos, pairs));
-                    }
-                    pairs += 1;
-                    pos += 1;
-                } else {
-                    pos = cut;
+                    scan.len += n + 1;
+                    scan.pending_quote = true;
+                    continue;
                 }
             } else if let Some(n) = rest.iter().position(|&b| self.controls[usize::from(b)]) {
-                return Ok((pos + n, 0));
-            } else {
-                pos = cut;
+                scan.len += n;
+                break;
             }
-            if pos >= cut && pos < last {
-                if stop() {
-                    return Err(Error::at(Kind::Cancelled, pos));
-                }
-                cut = pos.saturating_add(32 * 1024).min(last);
+            scan.len = cut;
+        }
+        self.ending(scan, &input[scan.len - base..], eof)
+    }
+
+    #[inline]
+    fn ending(&self, scan: &mut Scan, tail: &[u8], eof: bool) -> Result<Option<End>, Error> {
+        Ok(match tail {
+            [] => Some(End::Eof),
+            [b, ..] if *b == self.dialect.delimiter => Some(End::Delimiter),
+            [b'\n', ..] => Some(End::Lf),
+            [b'\r', b'\n', ..] => Some(End::CrLf),
+            [b'\r'] if !eof => {
+                scan.pending_cr = true;
+                None
+            }
+            [b'\r', ..] => Some(End::Cr),
+            _ => return Err(Error::at(Kind::Quote, self.at + scan.len)),
+        })
+    }
+}
+
+/// Read an input in arbitrary chunks. A field borrows the chunk if its
+/// spelling and ending are complete there. Otherwise the reader keeps the
+/// spelling in caller storage until the next chunk or the end of input.
+/// The callback may use the field only for the duration of the call.
+/// Treat all fields as provisional until [`Self::finish`] succeeds.
+#[derive(Debug)]
+pub struct StreamReader<'a> {
+    records: Records,
+    scan: Scan,
+    scratch: &'a mut [u8],
+    mark: Option<usize>,
+    failure: Option<Error>,
+}
+
+impl<'a> StreamReader<'a> {
+    /// Open a stream with space to join fields. To accept every split,
+    /// provide room for the largest raw field, including quotes, without
+    /// its delimiter or record ending. Decoding doubled quotes uses separate
+    /// space passed to [`Field::decode`].
+    ///
+    /// # Errors
+    /// [`Kind::Dialect`] for invalid controls.
+    pub fn new(
+        dialect: Dialect,
+        limits: Limits,
+        width: Width,
+        scratch: &'a mut [u8],
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            records: Records::new(dialect, limits, width)?,
+            scan: Scan::default(),
+            scratch,
+            mark: (dialect.mark != Mark::Keep).then_some(0),
+            failure: None,
+        })
+    }
+
+    /// Accept a chunk and visit each completed field. Empty chunks do nothing.
+    ///
+    /// # Errors
+    /// The refusals of [`Reader::new`] and [`Reader::next_field`], with
+    /// absolute input offsets. [`Kind::Space`] reports the first byte that
+    /// did not fit and the capacity needed so far. [`Kind::InputBytes`]
+    /// refuses a chunk that would overflow the stream position. The first
+    /// error persists for all later calls.
+    pub fn feed(&mut self, input: &[u8], visit: impl FnMut(Field<'_>)) -> Result<(), Error> {
+        self.feed_with(input, visit, || false)
+    }
+
+    /// As [`Self::feed`], polling before each field and during long scans.
+    ///
+    /// # Errors
+    /// Those of [`Self::feed`] and [`Kind::Cancelled`] if `stop` returns true.
+    pub fn feed_with(
+        &mut self,
+        input: &[u8],
+        mut visit: impl FnMut(Field<'_>),
+        mut stop: impl FnMut() -> bool,
+    ) -> Result<(), Error> {
+        if let Some(error) = self.failure {
+            return Err(error);
+        }
+        if input.is_empty() {
+            return Ok(());
+        }
+        let result = self.accept(input, false, &mut visit, &mut stop);
+        self.failure = result.err();
+        result
+    }
+
+    /// End the input, visit any remaining field and return the final counts.
+    ///
+    /// # Errors
+    /// Those of [`Self::feed`], including an unclosed quote or incomplete UTF-8.
+    pub fn finish(self, visit: impl FnMut(Field<'_>)) -> Result<Summary, Error> {
+        self.finish_with(visit, || false)
+    }
+
+    /// As [`Self::finish`], polling before a final empty field.
+    ///
+    /// # Errors
+    /// Those of [`Self::feed_with`].
+    pub fn finish_with(
+        mut self,
+        mut visit: impl FnMut(Field<'_>),
+        mut stop: impl FnMut() -> bool,
+    ) -> Result<Summary, Error> {
+        if let Some(error) = self.failure {
+            return Err(error);
+        }
+        self.accept(&[], true, &mut visit, &mut stop)?;
+        Ok(self.records.summary)
+    }
+
+    fn accept(
+        &mut self,
+        mut input: &[u8],
+        eof: bool,
+        visit: &mut impl FnMut(Field<'_>),
+        stop: &mut impl FnMut() -> bool,
+    ) -> Result<(), Error> {
+        // Keep a possible leading mark separately. On a mismatch the prefix
+        // belongs to the first field and has no ASCII control byte.
+        if let Some(n) = self.mark.take() {
+            let remaining = &MARK[n..];
+            if input.starts_with(remaining) {
+                self.records.mark()?;
+                input = &input[remaining.len()..];
+            } else if !eof && remaining.starts_with(input) {
+                self.mark = Some(n + input.len());
+                return Ok(());
+            } else if n > 0 {
+                self.consume(&MARK[..n], false, visit, stop)?;
             }
         }
-        if pos > ceiling
-            || (pos < self.input.len()
-                && (quoted || ![d.delimiter, b'\r', b'\n'].contains(&self.input[pos])))
+        self.consume(input, eof, visit, stop)
+    }
+
+    fn consume(
+        &mut self,
+        mut input: &[u8],
+        eof: bool,
+        visit: &mut impl FnMut(Field<'_>),
+        stop: &mut impl FnMut() -> bool,
+    ) -> Result<(), Error> {
+        let mut offset = self.records.at + self.scan.len + usize::from(self.scan.pending_cr);
+        if offset.checked_add(input.len()).is_none() {
+            return Err(Error::at(Kind::InputBytes, usize::MAX));
+        }
+        while !input.is_empty()
+            || (eof && (self.scan.len > 0 || self.scan.pending_cr || self.records.count > 0))
         {
-            return Err(Error::at(bound, ceiling));
+            let saved = self.scan.len;
+            let end = self.records.scan(&mut self.scan, input, eof, stop)?;
+            let needed = self.scan.len;
+            let bytes = &input[..needed - saved];
+            let raw = if saved == 0 && end.is_some() {
+                bytes
+            } else {
+                let space = self.scratch.len();
+                let dst = self
+                    .scratch
+                    .get_mut(..needed)
+                    .ok_or_else(|| Error::at(Kind::Space { needed }, self.records.at + space))?;
+                dst[saved..].copy_from_slice(bytes);
+                dst
+            };
+            let Some(end) = end else {
+                break;
+            };
+            visit(self.records.field(raw, &self.scan, end)?);
+            self.scan = Scan::default();
+            input = &input[self.records.at - offset..];
+            offset = self.records.at;
         }
-        if quoted {
-            return Err(Error::at(Kind::Quote, pos));
-        }
-        Ok((pos, 0))
+        Ok(())
     }
 }

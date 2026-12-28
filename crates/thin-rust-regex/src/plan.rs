@@ -11,7 +11,84 @@ use crate::class::Class;
 use crate::tree::{Condition, Form, Term};
 
 use crate::compile::{Op, Program, class_bytes};
-use crate::{Error, pike::Scratch};
+use crate::{Error, MatchLimit, MatchLimits, pike::Scratch};
+
+// Specialize the same ordered engines for searches with and without a budget.
+// The unbounded form keeps its native ASCII and literal fast paths.
+pub(crate) trait Budget {
+    type Error;
+    fn admit(&mut self, steps: u64, states: usize) -> Result<(), Self::Error>;
+    fn find_char(&mut self, input: &str, needle: char) -> Result<Option<usize>, Self::Error>;
+    fn direct(
+        &mut self,
+        plan: &Plan,
+        input: &str,
+        from: usize,
+    ) -> Result<Option<(usize, usize)>, Self::Error>;
+}
+
+impl Budget for () {
+    type Error = core::convert::Infallible;
+
+    fn admit(&mut self, _: u64, _: usize) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    fn find_char(&mut self, input: &str, needle: char) -> Result<Option<usize>, Self::Error> {
+        Ok(input.find(needle))
+    }
+
+    fn direct(
+        &mut self,
+        plan: &Plan,
+        input: &str,
+        from: usize,
+    ) -> Result<Option<(usize, usize)>, Self::Error> {
+        Ok(plan.direct(input, from))
+    }
+}
+
+impl Budget for MatchLimits {
+    type Error = MatchLimit;
+
+    fn admit(&mut self, steps: u64, states: usize) -> Result<(), MatchLimit> {
+        Self::admit(self, steps, states)
+    }
+
+    fn find_char(&mut self, input: &str, needle: char) -> Result<Option<usize>, MatchLimit> {
+        self.literal(input, needle.encode_utf8(&mut [0; 4]), None)
+    }
+
+    fn direct(
+        &mut self,
+        plan: &Plan,
+        input: &str,
+        from: usize,
+    ) -> Result<Option<(usize, usize)>, MatchLimit> {
+        match plan {
+            Plan::Literal {
+                text,
+                start: false,
+                end: false,
+            } => Ok(self
+                .literal(&input[from..], text, None)?
+                .map(|at| (from + at, from + at + text.len()))),
+            Plan::Literal { text, .. } => {
+                self.admit(text.len().min(input.len() - from) as u64, 1)?;
+                Ok(plan.direct(input, from))
+            }
+            Plan::Runs { runs, classes, .. } => {
+                let found = from == 0
+                    && runs.try_match(input, |id, c| {
+                        self.admit(1, 1)?;
+                        Ok(classes[id].contains(c))
+                    })?;
+                Ok(found.then_some((0, input.len())))
+            }
+            Plan::Machine { .. } => unreachable!("general programs use the ordered machine"),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub(crate) enum Plan {
@@ -111,31 +188,37 @@ impl Plan {
         }
     }
 
-    pub(crate) fn search(
+    pub(crate) fn search<B: Budget>(
         &self,
         input: &str,
         from: usize,
         scratch: &mut Scratch,
         slots: &mut [usize],
-    ) -> Option<(usize, usize)> {
+        budget: &mut B,
+    ) -> Result<Option<(usize, usize)>, B::Error> {
         let Self::Machine { program, bits } = self else {
             // A discarded zero-repeat group never participates, even if the
             // caller reuses the slots of a different program.
             slots.fill(usize::MAX);
-            return self.direct(input, from);
+            return budget.direct(self, input, from);
         };
-        let from = program.candidate(input, from)?;
+        let Some(from) = program.candidate(input, from, budget)? else {
+            return Ok(None);
+        };
         if let Some(bits) = bits
-            && let Some(first) = bits.first
+            && bits.first.is_some()
         {
-            return bits.ordered(program, first, input, from, slots, scratch);
+            return bits.ordered(program, input, from, slots, scratch, budget);
         }
-        scratch.search(program, input, from, slots)
+        scratch.search(program, input, from, slots, budget)
     }
 
     pub(crate) fn test(&self, input: &str, from: usize) -> bool {
         if let Self::Machine { program, bits } = self {
-            let Some(candidate) = program.candidate(input, from) else {
+            let Some(candidate) = program
+                .candidate(input, from, &mut ())
+                .unwrap_or_else(|never| match never {})
+            else {
                 return false;
             };
             if let Some(needle) = &program.witness {
@@ -431,18 +514,20 @@ impl Bits {
 
     #[expect(
         clippy::expect_used,
-        clippy::unwrap_in_result,
         reason = "a consuming instruction has accepted the character"
     )]
-    fn ordered(
+    fn ordered<B: Budget>(
         &self,
         program: &Program,
-        first: usize,
         text: &str,
         mut start: usize,
         slots: &mut [usize],
         scratch: &mut Scratch,
-    ) -> Option<(usize, usize)> {
+        budget: &mut B,
+    ) -> Result<Option<(usize, usize)>, B::Error> {
+        let first = self
+            .first
+            .expect("only a one-pass program selects this path");
         // Dead groups (for example, a zero repeat) may leave gaps.
         slots.fill(usize::MAX);
         let accepts = |pc: usize, c: char| {
@@ -458,6 +543,7 @@ impl Bits {
             let mut pc = program.start;
             let mut current = text[at..].chars().next();
             loop {
+                budget.admit(1, 1)?;
                 let to = match program.ops[pc] {
                     Op::Save(slot, next) => {
                         if let Some(cell) = slots.get_mut(slot) {
@@ -466,12 +552,13 @@ impl Bits {
                         pc = next;
                         continue;
                     }
-                    Op::Accept => return Some((start, at)),
+                    Op::Accept => return Ok(Some((start, at))),
                     Op::Split(body, exit) => {
                         // Stay in the run while the ASCII mask accepts. The
                         // loop has no register writes and its exit is disjoint.
                         if body == first {
                             while let Some(&byte) = text.as_bytes().get(at) {
+                                budget.admit(1, 1)?;
                                 if !byte.is_ascii() || self.ascii[byte as usize] & (1 << body) == 0
                                 {
                                     break;
@@ -514,15 +601,15 @@ impl Bits {
             }
             if resume < at {
                 // Retrying long overlapping prefixes here could be quadratic.
-                return scratch.search(program, text, resume, slots);
+                return scratch.search(program, text, resume, slots, budget);
             }
             start = if start == at {
-                at + current?.len_utf8()
+                at + current.expect("start is before the end").len_utf8()
             } else {
                 resume
             };
         }
-        None
+        Ok(None)
     }
 
     pub(crate) fn test<E>(
