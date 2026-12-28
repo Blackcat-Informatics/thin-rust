@@ -13,7 +13,7 @@ use core::ops::Deref;
 use core::panic::{RefUnwindSafe, UnwindSafe};
 use core::sync::atomic::AtomicUsize;
 
-use crate::base::{Block, OwnedBlock, OwnedPayload};
+use crate::form::{Block, OwnedBlock, View};
 use crate::{Admission, StorageError};
 
 mod buffers;
@@ -58,30 +58,33 @@ pub struct Shared<T> {
     block: Block<T>,
 }
 
-/// The choice of a descendant, made again for each borrow.
-type Select<T, U> = dyn for<'a> Fn(&'a T) -> &'a U + Send + Sync;
+/// A marker that makes a type invariant in `T`, which one form of a handle is and
+/// the interface therefore states for every form.
+type Invariant<T> = PhantomData<fn(T) -> T>;
 
 /// An immutable descendant of one retained shared value. Projection is
 /// available only from a live owner or another view of that same value.
 /// The projected value has no independent destruction path.
 ///
-/// A view keeps the closure that selects the descendant and calls it for each
-/// borrow. The closures of nested views run one after the other.
+/// [`Shared::into_view`] states what a borrow costs.
 pub struct SharedView<T, U> {
-    owner: Shared<T>,
-    select: Arc<Select<T, U>>,
-    // Crossing a thread needs a descendant that can be shared there.
+    view: View<T, U>,
+    // Crossing a thread needs a descendant that can be sent and shared.
     _value: PhantomData<Arc<U>>,
+    _variance: (Invariant<T>, Invariant<U>),
 }
 
-/// Give a closure the signature of a selection, which inference does not find.
-fn selection<T, U>(
-    select: impl for<'a> Fn(&'a T) -> &'a U + Send + Sync + 'static,
-) -> Arc<Select<T, U>> {
-    Arc::new(select)
+impl<T, U> SharedView<T, U> {
+    fn of(view: View<T, U>) -> Self {
+        Self {
+            view,
+            _value: PhantomData,
+            _variance: (PhantomData, PhantomData),
+        }
+    }
 }
 
-// The selection is only called through a shared reference and lends the
+// A selection is only called through a shared reference and lends the
 // descendant alone.
 impl<T: UnwindSafe + RefUnwindSafe, U: RefUnwindSafe> UnwindSafe for SharedView<T, U> {}
 impl<T: RefUnwindSafe, U: RefUnwindSafe> RefUnwindSafe for SharedView<T, U> {}
@@ -98,22 +101,26 @@ impl<T, U> SharedView<T, U> {
     /// # Panics
     /// Panics where [`Shared::try_clone`] refuses.
     #[must_use]
+    #[expect(clippy::expect_used, reason = "the documented panic")]
     pub fn owner(&self) -> Shared<T> {
-        self.owner.clone()
+        self.view
+            .owner()
+            .try_clone()
+            .map(|block| Shared { block })
+            .expect("shared owner reference count overflow")
     }
 
     /// Select an optional descendant without cloning the owner on a miss.
     ///
-    /// The view keeps `select` and calls it for each borrow. It must give the
-    /// same descendant each time, so its answer may depend on the borrowed value
-    /// and on captured constants alone. A new view allocates the kept closure
-    /// without a refusal.
+    /// `select` runs as in [`Shared::into_view`]: once for each borrow on the base
+    /// path, after the selections of the views before it, and once here on the
+    /// native kernel. It must give the same descendant each time.
     ///
     /// # Panics
-    /// Panics where [`Shared::try_clone`] refuses. A later borrow of the view
+    /// Panics where [`Shared::try_clone`] refuses. On the base path a later borrow
     /// panics if `select` then returns `None`.
     #[must_use]
-    #[expect(clippy::expect_used, reason = "the documented panic of a later borrow")]
+    #[expect(clippy::expect_used, reason = "the documented panic")]
     pub fn try_project<V>(
         &self,
         select: impl for<'a> Fn(&'a U) -> Option<&'a V> + Send + Sync + 'static,
@@ -123,32 +130,27 @@ impl<T, U> SharedView<T, U> {
         U: 'static,
         V: 'static,
     {
-        select(self)?;
-        let parent = Arc::clone(&self.select);
-        Some(SharedView {
-            owner: self.owner.clone(),
-            select: selection(move |payload| {
-                select(parent(payload)).expect("a selection repeats its first answer")
-            }),
-            _value: PhantomData,
-        })
+        self.view
+            .try_project(select)
+            .expect("shared owner reference count overflow")
+            .map(SharedView::of)
     }
 }
 
 impl<T, U> Clone for SharedView<T, U> {
+    #[expect(clippy::expect_used, reason = "the documented panic")]
     fn clone(&self) -> Self {
-        Self {
-            owner: self.owner.clone(),
-            select: Arc::clone(&self.select),
-            _value: PhantomData,
-        }
+        self.view
+            .try_clone()
+            .map(Self::of)
+            .expect("shared owner reference count overflow")
     }
 }
 
 impl<T, U> Deref for SharedView<T, U> {
     type Target = U;
     fn deref(&self) -> &U {
-        (self.select)(&self.owner)
+        &self.view
     }
 }
 
@@ -162,10 +164,12 @@ impl<T> Shared<T> {
 
     /// Retain one immutable value while selecting a descendant of it.
     ///
-    /// The view keeps `select` and calls it for each borrow. It must give the
-    /// same descendant each time, so its answer may depend on the borrowed value
-    /// and on captured constants alone. The kept closure is allocated without a
-    /// refusal.
+    /// The base path keeps `select` and runs it once for each borrow of the view.
+    /// The native kernel runs it once, when the view is made. A caller that borrows
+    /// in a loop therefore keeps the selection constant-time. It must give the same
+    /// descendant each time, so its answer may depend on the borrowed value and on
+    /// captured constants alone. The base path allocates the kept closure without a
+    /// refusal. The kernel allocates nothing.
     ///
     /// ```
     /// use thin_rust_allocation::Shared;
@@ -181,13 +185,7 @@ impl<T> Shared<T> {
         self,
         select: impl for<'a> Fn(&'a T) -> &'a U + Send + Sync + 'static,
     ) -> SharedView<T, U> {
-        // A selection that panics does it here, before a view exists.
-        let _ = select(&self);
-        SharedView {
-            owner: self,
-            select: selection(select),
-            _value: PhantomData,
-        }
+        SharedView::of(View::new(self.block, select))
     }
 
     /// Observe the current strong-owner count without allocating or cloning.
@@ -206,8 +204,8 @@ impl<T> Shared<T> {
 
     /// The layout that a caller admits for one owner: the value beside one count.
     ///
-    /// An account that admits it refuses at the same limit on every path. The crate
-    /// documentation states the storage that the allocator is asked for.
+    /// The native kernel asks the allocator for exactly this layout. The base path
+    /// asks for a few words more, and an account refuses at the same limit on both.
     #[must_use]
     pub const fn allocation_layout() -> Layout {
         Layout::new::<(AtomicUsize, T)>()
@@ -236,6 +234,8 @@ impl<T> Shared<T> {
     ///
     /// # Errors
     /// Refuses at half of the greatest count without changing the existing count.
+    /// The native kernel refuses in one atomic step. On the base path threads that
+    /// race at the limit can pass it by at most their number.
     pub fn try_clone(&self) -> Result<Self, SharedCloneError> {
         self.block.try_clone().map(|block| Self { block })
     }
@@ -281,13 +281,30 @@ impl<T: fmt::Debug> fmt::Debug for Shared<T> {
 /// owner dies last.
 pub struct SharedOwned<V> {
     block: OwnedBlock<V>,
+    // Crossing a thread needs a value that can be sent and shared.
+    _value: PhantomData<Arc<V>>,
+    _variance: Invariant<V>,
 }
+
+impl<V> SharedOwned<V> {
+    fn of(block: OwnedBlock<V>) -> Self {
+        Self {
+            block,
+            _value: PhantomData,
+            _variance: PhantomData,
+        }
+    }
+}
+
+// The erased owner is never lent, so unwinding shows the value alone.
+impl<V: UnwindSafe> UnwindSafe for SharedOwned<V> {}
+impl<V: RefUnwindSafe> RefUnwindSafe for SharedOwned<V> {}
 
 impl<V: Send + Sync + 'static> SharedOwned<V> {
     /// The layout that a caller admits: the value and its owner beside one count.
     #[must_use]
     pub const fn allocation_layout<O>() -> Layout {
-        Shared::<OwnedPayload<V, O>>::allocation_layout()
+        Shared::<(V, O)>::allocation_layout()
     }
 
     /// Publish a value whose original owner already covers its storage and
@@ -312,7 +329,7 @@ impl<V: Send + Sync + 'static> SharedOwned<V> {
     pub fn try_from_admitted_with<O: Send + Sync + 'static>(
         factory: impl FnOnce() -> (V, O),
     ) -> Result<Self, SharedAllocError> {
-        OwnedBlock::try_new_with(factory).map(|block| Self { block })
+        OwnedBlock::try_new_with(factory).map(Self::of)
     }
 }
 
@@ -348,7 +365,7 @@ impl<V> SharedOwned<V> {
     /// # Errors
     /// Returns checked strong-reference overflow.
     pub fn try_clone(&self) -> Result<Self, SharedCloneError> {
-        self.block.try_clone().map(|block| Self { block })
+        self.block.try_clone().map(Self::of)
     }
 }
 

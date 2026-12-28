@@ -161,6 +161,8 @@ qualify. The rule:
 - One named kernel module holds all of it. Everything outside that module
   is safe.
 - Each unsafe block has a comment directly above it that proves it sound.
+  An unsafe implementation has the same comment. An unsafe function states
+  what its caller must hold under `# Safety` in its documentation.
   Use a safe operation wherever one gives the same machine code.
 - The base path is always built and is sufficient by itself.
 - Tests compare each unsafe path with the base path: an input that fits

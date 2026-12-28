@@ -177,14 +177,33 @@ class UnsafePolicy(unittest.TestCase):
     def test_a_declared_kernel_may_hold_proved_unsafe_blocks(self):
         self.accelerated()
 
+    def test_a_kernel_may_hold_functions_with_a_contract_and_proved_implementations(self):
+        self.accelerated(
+            kernel="/// Goes.\n///\n/// # Safety\n/// The caller has checked it.\nunsafe fn go() {}\n"
+            "// SAFETY: the count is atomic.\nunsafe impl Send for A {}\n"
+            "struct Table {\n    go: unsafe fn(),\n}\n"
+        )
+        contract = "state the contract of the unsafe function"
+        for reason, kernel in (
+            (contract, "unsafe fn go() {}\n"),
+            (contract, "// SAFETY: the caller has checked it.\nunsafe fn go() {}\n"),
+            (contract, "/// # Safety\nunsafe fn go() {}\n"),
+            (contract, "/// # Safety\n///\nunsafe fn go() {}\n"),
+            (contract, "/// # Safety\n/// Checked.\n\nunsafe fn go() {}\n"),
+            ("in a // SAFETY: comment", "unsafe impl Send for A {}\n"),
+            ("in a // SAFETY: comment", "/// # Safety\n/// Checked.\nunsafe impl Send for A {}\n"),
+            ("implementations only", "// SAFETY: checked.\nunsafe trait A {}\n"),
+            ("implementations only", '// SAFETY: checked.\nunsafe extern "C" {}\n'),
+        ):
+            with self.subTest(kernel=kernel), self.assertRaisesRegex(SystemExit, reason):
+                self.accelerated(kernel=kernel)
+
     def test_unsafe_code_outside_the_rule_fails(self):
         proof = "    // SAFETY: the caller has checked it,\n    // twice.\n"
         library, kernel = self.LIBRARY, self.KERNEL
         for reason, change in (
             ("in a // SAFETY: comment", {"kernel": kernel.replace(proof, "")}),
             ("in a // SAFETY: comment", {"kernel": kernel.replace(proof, proof + "\n")}),
-            ("unsafe blocks only", {"kernel": f"{proof}unsafe fn f() {{}}\n"}),
-            ("unsafe blocks only", {"kernel": f"{proof}unsafe impl Send for A {{}}\n"}),
             ("belongs in kernel.rs", {"safe": f"fn f() {{\n{proof}    unsafe {{}}\n}}\n"}),
             ("belongs in kernel.rs", {"lib": f"{library}unsafe fn f() {{}}\n"}),
             ("lib.rs: start this", {"lib": library.replace("deny", "warn")}),

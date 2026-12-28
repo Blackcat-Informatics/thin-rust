@@ -28,15 +28,24 @@
 //! The account receives each total before the allocation and after the release. It sees
 //! the requested layouts. The layout of a shared value, as
 //! [`Shared::allocation_layout`] and [`SharedBuffer::required_bytes`] state it, holds the
-//! value and one count. The standard shared pointer behind it takes a few machine words
-//! more, which no account sees. A limit therefore refuses the same inputs whatever form
-//! holds the value.
+//! value and one count. A limit therefore refuses the same inputs on every path.
+//!
+//! # Two paths
+//!
+//! The base path is safe code. It is built on every target, and WebAssembly holds it
+//! alone. On every other target one kernel module replaces the forms that safe code
+//! cannot express in one allocation: [`try_boxed`], [`Shared`], [`SharedView`],
+//! [`SharedOwned`], the owner of a [`SharedBuffer`] and the shrink of a boxed slice from
+//! 1,024 bytes. The items, their results and their refusals are the same on both paths.
+//! The compiler flag `--cfg thin_rust_allocation_base` selects the base path alone.
 //!
 //! # Where the process can stop
 //!
 //! Every reservation of a buffer, a boxed slice, a [`try_boxed_one`] box and the storage
-//! of a shared value returns a typed refusal. Three small allocations have none in the
-//! standard library, and the process stops if memory is exhausted at one of them:
+//! of a shared value returns a typed refusal on both paths. With the kernel every box,
+//! every shared owner and every view does so as well, or allocates nothing. On the base
+//! path three small allocations have no refusal in safe code, and the process stops if
+//! memory is exhausted at one of them:
 //!
 //! * the control block of a [`Shared`], [`SharedOwned`], [`SharedText`] or
 //!   [`SharedBuffer`], of three to five machine words;
@@ -44,8 +53,14 @@
 //! * the box of [`try_boxed`], [`Memory::boxed`] and [`Memory::boxed_retaining`], if it
 //!   fails directly after a reservation of the same layout was served and freed.
 //!
-//! The rendering of `StandardCause::presentation` and the conversion of a borrowed text
-//! into an [`OwnedText`] allocate as the standard library does.
+//! On both paths the rendering of `StandardCause::presentation` and the conversion of a
+//! borrowed text into an [`OwnedText`] allocate as the standard library does.
+//!
+//! # The limit of owners
+//!
+//! A clone is refused at half of the greatest count. With the kernel the refusal is
+//! exact: the check and the count are one atomic step. On the base path they are two,
+//! so threads that race at the limit can pass it by at most their number.
 //!
 //! # Features
 //!
@@ -53,7 +68,7 @@
 //! `retain_standard_cause`, whose text is rendered once behind a lock, and enables `std`
 //! of `thin-rust-error`. It changes no other item.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![no_std]
 #![expect(
     clippy::map_err_ignore,
@@ -70,11 +85,37 @@ extern crate std;
 struct ReadmeExamples;
 
 mod account;
+#[cfg_attr(
+    all(not(target_family = "wasm"), not(thin_rust_allocation_base), not(test)),
+    expect(dead_code, reason = "the kernel replaces these forms in this build")
+)]
 mod base;
 mod boxed;
 mod cause;
 mod error;
+/// The form of each operation that this build uses.
+mod form {
+    #[cfg(not(all(not(target_family = "wasm"), not(thin_rust_allocation_base))))]
+    pub(crate) use crate::base::{
+        Block, Counted, OwnedBlock, View, try_boxed_retaining, try_shrink_to_fit,
+    };
+    #[cfg(all(not(target_family = "wasm"), not(thin_rust_allocation_base)))]
+    pub(crate) use crate::kernel::{
+        Block, Counted, OwnedBlock, View, try_boxed_retaining, try_shrink_to_fit,
+    };
+}
+#[cfg(test)]
+mod forms;
 mod growth;
+#[cfg(all(not(target_family = "wasm"), not(thin_rust_allocation_base)))]
+#[cfg_attr(
+    all(not(target_family = "wasm"), not(thin_rust_allocation_base)),
+    expect(
+        unsafe_code,
+        reason = "the optimal form beside a safe base path: each block carries its proof"
+    )
+)]
+mod kernel;
 mod memory;
 mod ordered;
 mod shared;

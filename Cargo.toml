@@ -30,6 +30,7 @@ unsafe_code = "deny"
 unreachable_pub = "deny"
 unused = { level = "deny", priority = -1 }
 dead_code = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(thin_rust_allocation_base)"] }
 missing_docs = "warn"
 missing_debug_implementations = "warn"
 unused_crate_dependencies = "warn"

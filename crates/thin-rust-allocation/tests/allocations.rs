@@ -32,11 +32,19 @@ fn cost<T>(operation: impl FnOnce() -> T) -> (u64, u64, i64) {
     )
 }
 
+/// Whether this build holds the base path alone.
+const BASE: bool = cfg!(any(target_family = "wasm", thin_rust_allocation_base));
+
+/// The figure of the kernel or of the base path, whichever this build holds.
+const fn on(kernel: i64, base: i64) -> i64 {
+    if BASE { base } else { kernel }
+}
+
 type Operation = fn(&mut Memory<'_, Resident>) -> Result<(), StorageError>;
 
 #[test]
 fn a_charged_buffer_takes_one_allocation_or_one_resize() {
-    let operations: [(&str, u64, u64, Operation); 18] = [
+    let operations: [(&str, u64, u64, Operation); 19] = [
         ("string", 1, 0, |m| m.string("text").map(drop)),
         ("string_with_progress", 1, 0, |m| {
             m.string_with_progress("text").map(drop)
@@ -80,6 +88,17 @@ fn a_charged_buffer_takes_one_allocation_or_one_resize() {
             m.push(&mut values, 1_u64)?;
             m.boxed_slice(values).map(drop)
         }),
+        (
+            "boxed_slice, 1024 bytes and spare",
+            if BASE { 2 } else { 1 },
+            u64::from(!BASE),
+            |m| {
+                let mut values = Vec::new();
+                m.reserve(&mut values, 200)?;
+                values.resize(128, 1_u64);
+                m.boxed_slice(values).map(drop)
+            },
+        ),
         ("shared buffers", 1 + 2 * 3, 0, |m| {
             SharedBuffer::new_array_with_memory(3, 5, 0_u64, m).map(drop)
         }),
@@ -92,39 +111,44 @@ fn a_charged_buffer_takes_one_allocation_or_one_resize() {
     }
 }
 
-/// Peaks are those of a value of 64 bytes. An owner asks for the value and for a
-/// control block of its own.
+/// Peaks are those of a value of 64 bytes. An owner on the kernel takes one block
+/// of the value and its count. On the base path it takes the value and a control
+/// block.
 #[test]
 fn an_owner_takes_the_value_and_one_small_block() {
     const WORD: i64 = size_of::<usize>().cast_signed() as i64;
     let value = [7_u64; 8];
+    let blocks = if BASE { 2 } else { 1 };
     assert_eq!(cost(|| try_boxed_one(value).unwrap()), (1, 0, 64));
-    assert_eq!(cost(|| try_boxed(value).unwrap()), (2, 0, 64));
+    assert_eq!(cost(|| try_boxed(value).unwrap()), (blocks, 0, 64));
     assert_eq!(
         cost(|| Memory::new(&mut Resident).boxed(value).unwrap()),
-        (2, 0, 64)
+        (blocks, 0, 64)
     );
     assert_eq!(
         cost(|| Shared::try_new(value).unwrap()),
-        (2, 0, 64 + 3 * WORD)
+        (blocks, 0, 64 + on(1, 3) * WORD)
     );
-    assert_eq!(cost(|| Shared::try_new(()).unwrap()), (1, 0, 3 * WORD));
+    assert_eq!(
+        cost(|| Shared::try_new(()).unwrap()),
+        (1, 0, on(1, 3) * WORD)
+    );
     assert_eq!(
         cost(|| SharedOwned::try_from_admitted(value, Resident).unwrap()),
-        (2, 0, 64 + 4 * WORD)
+        (blocks, 0, 64 + on(1, 4) * WORD)
     );
     assert_eq!(
         cost(|| SharedText::try_from_admitted(String::new(), Resident).unwrap()),
-        (2, 0, 7 * WORD)
+        (blocks, 0, on(4, 7) * WORD)
     );
     assert_eq!(
         cost(|| retain_native_cause(StorageError::SizeOverflow).unwrap()).0,
-        4
+        2 * blocks
     );
     let shared = Shared::try_new(value).unwrap();
-    assert_eq!(cost(|| shared.clone().into_view(|all| all)).0, 1);
+    assert_eq!(cost(|| shared.clone().into_view(|all| all)).0, blocks - 1);
     let view = shared.into_view(|all| all);
-    assert_eq!(cost(|| view.try_project(|all| all.first())).0, 1);
+    assert_eq!(cost(|| view.try_project(|all| all.first())).0, blocks - 1);
     assert_eq!(cost(|| view.try_project(|all| all.get(8))).0, 0);
 }
 
@@ -214,7 +238,9 @@ fn the_last_owner_frees_its_storage_before_it_destroys_the_value() {
         LIVE.get()
     }
     let shared = || Shared::try_new((Witness, [0_u64; 8])).unwrap();
-    assert_eq!(live_at_destruction(shared), 0);
+    // The base path gives back the control block, which no account sees, last.
+    let word = i64::try_from(size_of::<usize>()).unwrap();
+    assert_eq!(live_at_destruction(shared), on(0, 3) * word);
     let owned = || SharedOwned::try_from_admitted([0_u64; 8], Witness).unwrap();
-    assert_eq!(live_at_destruction(owned), 0);
+    assert_eq!(live_at_destruction(owned), on(0, 4) * word);
 }

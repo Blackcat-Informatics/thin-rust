@@ -86,6 +86,10 @@ DEV_TOOLS = {"thin-rust-alloc-probe", "thin-rust-testkit"}
 # Beside the module stands the condition of the targets on which it holds unsafe
 # code, as the library root states it. No condition admits WebAssembly.
 KERNELS = {
+    "thin-rust-allocation": (
+        "src/kernel.rs",
+        'all(not(target_family = "wasm"), not(thin_rust_allocation_base))',
+    ),
     "thin-rust-blake3": (
         "src/kernel.rs",
         'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
@@ -209,20 +213,38 @@ def code_only(path, source):
 
 
 def check_kernel(path, source, code):
-    """Accept unsafe blocks alone, each directly below its safety comment."""
+    """Accept unsafe code with its proof or its contract directly above it.
+
+    A block and an implementation prove themselves in a safety comment. A
+    function states what its caller must hold in a `# Safety` section. A type of
+    a pointer to such a function runs nothing and needs neither.
+    """
     lines = source.split("\n")
     for match in re.finditer(r"\bunsafe\b", code):
         row = code.count("\n", 0, match.start())
+        after = code[match.end() :].lstrip()
+        if re.match(r"fn\s*\(", after):
+            continue
+        contract = re.match(r"fn\s+\w", after)
         require(
-            code[match.end() :].lstrip().startswith("{"),
-            f"{path}:{row + 1}: use unsafe blocks only",
+            contract or after.startswith("{") or re.match(r"impl\b", after),
+            f"{path}:{row + 1}: use unsafe blocks, functions and implementations only",
         )
         above = row
         while above and lines[above - 1].lstrip().startswith("//"):
             above -= 1
+        comment = lines[above:row]
+        if contract:
+            heads = [at for at, line in enumerate(comment) if re.fullmatch(r"\s*/// # Safety", line)]
+            require(
+                any(re.match(r"\s*/// \S", line) for at in heads for line in comment[at + 1 : at + 2]),
+                f"{path}:{row + 1}: state the contract of the unsafe function under"
+                " /// # Safety directly above it",
+            )
+            continue
         require(
-            any(re.match(r"\s*// SAFETY: +\S", line) for line in lines[above:row]),
-            f"{path}:{row + 1}: prove the unsafe block in a // SAFETY: comment above it",
+            any(re.match(r"\s*// SAFETY: +\S", line) for line in comment),
+            f"{path}:{row + 1}: prove the unsafe code in a // SAFETY: comment above it",
         )
 
 

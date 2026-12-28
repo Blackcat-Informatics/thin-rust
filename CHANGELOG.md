@@ -7,7 +7,8 @@
 
 - `thin-rust-allocation` 0.1.0 — Charge vectors, strings, boxes, heaps, an ordered
   table, shared owners and shared buffers to an account before each allocation, and
-  refuse them with a typed error at the limit of the caller.
+  refuse them with a typed error at the limit of the caller. One kernel module makes
+  boxes and shared owners in one allocation, beside a safe base path.
 - `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
   expressions, where one search takes time linear in the text, and read the resolved
   syntax tree of a pattern.

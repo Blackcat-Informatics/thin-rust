@@ -7,8 +7,9 @@ Charge each allocation to an account before it is made, and get a typed refusal 
 limit that you set. The crate covers vectors, strings, boxes, binary heaps, an ordered
 table, shared owners and shared buffers.
 
-Its only dependency is `thin-rust-error`. It needs `alloc`, contains no unsafe code,
-reads no environment variable and builds for `wasm32-unknown-unknown`. The default
+Its only dependency is `thin-rust-error`. It needs `alloc`, reads no environment
+variable and builds for `wasm32-unknown-unknown`. Its base path is safe code, and one
+[kernel module](#unsafe-code) replaces some forms on other targets. The default
 feature `std` adds `StandardCause` and `retain_standard_cause`, which need a lock, and
 changes nothing else.
 
@@ -95,27 +96,34 @@ its address spaces and passes them to `CapacityError`.
   it calls the factory, so a refusal loses nothing.
 - `SharedOwned` keeps a value beside the owner of its charge, and `SharedText` does it for
   a string. The storage is freed first, then the value is destroyed, then the owner.
-- `SharedView` is a part of a shared value that keeps the whole alive. It stores the
-  closure that selects the part and calls it for each borrow, so the closure must give
-  the same part each time.
+- `SharedView` is a part of a shared value that keeps the whole alive. The kernel runs the
+  closure that selects the part once, when the view is made. The base path stores the
+  closure and runs it once for each borrow, so keep it constant-time where a loop
+  borrows. It must give the same part each time: on the base path a closure of
+  `try_project` that later returns nothing makes the borrow panic.
 - `SharedBuffer` is one of several destinations that are admitted together. Its sole
   handle can change it within its capacity.
 
 A caller admits the layout that `allocation_layout` or `required_bytes` states. These
-state the value and one count for each owner. The allocator is asked for more, which no
-account sees:
+state the value and one count for each owner, and are the same on both paths, as is the
+size of each handle. The allocator is asked for more in some forms, which no account sees:
 
-| Owner | Beyond the stated layout, in machine words |
-| --- | --- |
-| `Shared` | 2 |
-| `SharedOwned`, `SharedText` | 3 |
-| `SharedBuffer` | 3 for each buffer, less 8 for each array |
-| `SharedView` | 2 and the captures of its closure; a nested view also 2 for the view it extends |
+| Owner | Kernel, words beyond the stated layout | Base path, words beyond the stated layout |
+| --- | --- | --- |
+| `Shared` | 0 | 2 |
+| `SharedOwned`, `SharedText` | 0 | 3 |
+| `SharedBuffer` | 2 for each buffer, less 8 for each array | 3 for each buffer, less 8 for each array |
+| `SharedView` | 0 | 2 and the captures of its closure; a nested view also 2 for the view it extends |
+
+`clone` panics where `try_clone` refuses, at half of the greatest count of owners. The
+refusal of the kernel is exact. On the base path the check and the count are two steps, so
+threads that race at the limit can pass it by at most their number.
 
 ## Where the process can stop
 
-A refusal is typed wherever safe code can give one: every buffer, every boxed slice, every
-box from `try_boxed_one`, and the storage of every shared value and shared buffer. The
+A refusal is typed for every buffer, every boxed slice, every box from `try_boxed_one`, and
+the storage of every shared value and shared buffer. The kernel also types the refusal of
+every other box and shared owner, and its views allocate nothing. On the base path the
 standard library offers no refusal for three small allocations. The process stops if
 memory is exhausted at exactly one of them:
 
@@ -127,11 +135,21 @@ memory is exhausted at exactly one of them:
   The box itself can still fail if another thread takes the memory in between. The
   retained causes use such a box.
 
-`StandardCause::presentation` renders its text with the standard formatter, which has no
-refusal either. `OwnedText` copies a borrowed text into a standard shared string the same
-way.
+On both paths `StandardCause::presentation` renders its text with the standard formatter,
+which has no refusal, and `OwnedText` copies a borrowed text into a standard shared string
+the same way.
 
-A clone that `try_clone` would refuse panics in `clone`.
+## Unsafe code
+
+One private module, `src/kernel.rs`, contains the only unsafe code. Each block has its proof
+beside it. The base path is built on every target, and a WebAssembly build does not compile
+the module. The tests run the forms of both paths in one build and compare them. The
+compiler flag `--cfg thin_rust_allocation_base` builds the base path alone on any target, and
+every test runs with it as well.
+
+```sh
+RUSTFLAGS='--cfg thin_rust_allocation_base' cargo test --package thin-rust-allocation
+```
 
 ## License
 

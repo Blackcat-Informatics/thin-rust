@@ -15,6 +15,7 @@ use core::alloc::Layout;
 use core::fmt;
 
 use crate::base;
+use crate::form;
 use crate::growth::{growth_capacity, heap_insertion_layout, string_with_reserve};
 use crate::{Admission, StorageError};
 
@@ -299,7 +300,7 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
         if let Err(cause) = self.add_bytes(bytes) {
             return Err((value, cause));
         }
-        match base::try_boxed_retaining(value) {
+        match form::try_boxed_retaining(value) {
             Ok(value) => Ok(value),
             Err((value, _)) => {
                 let _ = self.release_bytes(bytes);
@@ -340,7 +341,7 @@ impl<'a, S: Admission + ?Sized> Memory<'a, S> {
                         .map_err(|_| StorageError::SizeOverflow)?
                         .size();
                     self.add(next)?;
-                    if let Err(cause) = base::try_shrink_to_fit(&mut values) {
+                    if let Err(cause) = form::try_shrink_to_fit(&mut values) {
                         let _ = self.release_bytes(next);
                         return Err(cause);
                     }

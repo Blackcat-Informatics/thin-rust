@@ -3,10 +3,11 @@
 
 //! Time the owners and buffers beside the forms of the standard library.
 //!
-//! Each benchmark is named `allocation/<work>/<form>`. `base` is this crate on its
-//! safe path. `standard` is the infallible, uncharged form of the standard library
-//! for the same work. A form that replaces the base path times itself in the same
-//! rows. Each result is checked once before its group is timed.
+//! Each benchmark is named `allocation/<work>/<form>`. `kernel` is this crate with
+//! its native forms and `base` is this crate on the safe path alone, which the flag
+//! `--cfg thin_rust_allocation_base` selects. `standard` is the infallible, uncharged
+//! form of the standard library for the same work. Each result is checked once
+//! before its group is timed.
 
 #![forbid(unsafe_code)]
 #![expect(clippy::unwrap_used, reason = "a refusal ends the measurement")]
@@ -23,7 +24,11 @@ use thin_rust_testkit::bench::{
     BatchSize, Bench, BenchmarkGroup, BenchmarkId, bench_group, bench_main, black_box,
 };
 
-const FORM: &str = "base";
+const FORM: &str = if cfg!(any(target_family = "wasm", thin_rust_allocation_base)) {
+    "base"
+} else {
+    "kernel"
+};
 const STANDARD: &str = "standard";
 /// A value of 64 bytes.
 type Value = [u64; 8];
@@ -69,7 +74,7 @@ fn owners(c: &mut Bench) {
     row(&mut group, "box 64 bytes", FORM, || {
         try_boxed(black_box(VALUE))
     });
-    row(&mut group, "box 64 bytes", "base, array", || {
+    row(&mut group, "box 64 bytes", "array", || {
         try_boxed_one(black_box(VALUE))
     });
     row(&mut group, "box 64 bytes", STANDARD, || {
@@ -78,24 +83,22 @@ fn owners(c: &mut Bench) {
     row(&mut group, "share 64 bytes", FORM, || {
         Shared::try_new(black_box(VALUE))
     });
-    row(&mut group, "share 64 bytes", "base, with owner", || {
+    row(&mut group, "share 64 bytes", "with owner", || {
         SharedOwned::try_from_admitted(black_box(VALUE), Resident)
     });
     row(&mut group, "share 64 bytes", STANDARD, || {
         Arc::new(black_box(VALUE))
     });
     row(&mut group, "clone", FORM, || black_box(&shared).clone());
-    row(&mut group, "clone", "base, with owner", || {
+    row(&mut group, "clone", "with owner", || {
         black_box(&owned).clone()
     });
     row(&mut group, "clone", STANDARD, || {
         Arc::clone(black_box(&counted))
     });
     row(&mut group, "read", FORM, || black_box(&shared)[3]);
-    row(&mut group, "read", "base, with owner", || {
-        black_box(&owned)[3]
-    });
-    row(&mut group, "read", "base, view", || **black_box(&view));
+    row(&mut group, "read", "with owner", || black_box(&owned)[3]);
+    row(&mut group, "read", "view", || **black_box(&view));
     row(&mut group, "read", STANDARD, || black_box(&counted)[3]);
     group.finish();
 }
@@ -133,7 +136,7 @@ fn buffers(c: &mut Bench) {
         group.bench_function(BenchmarkId::new(&*work, FORM), |b| {
             b.iter_batched_ref(filled, |v| move_buffer(Steps, v), BatchSize::SmallInput);
         });
-        group.bench_function(BenchmarkId::new(&*work, "base, no progress"), |b| {
+        group.bench_function(BenchmarkId::new(&*work, "no progress"), |b| {
             b.iter_batched_ref(filled, |v| move_buffer(Resident, v), BatchSize::SmallInput);
         });
     }

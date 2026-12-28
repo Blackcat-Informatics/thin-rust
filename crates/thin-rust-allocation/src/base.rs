@@ -12,9 +12,7 @@ use alloc::boxed::Box;
 use alloc::collections::TryReserveError;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::marker::PhantomData;
 use core::ops::Deref;
-use core::panic::{RefUnwindSafe, UnwindSafe};
 use core::sync::atomic::{Ordering, fence};
 
 use crate::{SharedAllocError, SharedCloneError, StorageError};
@@ -123,73 +121,76 @@ fn admit_clone(count: usize) -> Result<(), SharedCloneError> {
     Ok(())
 }
 
-/// One counted reference to a block. It holds the block until it is dropped.
-struct Handle<B>(Option<Arc<B>>);
+/// Storage that one owner destroys at a time of its choice.
+trait Storage {
+    /// Free the storage, then destroy what it held.
+    fn destroy(self);
+}
 
-impl<B> Handle<B> {
-    fn new(block: B) -> Self {
-        Self(Some(Arc::new(block)))
-    }
-
-    fn owner(&self) -> &Arc<B> {
-        match &self.0 {
-            Some(owner) => owner,
-            None => unreachable!("a handle gives its block up only when it is dropped"),
-        }
-    }
-
-    fn try_clone(&self) -> Result<Self, SharedCloneError> {
-        let owner = self.owner();
-        admit_clone(Arc::strong_count(owner))?;
-        Ok(Self(Some(Arc::clone(owner))))
-    }
-
-    fn get_mut(&mut self) -> Option<&mut B> {
-        self.0.as_mut().and_then(Arc::get_mut)
-    }
-
-    /// Give the reference up. The last one receives the block, after the control
-    /// block of the count is freed.
-    fn release(&mut self) -> Option<B> {
-        self.0.take().and_then(Arc::into_inner)
+impl<T> Storage for Box<[T; 1]> {
+    fn destroy(self) {
+        drop(unbox(self));
     }
 }
 
-impl<B> Deref for Handle<B> {
-    type Target = B;
-    fn deref(&self) -> &B {
-        self.owner()
+/// The storage of a value, which is free before the value is destroyed. A value
+/// that refunds an account does it for storage that no longer exists.
+struct Kept<S: Storage>(Option<S>);
+
+impl<S: Storage> Kept<S> {
+    fn storage(&self) -> &S {
+        match &self.0 {
+            Some(storage) => storage,
+            None => unreachable!("the storage goes only when it is dropped"),
+        }
     }
+}
+
+impl<S: Storage> Drop for Kept<S> {
+    fn drop(&mut self) {
+        if let Some(storage) = self.0.take() {
+            storage.destroy();
+        }
+    }
+}
+
+/// Count one more owner.
+///
+/// The refusal and the count are two steps. Threads that race at the limit pass
+/// it by at most their number.
+fn share<S>(owner: &Arc<S>) -> Result<Arc<S>, SharedCloneError> {
+    admit_clone(Arc::strong_count(owner))?;
+    Ok(Arc::clone(owner))
 }
 
 /// A counted value in fallibly reserved storage.
-pub(crate) struct Block<T>(Handle<Box<[T; 1]>>);
+pub(crate) struct Block<T>(Arc<Kept<Box<[T; 1]>>>);
 
 impl<T> Block<T> {
     pub(crate) fn try_new_with(factory: impl FnOnce() -> T) -> Result<Self, SharedAllocError> {
         let Ok(storage) = reserve_one() else {
             return Err(SharedAllocError);
         };
-        Ok(Self(Handle::new(fill_one(storage, factory()))))
+        Ok(Self(Arc::new(Kept(Some(fill_one(storage, factory()))))))
     }
 
     pub(crate) fn same(left: &Self, right: &Self) -> bool {
-        Arc::ptr_eq(left.0.owner(), right.0.owner())
+        Arc::ptr_eq(&left.0, &right.0)
     }
 
     pub(crate) fn count(&self) -> usize {
-        let count = Arc::strong_count(self.0.owner());
+        let count = Arc::strong_count(&self.0);
         // Pairs with the release of every owner that is gone from the count.
         fence(Ordering::Acquire);
         count
     }
 
     pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
-        self.0.try_clone().map(Self)
+        share(&self.0).map(Self)
     }
 
     pub(crate) fn get_mut(&mut self) -> Option<&mut T> {
-        let [value] = &mut **self.0.get_mut()?;
+        let [value] = &mut **Arc::get_mut(&mut self.0)?.0.as_mut()?;
         Some(value)
     }
 }
@@ -197,16 +198,78 @@ impl<T> Block<T> {
 impl<T> Deref for Block<T> {
     type Target = T;
     fn deref(&self) -> &T {
-        let [value] = &**self.0;
+        let [value] = &**self.0.storage();
         value
     }
 }
 
-impl<T> Drop for Block<T> {
-    fn drop(&mut self) {
-        // The storage is free before the value is destroyed, so a value that
-        // refunds an account does it for storage that no longer exists.
-        drop(self.0.release().map(unbox));
+/// The choice of a descendant, made again for each borrow.
+type Select<T, U> = dyn for<'a> Fn(&'a T) -> &'a U + Send + Sync;
+
+/// Give a closure the signature of a selection, which inference does not find.
+fn selection<T, U>(
+    select: impl for<'a> Fn(&'a T) -> &'a U + Send + Sync + 'static,
+) -> Arc<Select<T, U>> {
+    Arc::new(select)
+}
+
+/// A descendant of a counted value, selected again for each borrow.
+pub(crate) struct View<T, U> {
+    owner: Block<T>,
+    select: Arc<Select<T, U>>,
+}
+
+impl<T, U> View<T, U> {
+    pub(crate) fn new(
+        owner: Block<T>,
+        select: impl for<'a> Fn(&'a T) -> &'a U + Send + Sync + 'static,
+    ) -> Self {
+        // A selection that panics does it here, before a view exists.
+        let _ = select(&owner);
+        Self {
+            owner,
+            select: selection(select),
+        }
+    }
+
+    pub(crate) fn owner(&self) -> &Block<T> {
+        &self.owner
+    }
+
+    #[expect(clippy::expect_used, reason = "the documented panic of a later borrow")]
+    pub(crate) fn try_project<V>(
+        &self,
+        select: impl for<'a> Fn(&'a U) -> Option<&'a V> + Send + Sync + 'static,
+    ) -> Result<Option<View<T, V>>, SharedCloneError>
+    where
+        T: 'static,
+        U: 'static,
+        V: 'static,
+    {
+        if select(self).is_none() {
+            return Ok(None);
+        }
+        let parent = Arc::clone(&self.select);
+        Ok(Some(View {
+            owner: self.owner.try_clone()?,
+            select: selection(move |payload| {
+                select(parent(payload)).expect("a selection repeats its first answer")
+            }),
+        }))
+    }
+
+    pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
+        Ok(Self {
+            owner: self.owner.try_clone()?,
+            select: Arc::clone(&self.select),
+        })
+    }
+}
+
+impl<T, U> Deref for View<T, U> {
+    type Target = U;
+    fn deref(&self) -> &U {
+        (self.select)(&self.owner)
     }
 }
 
@@ -214,11 +277,11 @@ impl<T> Drop for Block<T> {
 trait Owned<V> {
     fn value(&self) -> &V;
     /// Free the storage, then destroy the value and at last its owner.
-    fn destroy(self: Box<Self>);
+    fn release(self: Box<Self>);
 }
 
 /// A value that dies before the owner of its admission.
-pub(crate) struct OwnedPayload<V, O> {
+struct OwnedPayload<V, O> {
     value: V,
     _owner: O,
 }
@@ -229,16 +292,26 @@ impl<V, O> Owned<V> for [OwnedPayload<V, O>; 1] {
         &payload.value
     }
 
-    fn destroy(self: Box<Self>) {
-        drop(unbox(self));
+    fn release(self: Box<Self>) {
+        self.destroy();
+    }
+}
+
+/// A payload whose owner has no visible type.
+type Erased<V> = Box<dyn Owned<V> + Send + Sync>;
+
+impl<V> Storage for Erased<V> {
+    fn destroy(self) {
+        self.release();
     }
 }
 
 /// A counted value beside an owner of an erased type.
 pub(crate) struct OwnedBlock<V> {
-    handle: Handle<Box<dyn Owned<V> + Send + Sync>>,
-    // Crossing a thread needs a value that can be sent and shared.
-    _value: PhantomData<Arc<V>>,
+    payload: Arc<Kept<Erased<V>>>,
+    // Gives the handle the width that it has in every form, so that a caller who
+    // charges an array of handles is refused at the same limit.
+    _width: usize,
 }
 
 impl<V: Send + Sync + 'static> OwnedBlock<V> {
@@ -249,13 +322,16 @@ impl<V: Send + Sync + 'static> OwnedBlock<V> {
             return Err(SharedAllocError);
         };
         let (value, owner) = factory();
-        let payload = OwnedPayload {
-            value,
-            _owner: owner,
-        };
+        let payload: Erased<V> = fill_one(
+            storage,
+            OwnedPayload {
+                value,
+                _owner: owner,
+            },
+        );
         Ok(Self {
-            handle: Handle::new(fill_one(storage, payload)),
-            _value: PhantomData,
+            payload: Arc::new(Kept(Some(payload))),
+            _width: 0,
         })
     }
 }
@@ -263,8 +339,8 @@ impl<V: Send + Sync + 'static> OwnedBlock<V> {
 impl<V> OwnedBlock<V> {
     pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
         Ok(Self {
-            handle: self.handle.try_clone()?,
-            _value: PhantomData,
+            payload: share(&self.payload)?,
+            _width: 0,
         })
     }
 }
@@ -272,66 +348,36 @@ impl<V> OwnedBlock<V> {
 impl<V> Deref for OwnedBlock<V> {
     type Target = V;
     fn deref(&self) -> &V {
-        (**self.handle).value()
+        (**self.payload.storage()).value()
     }
 }
 
-impl<V> Drop for OwnedBlock<V> {
-    fn drop(&mut self) {
-        if let Some(payload) = self.handle.release() {
-            payload.destroy();
-        }
-    }
-}
+/// A counted value beside its counts. Only the storage that the value itself holds
+/// is reserved with a refusal.
+pub(crate) struct Counted<B>(Arc<B>);
 
-// The erased owner is never lent, so unwinding shows the value alone.
-impl<V: UnwindSafe> UnwindSafe for OwnedBlock<V> {}
-impl<V: RefUnwindSafe> RefUnwindSafe for OwnedBlock<V> {}
-
-/// The words of one shared destination, and how many of them are in use.
-///
-/// Every handle keeps the length. Only a sole owner changes it, so all handles
-/// of one destination agree.
-pub(crate) struct Range<T> {
-    words: Handle<Vec<T>>,
-    length: usize,
-}
-
-impl<T: Copy> Range<T> {
-    /// Reserve and fill one destination of `capacity` words.
-    pub(crate) fn try_new(capacity: usize, zero: T) -> Result<Self, SharedAllocError> {
-        let mut words = Vec::new();
-        if words.try_reserve_exact(capacity).is_err() {
-            return Err(SharedAllocError);
-        }
-        words.resize(capacity, zero);
-        Ok(Self {
-            words: Handle::new(words),
-            length: 0,
-        })
-    }
-
-    pub(crate) fn capacity(&self) -> usize {
-        self.words.len()
+impl<B> Counted<B> {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the native form of the same function refuses"
+    )]
+    pub(crate) fn try_new_with(value: impl FnOnce() -> B) -> Result<Self, SharedAllocError> {
+        Ok(Self(Arc::new(value())))
     }
 
     pub(crate) fn try_clone(&self) -> Result<Self, SharedCloneError> {
-        Ok(Self {
-            words: self.words.try_clone()?,
-            length: self.length,
-        })
+        share(&self.0).map(Self)
     }
 
-    /// Lend every word and the length to a sole owner.
-    pub(crate) fn exclusive(&mut self) -> Option<(&mut [T], &mut usize)> {
-        Some((self.words.get_mut()?, &mut self.length))
+    pub(crate) fn get_mut(&mut self) -> Option<&mut B> {
+        Arc::get_mut(&mut self.0)
     }
 }
 
-impl<T> Deref for Range<T> {
-    type Target = [T];
-    fn deref(&self) -> &[T] {
-        &self.words[..self.length]
+impl<B> Deref for Counted<B> {
+    type Target = B;
+    fn deref(&self) -> &B {
+        &self.0
     }
 }
 

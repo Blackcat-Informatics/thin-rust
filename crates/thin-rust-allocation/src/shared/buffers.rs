@@ -9,8 +9,8 @@ use core::fmt;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::AtomicUsize;
 
-use super::SharedCloneError;
-use crate::base::Range;
+use super::{SharedAllocError, SharedCloneError};
+use crate::form::Counted;
 use crate::{Admission, Memory, StorageError};
 
 /// The admitted count and length of one destination.
@@ -19,6 +19,53 @@ type Slot = (AtomicUsize, usize);
 /// The admitted control of one whole array: a count, two vectors and a capacity,
 /// which are eight machine words.
 type Control = [usize; 8];
+
+/// The words of one shared destination, and how many of them are in use.
+///
+/// Every handle keeps the length. Only a sole owner changes it, so all handles
+/// of one destination agree.
+struct Range<T> {
+    words: Counted<Vec<T>>,
+    length: usize,
+}
+
+impl<T: Copy> Range<T> {
+    /// Reserve and fill one destination of `capacity` words.
+    fn try_new(capacity: usize, zero: T) -> Result<Self, SharedAllocError> {
+        let mut words = Vec::new();
+        if words.try_reserve_exact(capacity).is_err() {
+            return Err(SharedAllocError);
+        }
+        words.resize(capacity, zero);
+        Ok(Self {
+            words: Counted::try_new_with(|| words)?,
+            length: 0,
+        })
+    }
+
+    fn capacity(&self) -> usize {
+        self.words.len()
+    }
+
+    fn try_clone(&self) -> Result<Self, SharedCloneError> {
+        Ok(Self {
+            words: self.words.try_clone()?,
+            length: self.length,
+        })
+    }
+
+    /// Lend every word and the length to a sole owner.
+    fn exclusive(&mut self) -> Option<(&mut [T], &mut usize)> {
+        Some((self.words.get_mut()?, &mut self.length))
+    }
+}
+
+impl<T: Copy> Deref for Range<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        &self.words[..self.length]
+    }
+}
 
 /// One bounded destination of an array that is admitted as a whole. Immutable
 /// clones do not allocate. Its elements stay initialized for its lifetime, and

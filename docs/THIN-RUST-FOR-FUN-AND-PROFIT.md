@@ -95,8 +95,9 @@ refusal is a typed error.
 **Why use it.** A limit on memory holds before the memory is taken, not after. A refused
 growth leaves the original buffer as it was, so a caller can report the refusal and go
 on. The ordered table keeps its nodes in one charged array, which no map of the standard
-library offers. The crate contains no unsafe code and can do without the standard
-library.
+library offers. The crate can do without the standard library. Its base path is safe
+code, and one kernel module makes a shared owner or a box in one allocation on native
+hosts.
 
 **Where it came from.** PurRDF's `purrdf-lex`, where the parsers, compilers and
 evaluators of that workspace charge their buffers with it.

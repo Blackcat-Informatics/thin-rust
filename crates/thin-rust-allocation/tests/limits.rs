@@ -9,11 +9,13 @@
 
 use std::collections::BinaryHeap;
 use std::fmt::Write as _;
+use std::marker::PhantomPinned;
+use std::panic::{RefUnwindSafe, UnwindSafe};
 
 use thin_rust_allocation::{
     Admission, CapacityError, Ceiling, Memory, OrderedTable, Resident, Shared, SharedAllocError,
-    SharedBuffer, SharedCloneError, SharedOwned, StorageError, bounded_growth_capacity,
-    growth_capacity,
+    SharedBuffer, SharedBufferMut, SharedCloneError, SharedOwned, SharedText, SharedView,
+    StorageError, bounded_growth_capacity, growth_capacity,
 };
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
@@ -73,6 +75,36 @@ fn an_operation_is_admitted_at_its_exact_limit_and_refused_below_it() {
             "{name}"
         );
     }
+}
+
+/// A caller that charges an array of handles is refused at the same limit on every
+/// path, so each handle has one width, and an empty place in an array costs no more.
+#[test]
+fn a_handle_has_the_same_width_on_every_path() {
+    fn widths<T>() -> (usize, usize) {
+        (size_of::<T>() / WORD, size_of::<Option<T>>() / WORD)
+    }
+    assert_eq!(widths::<Shared<u64>>(), (1, 1));
+    assert_eq!(widths::<SharedView<u64, u8>>(), (3, 3));
+    assert_eq!(widths::<SharedOwned<u64>>(), (2, 2));
+    assert_eq!(widths::<SharedText>(), (3, 3));
+    assert_eq!(widths::<SharedBuffer<u8>>(), (2, 2));
+    assert_eq!(widths::<SharedBufferMut<'_, u8>>(), (3, 3));
+}
+
+/// Each handle has the same automatic traits on every path.
+#[test]
+fn a_handle_crosses_threads_and_unwinding_where_its_value_may() {
+    fn free<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe>() {}
+    fn moves<T: Unpin>() {}
+    free::<Shared<u64>>();
+    free::<SharedView<u64, u8>>();
+    free::<SharedOwned<u64>>();
+    free::<SharedText>();
+    free::<SharedBuffer<u8>>();
+    moves::<Shared<PhantomPinned>>();
+    moves::<SharedView<PhantomPinned, PhantomPinned>>();
+    moves::<SharedOwned<PhantomPinned>>();
 }
 
 /// A refused growth leaves a string, a vector and a table as they were.
