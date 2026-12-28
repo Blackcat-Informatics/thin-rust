@@ -26,6 +26,7 @@ jobs:
       documents: ${{ steps.groups.outputs.documents }}
       arm: ${{ steps.groups.outputs.arm }}
       windows: ${{ steps.groups.outputs.windows }}
+      macos: ${{ steps.groups.outputs.macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +41,7 @@ jobs:
   # The required check. It reports on every run and accepts a skipped job only
   # where the plan did not ask for it.
   check:
-    needs: [plan, linux, msrv, arm, windows, documents]
+    needs: [plan, linux, msrv, arm, windows, macos, documents]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -121,6 +122,11 @@ jobs:
         run: |
           rustup target add aarch64-unknown-linux-musl
           RUSTFLAGS='-D warnings' cargo build --locked --release -p thin-rust-hmac --lib --target aarch64-unknown-linux-musl
+      # The same tests on a native target without a declared platform call.
+      - name: Test the base path of thin-rust-stack
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo test --locked --release -p thin-rust-stack --target x86_64-unknown-linux-musl
       - name: Save the build cache
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -156,7 +162,7 @@ jobs:
         run: |
           cargo +"$MSRV" test --locked --release --workspace
           cargo +"$MSRV" check --locked --release --workspace --lib --target wasm32-unknown-unknown
-          cargo +"$MSRV" check --locked --release -p thin-rust-delimited -p thin-rust-error -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-md5 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-sha3 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix -p thin-rust-fixed-hash -p thin-rust-frame -p thin-rust-multiset -p thin-rust-ed25519 -p thin-rust-aes -p thin-rust-hmac --lib --no-default-features --target wasm32v1-none
+          cargo +"$MSRV" check --locked --release -p thin-rust-delimited -p thin-rust-error -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-md5 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-sha3 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-xxh64 -p thin-rust-fnv -p thin-rust-mix -p thin-rust-fixed-hash -p thin-rust-frame -p thin-rust-multiset -p thin-rust-ed25519 -p thin-rust-aes -p thin-rust-allocation -p thin-rust-hmac --lib --no-default-features --target wasm32v1-none
       - name: Save the build cache
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -169,7 +175,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.arm == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 4
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -187,8 +193,8 @@ jobs:
           restore-keys: build-arm-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
       - name: Compare the Arm kernels with the portable paths
         run: |
-          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-fixed-hash -p thin-rust-aes
-          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-fixed-hash -p thin-rust-aes --no-default-features
+          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-fixed-hash -p thin-rust-aes -p thin-rust-stack -p thin-rust-allocation
+          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-fixed-hash -p thin-rust-aes -p thin-rust-allocation --no-default-features
           RUSTFLAGS='-C target-cpu=native' cargo test --locked --release -p thin-rust-blake3 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-fixed-hash -p thin-rust-aes --no-default-features
       # Saved before the measurements, so no run compares itself with the record
       # that another machine left in the build directory.
@@ -208,6 +214,9 @@ jobs:
           make bench CRATE=thin-rust-deflate
           make bench CRATE=thin-rust-fixed-hash
           make bench CRATE=thin-rust-aes
+          make bench CRATE=thin-rust-allocation
+          RUSTFLAGS='--cfg thin_rust_allocation_base' make bench CRATE=thin-rust-allocation
+          make bench CRATE=thin-rust-stack
           cargo bench --locked --package thin-rust-fixed-hash --bench thin-rust-fixed-hash-baseline --no-default-features
 
   windows:
@@ -244,10 +253,45 @@ jobs:
             cargo test --locked --release -p thin-rust-args --test windows_paths
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          if ($metadata.packages.name -contains 'thin-rust-stack') {
+            cargo test --locked --release -p thin-rust-stack
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           if ($metadata.packages.name -contains 'thin-rust-testkit') {
             cargo test --locked --release -p thin-rust-testkit
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Save the build cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.build.outputs.cache-primary-key }}
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.macos == 'true'
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Identify the compiler
+        id: compiler
+        shell: bash
+        run: echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build cache
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: build-macos-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: build-macos-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
+      - name: Test the crates with code of their own for macOS
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo test --locked --release -p thin-rust-stack
       - name: Save the build cache
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -24,6 +24,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Your problem | Start with |
 | --- | --- |
 | Prove that an operation allocates nothing, or stays under a memory budget | [`thin-rust-alloc-probe`](#thin-rust-alloc-probe) |
+| Hold a computation under a memory limit and get an error at the limit | [`thin-rust-allocation`](#thin-rust-allocation) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
@@ -45,6 +46,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
 | Encrypt a buffer in place and refuse it if anyone changed it | [`thin-rust-aes`](#thin-rust-aes) |
 | Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
+| Refuse input that nests too deeply before the stack overflows | [`thin-rust-stack`](#thin-rust-stack) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -86,6 +88,41 @@ costs nothing where it is not used.
 dependency of its tests.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md)
+
+### `thin-rust-allocation`
+
+**What it is.** Accounts for memory. A vector, a string, a box, a heap, an ordered table,
+a shared owner or a shared buffer is charged to an account before it is allocated, and a
+refusal is a typed error.
+
+**Why use it.** A limit on memory holds before the memory is taken, not after. A refused
+growth leaves the original buffer as it was, so a caller can report the refusal and go
+on. The ordered table keeps its nodes in one charged array, which no map of the standard
+library offers. The crate can do without the standard library. Its base path is safe
+code, and one kernel module makes a shared owner or a box in one allocation on native
+hosts.
+
+**Where it came from.** PurRDF's `purrdf-lex`, where the parsers, compilers and
+evaluators of that workspace charge their buffers with it.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Fill a cache up to a fixed size: put an `OrderedTable` under a `Ceiling`. When `insert`
+  is refused, remove an entry and insert again, which reuses its slot.
+- Bound the memory of one request of a server: implement `Admission` on a counter that
+  all requests share. The caller supplies the counter and its limit.
+- Stop a long copy when a user cancels: answer true in `Admission::progress_enabled` and
+  refuse in `Admission::checkpoint`. The caller supplies the flag.
+- Learn how much memory a computation needs: record the greatest total that
+  `Admission::resize` receives, and set the limit from it.
+- Give each worker one destination of a common array: `SharedBuffer` lets the sole
+  handle of a destination write it and any handle read it. The caller sends the handles.
+
+**Pairs with.** `thin-rust-alloc-probe`, which measures what the allocator is asked for,
+and `thin-rust-error`, which reads the fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-allocation/OPTIMIZATIONS.md)
 
 ### `thin-rust-error`
 
@@ -867,6 +904,46 @@ example. The others were not compiled or run for this guide.
 `thin-rust-args`, whose values often hold a pattern.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-regex/OPTIMIZATIONS.md)
+
+### `thin-rust-stack`
+
+**What it is.** A measure of the stack that the running thread has left, and a typed
+refusal for a recursion that would use its last part. It also runs a closure on a stack
+of a stated size.
+
+**Why use it.** A limit on nesting guesses at the stack: the same depth fits one thread and
+overflows another. This crate measures it, and a check costs a few instructions. The
+caller gets an error it can report in place of an aborted process or a trapped instance. A
+count of levels bounds a recursion on a system where the crate cannot read the stack, and
+in WebAssembly, whose engine keeps the calls on a stack that no program can measure.
+
+**Where it came from.** PurRDF's `purrdf-stack`, which guards the recursions of that
+workspace. The budget counted in levels is written for this crate.
+
+**Alternative uses.** The first was compiled and run as the crate's portable example. The
+others were not compiled or run for this guide.
+
+- Visit a tree with a function that cannot return an error: `walk` around it and
+  `walk_is_low` in each level. The caller drops what the visitor wrote when the scope
+  refuses.
+- Find how much stack a function needs: run it in `on_stack` with smaller and smaller
+  sizes until its checks refuse. The caller adds a check to each level, because two
+  checks may be at most `MARGIN_BYTES` of stack apart.
+- Give one deep pass of a small worker thread its own large stack with
+  `on_stack_scoped`, which lets the closure borrow from the worker.
+- Choose between a recursive and an iterative form of an algorithm at run time from
+  `remaining`. The caller supplies both forms.
+- Schedule coroutines on stacks of their own, so that every check measures the right
+  stack. The host installs `Context::on_floor` with `replace_context` once, when a
+  coroutine starts. When it switches away it keeps the context that `replace_context`
+  returns, and it puts that context back when the coroutine resumes. The kept context
+  holds the open walks, reserves and levels of the coroutine. A new context in its place
+  loses them, and a walk that must refuse no longer does.
+
+**Pairs with.** `thin-rust-error`, which reads the fields of a refusal, and
+`thin-rust-args`, whose values may set the size for `on_stack`.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-stack/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 
