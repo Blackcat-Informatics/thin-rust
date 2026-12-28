@@ -3,7 +3,7 @@
 
 # thin-rust-json
 
-Read or write one UTF-8 JSON document. Format encoded text, bytes, an
+Read or write UTF-8 JSON documents and JSON Lines. Format encoded text, bytes, an
 event slice or any value implementing `Json`. A string input represents
 a complete document. Send `Event::String` for a string value.
 
@@ -18,6 +18,65 @@ assert_eq!(difference.as_deref(), Some("/1"));
 # Ok::<(), thin_rust_json::Error>(())
 ```
 
+## Choose a reader
+
+For a complete input, use `validate` on bytes or `validate_str` on text
+when you only need validation. To inspect events in one pass, start with
+`Reader::new` or `Reader::text`. Use `next_event_into` with a reusable
+string for decoded escapes. Use `next_event` when an escaped event must
+outlive the scratch buffer. `span` gives the source range of the last
+event. `skip_value` validates and borrows a complete subtree, including its
+original escape and number spellings. Call `finish` to validate the rest.
+
+For a single document larger than the input buffer, use `StreamReader`.
+The host chooses the chunks and can pause after each event. Pass each
+chunk by mutable reference until the reader returns `None`. At EOF,
+`finish` checks for incomplete containers and can yield a final number.
+A token can span many chunks, including splits inside a UTF-8 character,
+escape or exponent. Its encoded size limit includes any quotes.
+
+```rust
+use thin_rust_json::{Event, Limits, StreamReader};
+
+let limits = Limits { input: usize::MAX, ..Limits::default() };
+let mut stream = StreamReader::new(limits, 64 * 1024);
+let mut numbers = 0;
+for mut chunk in b"[1.0e+2,3]".chunks(2) {
+    while let Some(event) = stream.next_event(&mut chunk)? {
+        numbers += usize::from(matches!(event, Event::Number(_)));
+    }
+}
+numbers += usize::from(matches!(stream.finish()?, Some(Event::Number(_))));
+assert_eq!(numbers, 2);
+# Ok::<(), thin_rust_json::Error>(())
+```
+
+For JSON Lines, `JsonLines` lends a `Reader` per record. LF terminates a
+record. A preceding CR is JSON whitespace and counts toward the record
+limit. The final LF is optional. Empty input has no records. A blank line
+fails JSON validation. Use `line()` for the one-based record number and
+the error offset for the byte within it.
+
+```rust
+use thin_rust_json::{Formatter, JsonLines, Limits, Options};
+
+let mut lines = JsonLines::new(Limits::default());
+for mut chunk in b"true\r\n[1,2]".chunks(3) {
+    while let Some(record) = lines.next_record(&mut chunk)? {
+        record.finish()?;
+    }
+}
+if let Some(record) = lines.finish()? {
+    record.finish()?;
+}
+assert_eq!(lines.line(), 2);
+
+let mut out = String::new();
+Formatter::default().format_line("[ 1, 2 ]", Options::default(), &mut out)?;
+assert_eq!(out, "[1,2]\n");
+# Ok::<(), thin_rust_json::Error>(())
+```
+
 ## Representations
 
 The reader implements the grammar in RFC 8259. It rejects a leading byte
@@ -26,7 +85,7 @@ forms. Read through `Ok(None)` to validate the whole document. Discard a
 reader or writer after any error. A writer requires `finish` to check for
 unfinished containers. `format_into` restores the destination on error.
 
-Ordered and sorted output use LF, two spaces per level, one space after a
+By default, ordered and sorted output use LF, two spaces per level, one space after a
 colon and no trailing newline. Empty containers stay on one line. Strings
 escape quotes, backslashes and ASCII control characters using the short
 escapes where available and lowercase hexadecimal otherwise. Array order
@@ -36,19 +95,34 @@ refuses duplicates. Set `Options::redact` to decoded property names to
 replace their values at every depth with `"[redacted]"`. Validation
 continues inside hidden values.
 
+Reuse a `Formatter` across documents. Choose `compact()` to omit layout
+whitespace or `unique_keys()` to check duplicates without sorting the
+output. Combine the two when needed. `format_line` writes one compact
+record and charges its final LF to the output limit. `write_with` accepts
+generated events and restores the destination on failure.
+
+To stream output, use `Writer::new` or `Writer::compact`. Send events
+and call `drain` at chunk boundaries, including after the last event.
+It preserves the original destination prefix and the cumulative output
+budget. Sorted mode holds an open object until it can reorder the members.
+A formatter transaction holds the whole document. Failed sink calls leave
+the entire chunk pending. Account for partial writes before retrying.
+Earlier output can escape before a later syntax error. Use a temporary
+destination if publication must be atomic.
+
 Exact mode accepts a single encoded document, validates it and preserves
-every byte. It refuses redaction and individual events. The comparison
-function returns an RFC 6901 pointer. Repeated keys share a pointer. A
+every byte. It refuses layout changes, uniqueness checks, redaction and
+individual events. The comparison function returns an RFC 6901 pointer. Repeated keys share a pointer. A
 difference limited to wire spelling points to the root.
 
 ## Resources and errors
 
-The library uses `core`, `alloc` and `thin-rust-error`. Set `Limits` for
-each encoded input, the output, nesting depth and working storage.
+The library uses `core`, `alloc`, `thin-rust-byte-search` and `thin-rust-error`.
+Set `Limits` for each encoded input, the output, nesting depth and working storage.
 Generated events have no input document size. The output and depth limits
 still apply. See [storage costs](OPTIMIZATIONS.md) for the working limits.
 
 Each error reports its cause and zero-based byte offset. The structured
 error code starts with `json-` and ends with `syntax`, `utf8`, `duplicate`,
-`exact`, `input`, `output`, `depth` or `work` according to the corresponding
-`Kind`. Its only field is `offset`, a byte count.
+`exact`, `input`, `token`, `output`, `allocation`, `depth` or `work`
+according to the corresponding `Kind`. Its only field is `offset`, a byte count.

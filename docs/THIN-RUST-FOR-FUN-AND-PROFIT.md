@@ -29,7 +29,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Find the first delimiter or member of a byte class | [`thin-rust-byte-search`](#thin-rust-byte-search) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
-| Validate one JSON document or compare structured output | [`thin-rust-json`](#thin-rust-json) |
+| Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
@@ -269,9 +269,10 @@ object keys when order carries no meaning or keep the original bytes.
 **Where it came from.** The grammar follows RFC 8259. RFC 6901 defines
 the path notation. The parser, writer and comparison are original.
 
-**Alternative uses.** The portable example checks nested values from
-encoded bytes and a typed record. A caller can also inspect a stream of
-events, reject repeated keys or hide named fields before rendering.
+**Alternative uses.** Use `Reader` for a complete input, `StreamReader`
+for arbitrary chunks of one document and `JsonLines` for independent
+records. Reuse a `Formatter` to produce compact lines or reject duplicate
+names. Drain a `Writer` to bound ordered output. Sorting holds open objects.
 
 **Pairs with.** `thin-rust-testkit` compares JSON against an inline
 expectation or a file.

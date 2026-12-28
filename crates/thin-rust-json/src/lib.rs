@@ -14,10 +14,13 @@ use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 mod compare;
 mod read;
+mod stack;
+mod stream;
 mod write;
 pub use compare::first_difference;
-pub use read::Reader;
-pub use write::Writer;
+pub use read::{Reader, validate, validate_str};
+pub use stream::{JsonLines, StreamReader};
+pub use write::{Formatter, Writer};
 
 /// Inclusive limits. Stack storage grows with depth. No limit depends on
 /// host call stack size. The default is suitable for small documents.
@@ -49,7 +52,7 @@ impl Default for Limits {
 /// Representation for one document.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Two spaces per level. Preserve all members in input order.
+    /// Keep input order. Preserve duplicates unless unique keys are requested.
     #[default]
     Ordered,
     /// Sort each object by decoded key and refuse duplicate keys.
@@ -98,16 +101,20 @@ pub enum Kind {
     Syntax,
     /// The byte input is not UTF-8.
     Utf8,
-    /// Object keys decode to the same string in sorted mode.
+    /// Object keys decode to the same string under a uniqueness policy.
     Duplicate,
     /// An exact representation requires unmodified encoded input.
     Exact,
     /// Encoded source too large.
     Input,
+    /// A streamed token exceeds its encoded byte limit.
+    Token,
     /// Output too large.
     Output,
     /// Too many open containers.
     Depth,
+    /// The allocator refused a buffer reservation.
+    Allocation,
     /// Insufficient scratch space.
     Work,
 }
@@ -138,8 +145,10 @@ impl StructuredError for Error {
             Kind::Duplicate => "json-duplicate",
             Kind::Exact => "json-exact",
             Kind::Input => "json-input",
+            Kind::Token => "json-token",
             Kind::Output => "json-output",
             Kind::Depth => "json-depth",
+            Kind::Allocation => "json-allocation",
             Kind::Work => "json-work",
         });
         visitor.value(Some("offset"), ErrorValue::ByteCount(self.offset as u128));
@@ -244,13 +253,7 @@ pub fn format_into(
     options: Options<'_>,
     out: &mut String,
 ) -> Result<(), Error> {
-    let start = out.len();
-    let mut writer = Writer::new(out, options);
-    let result = value.write_json(&mut writer).and_then(|()| writer.finish());
-    if result.is_err() {
-        out.truncate(start);
-    }
-    result
+    Formatter::default().format_into(value, options, out)
 }
 
 #[cfg(doctest)]

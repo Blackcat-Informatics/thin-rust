@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-use super::{Error, Event, Limits, Mode, Options, Reader, format};
-use alloc::{
-    borrow::Cow,
-    string::{String, ToString as _},
-    vec::Vec,
-};
+use super::{Error, Event, Kind, Limits, Mode, Options, Reader, format};
+use alloc::{borrow::Cow, string::String, vec::Vec};
+
+use core::fmt::Write as _;
 
 enum Slot<'a> {
     Key(Option<Cow<'a, str>>),
@@ -21,12 +19,20 @@ fn advance(path: &mut [Slot<'_>]) {
     }
 }
 
-fn pointer(path: &[Slot<'_>]) -> String {
+fn pointer(path: &[Slot<'_>]) -> Result<String, Error> {
     let mut result = String::new();
+    let allocation = Error {
+        kind: Kind::Allocation,
+        offset: 0,
+    };
     for slot in path {
         match slot {
             Slot::Key(None) => (),
             Slot::Key(Some(key)) => {
+                let extra = key.bytes().filter(|&b| matches!(b, b'~' | b'/')).count();
+                result
+                    .try_reserve(1 + key.len() + extra)
+                    .map_err(|_allocation| allocation)?;
                 result.push('/');
                 for ch in key.chars() {
                     match ch {
@@ -37,12 +43,14 @@ fn pointer(path: &[Slot<'_>]) -> String {
                 }
             }
             Slot::Index(i) => {
-                result.push('/');
-                result.push_str(&i.to_string());
+                result
+                    .try_reserve(2 + i.checked_ilog10().unwrap_or(0) as usize)
+                    .map_err(|_allocation| allocation)?;
+                write!(&mut result, "/{i}").map_err(|_format| allocation)?;
             }
         }
     }
-    result
+    Ok(result)
 }
 
 /// Find the first mismatch after formatting both documents. Return an
@@ -67,6 +75,9 @@ pub fn first_difference(
         }
     }
     let left = prepare(expected, options)?;
+    if expected == actual {
+        return Ok(None);
+    }
     let right = prepare(actual, options)?;
     if left == right {
         return Ok(None);
@@ -89,7 +100,13 @@ pub fn first_difference(
             {
                 *key = Some(name);
             }
-            return Ok(Some(pointer(&path)));
+            return pointer(&path).map(Some);
+        }
+        if matches!(x, Some(Event::BeginArray | Event::BeginObject)) {
+            path.try_reserve(1).map_err(|_allocation| Error {
+                kind: Kind::Allocation,
+                offset: a.position(),
+            })?;
         }
         match x {
             Some(Event::BeginArray) => path.push(Slot::Index(0)),

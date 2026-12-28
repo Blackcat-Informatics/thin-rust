@@ -146,6 +146,7 @@ dependencies = [
 name = "thin-rust-json"
 version = "0.1.0"
 dependencies = [
+ "thin-rust-byte-search",
  "thin-rust-error",
  "thin-rust-testkit",
 ]
