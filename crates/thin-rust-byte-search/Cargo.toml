@@ -14,5 +14,9 @@ readme = "README.md"
 keywords = ["byte", "search", "delimiter", "no-std"]
 categories = ["algorithms", "no-std", "no-std::no-alloc"]
 
+[[bench]]
+name = "thin-rust-byte-search-baseline"
+harness = false
+
 [lints]
 workspace = true

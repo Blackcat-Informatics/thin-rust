@@ -13,6 +13,13 @@ fn main() {
     assert_eq!(find_byte2(input, b'\n', b'\r'), Some(4));
     assert_eq!(find_byte2(b"next", b'\n', b'\r'), None);
 
+    let mut long = [b'x'; 43];
+    long[29] = b'\r';
+    long[42] = b'\n';
+    assert_eq!(find_byte(&long, b'\n'), Some(42));
+    assert_eq!(find_byte2(&long, b'\n', b'\r'), Some(29));
+    assert_eq!(find_byte2(&long, 0, 255), None);
+
     let mut members = [false; 256];
     members[usize::from(b'\r')] = true;
     members[usize::from(b'\n')] = true;

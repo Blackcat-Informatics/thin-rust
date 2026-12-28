@@ -36,3 +36,21 @@ fn returns_none_for_empty_slices_and_absent_matches() {
         assert_eq!(find_byte_in(input, &members), None);
     }
 }
+
+#[test]
+fn finds_the_earliest_match_across_blocks_and_the_tail() {
+    let mut bytes = [0xff; 67];
+    let input = &mut bytes[1..];
+    input[31] = 0x81;
+    input[32] = 0x80;
+    input[48] = 0;
+    input[65] = 1;
+
+    assert_eq!(find_byte(input, 0x80), Some(32));
+    assert_eq!(find_byte(input, 1), Some(65));
+    assert_eq!(find_byte(input, 0x7f), None);
+    assert_eq!(find_byte2(input, 0, 0x80), Some(32));
+    assert_eq!(find_byte2(input, 0x80, 0x80), Some(32));
+    assert_eq!(find_byte2(input, 0x7f, 1), Some(65));
+    assert_eq!(find_byte2(input, 0x7f, 0x82), None);
+}
