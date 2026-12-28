@@ -34,6 +34,18 @@ that donor to the hosted workflow in the same change. The comparison
 covers function bodies. It does not see the body of a macro, so confirm by
 a text search that the donor no longer defines a moved macro.
 
+## Provider definitions
+
+Each crate ships a `raf.ttl` definition in its package root. The definition
+names public entry points, competing packages where known, and behavior to
+check before adoption. A suggestion may cover only part of a package.
+The consumer selects enforcement and the source revision.
+
+With a Census executable that supports dependency checks, run
+`cargo raf-census deps validate-provider` at the workspace root. Include
+the definition in the reviewed archive inventory and verify its digest
+by the [release procedure](releases.md).
+
 ## In a consumer
 
 A consumer adopts a crate in the change that deletes its local copy. The

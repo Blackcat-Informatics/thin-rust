@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-hex> raf:provider "thin-rust-hex" ;
+    raf:summary "Review thin-rust-hex for hexadecimal conversion" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-hex" ;
+    raf:entryPoint "thin_rust_hex::encode", "thin_rust_hex::encode_to_slice", "thin_rust_hex::decode_to_slice", "thin_rust_hex::Lower", "thin_rust_hex::Upper" ;
+    raf:caveat "Check hexadecimal case and buffer handling. Other encodings need their own implementation." ;
+    raf:package "base16ct", "const-hex", "data-encoding", "faster-hex", "hex", "hex-simd" ;
+    raf:detector "hex-table", "hex-format-loop", "hex-pair-radix", "hex-digit-radix" .

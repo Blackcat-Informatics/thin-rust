@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-blake3> raf:provider "thin-rust-blake3" ;
+    raf:summary "Review thin-rust-blake3 for BLAKE3 digests" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-blake3" ;
+    raf:entryPoint "thin_rust_blake3::hash", "thin_rust_blake3::Hasher" ;
+    raf:caveat "Check the required hashing modes and streaming interfaces." ;
+    raf:package "blake3" .

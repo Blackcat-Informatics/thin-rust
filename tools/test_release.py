@@ -60,6 +60,7 @@ class ReleaseChecks(unittest.TestCase):
         self.files = {
             "Cargo.toml.orig": f"# {header}[package]\n{package}license.workspace = true\n".encode(),
             "src/lib.rs": f"// {header}".encode(),
+            "raf.ttl": f'# {header}VERSION "1.2"\n'.encode(),
             "README.md": b"<!-- SPDX-License-Identifier: CC-BY-4.0 -->\n",
         }
         self.review = {
@@ -90,6 +91,18 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_reviewed_library(self):
         self.verify()
+
+    def test_only_the_reviewed_root_provider_definition_ships(self):
+        """The provider definition does not open the archive to arbitrary data."""
+        data = self.files["raf.ttl"]
+        self.review["files"].pop("raf.ttl")
+        with self.assertRaisesRegex(SystemExit, "raf.ttl"):
+            self.verify()
+        for name in ("raf.ttl", "other.ttl"):
+            self.files[name] = data
+            self.review["files"][name] = hashlib.sha256(data).hexdigest()
+        with self.assertRaisesRegex(SystemExit, "unexpected file type"):
+            self.verify()
 
     def carry_tables(self, tables):
         """Turn the sample into the archive of a crate with Unicode tables."""

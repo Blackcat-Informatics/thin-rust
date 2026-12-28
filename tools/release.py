@@ -176,7 +176,7 @@ def verify_archive(archive, packages, name, files, dependencies):
             f"{path}: unreviewed contents",
         )
         require(
-            path.endswith((".rs", ".md")) or path == "Cargo.toml.orig",
+            path.endswith((".rs", ".md")) or path in ("Cargo.toml.orig", "raf.ttl"),
             f"{path}: unexpected file type in base crate",
         )
         spdx(path, data, DOCS if path.endswith(".md") else source_license(name, path))
