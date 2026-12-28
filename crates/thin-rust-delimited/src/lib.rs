@@ -16,6 +16,11 @@ pub use lines::{Line, LineForm, Lines, leading_mark, line_form, lines};
 pub use read::{Field, Reader, Summary};
 pub use write::{Prepared, Quote, Writer};
 
+/// Compile the record replay example in the crate guide.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
+
 use core::fmt;
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
@@ -73,6 +78,15 @@ pub enum Null {
 }
 
 impl Null {
+    #[inline]
+    fn matches(self, text: &[u8]) -> bool {
+        match self {
+            Self::Never => false,
+            Self::Empty => text.is_empty(),
+            Self::Marker(marker) => text == [marker],
+        }
+    }
+
     fn spelling(&self) -> Option<&[u8]> {
         match self {
             Self::Never => None,

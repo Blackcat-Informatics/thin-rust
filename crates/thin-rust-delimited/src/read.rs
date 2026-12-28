@@ -101,7 +101,10 @@ impl<'a> Field<'a> {
     /// [`Kind::Space`] leaves the destination untouched. [`Kind::Utf8`] reports
     /// invalid output if the collapsed text fails UTF-8 validation.
     #[inline]
-    pub fn decode<'b>(&'b self, scratch: &'b mut [u8]) -> Result<Option<&'b str>, Error> {
+    pub fn decode<'b>(&self, scratch: &'b mut [u8]) -> Result<Option<&'b str>, Error>
+    where
+        'a: 'b,
+    {
         if self.null {
             return Ok(None);
         }
@@ -137,6 +140,7 @@ impl<'a> Field<'a> {
 pub struct Reader<'a> {
     input: &'a [u8],
     dialect: Dialect,
+    controls: [bool; 256],
     limits: Limits,
     width: Width,
     at: usize,
@@ -152,6 +156,7 @@ impl<'a> Reader<'a> {
     ///
     /// # Errors
     /// Refuse invalid controls or a leading mark when the dialect forbids it.
+    #[inline]
     pub fn new(
         input: &'a [u8],
         dialect: Dialect,
@@ -168,9 +173,14 @@ impl<'a> Reader<'a> {
         } else {
             0
         };
+        let mut controls = [false; 256];
+        for byte in [dialect.delimiter, dialect.quote, b'\r', b'\n'] {
+            controls[usize::from(byte)] = true;
+        }
         Ok(Self {
             input,
             dialect,
+            controls,
             limits,
             width,
             at,
@@ -194,8 +204,10 @@ impl<'a> Reader<'a> {
     /// the end of the stream.
     ///
     /// # Errors
-    /// Return the first grammar, UTF-8, width or resource failure. A later
-    /// call returns the same error.
+    /// Check the count limits, scan the spelling within the byte limits,
+    /// check the ending, then validate UTF-8 and the record width. A later
+    /// call returns the same error. The reported position can follow an
+    /// invalid byte if the spelling or ending failed first.
     #[inline]
     pub fn next_field(&mut self) -> Result<Option<Field<'a>>, Error> {
         self.next_with(|| false)
@@ -264,7 +276,7 @@ impl<'a> Reader<'a> {
         }
         let raw = core::str::from_utf8(&self.input[start..at])
             .map_err(|e| Error::at(Kind::Utf8, start + e.valid_up_to()))?;
-        let null = d.null.spelling() == Some(raw.as_bytes());
+        let null = d.null.matches(raw.as_bytes());
         self.at = at + d.suffix(end).len();
         self.count += 1;
         self.complete(end, at)?;
@@ -335,10 +347,7 @@ impl<'a> Reader<'a> {
                 } else {
                     pos = cut;
                 }
-            } else if let Some(n) = rest
-                .iter()
-                .position(|&b| [d.delimiter, d.quote, b'\r', b'\n'].contains(&b))
-            {
+            } else if let Some(n) = rest.iter().position(|&b| self.controls[usize::from(b)]) {
                 return Ok((pos + n, 0));
             } else {
                 pos = cut;

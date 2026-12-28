@@ -170,7 +170,9 @@ byte range, decoded value and following separator. The writer can
 reproduce those choices and refuse an ambiguous spelling.
 
 **Where it came from.** The field scanner and quoting rules come from
-`isotrip-columnar`. Typed values and recovery decisions stay in Isotrip.
+`isotrip-columnar`. The line ranges, mark check and line classification
+come from `isotrip-octets`. Typed values and recovery decisions stay in
+Isotrip.
 
 **Alternative uses.** The portable example runs the first case. The
 remaining cases illustrate other uses.

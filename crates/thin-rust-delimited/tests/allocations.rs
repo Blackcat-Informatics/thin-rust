@@ -34,7 +34,12 @@ fn replay_uses_only_caller_storage() -> Result<(), Error> {
             || false,
         )?;
         let end = at + next.needed();
-        at += next.write(&mut out[at..end])?;
+        next.emit(|part| {
+            let start = at;
+            at += part.len();
+            out[start..at].copy_from_slice(part);
+        });
+        assert_eq!(at, end);
     }
     let refused = black_box(writer.write(Some(input), Quote::Bare, End::Lf, &mut []));
     let bytes: usize = lines(input, b'\n')?

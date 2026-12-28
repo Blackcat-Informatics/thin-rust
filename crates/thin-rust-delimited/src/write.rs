@@ -29,6 +29,7 @@ impl Writer {
     ///
     /// # Errors
     /// Return [`Kind::Dialect`] for invalid controls.
+    #[inline]
     pub fn new(dialect: Dialect) -> Result<Self, Error> {
         dialect.check()?;
         Ok(Self {
@@ -98,10 +99,9 @@ impl Writer {
             return Err(Error::at(Kind::Ending, 0));
         }
         let invalid = Error::at(Kind::Spelling, 0);
-        let null = d.null.spelling();
         let text = match value {
             Some(s) => s.as_bytes(),
-            None if quote != Quote::Always => null.ok_or(invalid)?,
+            None if quote != Quote::Always => d.null.spelling().ok_or(invalid)?,
             None => return Err(invalid),
         };
         // A lone empty field at EOF disappears. LF immediately after CR
@@ -111,15 +111,18 @@ impl Writer {
                 || (end == End::Lf && self.previous == Some(End::Cr)));
         let mut required = ambiguous
             || (value.is_some()
-                && (Some(text) == null
+                && (d.null.matches(text)
                     || (self.previous.is_none()
                         && d.mark != Mark::Keep
                         && text.starts_with(MARK))));
         let mut doubles = 0;
-        for (i, chunk) in text.chunks(32 * 1024).enumerate() {
-            if i != 0 && stop() {
+        let mut rest = text;
+        while !rest.is_empty() {
+            if rest.len() != text.len() && stop() {
                 return Err(Error::at(Kind::Cancelled, 0));
             }
+            let (chunk, tail) = rest.split_at(rest.len().min(32 * 1024));
+            rest = tail;
             for &b in chunk {
                 if b == d.quote {
                     required = true;

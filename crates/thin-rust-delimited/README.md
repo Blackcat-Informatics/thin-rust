@@ -51,6 +51,9 @@ It assigns no header, numeric type or date interpretation.
 - `Dialect::PERMISSIVE` consumes one leading mark and admits CR as well.
   Original offsets include the consumed bytes. To preserve the mark as
   content use `Mark::Keep`. A mark inside quotes always belongs to the value.
+  With two leading marks, stripping the first leaves a value that begins
+  with the second. Minimal quoting protects it on output. Use `Mark::Keep`
+  for byte-exact replay.
 - Set `Endings::CrLf` or `Endings::Lf` to require that spelling for every
   terminator. All dialects report `End::Eof` for a last record without a
   terminator. A caller can refuse that record.
@@ -106,6 +109,35 @@ A short buffer leaves the destination and writer unchanged and reports
 the required length in `Kind::Space`.
 
 See the [performance guide](OPTIMIZATIONS.md) for the cost of replay.
+
+## Structured errors
+
+`Error::visit` reports one code followed by `offset` as a `ByteCount`.
+Reads count from byte zero of the original input. A request error has
+offset zero. For a short destination, the offset is its length and a
+second `ByteCount` named `needed` gives the required capacity. Only
+`delimited-space` has this second field.
+
+| Code | Meaning |
+| --- | --- |
+| `delimited-dialect` | A control is invalid or conflicts with another. |
+| `delimited-mark` | The dialect rejects a leading byte order mark. |
+| `delimited-utf8` | A field contains invalid UTF-8. |
+| `delimited-quote` | A quote is misplaced or unclosed, or text follows a closing quote. |
+| `delimited-ending` | The dialect excludes the record ending. |
+| `delimited-width` | A record has the wrong number of fields. |
+| `delimited-records` | The stream exceeds the record count limit. |
+| `delimited-fields` | A record exceeds the field count limit. |
+| `delimited-record-bytes` | A record exceeds its byte limit. |
+| `delimited-field-bytes` | A field exceeds its byte limit or its encoded length overflows. |
+| `delimited-spelling` | The requested spelling cannot represent the value unambiguously. |
+| `delimited-space` | The destination is too short for the field. |
+| `delimited-finished` | A field follows the end of the stream. |
+| `delimited-cancelled` | The caller requested cancellation. |
+
+The reader checks count limits, scans the spelling within the byte
+limits, checks the ending, then checks UTF-8 and width. A grammar
+failure can therefore precede an earlier invalid byte in the same field.
 
 ## License
 

@@ -9,6 +9,115 @@ use thin_rust_delimited::{
     Dialect, End, Endings, Error, Kind, Limits, LineForm, Mark, Null, Quote, Reader, Summary,
     Width, Writer, leading_mark, line_form, lines,
 };
+use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
+
+#[derive(Default)]
+struct Inspection {
+    code: &'static str,
+    fields: Vec<(&'static str, u128)>,
+}
+
+impl<'a> ErrorVisitor<'a> for Inspection {
+    fn variant(&mut self, code: &'static str) {
+        self.code = code;
+    }
+
+    fn value(&mut self, name: Option<&'static str>, value: ErrorValue<'a>) {
+        if let ErrorValue::ByteCount(count) = value {
+            self.fields.push((name.unwrap_or_default(), count));
+        }
+    }
+
+    fn begin_list(&mut self, _: Option<&'static str>, _: usize) {}
+    fn end_list(&mut self) {}
+    fn begin_record(&mut self, _: Option<&'static str>, _: &'static str) {}
+    fn end_record(&mut self) {}
+}
+
+#[test]
+fn structured_refusals_keep_their_codes_and_byte_counts() {
+    for (kind, code) in [
+        (Kind::Dialect, "delimited-dialect"),
+        (Kind::Mark, "delimited-mark"),
+        (Kind::Utf8, "delimited-utf8"),
+        (Kind::Quote, "delimited-quote"),
+        (Kind::Ending, "delimited-ending"),
+        (Kind::Width, "delimited-width"),
+        (Kind::Records, "delimited-records"),
+        (Kind::Fields, "delimited-fields"),
+        (Kind::RecordBytes, "delimited-record-bytes"),
+        (Kind::FieldBytes, "delimited-field-bytes"),
+        (Kind::Spelling, "delimited-spelling"),
+        (Kind::Space { needed: 14 }, "delimited-space"),
+        (Kind::Finished, "delimited-finished"),
+        (Kind::Cancelled, "delimited-cancelled"),
+    ] {
+        let mut visitor = Inspection::default();
+        Error { kind, offset: 7 }.visit(&mut visitor);
+        assert_eq!(visitor.code, code);
+        if code == "delimited-space" {
+            assert_eq!(visitor.fields, [("offset", 7), ("needed", 14)]);
+        } else {
+            assert_eq!(visitor.fields, [("offset", 7)]);
+        }
+    }
+}
+
+#[test]
+fn record_writers_keep_their_published_spellings() -> Result<(), Error> {
+    let csv = Dialect {
+        mark: Mark::Keep,
+        ..Dialect::CSV
+    };
+    let tsv = Dialect {
+        mark: Mark::Keep,
+        ..Dialect::TSV
+    };
+    // RFC 4180 and LPG use the same choices. SSSOM uses tabs, SPARQL
+    // ends in CRLF and CSVW quotes every field.
+    for (dialect, end, quote, record, empty) in [
+        (
+            csv,
+            End::Lf,
+            Quote::Minimal,
+            "a,\"b,c\",d\te,\"f\"\"g\",\n",
+            "\"\"\n",
+        ),
+        (
+            tsv,
+            End::Lf,
+            Quote::Minimal,
+            "a\tb,c\t\"d\te\"\t\"f\"\"g\"\t\n",
+            "\"\"\n",
+        ),
+        (
+            csv,
+            End::CrLf,
+            Quote::Minimal,
+            "a,\"b,c\",d\te,\"f\"\"g\",\r\n",
+            "\"\"\r\n",
+        ),
+        (
+            csv,
+            End::Lf,
+            Quote::Always,
+            "\"a\",\"b,c\",\"d\te\",\"f\"\"g\",\"\"\n",
+            "\"\"\n",
+        ),
+    ] {
+        let mut writer = Writer::new(dialect)?;
+        let mut out = [0; 64];
+        let mut at = 0;
+        for text in ["a", "b,c", "d\te", "f\"g"] {
+            at += writer.write(Some(text), quote, End::Delimiter, &mut out[at..])?;
+        }
+        at += writer.write(Some(""), quote, end, &mut out[at..])?;
+        assert_eq!(&out[..at], record.as_bytes());
+        let n = writer.write(Some(""), Quote::Always, end, &mut out)?;
+        assert_eq!(&out[..n], empty.as_bytes());
+    }
+    Ok(())
+}
 
 fn read(input: &[u8], d: Dialect, limits: Limits, width: Width) -> Result<Option<Summary>, Error> {
     let mut reader = Reader::new(input, d, limits, width)?;
