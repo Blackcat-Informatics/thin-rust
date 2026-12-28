@@ -1,0 +1,24 @@
+{
+  "crate": "thin-rust-json",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "The JSON reader, writer and comparison implement RFC 8259 and RFC 6901 from their specifications. The Rust sources, test cases, benchmark, example, manifest and documents are original to this repository. The documents use CC-BY-4.0.",
+  "review": "The public grammar and pointer notation supply the behavior. No external implementation, test fixture or data table ships with this crate. The tests cover duplicate names, nested values, number spellings, escape pairs, invalid grammar, byte limits and rollback. The portable caller checks encoded JSON and first-party writable values.",
+  "files": {
+    "Cargo.toml.orig": "e9bc474dac8127313ab79adce56ed598bc56daf5cb13f8d144e9b0d81207d444",
+    "OPTIMIZATIONS.md": "87719ad0ac7ba99c4a12e21f74d921284da9c1ce53f76069866f78338233022c",
+    "README.md": "23c278c673c7b8bcacd4bd6871ad9e63923e66a25b94c83822e2ab51fe8b8b46",
+    "benches/thin-rust-json-baseline.rs": "78fd6b7cf1c025573605133aedeb629734fe33c9b3f34b2889ecb9a87011f1f7",
+    "examples/thin-rust-json-portable.rs": "2de3da63ca995ffe04f87ba8617b19c852a013f61ffb93e0b94c11279d6e9099",
+    "raf.ttl": "d49b8d1b8106a60f729cfaf964352ccf52ce7671c91f2ace5552b0bf3db9c16b",
+    "src/compare.rs": "247ccbdf7fc68cffaea78b2f294769aac2cba384fa56707e90d0d294a893e73c",
+    "src/lib.rs": "acdfc14f2a3ad6547a54d1e4b3dbac677f5b62d105ccdf4580b7eb940636e189",
+    "src/read.rs": "7f1b2a2784827f8c4b541459ba6f688b7dd3878099850f5091ebdda1d26ff7c2",
+    "src/write.rs": "020320e9761867516566e474cea5b636245286ed41e97ebf2fcf0e7599ef306a",
+    "tests/contract.rs": "4b3306fa59816a72d56bfbd54cc7d711a9de026ab0a3ca285f2fd5765f7763cc"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511"
+  }
+}

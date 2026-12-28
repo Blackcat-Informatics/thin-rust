@@ -172,25 +172,6 @@ fn unknown_names_are_refused_without_abbreviation() {
     assert!(matches!(literal.kind, UsageKind::UnknownArgument { .. }));
 }
 
-const PACK_HELP: &str = "\
-Usage: parcel pack [OPTIONS] [PATH]...
-
-Arguments:
-  [PATH]...  
-
-Options:
-  -q, --quiet
-          
-      --tag <TEXT>
-          
-      --mode <MODE>
-          allowed: fast, small
-  -h, --help
-          Show this help text
-  -V, --version
-          Print the program version
-";
-
 #[test]
 fn help_and_version_are_actions_with_exact_text() {
     assert!(matches!(
@@ -198,7 +179,7 @@ fn help_and_version_are_actions_with_exact_text() {
         Err(Outcome::Version(text)) if text == "parcel 1.0.0\n"
     ));
     match run(&["pack", "--help"]) {
-        Err(Outcome::Help(text)) => assert_eq!(text, PACK_HELP),
+        Err(Outcome::Help(text)) => thin_rust_testkit::assert_snapshot!("pack_help.txt", text),
         other => panic!("expected help, found {other:?}"),
     }
 }

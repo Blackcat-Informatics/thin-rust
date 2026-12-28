@@ -3,6 +3,8 @@
 
 //! A generic test consumer of borrowed error events, without native enum mirrors.
 
+use std::borrow::Cow;
+
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 /// A caller-owned refusal whose native fields must survive without rendering.
@@ -58,74 +60,6 @@ pub struct Capture<'error> {
 }
 
 impl<'error> Capture<'error> {
-    fn frame_end(&self, start: usize) -> usize {
-        let mut depth = 1;
-        for (end, event) in self.events.iter().enumerate().skip(start + 1) {
-            match event {
-                Event::BeginList(..) | Event::BeginRecord(..) => depth += 1,
-                Event::EndList | Event::EndRecord => depth -= 1,
-                Event::Value(..) => {}
-            }
-            if depth == 0 {
-                return end;
-            }
-        }
-        panic!("the compound field has no terminator");
-    }
-
-    fn inline_record(&self, start: usize, code: &'static str) -> Self {
-        Self {
-            code,
-            events: self.events[start + 1..self.frame_end(start)].to_vec(),
-        }
-    }
-
-    /// Read compound entries of a named list through the same generic consumer.
-    ///
-    /// # Panics
-    /// Fails for a missing list, a noncompound entry or unbalanced events.
-    #[must_use]
-    pub fn records(&self, name: &str) -> Vec<Self> {
-        let (start, _) = self
-            .root_events()
-            .find(|(_, event)| matches!(event, Event::BeginList(Some(field), _) if *field == name))
-            .expect("the expected list is missing");
-        let end = self.frame_end(start);
-        let mut records = Vec::new();
-        let mut index = start + 1;
-        while index < end {
-            match self.events[index] {
-                Event::BeginRecord(None, code) => {
-                    records.push(self.inline_record(index, code));
-                    index = self.frame_end(index) + 1;
-                }
-                Event::Value(None, ErrorValue::Record(value) | ErrorValue::Cause(value)) => {
-                    records.push(Self::read(value));
-                    index += 1;
-                }
-                _ => panic!("the expected record list has a noncompound entry"),
-            }
-        }
-        records
-    }
-
-    fn root_events(&self) -> impl Iterator<Item = (usize, &Event<'error>)> {
-        let mut depth = 0_usize;
-        self.events
-            .iter()
-            .enumerate()
-            .filter_map(move |(index, event)| {
-                let root = depth == 0;
-                match event {
-                    Event::BeginList(..) | Event::BeginRecord(..) => depth += 1,
-                    Event::EndList | Event::EndRecord => {
-                        depth = depth.checked_sub(1).expect("balanced compound events");
-                    }
-                    Event::Value(..) => {}
-                }
-                root.then_some((index, event))
-            })
-    }
     /// Inspect one value; no native Debug/Display or cloning is needed.
     ///
     /// # Panics
@@ -152,6 +86,138 @@ impl<'error> Capture<'error> {
         }
     }
 
+    /// Borrow the captured events for traversal without copying inline records.
+    pub fn view(&self) -> CaptureView<'_, 'error> {
+        CaptureView {
+            code: self.code,
+            events: Cow::Borrowed(&self.events),
+        }
+    }
+
+    /// Read compound entries of a named list through the same generic consumer.
+    ///
+    /// # Panics
+    /// Fails for a missing list, a noncompound entry or unbalanced events.
+    #[must_use]
+    pub fn records(&self, name: &str) -> Vec<Self> {
+        self.view()
+            .records(name)
+            .map(CaptureView::into_capture)
+            .collect()
+    }
+
+    /// Read an expected named scalar or compound field.
+    ///
+    /// # Panics
+    /// Fails if the producer did not report the expected value field.
+    #[must_use]
+    pub fn field(&self, name: &str) -> ErrorValue<'error> {
+        self.view().field(name)
+    }
+
+    /// Inspect one borrowed compound field, without recursively visiting others.
+    ///
+    /// # Panics
+    /// Fails for a missing or noncompound field.
+    pub fn child(&self, name: &str) -> Self {
+        self.view().child(name).into_capture()
+    }
+}
+
+/// A record in a capture. Inline entries borrow their events. A producer
+/// reached through a cause or record reference supplies a fresh event stream.
+#[derive(Debug)]
+#[must_use]
+pub struct CaptureView<'capture, 'error> {
+    /// Stable identity of this record.
+    pub code: &'static str,
+    /// Fields in visit order, excluding the outer record delimiters.
+    pub events: Cow<'capture, [Event<'error>]>,
+}
+
+impl<'error> CaptureView<'_, 'error> {
+    fn into_capture(self) -> Capture<'error> {
+        Capture {
+            code: self.code,
+            events: self.events.into_owned(),
+        }
+    }
+
+    fn read(value: &'error dyn StructuredError) -> Self {
+        let capture = Capture::read(value);
+        Self {
+            code: capture.code,
+            events: Cow::Owned(capture.events),
+        }
+    }
+
+    fn frame_end(&self, start: usize) -> usize {
+        let mut depth = 1;
+        for (end, event) in self.events.iter().enumerate().skip(start + 1) {
+            match event {
+                Event::BeginList(..) | Event::BeginRecord(..) => depth += 1,
+                Event::EndList | Event::EndRecord => depth -= 1,
+                Event::Value(..) => {}
+            }
+            if depth == 0 {
+                return end;
+            }
+        }
+        panic!("the compound field has no terminator");
+    }
+
+    /// Iterate the records in a named list. Only visited entries require work
+    /// after the list boundary is located.
+    ///
+    /// # Panics
+    /// Fails for a missing list, an unbalanced frame or a noncompound entry.
+    pub fn records(&self, name: &str) -> impl Iterator<Item = CaptureView<'_, 'error>> {
+        let (start, _) = self
+            .root_events()
+            .find(|(_, event)| matches!(event, Event::BeginList(Some(field), _) if *field == name))
+            .expect("the expected list is missing");
+        let end = self.frame_end(start);
+        let mut index = start + 1;
+        std::iter::from_fn(move || {
+            if index >= end {
+                return None;
+            }
+            let entry = match self.events[index] {
+                Event::BeginRecord(None, code) => {
+                    let body = index + 1;
+                    index = self.frame_end(index) + 1;
+                    CaptureView {
+                        code,
+                        events: Cow::Borrowed(&self.events[body..index - 1]),
+                    }
+                }
+                Event::Value(None, ErrorValue::Record(value) | ErrorValue::Cause(value)) => {
+                    index += 1;
+                    CaptureView::read(value)
+                }
+                _ => panic!("the expected record list has a noncompound entry"),
+            };
+            Some(entry)
+        })
+    }
+
+    fn root_events(&self) -> impl Iterator<Item = (usize, &Event<'error>)> {
+        let mut depth = 0_usize;
+        self.events
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, event)| {
+                let root = depth == 0;
+                match event {
+                    Event::BeginList(..) | Event::BeginRecord(..) => depth += 1,
+                    Event::EndList | Event::EndRecord => {
+                        depth = depth.checked_sub(1).expect("balanced compound events");
+                    }
+                    Event::Value(..) => {}
+                }
+                root.then_some((index, event))
+            })
+    }
     /// Read an expected named scalar or compound field.
     ///
     /// # Panics
@@ -170,16 +236,19 @@ impl<'error> Capture<'error> {
     ///
     /// # Panics
     /// Fails for a missing or noncompound field.
-    pub fn child(&self, name: &str) -> Self {
+    pub fn child(&self, name: &str) -> CaptureView<'_, 'error> {
         for (index, event) in self.root_events() {
             match event {
                 Event::Value(Some(field), ErrorValue::Cause(value) | ErrorValue::Record(value))
                     if *field == name =>
                 {
-                    return Self::read(*value);
+                    return CaptureView::read(*value);
                 }
                 Event::BeginRecord(Some(field), code) if *field == name => {
-                    return self.inline_record(index, code);
+                    return CaptureView {
+                        code,
+                        events: Cow::Borrowed(&self.events[index + 1..self.frame_end(index)]),
+                    };
                 }
                 _ => {}
             }

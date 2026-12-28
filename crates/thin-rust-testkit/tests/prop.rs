@@ -54,6 +54,68 @@ where
 
 // ── Generator constraints ──────────────────────────────────────────────────────
 
+fn text_inputs_fit_the_byte_budget_and_hit_multibyte_cases() {
+    let runner = Runner::with_seed(Config::with_cases(16), "text", 1);
+    let utf8 = prop::text::utf8(4..=9);
+    let (_, hits) = runner
+        .run_covered(&utf8, 1, |text| {
+            prop_assert!((4..=9).contains(&text.len()));
+            Ok(!text.is_ascii())
+        })
+        .expect("exercise non-ASCII paths");
+    assert!(hits > 0);
+    let missed = runner.run_covered(&prop::text::ascii(5), 1, |text| {
+        prop_assert_eq!(text.len(), 5);
+        Ok(!text.is_ascii())
+    });
+    assert_eq!(
+        missed,
+        Err(prop::CoverageError::Insufficient {
+            minimum: 1,
+            hits: 0,
+            cases: 16
+        })
+    );
+
+    let parts = prop::text::fragments(&["x", "🙂"], 2..6);
+    runner
+        .run_text(&parts, |text| {
+            prop_assert!((2..6).contains(&text.chars().count()));
+            prop_assert!(text.chars().all(|c| matches!(c, 'x' | '🙂')));
+            Ok(())
+        })
+        .expect("each case contains only whole parts");
+}
+
+fn borrowed_inputs_shrink_and_replay_as_owned_values() {
+    let runner = Runner::with_seed(Config::default(), "borrow", 1);
+    let data = prop::collection::bytes(32);
+    let check = |bytes: &[u8]| {
+        prop_assert!(!bytes.contains(&42));
+        Ok(())
+    };
+    let owned = runner.run(&data, |value| check(&value));
+    let borrowed = runner
+        .clone()
+        .with_retained_draw_bytes(0)
+        .run_bytes(&data, check);
+    assert_eq!(owned, borrowed);
+    let Err(Failure::Failed(case)) = borrowed else {
+        panic!("a seeded byte case must contain 42");
+    };
+    assert_eq!(case.choices_hex, "012a00");
+    assert_eq!(replay(&data, &case.choices_hex), [42]);
+
+    let text = prop::text::utf8(0..10);
+    let Err(Failure::Failed(case)) = runner.run_text(&text, |s| {
+        prop_assert!(s.len() < 3);
+        Ok(())
+    }) else {
+        panic!("a string of at least three bytes fails");
+    };
+    assert_eq!(replay(&text, &case.choices_hex), "\0\0\0");
+}
+
 fn ranges_stay_inside_their_bounds_and_reach_both_ends() {
     let values = samples(&(3u8..9), "ranges_u8", SAMPLES);
     assert!(values.iter().all(|value| (3..9).contains(value)));
@@ -774,6 +836,8 @@ fn a_correct_system_passes_its_state_machine() {
 }
 
 thin_rust_testkit::harness_main!(
+    text_inputs_fit_the_byte_budget_and_hit_multibyte_cases,
+    borrowed_inputs_shrink_and_replay_as_owned_values,
     ranges_stay_inside_their_bounds_and_reach_both_ends,
     collections_respect_their_size_ranges,
     selections_unions_and_indexes_draw_only_what_they_offer,

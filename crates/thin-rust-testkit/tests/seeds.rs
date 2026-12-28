@@ -210,4 +210,21 @@ fn a_fixed_seed_gives_the_pinned_cases_and_failures() {
     assert_eq!(observed.lines().count(), PINNED.lines().count());
 }
 
-thin_rust_testkit::harness_main!(a_fixed_seed_gives_the_pinned_cases_and_failures);
+fn text_cases_keep_their_draw_sequence() {
+    let mut out = String::new();
+    values(&mut out, "utf8", &prop::text::utf8(0..5));
+    values(&mut out, "ascii", &prop::text::ascii(0..5));
+    values(&mut out, "parts", &prop::text::fragments(&["a", "é"], 0..4));
+    assert_eq!(
+        out,
+        r#"utf8: ["߿", "TdW", "\u{1e}\0", "i", ">\u{80}0"] from 020208030054030064035702001e020001006904013e02070030
+ascii: ["I", "\u{1e}\u{1}", "}#K", "\u{18}6|", "nA"] from 0149021e01037d234b0318367c026e41
+parts: ["", "a", "", "a", "éé"] from 00010000000100000101010100
+"#
+    );
+}
+
+thin_rust_testkit::harness_main!(
+    a_fixed_seed_gives_the_pinned_cases_and_failures,
+    text_cases_keep_their_draw_sequence
+);

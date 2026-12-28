@@ -50,6 +50,16 @@ fn a_recorded_file_parses_and_replays() {
         })
         .expect("the same implementation agrees");
     assert_eq!(replayed, 7);
+    let checked = VerifiedVectors::parse(&text).expect("verified");
+    let mut outputs = [String::from("old answer")];
+    let mut scratch = Vec::new();
+    assert_eq!(
+        checked.replay_into(1, &mut outputs, |inputs, outputs| {
+            let input = vectors::decode_str_into(inputs[0], &mut scratch).expect("text");
+            vectors::encode_str_into(&input.to_uppercase(), &mut outputs[0]);
+        }),
+        Ok(7)
+    );
 }
 
 fn borrowed_records_keep_physical_lines_and_require_the_whole_file() {
@@ -72,6 +82,26 @@ fn borrowed_records_keep_physical_lines_and_require_the_whole_file() {
     for ((record, row), line) in checked.records().zip(indexed.records()).zip([5, 7]) {
         assert_eq!((record.line, row.line), (line, line));
         assert!(record.fields().eq(row.fields.iter().copied()));
+        assert_eq!(
+            record.fields_array::<2>().expect("two fields").as_slice(),
+            row.fields
+        );
+        assert_eq!(
+            record.fields_array::<1>(),
+            Err(vectors::FieldCount {
+                line,
+                expected: 1,
+                actual: 2,
+            })
+        );
+        assert_eq!(
+            record.fields_array::<3>(),
+            Err(vectors::FieldCount {
+                line,
+                expected: 3,
+                actual: 2,
+            })
+        );
     }
     assert_eq!(checked.records().count(), 2);
     for (position, row) in indexed.records().iter().enumerate().rev() {
@@ -125,6 +155,12 @@ fn compact_replay_preserves_ragged_rows_and_reports_short_inputs() {
         .expect_err("first and last differ");
     assert_eq!(error.first_line(), 3);
     assert_eq!(error.mismatches(), 2);
+    let verified = VerifiedVectors::parse(&text).expect("ragged fixture");
+    let streamed = verified.replay_into(2, &mut [String::new()], |fields, out| {
+        out[0].push_str(fields[0]);
+        out[0].push_str(fields[1]);
+    });
+    assert_eq!(streamed, Err(error.clone()));
     assert_eq!(VectorFile::load(&text).replay(2, answer), Err(error));
 }
 
@@ -277,6 +313,20 @@ fn a_second_spelling_of_a_field_is_refused_and_the_canonical_one_accepted() {
     assert!(decode_str("\\xc3\\xa9").is_err());
     assert_eq!(decode_str("é").expect("verbatim"), "é");
     assert!(decode_bytes("é").is_err());
+    let mut scratch = Vec::new();
+    let plain = String::from("é");
+    let decoded = vectors::decode_str_into(&plain, &mut scratch).expect("text");
+    assert!(std::ptr::eq(decoded, plain.as_str()));
+    let mut escaped = String::from("prefix:");
+    vectors::encode_bytes_into(plain.as_bytes(), &mut escaped);
+    assert_eq!(escaped, "prefix:\\xc3\\xa9");
+    assert_eq!(
+        vectors::decode_bytes_into(&escaped[7..], &mut scratch),
+        Ok(plain.as_bytes())
+    );
+    assert!(vectors::decode_bytes_into("prefix\\xE9", &mut scratch).is_err());
+    assert_eq!(scratch, []);
+    assert!(vectors::decode_bytes_into("é", &mut scratch).is_err());
     assert_eq!(decode_bytes("\\xc3\\xa9").expect("escaped"), "é".as_bytes());
 }
 

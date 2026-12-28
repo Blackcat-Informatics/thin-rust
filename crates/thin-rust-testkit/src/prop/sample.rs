@@ -48,7 +48,7 @@ pub fn interleaved(
     fragments: Vec<&'static str>,
     max_parts: usize,
 ) -> impl Strategy<Value = String> {
-    super::collection::vec(select(fragments), 0..max_parts).prop_map(|parts| parts.concat())
+    super::text::fragments_from(fragments.into(), (0..max_parts).into())
 }
 
 /// A position in a collection whose length is known only later: a uniform

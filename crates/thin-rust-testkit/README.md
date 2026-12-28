@@ -14,7 +14,7 @@ thin-rust.
 
 ```toml
 [dev-dependencies]
-thin-rust-testkit = "0.1.2"
+thin-rust-testkit = "0.1.3"
 ```
 
 ## Example
@@ -47,11 +47,83 @@ for an input of up to 1,024 choices, its digits. If the panic comes while a
 returned failure is simplified, the report keeps that failure and its simplest
 input so far.
 
+## Snapshots
+
+Use a literal for a short expectation. The check compares exact bytes,
+including line endings and final whitespace.
+
+```rust
+use thin_rust_testkit::assert_inline_snapshot;
+assert_inline_snapshot!(format!("{}\n", 42), @"42\n");
+```
+
+`assert_snapshot!("help.txt", text)` reads `tests/snapshots/help.txt`
+under the calling package at run time. Use `assert_snapshot_bytes!` for
+binary data and `assert_debug_snapshot!` for pretty Debug text.
+Add `**/tests/snapshots/* -text` to Git attributes. Use one stable name
+per check. Names have up to 240 ASCII letters, digits, dots, underscores,
+hyphens or at signs. Leading or trailing dots and device names are invalid.
+
+Use `assert_snapshot!(embedded include_str!("snapshots/help.txt"), text)`
+or `assert_snapshot_bytes!` with `include_bytes!` in the test source to
+compile an existing file into a test, including
+on WebAssembly. Edit inline and embedded references manually. A small
+inline failure shows an escaped replacement. The fallible
+`snapshot::Settings::check` also takes a borrowed reference through
+`Storage::Resident`. Use a suffix for parameterized cases. Pass an iterator
+of results to `snapshot::group` to report every difference in one panic.
+Use `snapshot::Comparison` as an IO or formatting destination and call
+`finish` to detect early end of stream.
+
+For JSON, also name `thin-rust-json = "0.1.0"` in development dependencies.
+`assert_json_snapshot!("items.json", bytes)` accepts encoded text, bytes,
+events or a value implementing `thin_rust_json::Json`. The inline form is
+`assert_json_snapshot!(inline @"[]", "[]")`. Formatting preserves object
+order, duplicate keys and number spellings. Pass `Options::sorted()` as
+the last argument to sort keys and reject duplicates, or
+`Options::exact()` to check encoded bytes. A difference includes a JSON
+pointer when both documents fit the limits and parse successfully.
+
+### Review named files
+
+Install the native command with
+`cargo install thin-rust-testkit --bin cargo-thin-snap`. Run these
+commands from the same workspace root. A test failure remains a failure
+even when capture succeeds.
+
+```sh
+cargo thin-snap test -- cargo test --locked -p my-crate
+cargo thin-snap pending
+cargo thin-snap review
+cargo thin-snap verify -- cargo test --locked -p my-crate
+```
+
+Only `test` enables capture in its child. Any explicit test command works,
+including `cargo nextest run`. Ignore `.thin-snap/` in Git. It holds the
+session, including raw candidate data. Use a trusted local checkout and
+keep it free of concurrent edits during review. Review shows complete
+escaped values and prompts for each decision. Supply `-- COMMAND` to
+`review` to verify immediately after resolving every record. For scripts,
+use `accept NAME` or `reject NAME`, specifying the relative fixture path
+for ambiguous names. Approval checks the original digest and replaces
+one file atomically. Reject stale records and rerun. Use `discard` to
+drop all pending records after conflicting writes or an interrupted run.
+Verification runs the supplied command without capture or golden file
+regeneration. Select the affected cases explicitly.
+
+From a package root, `import FILE NAME` stages the exact payload following
+a source-bearing Insta header. Check the final newline against independent
+renderer output before approval. Use `inventory --complete FILE` only
+with a full package list of expected names, one per line. It reports
+unused files without deleting them. Filtered runs make no such inference.
+
 ## Modules
 
 Use `check_splits` to compare the result of a complete input with every
 two-part split, including an empty first or second chunk. The portable
 example checks the digest of a segmented message.
+Use `check_splits_at` for selected boundaries on larger inputs and
+`check_chunks` for a sequence of cuts, including repeated offsets.
 
 | Module | What it does | On WebAssembly |
 | --- | --- | --- |
@@ -68,9 +140,11 @@ example checks the digest of a segmented message.
 | `text` | Nested input, filler text, a hexadecimal dump, the output of a child process | Yes |
 | `paths`, `workspace_root!` | Finds the workspace root and the Rust sources below a directory | Compiles. There are no files |
 
-`prop` does not generate a string from a regular expression or for the type
-`String`. Build one from `any::<char>()` or `prop::sample::select` with
-`prop::collection::vec` and `prop_map`.
+Use `prop::text::utf8(0..4096)` or `ascii` to bound a string by bytes.
+`prop::text::fragments` bounds the number of selected parts. Use
+`Runner::run_text` or `run_bytes` to borrow generated input for one case.
+`run_covered` checks a minimum count of hits among passing cases.
+Regular expression generation is outside the crate.
 
 A test fails by a panic. The documentation of each item says when it panics
 and which errors it returns.
@@ -106,6 +180,13 @@ assert_eq!(row.fields, ["abc", "ABC"]);
 `text::write_hex_dump` writes rows to any `fmt::Write` destination.
 Use `rng::shuffle` to reorder a slice in place or `rng::permute` to
 keep the original order alongside the new one.
+
+Use `fields_array` for a fixed record width, `fields_into` for a reusable
+slice and `replay_into` for a reusable answer. Fill existing byte slices
+with `fill_bytes`. On native hosts use `TempDir::child_dir` and
+`child_file` to isolate cases under a shared scratch root. Read process
+output with `text::stdout_str` and `stderr_str`, or transfer ownership
+with `into_stdout_utf8` and `into_stderr_utf8`.
 
 ## Variables
 

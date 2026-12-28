@@ -85,8 +85,9 @@
 //! [`harness_main!`](crate::harness_main) instead of writing `main` itself.
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 use std::fmt::{self, Write as _};
 use std::io::{self, Write};
 use std::panic::{self, AssertUnwindSafe};
@@ -131,11 +132,16 @@ impl<M: fmt::Display> From<M> for Failed {
     }
 }
 
-type Body = Box<dyn FnOnce() -> Result<(), Failed> + Send + 'static>;
+type Name = Cow<'static, str>;
+
+enum Body {
+    Static(fn() -> Result<(), Failed>),
+    Dynamic(Box<dyn FnOnce() -> Result<(), Failed> + Send + 'static>),
+}
 
 /// One named case.
 pub struct Trial {
-    name: String,
+    name: Name,
     ignored: bool,
     body: Body,
 }
@@ -149,9 +155,20 @@ impl Trial {
         F: FnOnce() -> Result<(), Failed> + Send + 'static,
     {
         Self {
-            name: name.into(),
+            name: Cow::Owned(name.into()),
             ignored: false,
-            body: Box::new(body),
+            body: Body::Dynamic(Box::new(body)),
+        }
+    }
+
+    /// A case with a static name and a function that captures no state.
+    /// Registration borrows the name. A panic or a returned error fails the case.
+    #[must_use]
+    pub const fn static_test(name: &'static str, body: fn() -> Result<(), Failed>) -> Self {
+        Self {
+            name: Cow::Borrowed(name),
+            ignored: false,
+            body: Body::Static(body),
         }
     }
 
@@ -747,10 +764,8 @@ fn run_to(
 ) -> io::Result<Conclusion> {
     check_names(&trials)?;
     let total = trials.len();
-    let selected: Vec<Trial> = trials
-        .into_iter()
-        .filter(|trial| is_selected(arguments, trial))
-        .collect();
+    let mut selected = trials;
+    selected.retain(|trial| is_selected(arguments, trial));
     let filtered_out = total - selected.len();
 
     if arguments.action == Action::List {
@@ -772,6 +787,8 @@ fn run_to(
         color,
         serial: threads == 1,
         show_output: arguments.show_output,
+        #[cfg(target_arch = "wasm32")]
+        sections: crate::host::start_sections(),
         total: selected.len(),
         done: 0,
         conclusion: Conclusion {
@@ -780,6 +797,7 @@ fn run_to(
         },
         failures: Vec::new(),
         successes: Vec::new(),
+        buffer: String::with_capacity(512),
     };
 
     install_panic_hook();
@@ -790,14 +808,14 @@ fn run_to(
         for (index, trial) in selected.into_iter().enumerate() {
             if runs(&trial) {
                 report.start(out, &trial.name)?;
-                let armed = platform::arm(&report, &trial.name, count - index - 1, &started);
-                let outcome = execute(&trial.name, trial.body, arguments.nocapture);
+                let armed = platform::arm(&mut report, &trial.name, count - index - 1, &started);
+                let (name, outcome) = execute(trial, arguments.nocapture);
                 if armed {
                     platform::disarm();
                 }
-                report.finish(out, &trial.name, &outcome)?;
+                report.finish(out, name, outcome)?;
             } else {
-                report.finish(out, &trial.name, &Outcome::Ignored)?;
+                report.finish(out, trial.name, Outcome::Ignored)?;
             }
         }
     } else {
@@ -806,7 +824,7 @@ fn run_to(
             if runs(&trial) {
                 queue.push_back(trial);
             } else {
-                report.finish(out, &trial.name, &Outcome::Ignored)?;
+                report.finish(out, trial.name, Outcome::Ignored)?;
             }
         }
         let threads = threads.min(running);
@@ -814,23 +832,34 @@ fn run_to(
     }
 
     let elapsed = format!("{:.2}", started.seconds());
-    report.conclude(out, &elapsed, 0)?;
+    report.summary(&elapsed, None, 0);
+    out.write_all(report.buffer.as_bytes())?;
+    out.flush()?;
     Ok(report.conclusion)
 }
 
 /// Refuse two cases that share a name.
 fn check_names(trials: &[Trial]) -> io::Result<()> {
-    let mut names = BTreeSet::new();
-    for trial in trials {
-        if !names.insert(trial.name.as_str()) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!(
-                    "two cases are named `{}`; case names must be unique",
-                    trial.name
-                ),
-            ));
-        }
+    if trials.is_sorted_by(|left, right| left.name < right.name) {
+        return Ok(());
+    }
+    // Sorting indices keeps registration order intact. The second index
+    // of each equal pair is a repeated registration. Report the earliest.
+    let mut indices: Vec<_> = (0..trials.len()).collect();
+    indices.sort_unstable_by_key(|&index| (trials[index].name(), index));
+    if let Some(index) = indices
+        .windows(2)
+        .filter(|pair| trials[pair[0]].name == trials[pair[1]].name)
+        .map(|pair| pair[1])
+        .min()
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "two cases are named `{}`; case names must be unique",
+                trials[index].name
+            ),
+        ));
     }
     Ok(())
 }
@@ -859,7 +888,7 @@ fn run_parallel(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let queue = Mutex::new(queue);
-    let (sender, receiver) = mpsc::channel::<(String, Outcome)>();
+    let (sender, receiver) = mpsc::sync_channel::<(Name, Outcome)>(threads);
     std::thread::scope(|scope| -> io::Result<()> {
         for index in 0..threads {
             let sender = sender.clone();
@@ -873,8 +902,7 @@ fn run_parallel(
                             .expect("the case queue is never poisoned: cases run outside the lock")
                             .pop_front();
                         let Some(trial) = next else { break };
-                        let outcome = execute(&trial.name, trial.body, nocapture);
-                        if sender.send((trial.name, outcome)).is_err() {
+                        if sender.send(execute(trial, nocapture)).is_err() {
                             break;
                         }
                     }
@@ -882,7 +910,7 @@ fn run_parallel(
         }
         drop(sender);
         for (name, outcome) in receiver {
-            report.finish(out, &name, &outcome)?;
+            report.finish(out, name, outcome)?;
         }
         Ok(())
     })
@@ -916,7 +944,7 @@ thread_local! {
 }
 
 struct Capture {
-    name: String,
+    name: Name,
     message: String,
     echo: bool,
 }
@@ -963,7 +991,11 @@ fn install_panic_hook() {
                 } else if capture.echo {
                     eprint!("{text}");
                 }
-                capture.message.push_str(&text);
+                if capture.message.is_empty() {
+                    capture.message = text;
+                } else {
+                    capture.message.push_str(&text);
+                }
                 true
             });
             if !handled {
@@ -989,32 +1021,35 @@ pub(crate) fn panic_message(payload: &(dyn Any + Send)) -> Option<&str> {
 }
 
 /// Run one case body under `catch_unwind`, capturing its panic message.
-fn execute(name: &str, body: Body, echo: bool) -> Outcome {
-    CAPTURE.with(|slot| {
-        *slot.borrow_mut() = Some(Capture {
-            name: name.to_owned(),
-            message: String::new(),
-            echo,
-        });
-    });
-    let result = panic::catch_unwind(AssertUnwindSafe(body));
+fn execute(trial: Trial, echo: bool) -> (Name, Outcome) {
+    // The panic hook needs ownership of a dynamic name while the case runs.
+    // Restore an outer capture if the case itself ran a suite on this thread.
+    let previous = CAPTURE.replace(Some(Capture {
+        name: trial.name,
+        message: String::new(),
+        echo,
+    }));
+    let result = panic::catch_unwind(AssertUnwindSafe(|| match trial.body {
+        Body::Static(body) => body(),
+        Body::Dynamic(body) => body(),
+    }));
     let captured = CAPTURE
-        .with(|slot| slot.borrow_mut().take())
-        .map_or_default(|capture| capture.message);
-    match result {
+        .replace(previous)
+        .expect("the running case owns its capture");
+    let outcome = match result {
         Ok(Ok(())) => Outcome::Passed,
         Ok(Err(failed)) => Outcome::Failed(failed.message.unwrap_or_default()),
         Err(_) if echo => Outcome::Failed(String::new()),
-        Err(_) => Outcome::Failed(captured),
-    }
+        Err(_) => Outcome::Failed(captured.message),
+    };
+    (captured.name, outcome)
 }
 
-/// The console reporter: libtest's pretty and terse formatters.
-///
-/// It holds the run's state, not its output, so that on `wasm32` a copy can
-/// render the report a case would end the run with before that case starts.
-#[derive(Clone)]
+/// A single output buffer serves the case line, the tally and the report
+/// handed to the WebAssembly host before each case starts.
 struct Report {
+    #[cfg(target_arch = "wasm32")]
+    sections: Option<crate::host::Sections>,
     format: Format,
     color: bool,
     serial: bool,
@@ -1022,134 +1057,189 @@ struct Report {
     total: usize,
     done: usize,
     conclusion: Conclusion,
-    failures: Vec<(String, String)>,
-    successes: Vec<String>,
+    failures: Vec<(Name, String)>,
+    successes: Vec<Name>,
+    buffer: String,
 }
 
 impl Report {
-    /// Before a case runs: serial pretty output names it first, as libtest.
-    fn start(&self, out: &mut dyn Write, name: &str) -> io::Result<()> {
+    /// Before a case runs, serial pretty output names it first, as libtest.
+    fn start(&mut self, out: &mut dyn Write, name: &str) -> io::Result<()> {
         if self.format == Format::Pretty && self.serial {
-            out.write_all(format!("test {name} ... ").as_bytes())?;
+            self.buffer.clear();
+            let _ = write!(self.buffer, "test {name} ... ");
+            out.write_all(self.buffer.as_bytes())?;
             out.flush()?;
         }
         Ok(())
     }
 
-    /// After a case ends: its result, written as one piece.
-    fn finish(&mut self, out: &mut dyn Write, name: &str, outcome: &Outcome) -> io::Result<()> {
-        let (word, short, colour) = match outcome {
+    /// After a case ends, write its result as one piece.
+    fn finish(&mut self, out: &mut dyn Write, name: Name, outcome: Outcome) -> io::Result<()> {
+        if self.format == Format::Terse && !self.color && !self.wraps() {
+            out.write_all(outcome.words().1.as_bytes())?;
+        } else {
+            self.line(&name, &outcome);
+            out.write_all(self.buffer.as_bytes())?;
+        }
+        out.flush()?;
+        self.done += 1;
+        match outcome {
             Outcome::Passed => {
                 self.conclusion.passed += 1;
-                self.successes.push(name.to_owned());
-                ("ok", ".", "32")
+                if self.show_output {
+                    #[cfg(target_arch = "wasm32")]
+                    if self.sections.is_some() {
+                        crate::host::arm(&name, crate::host::PASS, 0.0);
+                    }
+                    self.successes.push(name);
+                }
             }
             Outcome::Failed(message) => {
                 self.conclusion.failed += 1;
-                self.failures.push((name.to_owned(), message.clone()));
-                ("FAILED", "F", "31")
+                #[cfg(target_arch = "wasm32")]
+                if self.sections.is_some() {
+                    self.buffer.clear();
+                    self.buffer.push_str(crate::host::FAIL);
+                    self.buffer.push_str(&message);
+                    crate::host::arm(&name, &self.buffer, 0.0);
+                }
+                self.failures.push((name, message));
             }
-            Outcome::Ignored => {
-                self.conclusion.ignored += 1;
-                ("ignored", "i", "33")
-            }
-        };
-        let mut text = String::new();
+            Outcome::Ignored => self.conclusion.ignored += 1,
+        }
+        Ok(())
+    }
+
+    fn wraps(&self) -> bool {
+        self.done % TERSE_COLUMNS == TERSE_COLUMNS - 1
+    }
+
+    fn line(&mut self, name: &str, outcome: &Outcome) {
+        let (word, short, colour) = outcome.words();
+        self.buffer.clear();
         match self.format {
             Format::Pretty => {
-                let printed_name = self.serial && !matches!(outcome, Outcome::Ignored);
-                if !printed_name {
-                    let _ = write!(text, "test {name} ... ");
+                if !self.serial || matches!(outcome, Outcome::Ignored) {
+                    let _ = write!(self.buffer, "test {name} ... ");
                 }
-                self.paint(&mut text, word, colour);
-                text.push('\n');
+                self.paint(word, colour);
+                self.buffer.push('\n');
             }
             Format::Terse => {
-                self.paint(&mut text, short, colour);
-                if self.done % TERSE_COLUMNS == TERSE_COLUMNS - 1 {
-                    let _ = writeln!(text, " {}/{}", self.done + 1, self.total);
+                self.paint(short, colour);
+                if self.wraps() {
+                    let _ = writeln!(self.buffer, " {}/{}", self.done + 1, self.total);
                 }
             }
         }
-        self.done += 1;
-        out.write_all(text.as_bytes())?;
-        out.flush()
     }
 
-    fn paint(&self, text: &mut String, word: &str, colour: &str) {
+    fn paint(&mut self, word: &str, colour: &str) {
         if self.color {
-            let _ = write!(text, "\u{1b}[{colour}m{word}\u{1b}[0m");
+            let _ = write!(self.buffer, "\u{1b}[{colour}m{word}\u{1b}[0m");
         } else {
-            text.push_str(word);
+            self.buffer.push_str(word);
         }
     }
 
-    /// The `successes:` section (under `--show-output`), the `failures:`
-    /// section and the tally line, with
-    /// `elapsed` as the duration. `not_run` counts the cases a `wasm32` panic
-    /// kept from running; a note names them when it is not zero.
-    fn conclude(&mut self, out: &mut dyn Write, elapsed: &str, not_run: usize) -> io::Result<()> {
-        let mut text = String::new();
-        if self.show_output {
-            text.push_str("\nsuccesses:\n");
-            text.push_str("\nsuccesses:\n");
-            self.successes.sort();
-            for name in &self.successes {
-                let _ = writeln!(text, "    {name}");
-            }
-        }
-        let ok = self.conclusion.failed == 0;
-        if !ok {
-            text.push_str("\nfailures:\n");
-            let blocks = self
-                .failures
-                .iter()
-                .filter(|(_, message)| !message.is_empty())
-                .fold(String::new(), |mut blocks, (name, message)| {
-                    let _ = write!(blocks, "---- {name} stdout ----\n{message}\n");
-                    blocks
-                });
-            if !blocks.is_empty() {
+    /// Render any earlier failures in execution order and list their names
+    /// in sorted order. The armed case appears only in this rendering.
+    fn failure_section(&mut self, armed: Option<(&str, &str)>) {
+        let text = &mut self.buffer;
+        text.push_str("\nfailures:\n");
+        let failures = self
+            .failures
+            .iter()
+            .map(|(name, message)| (name.as_ref(), message.as_str()))
+            .chain(armed);
+        let mut first = true;
+        for (name, message) in failures.clone().filter(|(_, message)| !message.is_empty()) {
+            if first {
                 text.push('\n');
-                text.push_str(&blocks);
+                first = false;
             }
-            text.push_str("\nfailures:\n");
-            let mut names: Vec<&str> = self
-                .failures
-                .iter()
-                .map(|(name, _)| name.as_str())
-                .collect();
+            let _ = write!(text, "---- {name} stdout ----\n{message}\n");
+        }
+        text.push_str("\nfailures:\n");
+        if let Some((name, _)) = armed
+            && self.failures.is_empty()
+        {
+            let _ = writeln!(text, "    {name}");
+        } else {
+            let mut names: Vec<_> = failures.map(|(name, _)| name).collect();
             names.sort_unstable();
             for name in names {
                 let _ = writeln!(text, "    {name}");
             }
         }
+    }
+
+    /// Append the tally to a pending abort line or render the final tally.
+    /// The host needs a complete report before a trap ends the module.
+    fn summary(&mut self, elapsed: &str, armed: Option<(&str, &str)>, not_run: usize) {
+        let mut tally = self.conclusion;
+        if armed.is_some() {
+            tally.failed += 1;
+        } else {
+            self.buffer.clear();
+        }
+        self.sections(armed, tally.has_failed());
         if not_run > 0 {
             let noun = if not_run == 1 { "case" } else { "cases" };
             let _ = write!(
-                text,
+                self.buffer,
                 "\nnote: {not_run} {noun} not run: a panic ends a wasm32 run at the case that panicked\n"
             );
         }
-        text.push_str("\ntest result: ");
-        if ok {
-            self.paint(&mut text, "ok", "32");
+        self.buffer.push_str("\ntest result: ");
+        if tally.has_failed() {
+            self.paint("FAILED", "31");
         } else {
-            self.paint(&mut text, "FAILED", "31");
+            self.paint("ok", "32");
         }
         let Conclusion {
             passed,
             failed,
             ignored,
             filtered_out,
-        } = self.conclusion;
+        } = tally;
         let _ = write!(
-            text,
+            self.buffer,
             ". {passed} passed; {failed} failed; {ignored} ignored; 0 measured; \
              {filtered_out} filtered out; finished in {elapsed}s\n\n"
         );
-        out.write_all(text.as_bytes())?;
-        out.flush()
+    }
+
+    fn sections(&mut self, armed: Option<(&str, &str)>, failed: bool) {
+        #[cfg(target_arch = "wasm32")]
+        if self.sections.is_some() && armed.is_some() {
+            if self.show_output {
+                self.buffer.push_str(crate::host::SUCCESSES);
+            }
+            self.buffer.push_str(crate::host::FAILURES);
+            return;
+        }
+        if self.show_output {
+            self.buffer.push_str("\nsuccesses:\n\nsuccesses:\n");
+            self.successes.sort_unstable();
+            for name in &self.successes {
+                let _ = writeln!(self.buffer, "    {name}");
+            }
+        }
+        if failed {
+            self.failure_section(armed);
+        }
+    }
+}
+
+impl Outcome {
+    const fn words(&self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Passed => ("ok", ".", "32"),
+            Self::Failed(_) => ("FAILED", "F", "31"),
+            Self::Ignored => ("ignored", "i", "33"),
+        }
     }
 }
 
@@ -1205,7 +1295,7 @@ pub(crate) mod platform {
 
     /// Natively a panicking case unwinds and the run goes on: nothing to arm.
     pub(super) const fn arm(
-        _report: &Report,
+        _report: &mut Report,
         _name: &str,
         _not_run: usize,
         _started: &Stopwatch,
@@ -1293,21 +1383,19 @@ pub(crate) mod platform {
     /// Hand the host the rest of the run's output as it will read if the case
     /// `name` ends the module: its `FAILED` result, the failure sections, the
     /// count of the `not_run` cases after it, and the tally.
-    pub(super) fn arm(report: &Report, name: &str, not_run: usize, started: &Stopwatch) -> bool {
-        let mut scratch = report.clone();
-        let mut text = Vec::new();
-        let rendered = scratch
-            .finish(
-                &mut text,
-                name,
-                &Outcome::Failed(host::MESSAGE_SLOT.to_owned()),
-            )
-            .and_then(|()| scratch.conclude(&mut text, host::ELAPSED_SLOT, not_run));
-        if let Err(error) = rendered {
-            // Rendering into memory cannot fail; say so loudly if it ever does.
-            panic!("the abort report could not be rendered: {error}");
-        }
-        host::arm(name, &String::from_utf8_lossy(&text), started.0);
+    pub(super) fn arm(
+        report: &mut Report,
+        name: &str,
+        not_run: usize,
+        started: &Stopwatch,
+    ) -> bool {
+        report.line(name, &Outcome::Failed(String::new()));
+        report.summary(
+            host::ELAPSED_SLOT,
+            Some((name, host::MESSAGE_SLOT)),
+            not_run,
+        );
+        host::arm(name, &report.buffer, started.0);
         true
     }
 

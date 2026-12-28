@@ -39,6 +39,7 @@
 //! line. The `#` escape keeps a record from being mistaken for a
 //! header line.
 
+use std::borrow::Cow;
 use std::fmt::{self, Write as _};
 
 use thin_rust_hex::Digest32;
@@ -162,7 +163,77 @@ impl<'a> RecordRef<'a> {
     pub fn fields(&self) -> std::str::Split<'a, char> {
         self.text.split('\t')
     }
+
+    /// Split into caller storage and return the populated prefix without
+    /// allocating. The fields borrow the file and retain their encoding.
+    ///
+    /// # Errors
+    /// If the row is wider than the buffer, return its field count and
+    /// physical line number. The buffer then holds the fields that fit.
+    pub fn fields_into<'buf>(
+        &self,
+        buffer: &'buf mut [&'a str],
+    ) -> Result<&'buf [&'a str], FieldCount> {
+        let mut fields = self.fields();
+        for (index, slot) in buffer.iter_mut().enumerate() {
+            let Some(field) = fields.next() else {
+                return Ok(&buffer[..index]);
+            };
+            *slot = field;
+        }
+        let extra = fields.count();
+        if extra == 0 {
+            Ok(buffer)
+        } else {
+            Err(FieldCount {
+                line: self.line,
+                actual: buffer.len() + extra,
+                expected: buffer.len(),
+            })
+        }
+    }
+
+    /// Return a fixed-width record by value, borrowing the encoded fields.
+    ///
+    /// # Errors
+    /// Returns the physical line number and both counts unless exactly
+    /// `N` fields are present.
+    pub fn fields_array<const N: usize>(&self) -> Result<[&'a str; N], FieldCount> {
+        let mut fields = [""; N];
+        let actual = self.fields_into(&mut fields)?.len();
+        if actual != N {
+            return Err(FieldCount {
+                line: self.line,
+                actual,
+                expected: N,
+            });
+        }
+        Ok(fields)
+    }
 }
+
+/// A row whose width is incompatible with a field destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldCount {
+    /// Physical line in the file, starting at one.
+    pub line: usize,
+    /// Width of the destination.
+    pub expected: usize,
+    /// Number of fields present.
+    pub actual: usize,
+}
+
+impl fmt::Display for FieldCount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "line {} has {} fields for {} slots",
+            self.line, self.actual, self.expected
+        )
+    }
+}
+
+impl std::error::Error for FieldCount {}
 
 /// A vector file whose headers, record count and body digest have been
 /// checked. Only the header index takes heap space. Each pass through
@@ -261,6 +332,39 @@ impl<'a> VerifiedVectors<'a> {
                 text,
             })
         })
+    }
+
+    /// Replay verified rows in order with a fixed number of output fields.
+    /// Each complete row supplies its first `inputs` fields and the cleared
+    /// `outputs` to `answer`. Append encoded answers to those strings. The
+    /// same field table and output capacities serve the whole pass.
+    ///
+    /// # Errors
+    /// Reports the first disagreement and total mismatch count, including
+    /// rows shorter than `inputs`, which skip the callback.
+    ///
+    /// # Panics
+    /// Propagates a panic from `answer`.
+    pub fn replay_into(
+        &self,
+        inputs: usize,
+        outputs: &mut [String],
+        mut answer: impl FnMut(&[&str], &mut [String]),
+    ) -> Result<usize, ReplayMismatch> {
+        let mut replay = Replay::default();
+        let mut fields = Vec::new();
+        for record in self.records() {
+            fields.clear();
+            fields.extend(record.fields());
+            replay.check(record.line, &fields, inputs, |given| {
+                for field in &mut *outputs {
+                    field.clear();
+                }
+                answer(given, outputs);
+                Cow::Borrowed(&*outputs)
+            });
+        }
+        replay.finish(self.len())
     }
 
     /// Builds a random-access index for lookup and replay without checking
@@ -480,49 +584,68 @@ fn replay_records<'index, 'text: 'index>(
     mut answer: impl FnMut(&[&str]) -> Vec<String>,
 ) -> Result<usize, ReplayMismatch> {
     let count = records.len();
-    let mut first: Option<FirstMismatch> = None;
-    let mut mismatches = 0usize;
+    let mut replay = Replay::default();
     for record in records {
-        if record.fields.len() < inputs {
-            mismatches += 1;
-            first.get_or_insert_with(|| FirstMismatch {
-                line: record.line,
-                inputs: record
-                    .fields
-                    .iter()
-                    .map(|&field| field.to_owned())
-                    .collect(),
+        replay.check(record.line, record.fields, inputs, |given| {
+            Cow::Owned(answer(given))
+        });
+    }
+    replay.finish(count)
+}
+
+#[derive(Default)]
+struct Replay {
+    first: Option<FirstMismatch>,
+    mismatches: usize,
+}
+
+impl Replay {
+    fn check<'out>(
+        &mut self,
+        line: usize,
+        fields: &[&str],
+        inputs: usize,
+        answer: impl FnOnce(&[&str]) -> Cow<'out, [String]>,
+    ) {
+        if fields.len() < inputs {
+            self.mismatches += 1;
+            self.first.get_or_insert_with(|| FirstMismatch {
+                line,
+                inputs: fields.iter().map(|&field| field.to_owned()).collect(),
                 expected: Vec::new(),
                 actual: vec![format!(
                     "<the record has {} fields, fewer than the {inputs} inputs>",
-                    record.fields.len()
+                    fields.len()
                 )],
             });
-            continue;
+            return;
         }
-        let (given, expected) = record.fields.split_at(inputs);
+        let (given, expected) = fields.split_at(inputs);
         let actual = answer(given);
         if actual
             .iter()
             .map(String::as_str)
             .ne(expected.iter().copied())
         {
-            mismatches += 1;
-            first.get_or_insert_with(|| FirstMismatch {
-                line: record.line,
+            self.mismatches += 1;
+            self.first.get_or_insert_with(|| FirstMismatch {
+                line,
                 inputs: given.iter().map(|&field| field.to_owned()).collect(),
                 expected: expected.iter().map(|&field| field.to_owned()).collect(),
-                actual,
+                actual: actual.into_owned(),
             });
         }
     }
-    match first {
-        None => Ok(count),
-        Some(first) => Err(ReplayMismatch {
-            first,
-            mismatches,
-            records: count,
-        }),
+
+    fn finish(self, count: usize) -> Result<usize, ReplayMismatch> {
+        match self.first {
+            None => Ok(count),
+            Some(first) => Err(ReplayMismatch {
+                first,
+                mismatches: self.mismatches,
+                records: count,
+            }),
+        }
     }
 }
 
@@ -725,42 +848,60 @@ const fn escaped_in_text(byte: u8) -> bool {
 /// Encode a text field.
 #[must_use]
 pub fn encode_str(text: &str) -> String {
-    if text.is_empty() {
-        return EMPTY_FIELD.to_owned();
-    }
     let mut encoded = String::with_capacity(text.len());
+    encode_str_into(text, &mut encoded);
+    encoded
+}
+
+/// Append one [`encode_str`] field to `encoded`, reusing its storage.
+///
+/// # Panics
+/// If the result would exceed [`isize::MAX`] bytes.
+pub fn encode_str_into(text: &str, encoded: &mut String) {
+    if text.is_empty() {
+        encoded.push_str(EMPTY_FIELD);
+        return;
+    }
     for character in text.chars() {
         match character {
             '\\' => encoded.push_str("\\\\"),
             ascii if ascii.is_ascii() && escaped_in_text(ascii as u8) => {
                 encoded.push_str("\\x");
-                thin_rust_hex::encode_into(&[ascii as u8], &mut encoded);
+                thin_rust_hex::encode_into(&[ascii as u8], encoded);
             }
             other => encoded.push(other),
         }
     }
-    encoded
 }
 
 /// Encode a byte-string field: [`encode_str`]'s rules, with every byte of
 /// `0x80` and above also written `\xHH`.
 #[must_use]
 pub fn encode_bytes(bytes: &[u8]) -> String {
-    if bytes.is_empty() {
-        return EMPTY_FIELD.to_owned();
-    }
     let mut encoded = String::with_capacity(bytes.len());
+    encode_bytes_into(bytes, &mut encoded);
+    encoded
+}
+
+/// Append one [`encode_bytes`] field to `encoded`, reusing its storage.
+///
+/// # Panics
+/// If the result would exceed [`isize::MAX`] bytes.
+pub fn encode_bytes_into(bytes: &[u8], encoded: &mut String) {
+    if bytes.is_empty() {
+        encoded.push_str(EMPTY_FIELD);
+        return;
+    }
     for &byte in bytes {
         match byte {
             b'\\' => encoded.push_str("\\\\"),
             byte if escaped_in_text(byte) || byte >= 0x80 => {
                 encoded.push_str("\\x");
-                thin_rust_hex::encode_into(&[byte], &mut encoded);
+                thin_rust_hex::encode_into(&[byte], encoded);
             }
             byte => encoded.push(char::from(byte)),
         }
     }
-    encoded
 }
 
 /// Decode a byte-string field.
@@ -770,7 +911,9 @@ pub fn encode_bytes(bytes: &[u8]) -> String {
 /// [`VectorError::MalformedField`] for text that [`encode_bytes`] does not
 /// write.
 pub fn decode_bytes(field: &str) -> Result<Vec<u8>, VectorError> {
-    decode(field, Encoding::Bytes)
+    let mut bytes = Vec::new();
+    decode(field, Encoding::Bytes, &mut bytes)?;
+    Ok(bytes)
 }
 
 /// Decode a text field. A `\xHH` escape above `0x7f` is refused: text fields
@@ -781,11 +924,41 @@ pub fn decode_bytes(field: &str) -> Result<Vec<u8>, VectorError> {
 /// [`VectorError::MalformedField`] for text that [`encode_str`] does not
 /// write.
 pub fn decode_str(field: &str) -> Result<String, VectorError> {
-    let bytes = decode(field, Encoding::Text)?;
-    String::from_utf8(bytes).map_err(|_error| VectorError::MalformedField {
+    let mut bytes = Vec::new();
+    decode(field, Encoding::Text, &mut bytes)?;
+    String::from_utf8(bytes).map_err(|_error| malformed_utf8(field))
+}
+
+fn malformed_utf8(field: &str) -> VectorError {
+    VectorError::MalformedField {
         field: field.to_owned(),
         reason: "the decoded field is not UTF-8",
-    })
+    }
+}
+
+/// Decode a byte field into reusable scratch. An unescaped field borrows
+/// its bytes directly from the source. Scratch is empty on an error.
+///
+/// # Errors
+/// The same malformed fields as [`decode_bytes`].
+pub fn decode_bytes_into<'a>(
+    field: &'a str,
+    scratch: &'a mut Vec<u8>,
+) -> Result<&'a [u8], VectorError> {
+    decode_or_borrow(field, Encoding::Bytes, scratch)
+}
+
+/// Decode a text field into reusable scratch. An unescaped field borrows
+/// its text directly from the source. Scratch is empty on an error.
+///
+/// # Errors
+/// The same malformed fields as [`decode_str`].
+pub fn decode_str_into<'a>(
+    field: &'a str,
+    scratch: &'a mut Vec<u8>,
+) -> Result<&'a str, VectorError> {
+    str::from_utf8(decode_or_borrow(field, Encoding::Text, scratch)?)
+        .map_err(|_error| malformed_utf8(field))
 }
 
 /// Which of the two field encodings a field is decoded under.
@@ -797,15 +970,36 @@ enum Encoding {
     Bytes,
 }
 
-fn decode(field: &str, encoding: Encoding) -> Result<Vec<u8>, VectorError> {
-    let mut decoded = Vec::with_capacity(if field == EMPTY_FIELD { 0 } else { field.len() });
-    parse_field(field, encoding, |byte| decoded.push(byte)).map_err(|reason| {
+fn decode_or_borrow<'a>(
+    field: &'a str,
+    encoding: Encoding,
+    scratch: &'a mut Vec<u8>,
+) -> Result<&'a [u8], VectorError> {
+    if field.contains('\\') {
+        decode(field, encoding, scratch)?;
+        Ok(scratch)
+    } else {
+        scratch.clear();
+        parse_field(field, encoding, |_| {}).map_err(|reason| VectorError::MalformedField {
+            field: field.to_owned(),
+            reason,
+        })?;
+        Ok(field.as_bytes())
+    }
+}
+
+fn decode(field: &str, encoding: Encoding, scratch: &mut Vec<u8>) -> Result<(), VectorError> {
+    scratch.clear();
+    if field != EMPTY_FIELD {
+        scratch.reserve(field.len());
+    }
+    parse_field(field, encoding, |byte| scratch.push(byte)).map_err(|reason| {
+        scratch.clear();
         VectorError::MalformedField {
             field: field.to_owned(),
             reason,
         }
-    })?;
-    Ok(decoded)
+    })
 }
 
 /// Each encoding allows just one spelling per value. The recorder checks

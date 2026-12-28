@@ -75,6 +75,7 @@
     "sha256": "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d"
   },
   "thin-rust-hmac": null,
+  "thin-rust-json": null,
   "thin-rust-md5": {
     "version": "0.1.2",
     "bytes": 21479,

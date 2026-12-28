@@ -23,7 +23,7 @@ thin-rust-mix.workspace = true
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
-thin-rust-testkit.workspace = true
+thin-rust-testkit = { version = "0.1.3", path = "../thin-rust-testkit" }
 
 [[bench]]
 name = "thin-rust-fixed-hash-baseline"

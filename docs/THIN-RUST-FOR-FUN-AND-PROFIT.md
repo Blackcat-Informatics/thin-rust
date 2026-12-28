@@ -28,6 +28,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
+| Validate one JSON document or compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
@@ -232,6 +233,27 @@ remaining cases illustrate other uses.
 buffer length to a diagnostic visitor.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-delimited/OPTIMIZATIONS.md)
+
+### `thin-rust-json`
+
+**What it is.** A JSON event reader and writer with bounded formatting
+and a comparison that gives the first differing JSON Pointer.
+
+**Why use it.** A report can keep array order, repeated names and exact
+number spellings. Choose ordered output for a stable rendering, sort
+object keys when order carries no meaning or keep the original bytes.
+
+**Where it came from.** The grammar follows RFC 8259. RFC 6901 defines
+the path notation. The parser, writer and comparison are original.
+
+**Alternative uses.** The portable example checks nested values from
+encoded bytes and a typed record. A caller can also inspect a stream of
+events, reject repeated keys or hide named fields before rendering.
+
+**Pairs with.** `thin-rust-testkit` compares JSON against an inline
+expectation or a file.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json/OPTIMIZATIONS.md)
 
 ### `thin-rust-hex`
 
@@ -1001,6 +1023,12 @@ example. The others were not compiled or run for this guide.
 - Replace an implementation and prove that no answer changed: write the old
   answers with `vectors::Recorder`, delete the old code and check the new one
   with `CompactVectors::replay`.
+- Compare exact text or bytes with `assert_snapshot!` or
+  `assert_snapshot_bytes!`. Use the embedded form on WebAssembly.
+  Review runtime fixture changes with `cargo thin-snap`. Add
+  `thin-rust-json` for `assert_json_snapshot!`.
+- Exercise a parser on each generated case with `Runner::run_text` and
+  `prop::text::utf8`. Choose lengths in bytes.
 - Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
   records. Use `into_compact` for random access through a shared field
   table or `into_indexed` for a slice of records with separate vectors.

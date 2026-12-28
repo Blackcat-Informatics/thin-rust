@@ -84,6 +84,12 @@ impl SplitMix64 {
         Self(seed)
     }
 
+    /// Fill a slice with little-endian words. A partial last word consumes
+    /// one full draw. An empty slice consumes none.
+    pub fn fill_bytes(&mut self, out: &mut [u8]) {
+        le_words(out, || self.next_u64());
+    }
+
     /// The next 64-bit output.
     #[must_use]
     pub const fn next_u64(&mut self) -> u64 {
@@ -146,6 +152,12 @@ impl Xoshiro256 {
         Self { s }
     }
 
+    /// Fill a slice with little-endian words. A partial last word consumes
+    /// one full draw. An empty slice consumes none.
+    pub fn fill_bytes(&mut self, out: &mut [u8]) {
+        le_words(out, || self.next_u64());
+    }
+
     /// The next 64-bit output.
     #[must_use]
     pub const fn next_u64(&mut self) -> u64 {
@@ -188,26 +200,28 @@ impl Xoshiro256 {
 /// [`Xoshiro256`] seeded at `seed`.
 #[must_use]
 pub fn xoshiro256_bytes(length: usize, seed: u64) -> Vec<u8> {
-    let mut rng = Xoshiro256::from_seed(seed);
-    le_words(length, || rng.next_u64())
+    let mut bytes = vec![0; length];
+    Xoshiro256::from_seed(seed).fill_bytes(&mut bytes);
+    bytes
 }
 
 /// The first `length` bytes of the little-endian `SplitMix64` `next` stream
 /// ([`splitmix64_next`]) from `seed`.
 #[must_use]
 pub fn splitmix64_bytes(length: usize, seed: u64) -> Vec<u8> {
-    let mut state = seed;
-    le_words(length, || splitmix64_next(&mut state))
+    let mut bytes = vec![0; length];
+    SplitMix64::new(seed).fill_bytes(&mut bytes);
+    bytes
 }
 
-/// The first `length` bytes of the words `next` draws, each little-endian.
-fn le_words(length: usize, mut next: impl FnMut() -> u64) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(length + 8);
-    while bytes.len() < length {
-        bytes.extend_from_slice(&next().to_le_bytes());
+fn le_words(out: &mut [u8], mut next: impl FnMut() -> u64) {
+    let (words, tail) = out.as_chunks_mut::<8>();
+    for word in words {
+        *word = next().to_le_bytes();
     }
-    bytes.truncate(length);
-    bytes
+    if !tail.is_empty() {
+        tail.copy_from_slice(&next().to_le_bytes()[..tail.len()]);
+    }
 }
 
 #[cfg(test)]

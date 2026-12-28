@@ -27,6 +27,7 @@ measure a caller on each target.
 | [`frame`](../crates/thin-rust-frame/README.md) | Check the length with `frame_le_len`. Write the prefix and field into caller storage or pass them to a sink without joining them. | [Costs](../crates/thin-rust-frame/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-frame/examples/thin-rust-frame-portable.rs) |
 | [`hex`](../crates/thin-rust-hex/README.md) | Decode fragments into caller storage with `HexDecoder`. A refused chunk leaves state and output intact. Finish to detect a trailing digit. | [Costs](../crates/thin-rust-hex/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-hex/examples/thin-rust-hex-portable.rs) |
 | [`hmac`](../crates/thin-rust-hmac/README.md) | Reuse one key with `finalize_reset` and supply the output slice for password derivation. Allow stack space for clearing working state. Neither operation allocates. | [Costs](../crates/thin-rust-hmac/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-hmac/examples/thin-rust-hmac-portable.rs) |
+| [`json`](../crates/thin-rust-json/README.md) | Borrow plain strings and numbers. Bound each encoded input, output, container depth and scratch storage. Use a caller string for output. | [Costs](../crates/thin-rust-json/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-json/examples/thin-rust-json-portable.rs) |
 | [`md5`](../crates/thin-rust-md5/README.md) | Check legacy records with `digest_parts`. Borrow each fragment and keep one partial block without allocating. | [Costs](../crates/thin-rust-md5/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-md5/examples/thin-rust-md5-portable.rs) |
 | [`mix`](../crates/thin-rust-mix/README.md) | Partition one reproducible stream by draw number. Fill caller slices from an eight-byte state without allocation. | [Costs](../crates/thin-rust-mix/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mix/examples/thin-rust-mix-portable.rs) |
 | [`multiset`](../crates/thin-rust-multiset/README.md) | Keep the sum and population in 48 bytes. Check the preimage length before emitting it. A fallible sink can stop after any accepted prefix. | [Costs](../crates/thin-rust-multiset/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-multiset/examples/thin-rust-multiset-portable.rs) |
@@ -35,7 +36,7 @@ measure a caller on each target.
 | [`sha2`](../crates/thin-rust-sha2/README.md) | Hash short multipart records with a reusable `Sha256Batch`. Budget just over 8 KiB of inline storage. Single streams need one partial block. | [Costs](../crates/thin-rust-sha2/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-sha2/examples/thin-rust-sha2-portable.rs) |
 | [`sha3`](../crates/thin-rust-sha3/README.md) | Reuse inline storage after finalization. Keep one SHAKE reader across short requests and fill the requested slice without allocating. | [Costs](../crates/thin-rust-sha3/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-sha3/examples/thin-rust-sha3-portable.rs) |
 | [`stack`](../crates/thin-rust-stack/README.md) | Guard recursion by depth and stack margin. Reserve 128 KiB on native hosts and 64 KiB on WebAssembly. A depth limit also bounds calls on the engine stack. | [Costs](../crates/thin-rust-stack/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-stack/examples/thin-rust-stack-portable.rs) |
-| [`testkit`](../crates/thin-rust-testkit/README.md) | Compare every two-part split with `check_splits`. Use short fixtures because replaying the whole input at each split costs quadratic time. | [Costs](../crates/thin-rust-testkit/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-testkit/examples/thin-rust-testkit-portable.rs) |
+| [`testkit`](../crates/thin-rust-testkit/README.md) | Compare every two-part split with `check_splits`. Use short fixtures because replaying the whole input at each split costs quadratic time. Compare resident snapshots without allocation. Reuse input with `Runner::run_text` and `run_bytes`. | [Costs](../crates/thin-rust-testkit/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-testkit/examples/thin-rust-testkit-portable.rs) |
 | [`xxh64`](../crates/thin-rust-xxh64/README.md) | Keep a common prefix in an 80-byte state and hash independent suffixes with `finish_with`. A whole slice needs no buffer. | [Costs](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-xxh64/examples/thin-rust-xxh64-portable.rs) |
 | [`zstd`](../crates/thin-rust-zstd/README.md) | Set the window and cumulative output limits. The streaming decoder keeps one window and up to two further blocks of history, partial input and literals. A block holds at most 128 KiB. Frame inspection allocates nothing. | [Costs](../crates/thin-rust-zstd/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-zstd/examples/thin-rust-zstd-portable.rs) |
 
@@ -71,6 +72,7 @@ using a new operation.
 | `frame` | 0.1.2 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-frame/0.1.2) | 26,204 |
 | `hex` | 0.1.2 | `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-hex/0.1.2) | 42,992 |
 | `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
+| `json` | 0.1.0 | `error` | — | — | — | — |
 | `md5` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-md5/0.1.2) | 21,479 |
 | `mix` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-mix/0.1.1) | 19,649 |
 | `multiset` | 0.1.2 | `error`, `frame` | — | — | [0.1.2](https://crates.io/crates/thin-rust-multiset/0.1.2) | 27,711 |
@@ -79,6 +81,6 @@ using a new operation.
 | `sha2` | 0.1.2 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha2/0.1.2) | 52,273 |
 | `sha3` | 0.1.1 | `block` | — | — | [0.1.1](https://crates.io/crates/thin-rust-sha3/0.1.1) | 37,343 |
 | `stack` | 0.1.0 | `error` | — | yes | [0.1.0](https://crates.io/crates/thin-rust-stack/0.1.0) | 53,012 |
-| `testkit` | 0.1.2 | `error`, `fnv`, `hex`, `mix`, `sha2` | — | — | [0.1.2](https://crates.io/crates/thin-rust-testkit/0.1.2) | 164,199 |
+| `testkit` | 0.1.3 | `error`, `fnv`, `hex`, `mix`, `sha2` | — | — | [0.1.2](https://crates.io/crates/thin-rust-testkit/0.1.2) | 164,199 |
 | `xxh64` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-xxh64/0.1.1) | 22,604 |
 | `zstd` | 0.1.0 | `error`, `xxh64` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-zstd/0.1.0) | 58,600 |

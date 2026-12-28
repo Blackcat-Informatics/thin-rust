@@ -110,11 +110,9 @@ impl Choices {
         Self::with_source(Source::Random(Xoshiro256::from_seed(seed)), rejects_left)
     }
 
-    /// Starts the next case. Keep up to 64 KiB of draws between cases so
-    /// one long input cannot keep a large allocation alive for the run.
-    pub(crate) fn restart_random(&mut self, seed: u64, rejects_left: u32) {
-        const RETAINED_DRAWS: usize = 64 * 1024 / size_of::<Draw>();
-        if self.record.capacity() > RETAINED_DRAWS {
+    /// Start the next case, dropping draw storage above the requested budget.
+    pub(super) fn restart_random(&mut self, seed: u64, rejects_left: u32, retained: usize) {
+        if self.record.capacity() > retained / size_of::<Draw>() {
             self.record = Vec::new();
         } else {
             self.record.clear();
@@ -145,12 +143,26 @@ impl Choices {
         choice_bytes(hex).map(Self::replay_bytes)
     }
 
-    pub(crate) fn replay_values(values: Vec<u64>, rejects_left: u32) -> Self {
-        Self::with_source(Source::Values { values, next: 0 }, rejects_left)
+    pub(super) fn replay_values(values: Vec<u64>) -> Self {
+        Self::with_source(Source::Values { values, next: 0 }, REPLAY_REJECTS)
     }
 
-    pub(crate) fn replay_budget() -> u32 {
-        REPLAY_REJECTS
+    /// Reuse the candidate and record, resetting both budgets even after a panic.
+    pub(super) fn edit_replay(&mut self, best: &[u64], edit: impl FnOnce(&mut Vec<u64>)) {
+        if let Source::Values { values, next } = &mut self.source {
+            values.clear();
+            values.extend_from_slice(best);
+            edit(values);
+            *next = 0;
+            self.record.clear();
+            self.rejects_left = REPLAY_REJECTS;
+            self.reject_reason = None;
+        } else {
+            // A custom strategy has mutable access and can replace the source.
+            let mut candidate = best.to_vec();
+            edit(&mut candidate);
+            *self = Self::replay_values(candidate);
+        }
     }
 
     const fn with_source(source: Source, rejects_left: u32) -> Self {
@@ -303,8 +315,8 @@ impl Choices {
         self.record.is_empty()
     }
 
-    pub(crate) fn values(&self) -> Vec<u64> {
-        self.record.iter().map(|draw| draw.value).collect()
+    pub(super) fn values(&self) -> impl ExactSizeIterator<Item = u64> + '_ {
+        self.record.iter().map(|draw| draw.value)
     }
 
     fn encoded_len(&self) -> usize {
@@ -321,9 +333,19 @@ impl Choices {
     /// The record in the byte encoding [`Choices::from_bytes`] replays.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(self.encoded_len());
-        self.encode(|part| bytes.extend_from_slice(part));
+        let mut bytes = Vec::new();
+        self.write_bytes(&mut bytes);
         bytes
+    }
+
+    /// Append replay bytes to caller-supplied storage.
+    ///
+    /// # Panics
+    ///
+    /// If the resulting length exceeds `isize::MAX`.
+    pub fn write_bytes(&self, bytes: &mut Vec<u8>) {
+        bytes.reserve_exact(self.encoded_len());
+        self.encode(|part| bytes.extend_from_slice(part));
     }
 
     /// The record as lowercase hexadecimal, the form a failing property

@@ -358,7 +358,7 @@ fn the_estimates_file_has_its_documented_text() {
     let written = sample_estimates(Some(Throughput::Bytes(4096)))
         .to_json()
         .expect("finite estimates");
-    assert_eq!(written, SAMPLE_JSON);
+    thin_rust_testkit::assert_inline_snapshot!(written, @SAMPLE_JSON);
 }
 
 fn the_estimates_file_round_trips_bit_for_bit() {

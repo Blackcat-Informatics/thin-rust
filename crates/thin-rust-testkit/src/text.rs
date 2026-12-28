@@ -11,9 +11,24 @@ use crate::rng::SplitMix64;
 
 /// `open` written `levels` times around `core`, closed by `close` written
 /// `levels` times: a construct nested to any depth, built without recursion.
+///
+/// # Panics
+/// If the result exceeds [`isize::MAX`] bytes.
 #[must_use]
 pub fn nested(open: &str, core: &str, close: &str, levels: usize) -> String {
-    format!("{}{core}{}", open.repeat(levels), close.repeat(levels))
+    let width = open.len().saturating_add(close.len());
+    if width == 0 {
+        return core.to_owned();
+    }
+    let mut out = String::with_capacity(width.saturating_mul(levels).saturating_add(core.len()));
+    for _ in 0..levels {
+        out.push_str(open);
+    }
+    out.push_str(core);
+    for _ in 0..levels {
+        out.push_str(close);
+    }
+    out
 }
 
 /// `len` bytes of space-separated lowercase words drawn from `rng`, over letters
@@ -55,12 +70,33 @@ pub fn word_prose(bytes: usize) -> String {
 }
 
 /// Exactly `bytes` deterministic ASCII `a` and `b` characters, about half each.
+///
+/// # Panics
+/// If `bytes` exceeds [`isize::MAX`].
 #[must_use]
 pub fn binary_text(bytes: usize, seed: u64) -> String {
-    crate::rng::splitmix64_bytes(bytes, seed)
-        .iter()
-        .map(|byte| if byte & 1 == 0 { 'a' } else { 'b' })
-        .collect()
+    let mut letters = crate::rng::splitmix64_bytes(bytes, seed);
+    for byte in &mut letters {
+        *byte = b'a' + (*byte & 1);
+    }
+    String::from_utf8(letters).expect("the alphabet is ASCII")
+}
+
+/// Borrow a child process's `stdout` without copying.
+///
+/// # Errors
+/// Returns the offset of invalid UTF-8 in the stream.
+pub fn stdout_str(output: &Output) -> Result<&str, std::str::Utf8Error> {
+    str::from_utf8(&output.stdout)
+}
+
+/// Take ownership of a child process's `stdout` buffer without copying.
+/// Discards the other stream and exit status.
+///
+/// # Errors
+/// Returns the original stream on invalid UTF-8.
+pub fn into_stdout_utf8(output: Output) -> Result<String, std::string::FromUtf8Error> {
+    String::from_utf8(output.stdout)
 }
 
 /// stdout of a child process's [`Output`], which must be UTF-8.
@@ -70,7 +106,24 @@ pub fn binary_text(bytes: usize, seed: u64) -> String {
 /// If it is not UTF-8.
 #[must_use]
 pub fn stdout_utf8(output: &Output) -> String {
-    String::from_utf8(output.stdout.clone()).expect("utf-8 stdout")
+    stdout_str(output).expect("utf-8 stdout").to_owned()
+}
+
+/// Borrow a child process's `stderr` without copying.
+///
+/// # Errors
+/// Returns the offset of invalid UTF-8 in the stream.
+pub fn stderr_str(output: &Output) -> Result<&str, std::str::Utf8Error> {
+    str::from_utf8(&output.stderr)
+}
+
+/// Take ownership of a child process's `stderr` buffer without copying.
+/// Discards the other stream and exit status.
+///
+/// # Errors
+/// Returns the original stream on invalid UTF-8.
+pub fn into_stderr_utf8(output: Output) -> Result<String, std::string::FromUtf8Error> {
+    String::from_utf8(output.stderr)
 }
 
 /// stderr of a child process's [`Output`], which must be UTF-8.
@@ -80,7 +133,7 @@ pub fn stdout_utf8(output: &Output) -> String {
 /// If it is not UTF-8.
 #[must_use]
 pub fn stderr_utf8(output: &Output) -> String {
-    String::from_utf8(output.stderr.clone()).expect("utf-8 stderr")
+    stderr_str(output).expect("utf-8 stderr").to_owned()
 }
 
 /// `bytes` as rows of sixteen lowercase hex octets, each row led by its
