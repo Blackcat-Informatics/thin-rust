@@ -8,7 +8,7 @@
     "Cargo.toml.orig": "3bcb28531cc9fb4496b97bbb77221e0300faedd022373e87e92316c2f85b0afc",
     "OPTIMIZATIONS.md": "ac35b5ae7af33af737d74e059530b726bf496128b3845fa52912a1824ae8574a",
     "README.md": "f9eb9157fee95a941b8fd1bf3fe437675d183ebc4947be1a6339c819d4a393b6",
-    "benches/thin-rust-hmac-baseline.rs": "019ba7eadd989fb9c4ab043666b1ae8be6998f95378e8e8165d16c589c6cb12a",
+    "benches/thin-rust-hmac-baseline.rs": "40e6b287b0dd2543ab6d3afdac4351d93fef60aa8fbe01c3196898b32a247f7b",
     "examples/thin-rust-hmac-portable.rs": "be5160b13aede7242b685a19964a3d9f470446adb7169b177a460f407e4e5aae",
     "src/hmac.rs": "4ae79c94d925383bc1d6ddab9f31ced08d5b64a754125ed21dcfc371faaa5dc3",
     "src/lib.rs": "9d67a8b7e5a713186d78d54cf56732e2709f17a1e515c666b0057f57c35aca19",
