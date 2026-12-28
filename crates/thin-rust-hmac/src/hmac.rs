@@ -8,7 +8,7 @@ use core::fmt;
 use thin_rust_sha2::{Digest as _, Sha256};
 
 use crate::TAG_LEN;
-use crate::secret::Secret;
+use crate::secret::{CoverOnDrop, Secret, covered};
 
 /// HMAC-SHA-256 of a message that arrives in parts.
 ///
@@ -22,9 +22,11 @@ use crate::secret::Secret;
 /// before the first `update` serves the next message under the same key and saves the
 /// two compressions that take in the key. The states are worth as much as the key: who
 /// reads them can authenticate any message. They are overwritten where the value lies
-/// when it is finalized or dropped. A move of the value, among them the return from
-/// `new` and `clone` and the call of `finalize`, can leave a whole copy of both on the
-/// stack. [`hmac`] moves no keyed state.
+/// when it is finalized or dropped. A move of the value by the caller, among them the
+/// call of `finalize`, can leave a whole copy of both where it was. [`hmac`] leaves none.
+///
+/// `new`, `update`, `finalize` and `clone` each overwrite the stack that they used, which
+/// adds a fixed cost to each call. Pass a message in long parts rather than byte by byte.
 ///
 /// The specification defines the function for a message shorter than 2⁶¹ − 64 bytes.
 /// Past that length the count of SHA-256 wraps. No method allocates or panics.
@@ -42,10 +44,21 @@ use crate::secret::Secret;
 /// code.update(b"the next message");
 /// assert_eq!(code.finalize(), hmac(b"key", b"the next message"));
 /// ```
-#[derive(Clone)]
 pub struct Hmac {
     inner: Secret<Sha256>,
     outer: Secret<Sha256>,
+}
+
+impl Clone for Hmac {
+    fn clone(&self) -> Self {
+        /// Keeps the parts of the new value in a frame that is covered.
+        #[inline(never)]
+        fn below(state: &Hmac) -> Hmac {
+            state.copy()
+        }
+        let _cover = CoverOnDrop;
+        below(self)
+    }
 }
 
 impl Hmac {
@@ -55,10 +68,25 @@ impl Hmac {
     /// FIPS 198-1 states. A shorter one is padded with zeros, so a key and the same
     /// key with zeros behind it, up to 64 bytes, give equal codes.
     #[must_use]
+    #[expect(
+        clippy::redundant_clone,
+        reason = "the clone is returned so that the original is overwritten in place"
+    )]
     pub fn new(key: &[u8]) -> Self {
         let mut state = Self::unkeyed();
-        state.take_key(key);
-        state
+        covered(|| state.take_key(key));
+        // A return of `state` itself would leave it here. The clone is written to the
+        // place of the returned value, and then `state` is overwritten.
+        state.clone()
+    }
+
+    /// [`clone`](Self::clone) for a caller that covers the stack itself.
+    #[inline]
+    pub(crate) fn copy(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            outer: self.outer.clone(),
+        }
     }
 
     /// Two new states of SHA-256, which hold nothing secret and may be moved.
@@ -90,6 +118,11 @@ impl Hmac {
 
     /// Takes the next bytes of the message.
     pub fn update(&mut self, data: &[u8]) {
+        covered(|| self.absorb(data));
+    }
+
+    /// [`update`](Self::update) for a caller that covers the stack itself.
+    pub(crate) fn absorb(&mut self, data: &[u8]) {
         self.inner.0.update(data);
     }
 
@@ -103,7 +136,7 @@ impl Hmac {
     #[must_use]
     pub fn finalize(mut self) -> [u8; TAG_LEN] {
         let mut code = [0; TAG_LEN];
-        self.finish_into(&mut code);
+        covered(|| self.finish_into(&mut code));
         code
     }
 
@@ -128,7 +161,8 @@ impl fmt::Debug for Hmac {
 /// The 32 bytes are the whole code. A format with a shorter one keeps the leading
 /// bytes. [`Hmac`] states the limits, takes a message in parts and serves several
 /// messages under one key. The call does not allocate or panic. It overwrites its working
-/// state where that lies, before it returns. The crate documentation names what stays.
+/// state and the stack that it used before it returns. The crate documentation gives the
+/// limits of that.
 ///
 /// ```
 /// // Test case 2 of RFC 4231.
@@ -137,10 +171,12 @@ impl fmt::Debug for Hmac {
 /// ```
 #[must_use]
 pub fn hmac(key: &[u8], message: &[u8]) -> [u8; TAG_LEN] {
-    let mut state = Hmac::unkeyed();
-    state.take_key(key);
-    state.update(message);
     let mut code = [0; TAG_LEN];
-    state.finish_into(&mut code);
+    covered(|| {
+        let mut state = Hmac::unkeyed();
+        state.take_key(key);
+        state.absorb(message);
+        state.finish_into(&mut code);
+    });
     code
 }

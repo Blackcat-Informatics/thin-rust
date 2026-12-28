@@ -7,7 +7,7 @@ use core::fmt::{self, Display, Formatter};
 
 use thin_rust_error::StructuredError;
 
-use crate::secret::Secret;
+use crate::secret::{Secret, covered};
 use crate::{Hmac, TAG_LEN};
 
 /// The longest output of [`pbkdf2`] in bytes: 2³² − 1 blocks of 32 bytes, the limit of
@@ -75,8 +75,9 @@ fn check(iterations: u32, length: usize) -> Result<(), Pbkdf2Error> {
 /// more than the opponent.
 ///
 /// A shorter output is the beginning of a longer one. An empty `out` stays empty and
-/// is no error. The call does not allocate or panic. It overwrites its working state where
-/// that lies, before it returns. The crate documentation names what stays.
+/// is no error. The call does not allocate or panic. It overwrites its working state and
+/// the stack that it used before it returns. The crate documentation gives the limits of
+/// that.
 ///
 /// ```
 /// use thin_rust_hmac::{Pbkdf2Error, pbkdf2};
@@ -103,20 +104,26 @@ pub fn pbkdf2(
     out: &mut [u8],
 ) -> Result<(), Pbkdf2Error> {
     check(iterations, out.len())?;
+    covered(|| derive(password, salt, iterations, out));
+    Ok(())
+}
+
+/// Steps 2 to 4 of RFC 8018, section 5.2, for arguments within its limits.
+fn derive(password: &[u8], salt: &[u8], iterations: u32, out: &mut [u8]) {
     let mut keyed = Hmac::unkeyed();
     keyed.take_key(password);
-    let mut salted = keyed.clone();
-    salted.update(salt);
+    let mut salted = keyed.copy();
+    salted.absorb(salt);
     // The inclusive range ends at the last block that the limit allows.
     for (index, block) in (1..=u32::MAX).zip(out.chunks_mut(TAG_LEN)) {
-        let mut state = salted.clone();
-        state.update(&index.to_be_bytes());
+        let mut state = salted.copy();
+        state.absorb(&index.to_be_bytes());
         let mut last = Secret([0; TAG_LEN]);
         state.finish_into(&mut last.0);
         let mut sum = last.clone();
         for _ in 1..iterations {
-            let mut state = keyed.clone();
-            state.update(&last.0);
+            let mut state = keyed.copy();
+            state.absorb(&last.0);
             state.finish_into(&mut last.0);
             for (sum, last) in sum.0.iter_mut().zip(&last.0) {
                 *sum ^= last;
@@ -124,7 +131,6 @@ pub fn pbkdf2(
         }
         block.copy_from_slice(&sum.0[..block.len()]);
     }
-    Ok(())
 }
 
 #[cfg(test)]

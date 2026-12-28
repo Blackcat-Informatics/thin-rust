@@ -7,8 +7,8 @@
 
 - `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in
   parts, and derive a key from a password with PBKDF2-HMAC-SHA-256. The crate is
-  written from FIPS 198-1 and RFC 8018, and overwrites its
-  keyed states where they lie. Its documentation names the copies that stay.
+  written from FIPS 198-1 and RFC 8018. Each call overwrites its keyed states and
+  the stack that it used, as far as safe code can. The documentation names what stays.
 - `thin-rust-delimited` 0.1.0 reads and writes bounded CSV and TSV in caller
   buffers and splits plain lines. It reports the original byte ranges, quoting
   and record endings needed to reproduce the input.

@@ -803,8 +803,8 @@ second derives a key from a password.
 
 **Why use it.** It runs on the SHA-256 instructions of the processor where they exist
 and gives the same bytes in WebAssembly. It allocates nothing and contains no unsafe
-code. `hmac` and `pbkdf2` overwrite the padded key, the keyed hash states and the digests
-between them where they lie, and the documentation names what stays behind.
+code. Each call overwrites its keyed hash states and the stack that it used, as far as
+safe code can, and the documentation names what stays behind.
 The caller chooses the iteration count, and a count of zero is a typed refusal.
 
 **Where it came from.** Written for this project from FIPS 198-1 and RFC 8018.

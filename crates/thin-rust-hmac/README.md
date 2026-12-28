@@ -88,24 +88,22 @@ between them. The lengths and the iteration count do show in the time. This come
 the way the source is written. No measurement of timing differences and no outside
 review backs it.
 
-Overwritten where they lie are the block with the padded key, the keyed hash states of
-`hmac` and `pbkdf2` with the copies that each step works on, the inner digest and the
-block of PBKDF2 output in work, all before the call returns, and the states in an `Hmac`
-when it is finalized or dropped.
+Each call overwrites its working state where that lies: the padded key, the keyed hash
+states, the digests between them and the steps of PBKDF2. Before it returns it also
+overwrites the part of the stack that the work used, 2 KiB of it, or 32 KiB in a build
+with debug assertions. An `Hmac` is overwritten where it lies when it is finalized or
+dropped. All of this is best effort, since no safe code can bind the compiler.
 
 These stay behind:
 
-- both keyed states, whole, on the stack wherever an `Hmac` was moved from. `new` and
-  `clone` return it by value and `finalize` takes it by value, so this happens in
-  ordinary use. The states are worth as much as the key. `hmac` moves no keyed state;
-- four of the eight words of the outer state after `hmac` and `pbkdf2` on the portable
-  path, where the last compression in `thin-rust-sha2` keeps them. With the SHA
-  extensions of x86-64 a call leaves none;
+- both keyed states, whole, wherever the caller moved an `Hmac` from. The call of
+  `finalize` is such a move, so this happens in ordinary use. The states are worth as
+  much as the key. `hmac` leaves none;
 - values in registers, and what belongs to the caller: the key, the password, the message
   and the results.
 
-This was read from the stack of optimized x86-64 builds. The crate documentation has the
-complete list.
+The stack of x86-64 builds and the linear memory of WebAssembly builds were read after
+each call. The crate documentation states the limits.
 
 ## The `std` feature
 
