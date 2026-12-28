@@ -29,10 +29,16 @@ items.
 ## Maximum throughput
 
 The machine is an AMD Ryzen AI MAX+ 395 with 93 GiB of memory under Linux 7.3.8 and the GNU
-C library 2.44. The compiler is `rustc 1.103.0-nightly (47a8f579a 2026-12-20)`, with
+C library 2.44. The compiler is `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` with LLVM
+23.1.8 and `cargo 1.103.0-nightly (27b02cce6 2026-12-18)`, with
 `cargo build --release`, `opt-level = 3` and `target-cpu=native`. The machine carried other
-work, with a load average of 47 to 58 on its 32 hardware threads, so the times are higher
+work, with a load average of 51 to 63 on its 32 hardware threads, so the times are higher
 and spread wider than on a quiet one. The instruction counts do not depend on the load.
+
+The measured source is that of revision `478d5d2589044db0c632c63945d2fe98549454bf`. The
+measuring programs stand outside the workspace and have a lockfile of their own, which holds
+this crate and `thin-rust-error` by path. The comparison with the donor adds the donor's
+crate by path and `libc` 0.2.192, which the donor uses.
 
 One program calls the public interface in each form. Fifteen rounds ran the forms in turn,
 each under `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0` and
@@ -50,13 +56,13 @@ thread whose stack size it states.
 
 | One operation | Time in nanoseconds | Instructions |
 | --- | ---: | ---: |
-| First check of a started thread, with the platform call | 271 (232 to 383) | 586 |
-| First check of the main thread, with the platform call | 33,715 (26,659 to 41,329) | 77,272 (75,840 to 78,232) |
-| The same check on a new thread of `on_stack` | 133,296 (64,046 to 238,638) | 7,617 (7,616 to 7,618) |
+| First check of a started thread, with the platform call | 254 (199 to 396) | 590 |
+| First check of the main thread, with the platform call | 31,071 (25,124 to 34,621) | 76,323 (74,834 to 78,332) |
+| The same check on a new thread of `on_stack` | 108,899 (71,106 to 247,384) | 7,649 (7,649 to 7,649) |
 
-On a started thread the call takes about a five-hundredth of the time. On the main thread
-the GNU C library reads the memory map of the process, which takes a quarter of the time of a
-new thread here and grows with the number of mappings. Each thread pays for the call once.
+On a started thread the call takes about a four-hundredth of the time. On the main thread
+the GNU C library reads the memory map of the process, which takes over a quarter of the time of
+a new thread here and grows with the number of mappings. Each thread pays for the call once.
 A new thread is due for every recursion that a caller moves, and its closure sees none of
 the thread-local values of the caller. The call stays for these reasons.
 
@@ -67,11 +73,32 @@ A recursion of 1,000 levels does nothing but call itself. The second form calls
 
 | Form | Time in nanoseconds | Instructions | Instructions for each level |
 | --- | ---: | ---: | ---: |
-| No check | 2,367 (2,259 to 2,482) | 10,013 | 10 |
-| `check_margin` | 3,844 (3,621 to 5,500) | 28,013 | 28 |
-| `level` and `check_margin` | 6,764 (6,228 to 6,999) | 62,049 | 62 |
+| No check | 3,587 (3,301 to 3,898) | 10,013 | 10 |
+| `check_margin` | 3,829 (3,602 to 4,082) | 28,013 | 28 |
+| `level` and `check_margin` | 7,108 (5,797 to 7,464) | 65,052 | 65 |
 
-A check adds about 1.5 nanoseconds to a level, and an open level about 2.9 more.
+A check adds 18 instructions to a level, whose time stays within the spread here. An open
+level adds 37 more, about 3.3 nanoseconds.
+
+### The donor's crate against this one
+
+The donor is `purrdf-stack` of PurRDF at revision
+`ab0828acfe6772b35b4b2999c49739ce26f8eefe`. One program holds both crates and calls the same
+operation of each in turn, 15 rounds in alternating order, on a started thread. A count is
+again the difference between two runs.
+
+| One operation | Donor, nanoseconds | Here, nanoseconds | Donor, instructions | Here, instructions |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 levels with `check_margin` | 4,925 (3,054 to 10,180) | 4,113 (2,996 to 15,789) | 28,010 | 28,010 |
+| Two calls of `replace_context`, there and back | 18.5 (16.9 to 20.8) | 11.0 (9.8 to 12.6) | 75 | 44 |
+| First check, with the platform call | 245 (199 to 376) | 243 (218 to 334) | 612 | 606 |
+| `walk` around one `walk_is_low` | 14.3 (13.8 to 17.5) | 14.4 (13.2 to 18.9) | 73 | 73 |
+| `reserve` and its drop | 8.3 (7.5 to 11.5) | 8.0 (7.1 to 10.3) | 91 | 86 |
+| `on_stack` around one check | 76,599 (57,494 to 133,078) | 80,596 (66,098 to 246,100) | 7,646 (7,625 to 7,688) | 7,643 (7,622 to 7,684) |
+
+No operation takes more instructions than in the donor. The times of all but the switch of
+contexts lie within each other's spread. The switch is faster because the state beside the
+floor is one block, although a context here also holds a budget of levels.
 
 ### WebAssembly
 
@@ -81,17 +108,17 @@ Counts of instructions are not available there.
 
 | One operation | Time |
 | --- | ---: |
-| First check, which takes the default floor | 3.0 (2.2 to 3.6) |
-| `on_stack` around one check, inline | 23.0 (19.4 to 25.9) |
-| 1,000 levels, no check | 1,744 (1,571 to 2,086) |
-| 1,000 levels, `check_margin` | 2,519 (2,221 to 3,042) |
-| 1,000 levels, `level` and `check_margin` | 8,894 (8,417 to 10,593) |
+| First check, which takes the default floor | 3.3 (3.1 to 3.4) |
+| `on_stack` around one check, inline | 29.0 (26.7 to 31.3) |
+| 1,000 levels, no check | 2,310 (2,152 to 2,510) |
+| 1,000 levels, `check_margin` | 3,207 (3,128 to 3,470) |
+| 1,000 levels, `level` and `check_margin` | 11,117 (10,420 to 11,603) |
 
 `make bench CRATE=thin-rust-stack` times the same operations on another machine.
 
 ## Minimum memory
 
-- The state of the crate is a few cells for each thread. Nothing but `on_stack` allocates,
+- The state of the crate is a floor and one small block for each thread. Nothing but `on_stack` allocates,
   and it makes the allocations of one thread start in the standard library.
 - The margin is held back from every guarded recursion: 128 KiB natively and 64 KiB on
   `wasm32`.
