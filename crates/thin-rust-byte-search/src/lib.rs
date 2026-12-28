@@ -84,3 +84,30 @@ pub fn find_byte2(input: &[u8], first: u8, second: u8) -> Option<usize> {
 pub fn find_byte_in(input: &[u8], members: &[bool; 256]) -> Option<usize> {
     input.iter().position(|&byte| members[usize::from(byte)])
 }
+
+/// Find the first byte equal to either needle or strictly below `below`.
+/// Return its zero-based offset, or `None` if every byte is outside the set.
+/// A zero threshold admits only the two needles.
+#[must_use]
+#[inline]
+pub fn find_byte2_or_below(input: &[u8], first: u8, second: u8, below: u8) -> Option<usize> {
+    let mut offset = 0;
+    for block in input.as_chunks::<BLOCK_BYTES>().0 {
+        // Reduce a whole block before locating the lane. Evaluating every
+        // predicate lets the compiler use parallel byte comparisons.
+        let mut found = false;
+        for &byte in block {
+            found |= byte < below;
+            found |= byte == first;
+            found |= byte == second;
+        }
+        if found {
+            break;
+        }
+        offset += BLOCK_BYTES;
+    }
+    input[offset..]
+        .iter()
+        .position(|&byte| byte < below || byte == first || byte == second)
+        .map(|i| offset + i)
+}

@@ -63,7 +63,7 @@ using a new operation.
 | `args` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |
 | `blake3` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
 | `block` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-block/0.1.3) | 17,469 |
-| `byte-search` | 0.1.0 | — | — | — | — | — |
+| `byte-search` | 0.1.1 | — | — | — | — | — |
 | `crc32` | 0.1.3 | — | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-crc32/0.1.3) | 32,093 |
 | `deflate` | 0.1.5 | `crc32`, `error` | `std`★ | yes | [0.1.5](https://crates.io/crates/thin-rust-deflate/0.1.5) | 112,210 |
 | `delimited` | 0.1.1 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-delimited/0.1.1) | 31,226 |

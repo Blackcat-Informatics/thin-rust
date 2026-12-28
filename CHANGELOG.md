@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- `thin-rust-byte-search` 0.1.1 finds the first of two delimiters or a
+  byte below a threshold in one pass.
+
 - `thin-rust-testkit` 0.1.3 adds exact snapshots and the native
   `cargo thin-snap` review command. It reuses generated inputs and replay
   storage, reduces runner and oracle allocations and adds borrowed fixture,

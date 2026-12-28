@@ -214,7 +214,8 @@ The answer is relative to that slice and the search uses no allocation.
 single-byte and two-byte requirements. The crate implements those operations
 and byte-class search in original Rust.
 
-**Alternative uses.** Use `find_byte_in` to locate the first byte that
+**Alternative uses.** Use `find_byte2_or_below` to check two delimiters
+and a control range in one pass. Use `find_byte_in` to locate the first byte that
 belongs to a caller's delimiter set. The caller supplies a table of
 members and the input slice. The portable example compiles and runs on
 native hosts and WebAssembly.

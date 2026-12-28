@@ -19,6 +19,10 @@ Use `find_byte_in` with a borrowed `[bool; 256]` for a byte class. Set the entry
 at each member's numeric value to true. Set the other entries to false.
 The search treats the input as raw bytes.
 
+Use `find_byte2_or_below(input, first, second, below)` to stop on either
+delimiter or a byte strictly below the threshold. For a JSON string,
+use a quote, a backslash and 32 to include ASCII control characters.
+
 ## License
 
 `MIT OR Apache-2.0 OR MulanPSL-2.0`. The three license texts accompany the crate.
