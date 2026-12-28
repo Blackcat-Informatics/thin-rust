@@ -1663,9 +1663,7 @@ mod tests {
     }
 
     fn array<const N: usize>(rng: &mut Xoshiro256) -> [u8; N] {
-        let mut bytes = [0; N];
-        bytes.copy_from_slice(&xoshiro256_bytes(N, rng.next_u64()));
-        bytes
+        core::array::from_fn(|_| rng.next_u64().to_le_bytes()[0])
     }
 
     /// Seals and opens with every kernel and with the portable form. The test fails

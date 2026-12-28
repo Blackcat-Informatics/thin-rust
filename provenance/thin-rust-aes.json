@@ -17,7 +17,7 @@
     "src/cbc.rs": "e6e1767522d3d3b134d88d0b338b1882252a7760b0dbd305f9241088e082ee2b",
     "src/error.rs": "919cfd9ac5da12587830cc6f703b7092833dc74afd12ca74fea896c9bbc014a1",
     "src/field.rs": "3d42c0589358cccb38de460b9e19edb74b4da92f82c981c3a4a98eadc026a096",
-    "src/kernel.rs": "b922263b28c835be274792caa4c3722d793b8ccc255bd204fd182281ec0699dc",
+    "src/kernel.rs": "d14b125295b109166f47d6bf17b9ab9d910172e46b339b6da4c9d6a96e029956",
     "src/lib.rs": "154d06b22931051739fc1c1aae4fd287a4bf1f89a3ec487cede4c0cca0601a84",
     "src/modes.rs": "f4edddd084c6b5a3b0be98dcc79eb2a0e8a66c3aca6f62146748b0758e461f85",
     "src/portable.rs": "d763f7af6002febb0affc80baa5fa7b16d9612be2ec689999da5e426435d41f7",
