@@ -22,6 +22,11 @@
 - `thin-rust-delimited` 0.1.0 reads and writes bounded CSV and TSV in caller
   buffers and splits plain lines. It reports the original byte ranges, quoting
   and record endings needed to reproduce the input.
+- `thin-rust-delimited` 0.1.1 reads CSV and TSV in arbitrary chunks
+  and sends prepared fields to a fallible sink.
+- `thin-rust-deflate` 0.1.3 lends decoded slices to a fallible sink and
+  resumes with the refused bytes. Append gzip output to a reusable vector
+  with `gzip::decompress_into`.
 - `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
   expressions, where one search takes time linear in the text, and read the resolved
   syntax tree of a pattern.

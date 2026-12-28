@@ -93,11 +93,114 @@ enum Step {
     Done,
 }
 
+/// A decoder refusal or a recoverable interruption by the output sink.
+///
+/// Structured inspection reports `deflate-feed-decode` with its `cause` or
+/// `deflate-feed-sink` with its `cause` and byte counts `consumed` and `accepted`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedError<E> {
+    /// The decoder retains this error until reset.
+    Decode(Error),
+    /// The sink refused an entire piece. Resume with `&input[consumed..]`,
+    /// even if empty, to offer that piece again.
+    Sink {
+        /// The original sink error.
+        error: E,
+        /// Bytes taken from the front of this call's input.
+        consumed: usize,
+        /// Bytes the sink accepted in this call, excluding the refused piece.
+        accepted: usize,
+    },
+}
+
+impl<E: thin_rust_error::StructuredError> thin_rust_error::StructuredError for FeedError<E> {
+    thin_rust_error::error_visit! {
+        Decode(error) => "deflate-feed-decode" { "cause" => Cause(error) },
+        Sink { error, consumed, accepted } => "deflate-feed-sink" {
+            "cause" => Cause(error),
+            "consumed" => ByteCount(*consumed as u128),
+            "accepted" => ByteCount(*accepted as u128),
+        },
+    }
+}
+
+impl<E: fmt::Display> fmt::Display for FeedError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Decode(error) => error.fmt(f),
+            Self::Sink {
+                error,
+                consumed,
+                accepted,
+            } => write!(
+                f,
+                "sink refused output after {consumed} input bytes and {accepted} output bytes: {error}"
+            ),
+        }
+    }
+}
+
+impl<E: core::error::Error + 'static> core::error::Error for FeedError<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Decode(error) => Some(error),
+            Self::Sink { error, .. } => Some(error),
+        }
+    }
+}
+
 /// Where decoded bytes go.
 pub(crate) trait Sink {
     /// Take as many of `bytes` as fit; return how many were taken.
     fn put(&mut self, bytes: &[u8]) -> usize;
     fn written(&self) -> usize;
+}
+
+/// Refusing a nonempty piece leaves it pending in the inflater window.
+/// The decoder reports output full immediately, before taking more input.
+pub(crate) struct Callback<F, E> {
+    sink: F,
+    accepted: usize,
+    error: Option<E>,
+}
+
+impl<F, E> Callback<F, E> {
+    pub(crate) const fn new(sink: F) -> Self {
+        Self {
+            sink,
+            accepted: 0,
+            error: None,
+        }
+    }
+
+    pub(crate) fn check(self, consumed: usize) -> Result<(), FeedError<E>> {
+        match self.error {
+            Some(error) => Err(FeedError::Sink {
+                error,
+                consumed,
+                accepted: self.accepted,
+            }),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<F: FnMut(&[u8]) -> Result<(), E>, E> Sink for Callback<F, E> {
+    fn put(&mut self, bytes: &[u8]) -> usize {
+        if bytes.is_empty() || bytes.len() > usize::MAX - self.accepted {
+            return 0;
+        }
+        if let Err(error) = (self.sink)(bytes) {
+            self.error = Some(error);
+            return 0;
+        }
+        self.accepted += bytes.len();
+        bytes.len()
+    }
+
+    fn written(&self) -> usize {
+        self.accepted
+    }
 }
 
 pub(crate) struct SliceSink<'a> {
@@ -357,6 +460,28 @@ impl Inflater {
         let given = self.base + self.delivered as u64;
         let mut sink = VecSink::new(output, self.limit.saturating_sub(given));
         self.feed_sink(input, &mut sink)
+    }
+
+    /// Decode into a sink borrowing nonempty slices of the decoder window.
+    /// Accept a whole slice with `Ok(())` or none with `Err`. Output is
+    /// provisional until the stream ends. [`Status::OutputFull`] means
+    /// the next piece would overflow this call's byte count.
+    ///
+    /// # Errors
+    /// [`FeedError::Decode`] wraps the errors of [`Self::feed`].
+    /// [`FeedError::Sink`] reports the original error and progress. Resume
+    /// with the unconsumed input, even if empty, to retry the refused bytes.
+    pub fn try_feed_with<E>(
+        &mut self,
+        input: &[u8],
+        sink: impl FnMut(&[u8]) -> Result<(), E>,
+    ) -> Result<Progress, FeedError<E>> {
+        let mut output = Callback::new(sink);
+        let progress = self
+            .feed_sink(input, &mut output)
+            .map_err(FeedError::Decode)?;
+        output.check(progress.consumed)?;
+        Ok(progress)
     }
 
     pub(crate) fn feed_sink<S: Sink>(

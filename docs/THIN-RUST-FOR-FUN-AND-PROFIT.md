@@ -207,7 +207,9 @@ grammar and limits.
 **Why use it.** A bare empty field and two enclosing quotes can mean
 different things in a table. Each field gives its original spelling,
 byte range, decoded value and following separator. The writer can
-reproduce those choices and refuse an ambiguous spelling.
+reproduce those choices and refuse an ambiguous spelling. `StreamReader`
+joins a split field in caller storage, and `Prepared::try_emit` sends the
+pieces of a field to a fallible destination.
 
 **Where it came from.** The field scanner and quoting rules come from
 `isotrip-columnar`. The line ranges, mark check and line classification
@@ -507,7 +509,8 @@ stream in parts. The zlib container is not part of it.
 **Why use it.** It contains no unsafe code, needs no outside package and
 holds a fixed amount of memory for a stream of any length. A limit stops data
 that expands without end, a refusal names its offset, and the encoder gives
-the same bytes on every machine.
+the same bytes on every machine. `GzipDecoder::try_feed_member_with`
+lends the decoded data to a parser and can resume after a sink refusal.
 
 **Where it came from.** PurRDF's `purrdf-deflate`, which reads and writes
 the compressed graph files of that workspace. The offset of every refusal, the

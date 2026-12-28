@@ -6,8 +6,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_delimited::{
-    Dialect, End, Endings, Error, Kind, Limits, LineForm, Mark, Null, Quote, Reader, Summary,
-    Width, Writer, leading_mark, line_form, lines,
+    Dialect, End, Endings, Error, Kind, Limits, LineForm, Mark, Null, Quote, Reader, StreamReader,
+    Summary, Width, Writer, leading_mark, line_form, lines,
 };
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
@@ -39,6 +39,7 @@ fn structured_refusals_keep_their_codes_and_byte_counts() {
     for (kind, code) in [
         (Kind::Dialect, "delimited-dialect"),
         (Kind::Mark, "delimited-mark"),
+        (Kind::InputBytes, "delimited-input-bytes"),
         (Kind::Utf8, "delimited-utf8"),
         (Kind::Quote, "delimited-quote"),
         (Kind::Ending, "delimited-ending"),
@@ -560,5 +561,85 @@ fn plain_lines_keep_every_byte() -> Result<(), Error> {
     ] {
         assert_eq!(line_form(text, b'|')?, form);
     }
+    Ok(())
+}
+
+#[test]
+fn chunk_boundaries_preserve_refusals_and_width() -> Result<(), Error> {
+    let all = Limits::UNBOUNDED;
+    for (input, limits) in [
+        (&b"\xef\xbb\xbfno"[..], all),
+        (b"\xef\xbb", all),
+        (b"a,b\r\nc\r", all),
+        (b"a,b\nq,", Limits { fields: 1, ..all }),
+        (b"a,b\nc", all),
+        (b"a,b\nc,", Limits { records: 1, ..all }),
+        (b"\xff,\"x\"", all),
+        (b"\xff\"x", all),
+        (
+            b"\"a\"\"b\"",
+            Limits {
+                field_bytes: 3,
+                ..all
+            },
+        ),
+        (
+            b"x,y,z",
+            Limits {
+                record_bytes: 3,
+                ..all
+            },
+        ),
+        (
+            b"\n\n",
+            Limits {
+                field_bytes: 0,
+                ..all
+            },
+        ),
+        (b"a,\r\n,b", all),
+    ] {
+        let expected = read(input, Dialect::CSV, limits, Width::First);
+        for at in 0..=input.len() {
+            let mut storage = [0; 8];
+            let mut reader = StreamReader::new(Dialect::CSV, limits, Width::First, &mut storage)?;
+            let result = reader
+                .feed(&input[..at], |_| {})
+                .and_then(|()| reader.feed(&input[at..], |_| {}))
+                .and_then(|()| reader.finish(|_| {}));
+            assert_eq!(result.map(Some), expected, "{input:?} at {at}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn complete_fields_borrow_and_partial_fields_use_only_supplied_space() -> Result<(), Error> {
+    let mut space = [0; 2];
+    let mut reader = StreamReader::new(Dialect::CSV, Limits::UNBOUNDED, Width::Any, &mut space)?;
+    let input = b"whole,ab";
+    reader.feed(input, |field| {
+        assert_eq!(field.raw().as_ptr(), input.as_ptr());
+    })?;
+    let error = Error {
+        kind: Kind::Space { needed: 3 },
+        offset: 8,
+    };
+    assert_eq!(reader.feed(b"c,", |_| unreachable!()), Err(error));
+    assert_eq!(reader.finish(|_| unreachable!()), Err(error));
+
+    let mut scratch = vec![0; 32 * 1024];
+    let mut reader = StreamReader::new(Dialect::CSV, Limits::UNBOUNDED, Width::Any, &mut scratch)?;
+    let block = [b'a'; 1024];
+    for _ in 0..32 {
+        reader.feed(&block, |_| unreachable!())?;
+    }
+    assert_eq!(
+        reader.feed_with(b"a", |_| unreachable!(), || true),
+        Err(Error {
+            kind: Kind::Cancelled,
+            offset: 32 * 1024
+        })
+    );
     Ok(())
 }

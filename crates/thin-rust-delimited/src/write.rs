@@ -198,6 +198,21 @@ impl Prepared<'_> {
     /// before this call if the destination can grow.
     #[inline]
     pub fn emit(self, mut sink: impl FnMut(&[u8])) {
+        let Ok(()) = self.try_emit(|bytes| {
+            sink(bytes);
+            Ok::<_, core::convert::Infallible>(())
+        });
+    }
+
+    /// Send the spelling and separator in order. The sink accepts a whole
+    /// piece with `Ok(())`. A piece may be empty.
+    ///
+    /// # Errors
+    /// Return the first sink error without advancing the writer. The sink
+    /// keeps any bytes already accepted. Roll them back or discard the
+    /// destination before preparing and emitting the field again.
+    #[inline]
+    pub fn try_emit<E>(self, mut sink: impl FnMut(&[u8]) -> Result<(), E>) -> Result<(), E> {
         let Self {
             previous,
             mut text,
@@ -209,21 +224,22 @@ impl Prepared<'_> {
         } = self;
         if quoted {
             let quote = core::slice::from_ref(&d.quote);
-            sink(quote);
+            sink(quote)?;
             if doubled {
                 while let Some(i) = text.iter().position(|&b| b == d.quote) {
                     let (part, rest) = text.split_at(i + 1);
-                    sink(part);
-                    sink(quote);
+                    sink(part)?;
+                    sink(quote)?;
                     text = rest;
                 }
             }
-            sink(text);
-            sink(quote);
+            sink(text)?;
+            sink(quote)?;
         } else {
-            sink(text);
+            sink(text)?;
         }
-        sink(d.suffix(end));
+        sink(d.suffix(end))?;
         *previous = Some(end);
+        Ok(())
     }
 }
