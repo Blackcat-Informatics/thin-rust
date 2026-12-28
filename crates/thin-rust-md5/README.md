@@ -31,7 +31,7 @@ for `wasm32-unknown-unknown`.
 
 ```toml
 [dependencies]
-thin-rust-md5 = "0.1.1"
+thin-rust-md5 = "0.1.2"
 ```
 
 ```rust

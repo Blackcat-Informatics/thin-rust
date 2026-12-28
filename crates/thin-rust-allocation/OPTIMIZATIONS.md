@@ -7,6 +7,12 @@ The charge itself is an addition, a comparison and one call of the account for e
 growth. The cost of an operation is that of its allocations and copies. See the
 [README](README.md) for the items.
 
+## Resources
+
+Charge each buffer to a memory account before allocation. Reserve table
+capacity for a batch or build from sorted unique keys. A limit refusal leaves
+the account usable.
+
 ## Automatic
 
 - A push without growth touches no account.

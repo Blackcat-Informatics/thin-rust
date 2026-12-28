@@ -6,6 +6,11 @@
 The cost of a digest is one compression for each block of 64 bytes of the
 padded message. See the [README](README.md) for the items.
 
+## Resources
+
+Check legacy records with `digest_parts`. Borrow each fragment and keep one
+partial block without allocating.
+
 ## Automatic
 
 - Whole blocks are read where they lie. A hasher copies only what does not

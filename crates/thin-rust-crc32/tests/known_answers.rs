@@ -69,6 +69,11 @@ fn independent_checksums_compose_in_order_with_wide_lengths() {
     let (bytes, expected) = CHECK;
     for split in 0..=bytes.len() {
         let (left, right) = bytes.split_at(split);
+        let join = thin_rust_crc32::Crc32Combiner::new(right.len() as u64);
+        assert_eq!(
+            join.combine(Crc32::checksum(left), Crc32::checksum(right)),
+            expected
+        );
         assert_eq!(
             Crc32::combine(
                 Crc32::checksum(left),
@@ -83,6 +88,9 @@ fn independent_checksums_compose_in_order_with_wide_lengths() {
     for _ in 0..33 {
         let twice = Crc32::combine(repeated, repeated, length);
         let prefix = Crc32::combine(expected, repeated, length);
+        let join = thin_rust_crc32::Crc32Combiner::new(length);
+        assert_eq!(join.combine(expected, repeated), prefix);
+        assert_eq!(join.combine(repeated, repeated), twice);
         assert_eq!(
             Crc32::combine(prefix, repeated, length),
             Crc32::combine(expected, twice, 2 * length)

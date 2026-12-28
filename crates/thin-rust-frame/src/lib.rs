@@ -252,6 +252,13 @@ pub const fn prefix(len: usize) -> [u8; 8] {
     (len as u64).to_le_bytes()
 }
 
+/// Number of bytes in a little-endian frame with a payload of `len` bytes.
+/// Returns `None` if the prefix and payload together exceed `usize`.
+#[must_use]
+pub const fn frame_le_len(len: usize) -> Option<usize> {
+    len.checked_add(8)
+}
+
 /// Appends the little-endian frame of `bytes` to `out`: its length in eight
 /// bytes, then the bytes.
 ///

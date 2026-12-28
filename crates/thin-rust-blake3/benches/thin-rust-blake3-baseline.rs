@@ -152,5 +152,37 @@ fn batches(c: &mut Bench) {
     }
 }
 
-bench_group!(benches, messages, streaming, output, batches);
+struct Workers;
+
+impl thin_rust_blake3::Join for Workers {
+    fn join<A: Send, B: Send>(
+        &self,
+        left: impl FnOnce() -> A + Send,
+        right: impl FnOnce() -> B + Send,
+    ) -> (A, B) {
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(right);
+            let a = left();
+            (
+                a,
+                worker
+                    .join()
+                    .unwrap_or_else(|error| std::panic::resume_unwind(error)),
+            )
+        })
+    }
+}
+
+fn uneven(c: &mut Bench) {
+    let data = message(3 * (1 << 20) + 37);
+    let mut group = group(c, "uneven");
+    group.throughput(Throughput::Bytes(data.len() as u64));
+    let joined = |input: &[u8]| thin_rust_blake3::hash_with_join(input, (2 << 20) + 1, &Workers);
+    assert_eq!(joined(&data), hash(&data));
+    group.bench_function("serial", |b| b.iter(|| hash(black_box(&data))));
+    group.bench_function("one scoped worker", |b| b.iter(|| joined(black_box(&data))));
+    group.finish();
+}
+
+bench_group!(benches, messages, streaming, output, batches, uneven);
 bench_main!(benches);

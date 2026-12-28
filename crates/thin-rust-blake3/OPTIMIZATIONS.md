@@ -8,6 +8,11 @@ tree. A chunk is hashed block by block, 64 bytes at a time. Different chunks do
 not wait for each other, so several run side by side in the lanes of a vector.
 See the [README](README.md) for the items.
 
+## Resources
+
+Hash records without heap storage. Use a direct reader for long output or
+spend one extra block on buffered short reads. The caller supplies workers.
+
 ## Automatic
 
 - Chunks run side by side: sixteen with AVX-512, eight with AVX2, four with SSE2,

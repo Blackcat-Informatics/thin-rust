@@ -3,6 +3,11 @@
 
 # Delimited text in caller buffers
 
+## Resources
+
+Read CSV or TSV with caller storage and explicit limits. Size a whole field
+before writing or stream its pieces to a fallible sink.
+
 ## Automatic
 
 `Reader` borrows the input. Reading a field checks its grammar and UTF-8

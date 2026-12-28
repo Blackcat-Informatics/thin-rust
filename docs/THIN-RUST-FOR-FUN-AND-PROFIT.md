@@ -134,7 +134,8 @@ borrows of the original error, and can skip a nested value, stop or fail.
 **Why use it.** A caller branches on a code and a field, not on the words
 of a message. One error serves a terminal, a log, a wire format and a host
 that prints nothing, and inspection allocates nothing. `error_visit!`
-fails the build when its pattern omits a variant or field.
+fails the build when its pattern omits a variant or field. Use
+`render_into` to pair a bounded UTF-8 message with the full error.
 
 **Where it came from.** The error inspection module of PurRDF's
 `purrdf-hash`, through which the crates of that workspace report their

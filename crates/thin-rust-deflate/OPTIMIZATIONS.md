@@ -7,6 +7,11 @@ The cost of decoding follows the length of the output. The cost of encoding
 follows the level and how the input repeats. See the [README](README.md) for
 the items.
 
+## Resources
+
+Bound expansion and reuse the decoder window. Pass borrowed output to a
+fallible sink. Resume after a refusal at the reported input position.
+
 ## Automatic
 
 - The decoder reads eight bytes of input at once. After the first kilobyte of

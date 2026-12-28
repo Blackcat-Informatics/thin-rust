@@ -846,6 +846,23 @@ pub fn measure_process<T>(work: impl FnOnce() -> T) -> (T, Measurement) {
     (value, window.close())
 }
 
+/// Run `work` once and count fresh allocations, resizes, bytes requested,
+/// peak working bytes and retained bytes across all threads. Join workers
+/// inside the closure. Unrelated allocation traffic is counted as well.
+///
+/// # Errors
+/// Return [`WindowBusy`] without calling `work` if the process ledger is busy.
+///
+/// # Panics
+/// Propagate panics from `work`. Dropping the window releases the ledger.
+pub fn try_measure_process<T>(
+    work: impl FnOnce() -> T,
+) -> Result<(T, DetailedMeasurement), WindowBusy> {
+    let window = WholeProcessWindow::try_open()?;
+    let value = work();
+    Ok((value, window.close_detailed()))
+}
+
 /// Read the resident set in KiB with the host page size in bytes.
 ///
 /// # Errors

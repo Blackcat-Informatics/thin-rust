@@ -36,6 +36,9 @@ assert_eq!(blocks[56..], 24_u64.to_be_bytes());
 
 ## Items
 
+Use `BlockBuffer::absorb_parts` for borrowed fragments. Keep the
+returned byte count for a wrapping 64-bit length trailer.
+
 | Item | Contract |
 | --- | --- |
 | `BlockBuffer<N>` | `absorb` hands over whole blocks of `N` bytes and keeps the rest; `finish` hands over the padded end; `clear` discards. |

@@ -7,6 +7,11 @@ The cost of an operation is that of its multiplications in the field modulo
 `2^255 − 19`, and SHA-512 of the message. See the [README](README.md) for the
 items.
 
+## Resources
+
+Verify separate buffers without joining them. Prepare a public key once for
+repeated strict verification. No heap storage is required.
+
 ## Automatic
 
 - A target with 64-bit pointers holds a field element in four words of 64 bits.

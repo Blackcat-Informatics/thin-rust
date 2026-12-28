@@ -6,6 +6,12 @@
 The parser reads one command line. See the [README](README.md) for the
 declaration model.
 
+## Resources
+
+Prepare a command once. Reuse a parse workspace and borrow its successful
+results until the next parse. Release retained capacity after large
+invocations.
+
 ## Automatic
 
 - One walk over the arguments matches each token against the declared

@@ -1,0 +1,82 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# Crate index
+
+Choose a crate by the operation and storage it requires. Each name links
+to its API guide. Follow **Costs** for target differences, memory bounds
+and measurements. **Example** runs on native hosts and WebAssembly in
+`make wasm`. The [measurement guide](measurements.md) explains how to
+measure a caller on each target.
+
+| Crate | Resources and limits in this checkout | Try it |
+| --- | --- | --- |
+| [`aes`](../crates/thin-rust-aes/README.md) | Encrypt in place and return a detached tag. Reuse the key without heap storage. Keep GCM nonces unique under each key. | [Costs](../crates/thin-rust-aes/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-aes/examples/thin-rust-aes-portable.rs) |
+| [`alloc-probe`](../crates/thin-rust-alloc-probe/README.md) | Count allocations and resizes across joined workers with `try_measure_process`. A busy ledger refuses the closure. Format the totals outside the window. | [Costs](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-alloc-probe/examples/thin-rust-alloc-probe-portable.rs) |
+| [`allocation`](../crates/thin-rust-allocation/README.md) | Charge each buffer to a memory account before allocation. Reserve table capacity for a batch or build from sorted unique keys. A limit refusal leaves the account usable. | [Costs](../crates/thin-rust-allocation/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-allocation/examples/thin-rust-allocation-portable.rs) |
+| [`args`](../crates/thin-rust-args/README.md) | Prepare a command once. Reuse a parse workspace and borrow its successful results until the next parse. Release retained capacity after large invocations. | [Costs](../crates/thin-rust-args/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-args/examples/thin-rust-args-portable.rs) |
+| [`blake3`](../crates/thin-rust-blake3/README.md) | Hash records without heap storage. Use a direct reader for long output or spend one extra block on buffered short reads. The caller supplies workers. | [Costs](../crates/thin-rust-blake3/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-blake3/examples/thin-rust-blake3-portable.rs) |
+| [`block`](../crates/thin-rust-block/README.md) | Keep one partial block and a count inline. Feed borrowed fragments through `absorb_parts` and use its wrapping byte count for a length trailer. | [Costs](../crates/thin-rust-block/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-block/examples/thin-rust-block-portable.rs) |
+| [`crc32`](../crates/thin-rust-crc32/README.md) | Update one register across fragments without allocation. Combine independent checksums with the exact suffix length. Reuse a 512-byte `Crc32Combiner` for equal-length parts. | [Costs](../crates/thin-rust-crc32/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-crc32/examples/thin-rust-crc32-portable.rs) |
+| [`deflate`](../crates/thin-rust-deflate/README.md) | Bound expansion and reuse the decoder window. Pass borrowed output to a fallible sink. Resume after a refusal at the reported input position. | [Costs](../crates/thin-rust-deflate/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-deflate/examples/thin-rust-deflate-portable.rs) |
+| [`delimited`](../crates/thin-rust-delimited/README.md) | Read CSV or TSV with caller storage and explicit limits. Size a whole field before writing or stream its pieces to a fallible sink. | [Costs](../crates/thin-rust-delimited/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-delimited/examples/thin-rust-delimited-portable.rs) |
+| [`ed25519`](../crates/thin-rust-ed25519/README.md) | Verify separate buffers without joining them. Prepare a public key once for repeated strict verification. No heap storage is required. | [Costs](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-ed25519/examples/thin-rust-ed25519-portable.rs) |
+| [`error`](../crates/thin-rust-error/README.md) | Visit borrowed fields without copying. Use `render_into` for a bounded UTF-8 message that retains the error for inspection even after truncation. | [Costs](../crates/thin-rust-error/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-error/examples/thin-rust-error-portable.rs) |
+| [`fixed-hash`](../crates/thin-rust-fixed-hash/README.md) | Build a map for trusted keys with a zero-sized state. Hash a whole byte key with `hash_terminal` without allocating. | [Costs](../crates/thin-rust-fixed-hash/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-fixed-hash/examples/thin-rust-fixed-hash-portable.rs) |
+| [`fnv`](../crates/thin-rust-fnv/README.md) | Compute known names at compile time. Fold runtime fragments into an eight-byte state without allocating. Compare names to resolve collisions. | [Costs](../crates/thin-rust-fnv/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-fnv/examples/thin-rust-fnv-portable.rs) |
+| [`frame`](../crates/thin-rust-frame/README.md) | Check the length with `frame_le_len`. Write the prefix and field into caller storage or pass them to a sink without joining them. | [Costs](../crates/thin-rust-frame/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-frame/examples/thin-rust-frame-portable.rs) |
+| [`hex`](../crates/thin-rust-hex/README.md) | Decode fragments into caller storage with `HexDecoder`. A refused chunk leaves state and output intact. Finish to detect a trailing digit. | [Costs](../crates/thin-rust-hex/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-hex/examples/thin-rust-hex-portable.rs) |
+| [`hmac`](../crates/thin-rust-hmac/README.md) | Reuse one key with `finalize_reset` and supply the output slice for password derivation. Allow stack space for clearing working state. Neither operation allocates. | [Costs](../crates/thin-rust-hmac/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-hmac/examples/thin-rust-hmac-portable.rs) |
+| [`md5`](../crates/thin-rust-md5/README.md) | Check legacy records with `digest_parts`. Borrow each fragment and keep one partial block without allocating. | [Costs](../crates/thin-rust-md5/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-md5/examples/thin-rust-md5-portable.rs) |
+| [`mix`](../crates/thin-rust-mix/README.md) | Partition one reproducible stream by draw number. Fill caller slices from an eight-byte state without allocation. | [Costs](../crates/thin-rust-mix/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mix/examples/thin-rust-mix-portable.rs) |
+| [`multiset`](../crates/thin-rust-multiset/README.md) | Keep the sum and population in 48 bytes. Check the preimage length before emitting it. A fallible sink can stop after any accepted prefix. | [Costs](../crates/thin-rust-multiset/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-multiset/examples/thin-rust-multiset-portable.rs) |
+| [`regex`](../crates/thin-rust-regex/README.md) | Compile once and reuse capture locations. Bound search work across matches and limit replacement bytes. On refusal the destination retains its original length. | [Costs](../crates/thin-rust-regex/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-regex/examples/thin-rust-regex-portable.rs) |
+| [`sha1`](../crates/thin-rust-sha1/README.md) | Check legacy digests with `digest_many_into`. Supply the destination for the batch. The hashers keep partial blocks inline. | [Costs](../crates/thin-rust-sha1/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-sha1/examples/thin-rust-sha1-portable.rs) |
+| [`sha2`](../crates/thin-rust-sha2/README.md) | Hash short multipart records with a reusable `Sha256Batch`. Budget just over 8 KiB of inline storage. Single streams need one partial block. | [Costs](../crates/thin-rust-sha2/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-sha2/examples/thin-rust-sha2-portable.rs) |
+| [`sha3`](../crates/thin-rust-sha3/README.md) | Reuse inline storage after finalization. Keep one SHAKE reader across short requests and fill the requested slice without allocating. | [Costs](../crates/thin-rust-sha3/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-sha3/examples/thin-rust-sha3-portable.rs) |
+| [`stack`](../crates/thin-rust-stack/README.md) | Guard recursion by depth and stack margin. Reserve 128 KiB on native hosts and 64 KiB on WebAssembly. A depth limit also bounds calls on the engine stack. | [Costs](../crates/thin-rust-stack/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-stack/examples/thin-rust-stack-portable.rs) |
+| [`testkit`](../crates/thin-rust-testkit/README.md) | Compare every two-part split with `check_splits`. Use short fixtures because replaying the whole input at each split costs quadratic time. | [Costs](../crates/thin-rust-testkit/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-testkit/examples/thin-rust-testkit-portable.rs) |
+| [`xxh64`](../crates/thin-rust-xxh64/README.md) | Keep a common prefix in an 80-byte state and hash independent suffixes with `finish_with`. A whole slice needs no buffer. | [Costs](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-xxh64/examples/thin-rust-xxh64-portable.rs) |
+
+## Dependencies and distribution
+
+Names omit the prefix `thin-rust-`. Dependencies include direct normal
+and build dependencies. A star marks a default feature. Crates with a native
+kernel also provide a portable path for WebAssembly. A dash means none.
+
+The [registry snapshot](registry.json) records the newest stable,
+non-yanked release found at refresh time, excluding reservations.
+The offline check validates the record and regenerates the table. Only
+`--refresh` checks archive contents against the registry.
+Archive sizes count compressed bytes for that release alone. Measure the
+linked size in the final application. Check the workspace version before
+using a new operation.
+
+| Crate | Workspace | Dependencies | Features | Native kernel | Release | Archive bytes |
+| --- | --- | --- | --- | --- | --- | ---: |
+| `aes` | 0.1.0 | `block`, `error` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-aes/0.1.0) | 70,738 |
+| `alloc-probe` | 0.1.2 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-alloc-probe/0.1.1) | 27,287 |
+| `allocation` | 0.1.1 | `error` | `std`★ | yes | — | — |
+| `args` | 0.1.2 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-args/0.1.1) | 38,389 |
+| `blake3` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
+| `block` | 0.1.3 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-block/0.1.2) | 17,145 |
+| `crc32` | 0.1.3 | — | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-crc32/0.1.2) | 30,681 |
+| `deflate` | 0.1.3 | `crc32`, `error` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-deflate/0.1.2) | 92,507 |
+| `delimited` | 0.1.1 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-delimited/0.1.0) | 27,454 |
+| `ed25519` | 0.1.2 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-ed25519/0.1.2) | 56,932 |
+| `error` | 0.1.3 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-error/0.1.2) | 38,736 |
+| `fixed-hash` | 0.1.0 | `mix` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-fixed-hash/0.1.0) | 92,589 |
+| `fnv` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-fnv/0.1.1) | 17,059 |
+| `frame` | 0.1.2 | — | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-frame/0.1.1) | 26,017 |
+| `hex` | 0.1.2 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-hex/0.1.1) | 41,306 |
+| `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
+| `md5` | 0.1.2 | `block` | — | — | [0.1.1](https://crates.io/crates/thin-rust-md5/0.1.1) | 21,366 |
+| `mix` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-mix/0.1.1) | 19,649 |
+| `multiset` | 0.1.2 | `error`, `frame` | — | — | [0.1.1](https://crates.io/crates/thin-rust-multiset/0.1.1) | 27,148 |
+| `regex` | 0.1.1 | `error`, `hex` | `std`★ | — | [0.1.0](https://crates.io/crates/thin-rust-regex/0.1.0) | 258,050 |
+| `sha1` | 0.1.1 | `block` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-sha1/0.1.1) | 27,172 |
+| `sha2` | 0.1.2 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha2/0.1.2) | 52,273 |
+| `sha3` | 0.1.1 | `block` | — | — | [0.1.1](https://crates.io/crates/thin-rust-sha3/0.1.1) | 37,343 |
+| `stack` | 0.1.0 | `error` | — | yes | [0.1.0](https://crates.io/crates/thin-rust-stack/0.1.0) | 53,012 |
+| `testkit` | 0.1.2 | `error`, `fnv`, `hex`, `mix`, `sha2` | — | — | [0.1.1](https://crates.io/crates/thin-rust-testkit/0.1.1) | 163,702 |
+| `xxh64` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-xxh64/0.1.1) | 22,604 |

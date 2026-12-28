@@ -7,6 +7,11 @@ The cost of a hash is one exclusive or and one multiplication for each byte.
 Each byte waits for the result of the one before. See the
 [README](README.md) for the items.
 
+## Resources
+
+Compute known names at compile time. Fold runtime fragments into an eight-byte
+state without allocating. Compare names to resolve collisions.
+
 ## Automatic
 
 - The state is a plain `u64` in a register. Nothing is buffered, so a hash in

@@ -232,3 +232,38 @@ mod standard {
         assert!(failure.native_cause().is_some());
     }
 }
+
+#[test]
+fn diagnostic_preserves_utf8_and_reports_producer_failure() -> core::fmt::Result {
+    enum Sample {
+        Text,
+        Fail,
+    }
+    impl StructuredError for Sample {
+        thin_rust_error::error_visit! {
+            Text => "sample.text" {},
+            Fail => "sample.fail" {},
+        }
+    }
+    impl core::fmt::Display for Sample {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            match self {
+                Self::Text => f.write_str("aβ"),
+                Self::Fail => Err(core::fmt::Error),
+            }
+        }
+    }
+    let mut bytes = [0; 3];
+    let (result, count) = allocations(|| thin_rust_error::render_into(&Sample::Text, &mut bytes));
+    let diagnostic = result?;
+    assert_eq!(count, 0);
+    assert_eq!((diagnostic.message, diagnostic.truncated), ("aβ", false));
+    bytes.fill(42);
+    let short = thin_rust_error::render_into(&Sample::Text, &mut bytes[..2])?;
+    assert_eq!((short.message, short.truncated), ("a", true));
+    assert_eq!(bytes, [b'a', 42, 42]);
+    let empty = thin_rust_error::render_into(&Sample::Text, &mut [])?;
+    assert_eq!((empty.message, empty.truncated), ("", true));
+    assert!(thin_rust_error::render_into(&Sample::Fail, &mut bytes).is_err());
+    Ok(())
+}

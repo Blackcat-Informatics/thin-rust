@@ -13,10 +13,13 @@ Small, independent Rust libraries for native hosts and WebAssembly. A
 caller should be able to choose one operation, see exactly what it costs
 and use it without bringing in an unrelated runtime or license.
 
-The workspace has no published libraries yet. Structured errors and argument
-parsing come first. The [goals](GOALS.md) define the design and origin
-rule. The [plan](PLAN.md) describes how to qualify each library with
-PurRDF, EntailKit, Isotrip, GMEOW and independent users.
+Use the [crate index](docs/capabilities.md) to compare memory limits,
+portable examples, dependencies and verified release sizes. Follow the
+[record pipeline](docs/composition.md) to decode gzip into CSV, hash
+framed fields and report a bounded diagnostic. The [goals](GOALS.md)
+define the design and origin rule. The [plan](PLAN.md) describes how to
+qualify each library with PurRDF, EntailKit, Isotrip, GMEOW and
+independent users.
 
 Start with the contracts for [borrowed error inspection](docs/contracts/error.md)
 and [argument parsing](docs/contracts/args.md). They define the inputs,
@@ -48,15 +51,13 @@ git config core.hooksPath .githooks
 | `make precommit` | Check staged prose, repository policy and Census |
 | `make census-shrink` | Lower the Census debt record after removing a duplicate, then check |
 | `make portable test` | Run portable CI checks, including Clippy, native and WebAssembly examples, and release tests |
+| `make examples` | Run the record pipeline on native and WebAssembly targets |
 | `make wasm` | Check libraries for WebAssembly, run the same examples on the host and in Node.js, and run the suites of `thin-rust-testkit` in Node.js |
 | `make bench CRATE=<package>` | Run a single package's opt-in performance baseline |
 | `make check test` | Include the local prose checks |
-| `make build` | Build the release libraries once the workspace has members |
+| `make build` | Build the release libraries |
 | `make book` | Render this guide in `site/book` with mdBook 0.5.3 |
 
-With no members, the gates run the repository and tooling checks and
-report that no Rust targets exist. The first library activates formatting,
-dependency checks, Census, Clippy, Windows tests and WebAssembly execution.
 Each library lives under `crates/` and has its own version.
 
 The [Rust workflow](.github/workflows/rust.yml) first reads the changed paths
@@ -65,7 +66,7 @@ groups of paths.
 
 | Change | Jobs |
 | --- | --- |
-| Documents and provenance inventories alone | The policy, inventory and link checks, with no build |
+| Documents and provenance inventories alone, except the executable pipeline | The policy, inventory and link checks, with no build |
 | Any other file | The Linux checks and the minimum compiler |
 | A crate that the Arm job tests: each crate with a kernel module, `thin-rust-block` and `thin-rust-deflate` | The Arm tests and measurements as well |
 | A crate with code of its own for Windows | The Windows tests as well |

@@ -7,6 +7,11 @@ The processor instructions decide the speed: with them a long message takes 0.3 
 cycles for each byte, and without them about 29. See the [README](README.md) for the
 modes.
 
+## Resources
+
+Encrypt in place and return a detached tag. Reuse the key without heap
+storage. Keep GCM nonces unique under each key.
+
 ## Automatic
 
 - `new` takes the fastest backend of the processor, once for the key. No later call
@@ -209,6 +214,25 @@ The benchmark of the crate times every backend of the processor in nanoseconds:
 
 ```sh
 make bench CRATE=thin-rust-aes
+```
+
+### Short GCM-SIV seals across processes
+
+For a 256-byte message under a reusable key, 20 launches of one
+benchmark executable gave a median of 193.7 ns across process medians.
+The range was 163.8 to 204.1 ns. These samples establish neither a
+cause for the variation nor parity with an external implementation.
+Use the same executable for all launches.
+
+The build on the Ryzen AI Max+ 395 above uses the native CPU with
+AVX-512F disabled and the default features off. This selects 256-bit
+VAES and omits runtime feature detection. Each process compares the
+output with the portable path and takes 25 samples.
+
+```sh
+RUSTFLAGS='-C target-cpu=native -C target-feature=-avx512f' \
+  cargo bench --locked --no-default-features -p thin-rust-aes \
+  --bench thin-rust-aes-baseline -- 'gcm-siv seal 256/x86-vaes'
 ```
 
 ## Minimum memory

@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-hex"
 description = "Strict hexadecimal (base16) reading and rendering: caller-buffer paths that allocate nothing, typed refusals with offsets, a digit reader and a 32-byte digest value"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

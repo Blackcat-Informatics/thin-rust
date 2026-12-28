@@ -85,7 +85,7 @@ mod kernel;
 mod portable;
 
 pub use backend::Crc32Backend;
-pub use crc::Crc32;
+pub use crc::{Crc32, Crc32Combiner};
 
 /// The generator polynomial with its `x^32` term: bit `d` is the coefficient
 /// of `x^d`.

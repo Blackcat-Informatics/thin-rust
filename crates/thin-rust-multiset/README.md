@@ -14,7 +14,7 @@ and no unsafe code, needs `core` only, allocates nothing and builds for
 
 ```toml
 [dependencies]
-thin-rust-multiset = "0.1.1"
+thin-rust-multiset = "0.1.2"
 thin-rust-frame = "0.1"
 ```
 
@@ -78,6 +78,10 @@ Use a separate domain for each of the two. Under one domain, the sorted
 preimage of a single member can be equal to an accounting preimage.
 
 ## Checked updates and ordered output
+
+Use `accounting_preimage_len` or `sorted_preimage_len` to check capacity.
+Stop after the first sink refusal with `try_accounting_preimage_with` or
+`try_sorted_preimage_with`. Discard a partial preimage before retrying.
 
 `insert_slice` and `remove_slice` check the entire change in population
 before updating any part of the sum. The error reports the previous count

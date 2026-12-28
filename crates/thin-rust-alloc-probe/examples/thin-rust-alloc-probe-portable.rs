@@ -13,6 +13,15 @@ static GLOBAL: CountingAllocator = CountingAllocator;
 const BYTES: u32 = 4096;
 
 fn main() {
+    let Ok(((), detail)) = thin_rust_alloc_probe::try_measure_process(|| {
+        assert_eq!(
+            thin_rust_alloc_probe::try_measure_process(|| unreachable!()),
+            Err(thin_rust_alloc_probe::WindowBusy)
+        );
+    }) else {
+        unreachable!()
+    };
+    assert_eq!(detail.fresh_allocations, 0);
     let window = CurrentThreadWindow::open();
     let buffer = black_box(vec![0_u8; BYTES as usize]);
     let measured = window.close();

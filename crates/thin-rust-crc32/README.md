@@ -94,6 +94,20 @@ Use `Crc32::combine(left, right, right_len)` for consecutive parts in
 that order. Supply finalized checksums and the byte length of the right
 part as a `u64`. A checksum for an empty part is zero.
 
+When many parts have the same length, prepare a `Crc32Combiner` once.
+Each combiner keeps 512 bytes of tables inline and needs no allocation.
+Use the actual length for a shorter final part.
+
+```rust
+use thin_rust_crc32::{Crc32, Crc32Combiner};
+
+let join = Crc32Combiner::new(3);
+let checksum = b"123456789".as_chunks::<3>().0.iter().fold(0, |left, part| {
+    join.combine(left, Crc32::checksum(part))
+});
+assert_eq!(checksum, 0xcbf4_3926);
+```
+
 ## Unsafe code
 
 One private module, `src/kernel.rs`, contains the processor instructions and

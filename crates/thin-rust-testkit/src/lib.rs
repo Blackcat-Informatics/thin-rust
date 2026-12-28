@@ -12,6 +12,7 @@
 //! | the correct rounding of a numeric conversion | [`exact`] |
 //! | check where a scanner stops, over all Unicode scalars | [`scalars`] |
 //! | check a property over generated input and shrink a failure | [`prop`], [`prop_test!`] |
+//! | compare a streaming reader with a complete input | [`check_splits`] |
 //! | run a test target of plain functions, natively and in Node.js | [`harness`], [`harness_main!`] |
 //! | measure a routine and compare it with a saved run | [`mod@bench`], [`bench_group!`], [`bench_main!`] |
 //! | read the fields of a structured error without rendering it | [`error_capture`] |
@@ -208,3 +209,21 @@ macro_rules! assert_golden {
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeExamples;
+
+/// Compare every two-part division of a small fixture with a complete
+/// result. Use a `Result` to check refusals and absolute offsets as well.
+/// The callback starts a fresh stream for each pair, including empty parts.
+///
+/// # Panics
+/// Panics at the first difference with the byte offset of the split, or
+/// if `read` panics. Use the same fixture on native and WebAssembly hosts.
+pub fn check_splits<T: PartialEq + std::fmt::Debug>(
+    input: &[u8],
+    expected: &T,
+    mut read: impl FnMut(&[u8], &[u8]) -> T,
+) {
+    for at in 0..=input.len() {
+        let (first, second) = input.split_at(at);
+        assert_eq!(&read(first, second), expected, "split at byte {at}");
+    }
+}

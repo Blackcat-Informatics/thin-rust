@@ -54,6 +54,16 @@ fn main() -> Result<(), MultisetError> {
         });
     assert!(result.is_ok());
     assert_eq!(count, 8 + ROWS.len() + 4 * 32 + 16);
+    assert_eq!(
+        thin_rust_multiset::sorted_preimage_len(ROWS, usize::MAX),
+        None
+    );
+    let mut room = 8_usize;
+    let refused = left.try_accounting_preimage_with(ROWS, |part| {
+        room = room.checked_sub(part.len()).ok_or("full")?;
+        Ok(())
+    });
+    assert_eq!(refused, Err("full"));
     let mut right = store(&[1, 1, 2, 3])?;
     assert_eq!(left, right);
     assert_eq!(identity(&mut [3, 1, 2, 1]), identity(&mut [1, 1, 2, 3]));

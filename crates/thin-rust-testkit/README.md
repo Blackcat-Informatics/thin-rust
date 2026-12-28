@@ -14,7 +14,7 @@ thin-rust.
 
 ```toml
 [dev-dependencies]
-thin-rust-testkit = "0.1.1"
+thin-rust-testkit = "0.1.2"
 ```
 
 ## Example
@@ -48,6 +48,10 @@ returned failure is simplified, the report keeps that failure and its simplest
 input so far.
 
 ## Modules
+
+Use `check_splits` to compare the result of a complete input with every
+two-part split, including an empty first or second chunk. The portable
+example checks the digest of a segmented message.
 
 | Module | What it does | On WebAssembly |
 | --- | --- | --- |

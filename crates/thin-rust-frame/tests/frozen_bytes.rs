@@ -21,6 +21,7 @@ use thin_rust_frame::{
 fn little(field: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     frame_le_with(field, &mut |part| out.extend_from_slice(part));
+    assert_eq!(thin_rust_frame::frame_le_len(field.len()), Some(out.len()));
     let mut fallible = Vec::new();
     let taken = try_frame_le_with(field, |part| {
         fallible.extend_from_slice(part);

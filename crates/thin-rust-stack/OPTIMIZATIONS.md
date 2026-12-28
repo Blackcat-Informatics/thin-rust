@@ -7,6 +7,11 @@ The crate is a guard. What matters is that a check costs little at each level of
 recursion, and that a thread learns its floor once. See the [README](README.md) for the
 items.
 
+## Resources
+
+Guard recursion by depth and stack margin. Reserve 128 KiB on native hosts and
+64 KiB on WebAssembly. A depth limit also bounds calls on the engine stack.
+
 ## Automatic
 
 - A check is one load of a thread-local, one subtraction and one comparison: about 18

@@ -7,6 +7,11 @@ The cost of a hash is one round for each stripe of 32 bytes, and a fixed end
 that takes the last bytes and mixes the result. See the [README](README.md) for
 the items.
 
+## Resources
+
+Keep a common prefix in an 80-byte state and hash independent suffixes with
+`finish_with`. A whole slice needs no buffer.
+
 ## Automatic
 
 - Whole stripes are read where they lie, at once and in a stream. `Xxh64`

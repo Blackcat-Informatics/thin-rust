@@ -44,6 +44,33 @@ fn row(name: &str, bytes: u32, work: impl Fn() -> u64) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let input: Vec<u8> = (0..=u8::MAX).cycle().take(1 << 20).collect();
+    // Independent record names with a common path prefix.
+    let prefix = &input[..96];
+    let mut state = Xxh64::new();
+    state.update(prefix);
+    let records: [[u8; 104]; 16] = std::array::from_fn(|i| {
+        let mut key = [0; 104];
+        key[..96].copy_from_slice(prefix);
+        key[96..].copy_from_slice(&(i as u64).to_le_bytes());
+        key
+    });
+    let suffixes = records.each_ref().map(|key| &key[96..]);
+    let whole = |key: &[u8; 104]| hash(0, key);
+    let suffix = |last: &[u8]| state.finish_with(last);
+    assert_eq!(records.each_ref().map(whole), suffixes.map(suffix));
+    row("independent", 16 * 104, || {
+        black_box(&records)
+            .each_ref()
+            .map(whole)
+            .into_iter()
+            .fold(0, std::ops::BitXor::bitxor)
+    })?;
+    row("shared prefix", 16 * 8, || {
+        black_box(suffixes)
+            .map(suffix)
+            .into_iter()
+            .fold(0, std::ops::BitXor::bitxor)
+    })?;
     for bytes in LENGTHS {
         let input = &input[..bytes as usize];
         row("hash", bytes, || hash(0, black_box(input)))?;

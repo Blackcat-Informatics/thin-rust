@@ -33,6 +33,18 @@ fn main() {
     }
     assert_eq!(splitmix64_at(seed, 99), last);
 
+    // Independent workers can fill disjoint ranges in any order.
+    let mut partitioned = [0; 17];
+    for range in [9..17, 0..9] {
+        for index in range {
+            partitioned[index] = splitmix64_at(seed, index as u64);
+        }
+    }
+    let mut joined = [0; 17];
+    state = seed;
+    thin_rust_mix::fill_splitmix64(&mut state, &mut joined);
+    assert_eq!(partitioned, joined);
+
     let made = vector(seed);
     assert_eq!(made.map(f64::to_bits), vector(seed).map(f64::to_bits));
     assert_ne!(made.map(f64::to_bits), vector(seed + 1).map(f64::to_bits));

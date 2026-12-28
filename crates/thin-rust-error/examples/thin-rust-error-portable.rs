@@ -19,6 +19,17 @@ enum Refusal<'input> {
     },
 }
 
+impl core::fmt::Display for Refusal<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self::TooLong {
+            name,
+            length,
+            limit,
+        } = self;
+        write!(f, "{name} — {length} exceeds {limit}")
+    }
+}
+
 impl StructuredError for Refusal<'_> {
     thin_rust_error::error_visit! {
         TooLong { name, length, limit } => "example.too-long" {
@@ -115,7 +126,13 @@ fn main() {
     };
 
     let mut complete = Complete::default();
-    error.visit(&mut complete);
+    let mut storage = [0; 8];
+    let Ok(report) = thin_rust_error::render_into(&error, &mut storage) else {
+        unreachable!()
+    };
+    assert_eq!(report.message, "label ");
+    assert!(report.truncated);
+    report.error.visit(&mut complete);
     assert_eq!(complete.code, "example.too-long");
     assert!(
         complete

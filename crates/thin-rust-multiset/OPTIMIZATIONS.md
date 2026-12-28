@@ -7,6 +7,11 @@ One change of a `Multiset256` is four additions of 64-bit words and one of the
 count. An identity reads every member. See the [README](README.md) for the
 items.
 
+## Resources
+
+Keep the sum and population in 48 bytes. Check the preimage length before
+emitting it. A fallible sink can stop after any accepted prefix.
+
 ## Automatic
 
 - The work of one change is the same for every value and for a set of any size.

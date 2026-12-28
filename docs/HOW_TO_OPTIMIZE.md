@@ -26,36 +26,40 @@ in WebAssembly before attributing a gain to a specialized kernel.
 
 ## Crate guides
 
-Each crate under `crates/` keeps an `OPTIMIZATIONS.md` with five sections:
-**Automatic**, **Opt-in**, **Maximum throughput**, **Minimum memory** and
+Each crate under `crates/` keeps an `OPTIMIZATIONS.md` with six sections.
+Write a short **Resources** paragraph for the [crate index](capabilities.md),
+then cover **Automatic**, **Opt-in**, **Maximum throughput**, **Minimum memory** and
 **Trade-offs**. Link each guide once in this table. `make policy` checks
-the guides and the table together.
+the guides and the table together. Rebuild the index offline with
+`python3 -B tools/capabilities.py`. After publication add `--refresh` to
+read the registry and check each archive against its SHA-256 digest.
+Review both the index and the snapshot before committing them.
 
 | Package | First choice |
 | --- | --- |
-| [`thin-rust-alloc-probe`](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) | Open a thread window in tests. Use `measure_process` for parallel work and `close_detailed` to separate resizes. |
+| [`thin-rust-alloc-probe`](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) | Open a thread window in tests. Use `try_measure_process` for parallel work with separate resize counts. |
 | [`thin-rust-allocation`](../crates/thin-rust-allocation/OPTIMIZATIONS.md) | Reserve the known size once with `Memory::reserve` or `Memory::collect`. Build an ordered table from increasing keys with `OrderedTable::from_sorted`. |
-| [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. Skip the work of computing omitted lists and records. |
+| [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. Keep the structured value beside a bounded message with `render_into`. |
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Use `parse_spec` once or keep a prepared workspace for repeated borrowed parses. |
 | [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader` and size the next write with `Writer::prepare`. |
-| [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
+| [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `HexDecoder` for arbitrary chunks, `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
 | [`thin-rust-blake3`](../crates/thin-rust-blake3/OPTIMIZATIONS.md) | Use `hash` for a whole message. Read extended output directly in large pieces or call `buffered()` for short reads. |
-| [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Give `absorb` the largest parts that you have. Finish a partial block at a runtime width. |
+| [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Use `absorb_parts` to count and consume borrowed fragments. Finish a partial block at a runtime width. |
 | [`thin-rust-md5`](../crates/thin-rust-md5/OPTIMIZATIONS.md) | Use `digest` for a whole message and `digest_parts` for borrowed fragments of a legacy record. |
 | [`thin-rust-sha1`](../crates/thin-rust-sha1/OPTIMIZATIONS.md) | Use `digest` for one legacy record or `digest_many_into` to select the path once for several. |
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash whole messages with `digest_many` or reuse `Sha256Batch` for short multipart input. |
 | [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Use `digest` for a whole message. Reuse storage with `finalize_reset` or `finalize_into_reset`. Keep a SHAKE reader for successive requests. |
-| [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. Combine finalized checksums with a 64-bit suffix length. |
+| [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. Use `Crc32Combiner` for repeated joins of equal-length suffixes. |
 | [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Reuse a `Deflater` with `gzip::append_member` or call `restart` after a raw stream. Borrow the decoder window with `GzipDecoder::try_feed_member_with`. |
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Use `hash` for a whole slice and `hash_parts` for borrowed fragments. Use `finish_with` for a reusable prefix. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. Fold borrowed parts or independent suffixes. |
 | [`thin-rust-mix`](../crates/thin-rust-mix/OPTIMIZATIONS.md) | Draw with `splitmix64_next`, index the same stream with `splitmix64_at` or fill a slice with `fill_splitmix64`. |
 | [`thin-rust-fixed-hash`](../crates/thin-rust-fixed-hash/OPTIMIZATIONS.md) | Give `FixedState` to a map or call `hash_one`, and hash a slice that is the whole key with `hash_terminal`. |
-| [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Feed a digest with `frame_le_with`, submit both pieces with `frame_le_parts`, or check capacity with `frame_le_into`. |
-| [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Use `insert_slice` or `remove_slice` for atomic population changes. Check a stream with `try_sorted_preimage_with`. |
+| [`thin-rust-frame`](../crates/thin-rust-frame/OPTIMIZATIONS.md) | Size and feed a digest with `frame_le_len` and `frame_le_with`, submit both pieces with `frame_le_parts`, or check capacity with `frame_le_into`. |
+| [`thin-rust-multiset`](../crates/thin-rust-multiset/OPTIMIZATIONS.md) | Use `insert_slice` or `remove_slice` for atomic population changes. Size the preimage before calling `try_sorted_preimage_with` or `try_accounting_preimage_with`. |
 | [`thin-rust-ed25519`](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) | Use `sign_parts` and `verify_strict_parts` for separate buffers. Use `VerifyingKey::prepare` to reuse setup under one key. |
 | [`thin-rust-aes`](../crates/thin-rust-aes/OPTIMIZATIONS.md) | Make a key once with `new` and use it for many messages. Take `Aes256Gcm` for short messages where no nonce repeats. |
 | [`thin-rust-hmac`](../crates/thin-rust-hmac/OPTIMIZATIONS.md) | Keep one `Hmac` for all messages under a key and end each with `finalize_reset`. Ask `pbkdf2` for no more than 32 bytes. |
-| [`thin-rust-regex`](../crates/thin-rust-regex/OPTIMIZATIONS.md) | Compile a pattern once and share it. Ask for `is_match` or `find` where groups do not matter, and reuse `CaptureLocations` where they do. |
+| [`thin-rust-regex`](../crates/thin-rust-regex/OPTIMIZATIONS.md) | Compile a pattern once and share it. Ask for `is_match` or `find` where groups do not matter, and reuse `CaptureLocations` where they do. Share `MatchLimits` across bounded searches and replacements. |
 | [`thin-rust-stack`](../crates/thin-rust-stack/OPTIMIZATIONS.md) | Call `check_margin` once for each level of a recursion. Run one `on_stack` around a whole pass that needs more stack than the thread has. |
-| [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Read sequentially with `VerifiedVectors`. Index with `into_compact` for shared field storage or `into_indexed` for a vector per row. Reuse output with `render_into`, `write_hex` and `write_hex_dump`. |
+| [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Try every two-part split with `check_splits`. Read sequentially with `VerifiedVectors`. Index with `into_compact` for shared field storage or `into_indexed` for a vector per row. Reuse output with `render_into`, `write_hex` and `write_hex_dump`. |

@@ -86,6 +86,21 @@ fn main() -> io::Result<()> {
         family!("sha256", Sha256, Sha256Backend);
         family!("sha512", Sha512, Sha512Backend);
     }
+    let lengths = [
+        0_u32, 7, 32, 55, 56, 63, 64, 65, 96, 119, 120, 128, 255, 256, 503, 512,
+    ];
+    let inputs = lengths.map(|n| &message[..n as usize]);
+    let bytes = lengths.iter().sum();
+    let mut out = [[0; 32]; 16];
+    assert_eq!(Sha256::digest_many(&inputs, &mut out), Ok(inputs.len()));
+    assert_eq!(out, inputs.map(Sha256::digest));
+    report("mixed single", bytes, || {
+        black_box(black_box(inputs).map(Sha256::digest));
+    })?;
+    report("mixed digest_many", bytes, || {
+        let count = Sha256::digest_many(black_box(&inputs), black_box(&mut out));
+        assert_eq!(count, Ok(inputs.len()));
+    })?;
     // One, two and eight blocks with the padding.
     for len in [55, 119, 503] {
         let input = &message[..len as usize];

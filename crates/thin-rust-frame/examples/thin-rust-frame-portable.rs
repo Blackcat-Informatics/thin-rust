@@ -60,6 +60,7 @@ fn toy_digest(name: &str, number: u32) -> Option<u64> {
 }
 
 fn main() {
+    assert_eq!(thin_rust_frame::frame_le_len(usize::MAX), None);
     let mut record = Record {
         bytes: [0; 32],
         len: 0,

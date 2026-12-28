@@ -15,6 +15,7 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
+import capabilities
 from provenance import (
     CODE,
     DOCS,
@@ -522,7 +523,7 @@ def check_license(path, name, stated):
         )
 
 
-SECTIONS = ("Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
+SECTIONS = ("Resources", "Automatic", "Opt-in", "Maximum throughput", "Minimum memory", "Trade-offs")
 OPTIMIZE = "docs/HOW_TO_OPTIMIZE.md"
 USES = "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md"
 
@@ -652,6 +653,7 @@ def main():
             f"{path}: license text differs from the reviewed copy",
         )
     packages = workspace()
+    capabilities.check(packages, KERNELS)
     files = git_files("ls-files", "--cached", "--others", "--exclude-standard")
     for pkg in packages.values():
         root = Path(pkg["manifest_path"]).parent

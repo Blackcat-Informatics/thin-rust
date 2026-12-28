@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-.PHONY: build check precommit documents policy workspace portable test tooling census census-shrink clippy wasm book-source book bench
+.PHONY: build examples check precommit documents policy workspace portable test tooling census census-shrink clippy wasm book-source book bench
 
 build:
 	cargo build --release --locked --workspace
@@ -49,7 +49,10 @@ census-shrink:
 clippy:
 	cargo clippy --locked --workspace --all-targets -- -D warnings
 
-wasm:
+examples:
+	RUSTFLAGS='-D warnings' python3 -B tools/compose.py
+
+wasm: examples
 	RUSTFLAGS='-D warnings' cargo check --locked --workspace --lib --release --target wasm32-unknown-unknown
 	RUSTFLAGS='-D warnings' python3 -B tools/portable.py
 	RUSTFLAGS='-D warnings' python3 -B tools/testkit.py

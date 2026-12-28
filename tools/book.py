@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 
 CHAPTERS = {
     "README.md": "thin-rust",
+    "docs/capabilities.md": "Crate index",
+    "docs/composition.md": "A bounded record pipeline",
     "GOALS.md": "Goals",
     "PLAN.md": "Implementation plan",
     "docs/contracts/error.md": "Borrowed error inspection",

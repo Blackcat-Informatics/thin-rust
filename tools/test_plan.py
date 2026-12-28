@@ -42,6 +42,7 @@ class Groups(unittest.TestCase):
 
     def test_a_file_that_a_build_may_read_is_no_document(self):
         for path in (
+            "docs/composition.md",
             "crates/thin-rust-mix/README.md",
             "crates/thin-rust-mix/tests/case.md",
             "LICENSE-MIT",

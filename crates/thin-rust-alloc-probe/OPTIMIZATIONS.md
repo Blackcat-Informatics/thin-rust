@@ -7,6 +7,12 @@ This crate measures the allocation behavior of other code. It does not
 speed up or shrink anything itself. See the [README](README.md). Use it to
 prove a throughput or memory change.
 
+## Resources
+
+Count allocations and resizes across joined workers with
+`try_measure_process`. A busy ledger refuses the closure. Format the totals
+outside the window.
+
 ## Automatic
 
 An idle thread checks its window flag and skips the counter updates.

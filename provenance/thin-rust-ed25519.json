@@ -6,7 +6,7 @@
   "review": "The public contract was fixed before the implementation: the verification rule with the order of its refusals, the public items, no allocation, no unsafe code and no environment variable. The reference code in section 6 and the appendix of RFC 8032 was not used. The constants d, the square root of -1, the base point, the points of small order, the reciprocal of the group order and both tables of multiples are computed at compile time from their definitions, so no data table is copied. Unit tests compare the field, the scalars, the points and the multiples with plain arithmetic on 256-bit numbers that shares no code with the crate, and compare the constants with the decimal values that RFC 8032 prints. The expected values of tests/published_vectors.rs are the facts published in the two standards. The encodings of the points of order 8 in tests/refusals.rs are mathematical facts: the crate derives them at compile time from the equation of the curve, and a unit test checks the order of each point. Version 0.1.2 gives the same bytes as 0.1.1 on random keys and messages.",
   "files": {
     "Cargo.toml.orig": "4acf8f2251fc1fece7ba5aa5e527c31f0918494584d56e05111fd65d853f6b06",
-    "OPTIMIZATIONS.md": "9b4ed4dc2aa6542efeac930ba3da87807217ee8dea5c08883bd1a046faa91044",
+    "OPTIMIZATIONS.md": "43c081c4d8ef6051da5f5676f96c0a687c533a28e8fc9c50b5939e45e8982e0a",
     "README.md": "80016d42f9d7635956750189051e46ad2f51db50abd8358ef397b1e4586ef50b",
     "benches/thin-rust-ed25519-baseline.rs": "00fa6f1a8998a39957ee04834b384ba4ba2b99ade03334392a7db006baaa8e89",
     "examples/thin-rust-ed25519-portable.rs": "814194633548fc5c341fb1b62451f7949a8f58a2b76f619411c4a75f50c99e73",

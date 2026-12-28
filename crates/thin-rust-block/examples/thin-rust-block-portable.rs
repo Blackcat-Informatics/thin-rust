@@ -21,10 +21,8 @@ fn padded(message: &[u8], size: usize) -> (usize, [u8; 64]) {
         }
     };
     let mut buffer = BlockBuffer::<64>::new();
-    for part in message.chunks(size) {
-        buffer.absorb(part, &mut take);
-    }
-    let bits = 8 * message.len() as u64;
+    let bytes = buffer.absorb_parts(message.chunks(size), &mut take);
+    let bits = 8 * bytes;
     buffer.finish(&bits.to_be_bytes(), &mut take);
     (count, last)
 }

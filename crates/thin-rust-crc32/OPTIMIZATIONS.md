@@ -6,6 +6,12 @@
 The cost of a checksum is one pass over the bytes. See the
 [README](README.md) for the items.
 
+## Resources
+
+Update one register across fragments without allocation. Combine independent
+checksums with the exact suffix length. Reuse a 512-byte
+`Crc32Combiner` for equal-length parts.
+
 ## Automatic
 
 - Below 16 bytes on x86-64, `checksum` goes straight to the tables
@@ -23,6 +29,18 @@ The cost of a checksum is one pass over the bytes. See the
   its stored answer. A `Crc32` keeps the path that it chose when it was made.
 
 ## Opt-in
+
+Use `Crc32Combiner::new` when joining many finalized checksums of
+equal-length parts. Keep the 512-byte table between joins. Use
+`Crc32::combine` for a shorter tail.
+
+On a Ryzen AI Max+ 395 with the release benchmark on x86-64 Linux,
+32 joins of 256-byte parts took a median 909 ns (741 to 1,371) with
+`Crc32::combine` and 535 ns (510 to 646) with a prepared table.
+Preparation took 73 ns (71 to 82). Streaming the same 8,192 bytes in
+17-byte fragments took 8,546 ns (8,068 to 10,402). The joins exclude
+the cost of computing each part's checksum. Each row covers 25 batches
+with Rust 1.103.0-nightly (`47a8f579a`) on a shared host.
 
 Use `Crc32::combine` when each part already has a checksum. It reads
 neither part. It uses one polynomial product per set bit of the suffix

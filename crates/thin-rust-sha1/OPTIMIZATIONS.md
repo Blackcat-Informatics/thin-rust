@@ -6,6 +6,11 @@
 The cost of a digest is one compression for each block of 64 bytes of the
 padded message. See the [README](README.md) for the items.
 
+## Resources
+
+Check legacy digests with `digest_many_into`. Supply the destination for the
+batch. The hashers keep partial blocks inline.
+
 ## Automatic
 
 - The SHA extensions of x86-64 or the SHA1 instructions of 64-bit Arm run

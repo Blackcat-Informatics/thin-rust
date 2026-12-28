@@ -7,6 +7,11 @@ The cost of a call is one pass over the bytes to render them, and two
 passes over the digits to read them. See the [README](README.md) for the
 items.
 
+## Resources
+
+Decode fragments into caller storage with `HexDecoder`. A refused chunk leaves
+state and output intact. Finish to detect a trailing digit.
+
 ## Automatic
 
 - An input of up to 32 bytes, the length of a SHA-256 digest, renders in a

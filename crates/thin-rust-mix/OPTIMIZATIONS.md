@@ -6,6 +6,11 @@
 Each draw uses a few arithmetic instructions on one word. See the
 [README](README.md) for the items.
 
+## Resources
+
+Partition one reproducible stream by draw number. Fill caller slices from an
+eight-byte state without allocation.
+
 ## Automatic
 
 - The state of `splitmix64_next` is a counter, so one draw need not wait for the
