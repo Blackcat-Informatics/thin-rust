@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- `thin-rust-allocation` 0.1.0 — Charge vectors, strings, boxes, heaps, an ordered
+  table, shared owners and shared buffers to an account before each allocation, and
+  refuse them with a typed error at the limit of the caller. One kernel module makes
+  boxes and shared owners in one allocation, beside a safe base path.
 - `thin-rust-stack` 0.1.0 — Measure the stack that a thread has left, refuse a deep
   recursion before it overflows, run a closure on a stack of a stated size, and bound
   a recursion by a count of levels.

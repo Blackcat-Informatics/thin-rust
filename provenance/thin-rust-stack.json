@@ -15,7 +15,7 @@
     "tests/allocations.rs": "6ea5cacffe5c9ce69c82f8b178e3eefb9cda3503184cc90d919099ff0bfe6ec6",
     "tests/on_stack.rs": "44bec9defc0103159d24f74019b78b0b6f364d4fc4bb0695822798c978e0470b",
     "tests/recursion.rs": "2575c50ac28f686c13509e146dbea45bfcd86792b382f45fd5a8a85c156f6c1d",
-    "tests/static_tls.rs": "0552f183bd61bb6adecdbd897f2d7d30df9ed390a9ce7d3dea4eb75dc8a80b06"
+    "tests/static_tls.rs": "17fc35d385dbd624cd77f429a626922251ad25a7b849b3495271dcb9105af066"
   },
   "generated": {},
   "dependencies": {

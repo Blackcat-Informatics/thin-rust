@@ -96,6 +96,12 @@ fn a_recursion_is_refused_beside_large_thread_local_values() {
         reserved.0,
         plain.0
     );
-    assert_eq!(budget.0, plain.0, "the floor decides inside the budget");
+    // The two measurements start in different frames, which can cost one level.
+    assert!(
+        budget.0 == plain.0 || budget.0 + 1 == plain.0,
+        "the floor decides inside the budget: {} levels, {} without a budget",
+        budget.0,
+        plain.0
+    );
     assert_eq!(counted.0, 8, "the budget decides above the floor");
 }

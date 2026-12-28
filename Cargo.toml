@@ -17,6 +17,7 @@ thin-rust-alloc-probe = { path = "crates/thin-rust-alloc-probe", version = "0.1.
 thin-rust-block = { path = "crates/thin-rust-block", version = "0.1.0" }
 thin-rust-crc32 = { path = "crates/thin-rust-crc32", version = "0.1.0", default-features = false }
 thin-rust-error = { path = "crates/thin-rust-error", version = "0.1.0", default-features = false }
+thin-rust-fixed-hash = { path = "crates/thin-rust-fixed-hash", version = "0.1.0", default-features = false }
 thin-rust-fnv = { path = "crates/thin-rust-fnv", version = "0.1.0" }
 thin-rust-frame = { path = "crates/thin-rust-frame", version = "0.1.0", default-features = false }
 thin-rust-hex = { path = "crates/thin-rust-hex", version = "0.1.0", default-features = false }
@@ -29,6 +30,7 @@ unsafe_code = "deny"
 unreachable_pub = "deny"
 unused = { level = "deny", priority = -1 }
 dead_code = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(thin_rust_allocation_base)"] }
 missing_docs = "warn"
 missing_debug_implementations = "warn"
 unused_crate_dependencies = "warn"

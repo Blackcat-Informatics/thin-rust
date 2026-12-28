@@ -56,6 +56,7 @@ wasm:
 
 test:
 	RUSTFLAGS='-D warnings' cargo test --locked --workspace --release
+	RUSTFLAGS='-D warnings --cfg thin_rust_allocation_base' cargo test --locked --release -p thin-rust-allocation
 else
 census clippy wasm test: policy
 	@echo "$@ — no Rust packages declared. Repository checks only."
