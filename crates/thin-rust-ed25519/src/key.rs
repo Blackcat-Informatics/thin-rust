@@ -12,6 +12,7 @@ use thin_rust_block::{SecretArray, SecretBytes};
 use thin_rust_hex::Lower;
 use thin_rust_sha2::Sha512;
 
+use crate::cover::covered;
 use crate::field::{bytes, words};
 use crate::point::{Extended, has_small_order};
 use crate::signature::sized;
@@ -350,8 +351,17 @@ pub struct SigningKey {
 impl SigningKey {
     /// Expands the 32 secret bytes of RFC 8032, section 5.1.5. Any 32 bytes are
     /// a key. Take them from a source of secret random bytes.
+    ///
+    /// The key is written once, to the place where the caller receives it.
+    /// Moving it can leave a copy behind that nothing overwrites, so make it
+    /// where it stays and pass it by reference.
     #[must_use]
     pub fn from_bytes(seed: &[u8; SECRET_KEY_LENGTH]) -> Self {
+        covered(|| Self::expand(seed))
+    }
+
+    #[inline(never)]
+    fn expand(seed: &[u8; SECRET_KEY_LENGTH]) -> Self {
         let digest = SecretArray::from_array(Sha512::digest(seed));
         let mut prefix = SecretBytes::new();
         prefix.copy_from_slice(&digest[32..]);
@@ -409,6 +419,11 @@ impl SigningKey {
     /// part boundaries, so supply framing if the boundaries carry meaning.
     #[must_use]
     pub fn sign_parts(&self, parts: &[&[u8]]) -> Signature {
+        covered(|| self.sign_inner(parts))
+    }
+
+    #[inline(never)]
+    fn sign_inner(&self, parts: &[&[u8]]) -> Signature {
         let mut hasher = Sha512::new();
         hasher.update(&*self.prefix);
         update_parts(&mut hasher, parts);

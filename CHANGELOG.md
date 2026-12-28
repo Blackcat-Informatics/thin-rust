@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- Overwrite the working stack after each operation on a secret in
+  `thin-rust-ed25519` 0.1.2.
 - `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in
   parts, and derive a key from a password with PBKDF2-HMAC-SHA-256. The crate is
   written from FIPS 198-1 and RFC 8018. Each call overwrites its working state and
