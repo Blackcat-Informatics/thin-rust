@@ -1,12 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Authenticated encryption with AES-256 in GCM and GCM-SIV.
+//! AES-256 in GCM, GCM-SIV and unpadded CBC.
 //!
 //! [`Aes256Gcm`] follows NIST SP 800-38D and [`Aes256GcmSiv`] follows RFC 8452, both
 //! with a key of 256 bits, a nonce of 96 bits and a tag of 128 bits. Each encrypts a
-//! buffer in place and returns the tag. An opening checks the tag, and a failed one
-//! clears the buffer.
+//! buffer in place with a detached tag or with the tag in the final 16 bytes.
+//! A failed authenticated opening clears the buffer.
+//!
+//! [`Aes256Cbc`] follows NIST SP 800-38A. Use it only for a protocol that requires
+//! CBC and provides its own authentication. Supply a fresh unpredictable IV of
+//! 16 bytes per message. CBC rejects partial blocks without changing the buffer.
+//! A successful decryption gives no assurance of authenticity.
 //!
 //! ```
 //! use thin_rust_aes::{Aes256Gcm, Error};
@@ -60,7 +65,7 @@
 //! - the copy that stays behind when the caller moves a cipher, and the caller's own copy
 //!   of the key. Keep a cipher in the place where `new` puts it, and clear the key.
 //!
-//! An opening decrypts while it checks. The buffer holds text that nobody has
+//! In GCM and GCM-SIV an opening decrypts while it checks. The buffer holds text that nobody has
 //! authenticated until the call returns, and zeros after a failure.
 //!
 //! # Backends
@@ -86,6 +91,7 @@ extern crate std;
 mod aead;
 mod backend;
 mod bitslice;
+mod cbc;
 mod error;
 mod field;
 #[cfg_attr(
@@ -104,6 +110,7 @@ mod portable;
 
 pub use aead::{Aes256Gcm, Aes256GcmSiv};
 pub use backend::Backend;
+pub use cbc::{Aes256Cbc, BLOCK_LEN, IV_LEN, InvalidBlockLength};
 pub use error::{BackendUnavailable, Error};
 
 /// The number of bytes of a key.

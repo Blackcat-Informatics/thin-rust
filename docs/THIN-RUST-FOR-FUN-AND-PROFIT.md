@@ -827,9 +827,10 @@ preimage to sign, `thin-rust-sha2`, which makes a key from a shared secret, and
 
 ### `thin-rust-aes`
 
-**What it is.** Authenticated encryption with AES-256 in GCM by NIST SP 800-38D and
-in GCM-SIV by RFC 8452. It encrypts a buffer in place and returns the tag. An
-opening with a tag that does not match clears the buffer.
+**What it is.** AES-256 in GCM and GCM-SIV with either a detached tag or a tag
+in the last 16 bytes of the buffer. A failed opening clears the buffer.
+For protocols that require unpadded CBC, `Aes256Cbc` transforms whole blocks in
+place. The protocol supplies authentication and a fresh unpredictable IV.
 
 **Why use it.** Every target has a portable form without tables, so its time shows
 nothing of the key or the text. x86-64 and 64-bit Arm take the instructions of the
@@ -838,8 +839,8 @@ takes the ones that the build target states, and the portable form where it stat
 none. It needs only `core` and two crates of this family, allocates nothing and
 clears its keys. It makes no nonce and no key, so the host keeps the choice of both.
 
-**Where it came from.** Written for this project from FIPS 197, NIST SP 800-38D and
-RFC 8452.
+**Where it came from.** Written for this project from FIPS 197, NIST SP 800-38A,
+NIST SP 800-38D and RFC 8452.
 
 **Alternative uses.** The first two were compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
@@ -855,6 +856,8 @@ example. The others were not compiled or run for this guide.
   shows the difference of two texts and lets tags be forged.
 - Seal from several writers under one key that share no counter: `Aes256GcmSiv` shows
   only the equality of two messages if two of them draw the same nonce.
+- Exchange unpadded blocks under CTAP 2.1 PIN/UV protocol two. Reserve 16 bytes
+  for the IV and call `Aes256Cbc::encrypt_in_place` on the rest.
 - Authenticate without encrypting: seal an empty buffer with the message as
   associated data. The nonce rules stay the same.
 - Seal in a program without an allocator: every method works on the caller's buffer.

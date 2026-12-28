@@ -33,9 +33,13 @@ const fn check(aad: usize, a_max: usize, text: usize, p_max: usize) -> Result<()
 }
 
 /// Whether two tags are equal, in time that does not depend on where they differ.
-fn tags_match(expected: &[u8; TAG_LEN], received: &[u8; TAG_LEN]) -> bool {
+fn authenticate(expected: &[u8; TAG_LEN], received: &[u8; TAG_LEN]) -> Result<(), Error> {
     // One number holds every difference, and a comparison with zero shows no place.
-    black_box(u128::from_ne_bytes(*expected) ^ u128::from_ne_bytes(*received)) == 0
+    if black_box(u128::from_ne_bytes(*expected) ^ u128::from_ne_bytes(*received)) == 0 {
+        Ok(())
+    } else {
+        Err(Error::Authentication)
+    }
 }
 
 /// Clears the buffer of an opening that failed.
@@ -78,6 +82,52 @@ macro_rules! aead {
                 $keys::of(key, backend, Self)
             }
 
+            /// Encrypts the prefix of `buffer` and writes its tag in the last
+            /// [`TAG_LEN`] bytes. Reserve these bytes before calling.
+            ///
+            /// # Errors
+            ///
+            /// Returns [`Error::Length`] without writing if the tag space is
+            /// missing or a message limit is exceeded.
+            pub fn encrypt_in_place(
+                &self,
+                nonce: &[u8; NONCE_LEN],
+                aad: &[u8],
+                buffer: &mut [u8],
+            ) -> Result<(), Error> {
+                let (text, tag) = buffer
+                    .split_last_chunk_mut::<TAG_LEN>()
+                    .ok_or(Error::Length)?;
+                *tag = self.encrypt_in_place_detached(nonce, aad, text)?;
+                Ok(())
+            }
+
+            /// Opens ciphertext followed by its tag. Returns the plaintext
+            /// prefix and leaves the tag in the suffix.
+            ///
+            /// # Errors
+            ///
+            /// Returns [`Error::Length`] for a missing tag or excessive length,
+            /// or [`Error::Authentication`] for a mismatch. Both failures clear
+            /// the entire buffer, including the tag.
+            pub fn decrypt_in_place<'a>(
+                &self,
+                nonce: &[u8; NONCE_LEN],
+                aad: &[u8],
+                buffer: &'a mut [u8],
+            ) -> Result<&'a mut [u8], Error> {
+                if buffer.len() < TAG_LEN {
+                    buffer.fill(0);
+                    return Err(Error::Length);
+                }
+                let (text, tag) = buffer
+                    .split_last_chunk_mut::<TAG_LEN>()
+                    .ok_or(Error::Length)?;
+                self.decrypt_in_place_detached(nonce, aad, text, tag)
+                    .inspect_err(|_| tag.fill(0))?;
+                Ok(text)
+            }
+
             /// Encrypts the buffer in place and gives the tag of the ciphertext and
             /// the associated data.
             ///
@@ -113,13 +163,8 @@ macro_rules! aead {
                 tag: &[u8; TAG_LEN],
             ) -> Result<(), Error> {
                 let checked = check(aad.len(), Self::A_MAX, buffer.len(), Self::P_MAX);
-                let opened = checked.and_then(|()| {
-                    if tags_match(&self.0.run(nonce, aad, buffer, Some(tag)), tag) {
-                        Ok(())
-                    } else {
-                        Err(Error::Authentication)
-                    }
-                });
+                let opened = checked
+                    .and_then(|()| authenticate(&self.0.run(nonce, aad, buffer, Some(tag)), tag));
                 cleared_on_failure(buffer, opened)
             }
         }
@@ -161,6 +206,48 @@ pub struct Aes256Gcm(Gcm);
 
 // Section 5.2.1.1: at most 2³⁹ − 256 bits of text and 2⁶⁴ − 1 bits of data.
 aead!(Aes256Gcm, Gcm, (1 << 36) - 32, (1 << 61) - 1);
+
+impl Aes256Gcm {
+    /// Encrypts a single message in place and returns its detached tag.
+    /// Supply a fresh key for each message. For repeated use of a key
+    /// with distinct nonces, prefer [`Self::new`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Length`] without writing if the message exceeds
+    /// [`Self::P_MAX`] or the associated data exceed [`Self::A_MAX`].
+    pub fn encrypt_once_detached(
+        key: &[u8; KEY_LEN],
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        buffer: &mut [u8],
+    ) -> Result<[u8; TAG_LEN], Error> {
+        check(aad.len(), Self::A_MAX, buffer.len(), Self::P_MAX)?;
+        Ok(crate::kernel::gcm_once(key, nonce, aad, buffer, None))
+    }
+
+    /// Opens a single message in place with a detached tag.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Length`] if the message exceeds [`Self::P_MAX`] or
+    /// the associated data exceed [`Self::A_MAX`], and [`Error::Authentication`]
+    /// on a tag mismatch. Both failures clear the entire buffer.
+    pub fn decrypt_once_detached(
+        key: &[u8; KEY_LEN],
+        nonce: &[u8; NONCE_LEN],
+        aad: &[u8],
+        buffer: &mut [u8],
+        tag: &[u8; TAG_LEN],
+    ) -> Result<(), Error> {
+        let checked = check(aad.len(), Self::A_MAX, buffer.len(), Self::P_MAX);
+        let opened = checked.and_then(|()| {
+            let expected = crate::kernel::gcm_once(key, nonce, aad, buffer, Some(tag));
+            authenticate(&expected, tag)
+        });
+        cleared_on_failure(buffer, opened)
+    }
+}
 
 /// AES-256 in GCM-SIV, RFC 8452, with a nonce of 96 bits and a tag of 128 bits.
 ///

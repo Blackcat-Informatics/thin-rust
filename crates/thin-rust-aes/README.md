@@ -3,10 +3,9 @@
 
 # thin-rust-aes
 
-Authenticated encryption with AES-256 in GCM (NIST SP 800-38D) and GCM-SIV (RFC 8452),
-with a nonce of 96 bits and a tag of 128 bits. A message is encrypted in the caller's
-buffer, and the tag is returned beside it. A message that anyone has changed is refused,
-and its buffer is cleared.
+AES-256 in GCM, GCM-SIV and unpadded CBC, in caller storage. GCM and GCM-SIV
+authenticate a message with a nonce of 96 bits and a tag of 128 bits. Both clear
+the buffer on a failed opening. CBC provides confidentiality only.
 
 It depends on `thin-rust-block`, whose arrays clear themselves, and `thin-rust-error`.
 The default feature `std` finds the instructions of the processor at run time. Without
@@ -16,7 +15,7 @@ floating point, such as `x86_64-unknown-none`.
 
 ```toml
 [dependencies]
-thin-rust-aes = "0.1"
+thin-rust-aes = "0.1.1"
 ```
 
 ## Use
@@ -41,7 +40,48 @@ assert_eq!((refused, text), (Err(Error::Authentication), [0; 12]));
 The associated data, `order 17` here, are checked and not encrypted. `Aes256GcmSiv` has
 the same methods.
 
-## Which mode
+### Keep the tag beside the ciphertext
+
+For GCM and GCM-SIV, reserve the last 16 bytes of the buffer for the tag.
+`encrypt_in_place` encrypts the prefix and writes the tag there. Give the
+same layout to `decrypt_in_place`. It returns a mutable slice of the verified
+plaintext and leaves the tag after it. With a 16-byte buffer the message is empty.
+
+For one GCM message per key, `Aes256Gcm::encrypt_once_detached` and
+`Aes256Gcm::decrypt_once_detached` take the key before the nonce. Use the
+reusable cipher for many messages with distinct nonces.
+
+### Exchange whole blocks with CBC
+
+Use `Aes256Cbc` when a protocol requires CBC. An incorrect key, IV or
+ciphertext can yield a successful decryption with incorrect bytes. Follow the
+protocol's authentication rules. Prefer GCM or GCM-SIV for new formats.
+
+[CTAP 2.1, section 6.5.7](https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-20210615.html#pinProto2)
+uses a fresh unpredictable 16-byte IV followed by unpadded ciphertext.
+The caller supplies the IV, the AES key and complete blocks. The following
+function writes just that encrypted field. The protocol handles authentication.
+
+```rust
+use thin_rust_aes::{Aes256Cbc, InvalidBlockLength, IV_LEN};
+
+fn encrypt_field(
+    key: &Aes256Cbc,
+    fresh_iv: &[u8; IV_LEN],
+    field: &mut [u8; 48],
+) -> Result<(), InvalidBlockLength> {
+    let (prefix, text) = field.split_at_mut(IV_LEN);
+    prefix.copy_from_slice(fresh_iv);
+    key.encrypt_in_place(fresh_iv, text)
+}
+```
+
+Both directions accept zero or more whole blocks. The IV is separate from
+the input slice. Neither direction adds or strips padding. To continue the
+same message in another call, pass the last ciphertext block as the next
+IV. Save that block before decrypting in place.
+
+## Which authenticated mode
 
 | | `Aes256Gcm` | `Aes256GcmSiv` |
 | --- | --- | --- |
@@ -66,12 +106,15 @@ GCM-SIV.
 | `Error::Length` from sealing | The text or the data are longer than the mode allows | Unchanged |
 | `Error::Length` from opening | The same | All zeros |
 | `Error::Authentication` | The tag does not belong to the key, the nonce, the data and the ciphertext | All zeros |
+| `Error::Length` from a combined buffer shorter than the tag | Fewer than 16 bytes | Unchanged on sealing, all zeros on opening |
+| `InvalidBlockLength` | A CBC buffer ends with a partial block | Unchanged in both directions |
 | `BackendUnavailable` | `with_backend` names one that this build or processor cannot run | – |
 
 The errors carry the codes `aes-length`, `aes-authentication` and
 `aes-backend-unavailable` for the inspection of `thin-rust-error`.
+CBC reports `aes-invalid-block-length` with unsigned `length` and `block_len` in bytes.
 
-An opening decrypts while it checks the tag. Until the call returns, the buffer holds
+An authenticated opening decrypts while it checks the tag. Until the call returns, the buffer holds
 text that is not authenticated, so share it with no other thread or process.
 
 ## Time and secrets
@@ -92,6 +135,8 @@ move of a cipher leaves behind are not. The caller clears its own copy of a key.
 
 ## Backends
 
+These are the requirements for GCM and GCM-SIV.
+
 | `Backend` | Instructions | Blocks in one pass |
 | --- | --- | --- |
 | `Portable` | None, on every target | 16 |
@@ -99,14 +144,24 @@ move of a cipher leaves behind are not. The caller clears its own copy of a key.
 | `X86Vaes` | `vaes`, `vpclmulqdq` and `avx2` as well, and 512 bits with `avx512f`, `avx512bw` and `avx512vl` | 12 or 16 |
 | `Aarch64Aes` | `aes` and `neon` on little-endian 64-bit Arm | 8 |
 
-`new` takes the fastest one. `with_backend` takes the one that is named, to compare them.
+CBC uses no polynomial multiplication. On x86-64 it needs `aes` and `ssse3`
+for the single-block operations. For long decryptions it adds `vaes` and
+either `avx2` or `avx512f`. Each encrypted block depends on the preceding
+ciphertext, so encryption uses one block at a time.
+
+`new` selects a backend once per key. `with_backend` takes the one that is named, to compare them.
 All unsafe code stands in one module that calls these instructions. The portable form
 needs none, and a WebAssembly build has the portable form alone.
 
 No operation allocates. [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements.
 
-The crate is written from FIPS 197, NIST SP 800-38D, RFC 8452 and the documentation of
-the Rust standard library, under the rewrite procedure of its repository.
+## Specifications
+
+The implementation follows [FIPS 197](https://doi.org/10.6028/NIST.FIPS.197-upd1)
+for AES, [NIST SP 800-38A](https://doi.org/10.6028/NIST.SP.800-38A) for CBC,
+[NIST SP 800-38D](https://doi.org/10.6028/NIST.SP.800-38D) for GCM and
+[RFC 8452](https://www.rfc-editor.org/rfc/rfc8452) for GCM-SIV. The Rust
+standard library documents the processor instructions.
 
 ## License
 

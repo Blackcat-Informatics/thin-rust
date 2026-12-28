@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The form of both modes that every target runs: the cipher on bit planes and the
+//! The form of all three modes that every target runs: the cipher on bit planes and the
 //! hash from integer products.
 
 use thin_rust_block::{SecretArray, SecretBytes};
@@ -220,5 +220,54 @@ fn add_stream<const SIV: bool, const LANES: usize>(
             let sum = start(read(block) ^ stream, block.len());
             write(sum, block);
         }
+    }
+}
+
+/// One forward schedule serves both directions.
+pub(crate) type CbcKey = Schedule;
+
+pub(crate) fn cbc_new(key: &[u8; 32]) -> CbcKey {
+    let mut schedule = Schedule::default();
+    schedule.expand(key);
+    schedule
+}
+
+/// Decryption can work on independent blocks. Encryption needs the previous
+/// result before it can start the next block.
+pub(crate) fn cbc(schedule: &CbcKey, iv: &[u8; 16], blocks: &mut [[u8; 16]], decrypt: bool) {
+    let mut previous = u128::from_le_bytes(*iv);
+    if decrypt {
+        let (passes, rest) = blocks.as_chunks_mut::<16>();
+        for pass in passes {
+            decrypt_pass::<LANES>(schedule, &mut previous, pass);
+        }
+        for part in rest.chunks_mut(4) {
+            decrypt_pass::<1>(schedule, &mut previous, part);
+        }
+    } else {
+        let mut work = Blocks::<1>::default();
+        for block in blocks {
+            work[0][0] = u128::from_le_bytes(*block) ^ previous;
+            schedule.encrypt(&mut work);
+            previous = work[0][0];
+            *block = previous.to_le_bytes();
+        }
+    }
+}
+
+fn decrypt_pass<const LANES: usize>(
+    schedule: &Schedule,
+    previous: &mut u128,
+    blocks: &mut [[u8; 16]],
+) {
+    let mut work = Blocks::<LANES>::default();
+    for (state, block) in work.as_flattened_mut().iter_mut().zip(blocks.iter()) {
+        *state = u128::from_le_bytes(*block);
+    }
+    schedule.decrypt(&mut work);
+    for (state, block) in work.as_flattened().iter().zip(blocks) {
+        let next = u128::from_le_bytes(*block);
+        *block = (state ^ *previous).to_le_bytes();
+        *previous = next;
     }
 }
