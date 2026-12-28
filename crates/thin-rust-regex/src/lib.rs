@@ -18,6 +18,7 @@ extern crate alloc;
 extern crate std;
 
 mod blocks;
+mod bounded;
 mod class;
 mod compile;
 mod messages;
@@ -34,9 +35,10 @@ use core::{
     ops::{Index, Range},
 };
 
+pub use bounded::ReplaceError;
 pub use parser::Parser;
 use pike::Scratch;
-use plan::Plan;
+use plan::{Budget, Plan};
 pub use plan::{Run, Runs};
 pub use quote::{escape, escape_into};
 
@@ -150,17 +152,20 @@ impl MatchLimits {
         input: &str,
         needle: &str,
         program: Option<&compile::Program>,
-    ) -> Result<bool, MatchLimit> {
+    ) -> Result<Option<usize>, MatchLimit> {
         let end = input
             .len()
             .min(usize::try_from(self.steps).unwrap_or(usize::MAX));
         let prefix = &input[..input.floor_char_boundary(end)];
         if needle.len() <= prefix.len()
-            && let Some(start) = program.map_or(Some(0), |p| p.candidate(prefix, 0))
+            && let Some(start) = program.map_or(Some(0), |p| {
+                p.candidate(prefix, 0, &mut ())
+                    .unwrap_or_else(|never| match never {})
+            })
             && let Some(at) = prefix[start..].find(needle)
         {
             self.admit((start + at + needle.len()) as u64, 1)?;
-            return Ok(true);
+            return Ok(Some(start + at));
         }
         // The searched prefix is spent even if the next scalar cannot fit.
         // Keep any partial scalar's allowance available to the caller.
@@ -168,7 +173,7 @@ impl MatchLimits {
         if prefix.len() < input.len() {
             self.admit((input.len() - prefix.len()) as u64, 1)?;
         }
-        Ok(false)
+        Ok(None)
     }
 }
 
@@ -318,22 +323,12 @@ impl Regex {
     pub fn try_is_match(&self, input: &str, limits: &mut MatchLimits) -> Result<bool, MatchLimit> {
         limits.admit(1, 1)?;
         match &self.0.plan {
-            Plan::Literal {
-                text,
-                start: false,
-                end: false,
-            } => limits.literal(input, text, None),
-            Plan::Literal { text, .. } => {
-                limits.admit(text.len().min(input.len()) as u64, 1)?;
-                Ok(self.is_match(input))
+            plan @ (Plan::Literal { .. } | Plan::Runs { .. }) => {
+                Ok(limits.direct(plan, input, 0)?.is_some())
             }
-            Plan::Runs { runs, classes, .. } => runs.try_match(input, |id, c| {
-                limits.admit(1, 1)?;
-                Ok(classes[id].contains(c))
-            }),
             Plan::Machine { program, bits } => {
                 if let Some(needle) = &program.witness {
-                    return limits.literal(input, needle, Some(program));
+                    return Ok(limits.literal(input, needle, Some(program))?.is_some());
                 }
                 if let Some(bits) = bits {
                     return bits.test(program, input, |steps| limits.admit(steps, 1));
@@ -357,14 +352,14 @@ impl Regex {
     /// before it for assertions. Invalid UTF-8 boundaries yield no match.
     #[must_use]
     pub fn find_at<'h>(&self, input: &'h str, from: usize) -> Option<Match<'h>> {
-        if !input.is_char_boundary(from) {
-            return None;
-        }
-        let (start, end) = self
-            .0
-            .plan
-            .search(input, from, &mut Scratch::default(), &mut [])?;
-        Some(Match { input, start, end })
+        self.search(
+            &mut CaptureLocations::default(),
+            input,
+            from,
+            false,
+            &mut (),
+        )
+        .unwrap_or_else(|never| match never {})
     }
 
     /// Participating groups of the first match.
@@ -418,17 +413,36 @@ impl Regex {
         input: &'h str,
         from: usize,
     ) -> Option<Match<'h>> {
+        self.search(locations, input, from, true, &mut ())
+            .unwrap_or_else(|never| match never {})
+    }
+
+    fn search<'h, B: Budget>(
+        &self,
+        locations: &mut CaptureLocations,
+        input: &'h str,
+        from: usize,
+        capture: bool,
+        budget: &mut B,
+    ) -> Result<Option<Match<'h>>, B::Error> {
         locations.whole = None;
         if !input.is_char_boundary(from) {
-            return None;
+            return Ok(None);
         }
-        locations.slots.resize(self.slot_count(), usize::MAX);
-        let (start, end) =
-            self.0
-                .plan
-                .search(input, from, &mut locations.scratch, &mut locations.slots)?;
-        locations.whole = Some((start, end));
-        Some(Match { input, start, end })
+        budget.admit(1, 1)?;
+        let count = if capture { self.slot_count() } else { 0 };
+        budget.admit(count as u64, 1)?;
+        locations.slots.resize(count, usize::MAX);
+        locations.whole = self.0.plan.search(
+            input,
+            from,
+            &mut locations.scratch,
+            &mut locations.slots,
+            budget,
+        )?;
+        Ok(locations
+            .whole
+            .map(|(start, end)| Match { input, start, end }))
     }
 
     /// Non-overlapping matches in leftmost-first order. Empty matches adjacent
@@ -535,7 +549,7 @@ impl Regex {
                 break;
             }
             limit = limit.saturating_sub(1);
-            cursor.slots = caps.slots;
+            cursor.locations.slots = caps.slots;
             let Some(next) = cursor.next(self, input, capture) else {
                 break;
             };
@@ -548,8 +562,7 @@ impl Regex {
 
 #[derive(Default)]
 struct Cursor {
-    scratch: Scratch,
-    slots: Vec<usize>,
+    locations: CaptureLocations,
     position: usize,
     previous: Option<usize>,
 }
@@ -557,43 +570,44 @@ struct Cursor {
 impl Cursor {
     #[inline]
     fn next<'h>(&mut self, regex: &Regex, input: &'h str, capture: bool) -> Option<Captures<'h>> {
-        if self.position > input.len() {
-            return None;
-        }
-        if capture {
-            self.slots.resize(regex.slot_count(), usize::MAX);
-        }
-        loop {
-            let Some((start, end)) =
-                regex
-                    .0
-                    .plan
-                    .search(input, self.position, &mut self.scratch, &mut self.slots)
+        self.next_with(regex, input, capture, &mut ())
+            .unwrap_or_else(|never| match never {})
+    }
+
+    fn next_with<'h, B: Budget>(
+        &mut self,
+        regex: &Regex,
+        input: &'h str,
+        capture: bool,
+        budget: &mut B,
+    ) -> Result<Option<Captures<'h>>, B::Error> {
+        while self.position <= input.len() {
+            let Some(whole) =
+                regex.search(&mut self.locations, input, self.position, capture, budget)?
             else {
                 self.position = input.len() + 1;
-                return None;
+                break;
             };
-            self.position = end;
-            if start == end {
-                self.position += input[end..].chars().next().map_or(1, char::len_utf8);
-                if self.previous == Some(end) {
-                    if self.position > input.len() {
-                        return None;
-                    }
+            self.position = whole.end;
+            if whole.start == whole.end {
+                budget.admit(1, 1)?;
+                self.position += input[whole.end..].chars().next().map_or(1, char::len_utf8);
+                if self.previous == Some(whole.end) {
                     continue;
                 }
             }
-            self.previous = Some(end);
-            return Some(Captures {
-                whole: Match { input, start, end },
-                slots: core::mem::take(&mut self.slots),
+            self.previous = Some(whole.end);
+            return Ok(Some(Captures {
+                whole,
+                slots: core::mem::take(&mut self.locations.slots),
                 names: if capture {
                     regex.names().cloned()
                 } else {
                     None
                 },
-            });
+            }));
         }
+        Ok(None)
     }
 }
 
@@ -700,35 +714,65 @@ impl<'h> Captures<'h> {
     /// expanded. Unbraced references consume ASCII letters, digits and
     /// underscores. Unknown and absent groups contribute no text. Write
     /// `$$` for one literal dollar sign.
-    pub fn expand(&self, mut template: &str, out: &mut String) {
+    pub fn expand(&self, template: &str, out: &mut String) {
+        self.expand_with(template, &mut (), |part| {
+            out.push_str(part);
+            Ok::<_, core::convert::Infallible>(())
+        })
+        .unwrap_or_else(|never| match never {});
+    }
+
+    fn expand_with<B: Budget, E: From<B::Error>>(
+        &self,
+        mut template: &str,
+        budget: &mut B,
+        mut append: impl FnMut(&str) -> Result<(), E>,
+    ) -> Result<(), E> {
+        // A failed search for a closing brace rules out every later brace.
+        let mut braces = true;
         while let Some((literal, rest)) = template.split_once('$') {
-            out.push_str(literal);
+            append(literal)?;
             if let Some(suffix) = rest.strip_prefix('$') {
-                out.push('$');
+                append("$")?;
                 template = suffix;
                 continue;
             }
             let key;
-            if let Some((name, tail)) = rest.strip_prefix('{').and_then(|s| s.split_once('}')) {
-                key = name;
-                template = tail;
+            if braces && let Some(braced) = rest.strip_prefix('{') {
+                if let Some((name, tail)) = braced.split_once('}') {
+                    key = name;
+                    template = tail;
+                } else {
+                    braces = false;
+                    append("$")?;
+                    template = rest;
+                    continue;
+                }
             } else {
                 let len = rest
                     .bytes()
                     .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
                     .count();
                 if len == 0 {
-                    out.push('$');
+                    append("$")?;
                     template = rest;
                     continue;
                 }
                 (key, template) = rest.split_at(len);
             }
-            if let Some(found) = key.parse().map_or_else(|_| self.name(key), |n| self.get(n)) {
-                out.push_str(found.as_str());
+            let found = if let Ok(n) = key.parse() {
+                self.get(n)
+            } else {
+                if let Some(names) = &self.names {
+                    budget.admit(names.len() as u64, 1)?;
+                }
+                self.name(key)
+            };
+            if let Some(found) = found {
+                append(found.as_str())?;
             }
         }
-        out.push_str(template);
+        append(template)
     }
 }
 

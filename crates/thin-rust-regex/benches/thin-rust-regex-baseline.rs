@@ -17,12 +17,55 @@
 
 use std::time::Duration;
 
-use thin_rust_regex::{Match, Regex};
+use thin_rust_regex::{CaptureLocations, Match, MatchLimits, Regex};
 use thin_rust_testkit::bench::{
     Bench, BenchmarkId, Throughput, bench_group, bench_main, black_box,
 };
 
 const BYTES: usize = 4096;
+
+fn checked_buffers(regex: &Regex, text: &str) -> (CaptureLocations, String) {
+    let pattern = regex.as_str();
+    assert!(regex.is_match(text), "/{pattern}/");
+    assert_eq!(regex.find(text).map(Match::end), Some(BYTES), "/{pattern}/");
+    let mut slots = regex.capture_locations();
+    let mut out = String::with_capacity(BYTES);
+    let mut limits = MatchLimits::default();
+    let expected = regex.find(text).map(Match::range);
+    assert_eq!(
+        regex
+            .try_find(text, &mut limits)
+            .expect("span")
+            .map(Match::range),
+        expected
+    );
+    assert_eq!(
+        regex
+            .try_captures_read(&mut slots, text, &mut limits)
+            .expect("offsets")
+            .map(Match::range),
+        expected
+    );
+    assert!(
+        regex
+            .try_find_iter(text, &mut limits)
+            .map(|m| m.expect("span").range())
+            .eq(regex.find_iter(text).map(Match::range))
+    );
+    assert!(
+        regex
+            .try_captures_iter(text, &mut limits)
+            .map(|m| m.expect("groups").get(0).map(Match::range))
+            .eq(regex
+                .captures_iter(text)
+                .map(|m| m.get(0).map(Match::range)))
+    );
+    regex
+        .try_replace_all_into(text, "-", &mut out, BYTES, &mut limits)
+        .expect("output");
+    assert_eq!(out, regex.replace_all(text, "-"));
+    (slots, out)
+}
 
 fn operations(c: &mut Bench) {
     let mut group = c.benchmark_group("regex");
@@ -40,13 +83,7 @@ fn operations(c: &mut Bench) {
         text.truncate(BYTES - end.len());
         text.push_str(end);
         let regex = Regex::new(pattern).expect("every measured pattern compiles");
-        assert!(regex.is_match(&text), "/{pattern}/");
-        assert_eq!(
-            regex.find(&text).map(Match::end),
-            Some(BYTES),
-            "/{pattern}/"
-        );
-        let mut slots = regex.capture_locations();
+        let (mut slots, mut out) = checked_buffers(&regex, &text);
         group.throughput(Throughput::Elements(1));
         group.bench_function(BenchmarkId::new("compile", way), |b| {
             b.iter(|| Regex::new(black_box(pattern)));
@@ -64,6 +101,44 @@ fn operations(c: &mut Bench) {
         });
         group.bench_function(BenchmarkId::new("replace_all", way), |b| {
             b.iter(|| regex.replace_all(black_box(&text), "-").len());
+        });
+        group.bench_function(BenchmarkId::new("try_find", way), |b| {
+            b.iter(|| regex.try_find(black_box(&text), &mut MatchLimits::default()));
+        });
+        group.bench_function(BenchmarkId::new("try_find_iter", way), |b| {
+            b.iter(|| {
+                regex
+                    .try_find_iter(black_box(&text), &mut MatchLimits::default())
+                    .map(|m| m.map(|_| 1))
+                    .sum::<Result<usize, _>>()
+            });
+        });
+        group.bench_function(BenchmarkId::new("try_captures_read", way), |b| {
+            b.iter(|| {
+                regex.try_captures_read(&mut slots, black_box(&text), &mut MatchLimits::default())
+            });
+        });
+        group.bench_function(BenchmarkId::new("try_captures_iter", way), |b| {
+            b.iter(|| {
+                regex
+                    .try_captures_iter(black_box(&text), &mut MatchLimits::default())
+                    .map(|m| m.map(|_| 1))
+                    .sum::<Result<usize, _>>()
+            });
+        });
+        group.bench_function(BenchmarkId::new("try_replace_all_into", way), |b| {
+            b.iter(|| {
+                out.clear();
+                regex
+                    .try_replace_all_into(
+                        black_box(&text),
+                        "-",
+                        &mut out,
+                        BYTES,
+                        &mut MatchLimits::default(),
+                    )
+                    .map(|()| out.len())
+            });
         });
     }
     group.finish();

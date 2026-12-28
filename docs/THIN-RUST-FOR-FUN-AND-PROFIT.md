@@ -872,10 +872,10 @@ code as text.
 search, groups, splitting and replacement, and the syntax tree of a pattern.
 
 **Why use it.** The time of one search grows linearly with the text for every pattern.
-A walk over all matches is one search for each, and the caller bounds it by charging
-`MatchLimits` before each match. Limits bound the size of a program and the steps of
-`try_is_match`, and each malformed pattern is refused with the byte at fault. The
-crate works without the standard library and contains no unsafe code. It carries
+A single `MatchLimits` budget can cover each search, walk and replacement in a
+request. A separate limit bounds the bytes appended by a replacement. The compiler
+limits program size and reports the byte at fault in a malformed pattern. The crate
+works without the standard library and contains no unsafe code. It carries
 tables from Unicode data, so a copy keeps the notice of the Unicode License as well.
 
 **Where it came from.** PurRDF's `purrdf-regex`, where the pattern facets of XML
@@ -886,9 +886,9 @@ this crate.
 **Alternative uses.** The first two were compiled and run as the crate's portable
 example. The others were not compiled or run for this guide.
 
-- Run the pattern of a user on a server: set `RegexBuilder::size_limit` and give each
-  request its own `MatchLimits` for `try_is_match`. The caller chooses the limits and
-  reports the refusal.
+- Run a pattern on a server. Set `RegexBuilder::size_limit` and give each request
+  its own `MatchLimits`. Pass that budget to `try_is_match`, `try_captures_iter`
+  or `try_replace_all_into` and report a refusal to the caller.
 - Mark the place of a mistake in a field for patterns: `Error::offset` gives the byte.
   The caller draws the mark.
 - Translate a pattern to another dialect: walk the tree of `Parser::parse`, where

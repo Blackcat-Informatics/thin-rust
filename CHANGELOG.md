@@ -25,6 +25,9 @@
 - `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
   expressions, where one search takes time linear in the text, and read the resolved
   syntax tree of a pattern.
+- `thin-rust-regex` 0.1.1 — Share a work budget across ordered searches,
+  capture reads and walks. Bound replacement bytes in a caller buffer and
+  restore its contents on refusal.
 - Add raw process reports, fallible windows, separate resize counts and checked
   resident memory readings in `thin-rust-alloc-probe` 0.1.1. Closing a process
   window now includes both halves of each admitted resize.

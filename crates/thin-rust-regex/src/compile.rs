@@ -139,14 +139,20 @@ fn shortest_literal(term: &Term) -> Option<Box<str>> {
 }
 
 impl Program {
-    pub(crate) fn candidate(&self, input: &str, from: usize) -> Option<usize> {
+    pub(crate) fn candidate<B: crate::plan::Budget>(
+        &self,
+        input: &str,
+        from: usize,
+        budget: &mut B,
+    ) -> Result<Option<usize>, B::Error> {
         if input.len() - from >= 128
             && let Some((needle, width)) = self.required
         {
-            let hit = input[from..].find(needle)?;
-            return Some(input.ceil_char_boundary(from + hit.saturating_sub(width)));
+            return Ok(budget
+                .find_char(&input[from..], needle)?
+                .map(|hit| input.ceil_char_boundary(from + hit.saturating_sub(width))));
         }
-        Some(from)
+        Ok(Some(from))
     }
 
     #[expect(clippy::too_many_lines, reason = "one arm for each form and task")]
