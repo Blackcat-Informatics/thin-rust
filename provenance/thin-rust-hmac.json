@@ -19,7 +19,7 @@
     "tests/refusals.rs": "42c92584d7cf93d85c6527594ff0e84d2f1dfad7a16458ffcefebe32ae6c9c60"
   },
   "unshipped": {
-    "tests/slip_0039.rs": "93d6a1779140ce0ab1aac03b82ef449a905d4e3f1afe636d1d3bb4f2cf7ec7a9"
+    "tests/slip_0039.rs": "4a49aa4017612f064d5922b24afabab0b6e43e3c91bd14a4a1aea94fa6fe3b97"
   },
   "generated": {},
   "dependencies": {

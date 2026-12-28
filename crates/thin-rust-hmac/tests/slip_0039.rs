@@ -37,7 +37,7 @@
 
 #![forbid(unsafe_code)]
 
-use thin_rust_hex::{HexError, decode_32};
+use thin_rust_hex::decode_32;
 use thin_rust_hmac::{hmac, pbkdf2};
 
 /// The product of two elements of the field that SLIP-0039 shares its secrets over.
@@ -77,10 +77,12 @@ fn decrypt(secret: [u8; 32], iterations: u32) -> [u8; 32] {
 /// share. The first 4 bytes of the latter are those of the HMAC under its other
 /// 28 bytes, and 4 rounds of 2500 iterations give the master secret.
 #[test]
-fn the_share_digest_and_the_encryption_of_slip_0039_hold() -> Result<(), HexError> {
+fn the_share_digest_and_the_encryption_of_slip_0039_hold() {
     // Values at the member indexes 2 and 0.
-    let two = decode_32("daef18f6bfd2792749905e41a402dae0365bc2434e455226096a99f941d203bf")?;
-    let zero = decode_32("b4290e56271e919a44596794aef75071b07536ee113e1529299a08b19190ed81")?;
+    let two =
+        decode_32("daef18f6bfd2792749905e41a402dae0365bc2434e455226096a99f941d203bf").unwrap();
+    let zero =
+        decode_32("b4290e56271e919a44596794aef75071b07536ee113e1529299a08b19190ed81").unwrap();
     // The line through both points, where 0x8d is the inverse of the distance 2.
     let at = |x: u8| -> [u8; 32] {
         let (of_two, of_zero) = (product(x, 0x8d), product(x ^ 2, 0x8d));
@@ -90,19 +92,18 @@ fn the_share_digest_and_the_encryption_of_slip_0039_hold() -> Result<(), HexErro
     assert_eq!(hmac(&digest[4..], &secret)[..4], digest[..4]);
     assert_eq!(
         decrypt(secret, 2500),
-        decode_32("8dc652d6d6cd370d8c963141f6d79ba440300f25c467302c1d966bff8f62300d")?
+        decode_32("8dc652d6d6cd370d8c963141f6d79ba440300f25c467302c1d966bff8f62300d").unwrap()
     );
-    Ok(())
 }
 
 /// Reference vector 44 has one share, which is the encrypted secret, with 4 rounds of
 /// 20,000 iterations.
 #[test]
-fn the_encryption_of_slip_0039_holds_at_a_higher_count() -> Result<(), HexError> {
-    let secret = decode_32("6b6b8928127943557885034b146d4dcecade143e9fe23eb43c85b9be2c3d50a2")?;
+fn the_encryption_of_slip_0039_holds_at_a_higher_count() {
+    let secret =
+        decode_32("6b6b8928127943557885034b146d4dcecade143e9fe23eb43c85b9be2c3d50a2").unwrap();
     assert_eq!(
         decrypt(secret, 20_000),
-        decode_32("8340611602fe91af634a5f4608377b5235fa2d757c51d720c0c7656249a3035f")?
+        decode_32("8340611602fe91af634a5f4608377b5235fa2d757c51d720c0c7656249a3035f").unwrap()
     );
-    Ok(())
 }
