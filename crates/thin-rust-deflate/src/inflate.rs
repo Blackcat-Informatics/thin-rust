@@ -280,6 +280,7 @@ impl Sink for VecSink<'_> {
 /// assert_eq!(out, b"decoded eight bytes at a time");
 /// # Ok::<(), Error>(())
 /// ```
+#[derive(Clone)]
 pub struct Inflater {
     state: State,
     final_block: bool,
@@ -543,6 +544,19 @@ impl Inflater {
         }
     }
 
+    // Only snapshots use the shorter buffer. Reconstitute the writable
+    // space, including the match-copy slack, before decoding another byte.
+    pub(crate) fn pack_history(&mut self) {
+        debug_assert_eq!(self.delivered, self.pos);
+        self.slide();
+        self.window.truncate(self.pos);
+        self.window.shrink_to_fit();
+    }
+
+    pub(crate) fn unpack_history(&mut self) {
+        self.window.resize(BUF_LEN + COPY_SLACK, 0);
+    }
+
     /// Keep the last window of history at the front of the buffer.
     fn slide(&mut self) {
         if self.pos <= WINDOW {
@@ -795,7 +809,7 @@ impl Inflater {
                         self.litlen.pair_literals();
                         self.pairs_at = u64::MAX;
                     }
-                    self.fast_symbols(input, ipos)?;
+                    crate::kernel::symbols(self, input, ipos)?;
                     if self.state != State::Symbols {
                         continue;
                     }
@@ -958,7 +972,12 @@ impl Inflater {
     /// longest match of output room remain, refilling the bit buffer with one
     /// unaligned 64-bit load per symbol so no bit-availability check is needed.
     #[expect(clippy::too_many_lines, reason = "one arm for each kind of entry")]
-    fn fast_symbols(&mut self, input: &[u8], ipos: &mut usize) -> Result<(), ErrorKind> {
+    #[expect(
+        clippy::inline_always,
+        reason = "compile the same loop with the calling instruction set"
+    )]
+    #[inline(always)]
+    pub(crate) fn fast_symbols(&mut self, input: &[u8], ipos: &mut usize) -> Result<(), ErrorKind> {
         let (end, _) = self.out_end();
         if end < MAX_MATCH + 2 {
             return Ok(());
@@ -1251,5 +1270,25 @@ mod tests {
             let fixed = inflater.fixed_litlen.written + inflater.fixed_dist.written;
             assert!(fixed <= BLOCK_WORK, "{fixed}");
         }
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+#[test]
+fn dispatched_symbols_agree_with_base_on_data_and_refusals() {
+    // A fixed block header with five bits of the next code buffered.
+    for value in [0, 0x55, 0xff] {
+        let mut base = Inflater::new();
+        assert!(base.feed(&[3], &mut []).is_ok());
+        let mut selected = base.clone();
+        let input = [value; 512];
+        let (mut a, mut b) = (0, 0);
+        let expected = base.fast_symbols(&input, &mut a);
+        let actual = crate::kernel::symbols(&mut selected, &input, &mut b);
+        assert_eq!((actual, b), (expected, a));
+        assert_eq!(selected.state, base.state);
+        assert_eq!(selected.bitbuf, base.bitbuf);
+        assert_eq!(selected.nbits, base.nbits);
+        assert_eq!(&selected.window[..selected.pos], &base.window[..base.pos]);
     }
 }

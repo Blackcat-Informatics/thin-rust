@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-deflate"
 description = "Deterministic DEFLATE, gzip and zlib compression with bounded decoding and typed errors. Raw DEFLATE and gzip also support streaming."
-version = "0.1.4"
+version = "0.1.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

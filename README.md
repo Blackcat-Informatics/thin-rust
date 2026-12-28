@@ -68,7 +68,7 @@ groups of paths.
 | --- | --- |
 | Documents and provenance inventories alone, except the executable pipeline | The policy, inventory and link checks, with no build |
 | Any other file | The Linux checks and the minimum compiler |
-| A crate that the Arm job tests: each crate with a kernel module, `thin-rust-block` and `thin-rust-deflate` | The Arm tests and measurements as well |
+| A crate that the Arm job tests: each crate with a kernel module and `thin-rust-block` | The Arm tests and measurements as well |
 | A crate with code of its own for Windows | The Windows tests as well |
 | The Rust workflow, the workspace manifest, the lock file, the toolchain file, or a push to `main` that changes more than documents | Every platform |
 
