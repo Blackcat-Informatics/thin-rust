@@ -36,6 +36,7 @@ the guides and the table together.
 | [`thin-rust-alloc-probe`](../crates/thin-rust-alloc-probe/OPTIMIZATIONS.md) | Open a thread window in tests. Use `measure_process` for parallel work and `close_detailed` to separate resizes. |
 | [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. Skip the work of computing omitted lists and records. |
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Use `parse_spec` once or prepare a declaration and reuse it for owned or borrowed parses. |
+| [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader`, reuse scratch for doubled quotes and size the next write with `Writer::prepare`. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
 | [`thin-rust-blake3`](../crates/thin-rust-blake3/OPTIMIZATIONS.md) | Use `hash` for a whole message. Read extended output directly in large pieces or call `buffered()` for short reads. |
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Give `absorb` the largest parts that you have. Finish a partial block at a runtime width. |

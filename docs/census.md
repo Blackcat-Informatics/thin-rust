@@ -67,6 +67,7 @@ cargo raf-census check \
   --seal-registry 'thin-rust-*' \
   --registry-features thin-rust-error=default,std \
   --registry-features thin-rust-args= \
+  --registry-features thin-rust-delimited= \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-blake3=default,std \
   --registry-features thin-rust-block= \
@@ -103,6 +104,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | --- | --- |
 | `thin-rust-error` | `anyhow`, `eyre`, `miette`, `snafu`, `thiserror` |
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
+| `thin-rust-delimited` | `csv`, `csv-core` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-blake3` | `blake3` |
 | `thin-rust-block` | `block-buffer`, `block-padding` |
