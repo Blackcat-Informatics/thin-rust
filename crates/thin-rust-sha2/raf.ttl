@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-sha2> raf:provider "thin-rust-sha2" ;
+    raf:summary "Review thin-rust-sha2 for SHA2" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-sha2" ;
+    raf:entryPoint "thin_rust_sha2::Sha256Batch" ;
+    raf:caveat "Check constant evaluation and the scalar Sha224, Sha256, Sha384 and Sha512 interfaces." ;
+    raf:package "sha2", "sha2-const", "sha2-const-stable", "sha256" .

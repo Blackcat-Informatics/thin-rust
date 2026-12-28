@@ -10,6 +10,7 @@
     "README.md": "fd254ab12f102e5f2f2d7afa58bbf1ab0fa58c5a71350d8beef0452ebd9e0cf3",
     "benches/thin-rust-zstd-baseline.rs": "3f3f303543450102fb43a960495bef9b3d85c09eb06b919775fd0bbfc71db567",
     "examples/thin-rust-zstd-portable.rs": "034710cda0c673fec3b2dab430f822b0b535467e7c0eeff06b4c69f920959507",
+    "raf.ttl": "67bdff9fa29edeaca852c80b63b77dc50b6c30968bc30e5b7f02c1ffdd8fa107",
     "src/block.rs": "62ce4e3b49f86a5101ab182e5b99d1aa2dd467eb1f1c823be0dd45a98a8a517b",
     "src/decode.rs": "d5476fa9929a8eee58f990f34c794690be6e48c9d936d6971c9f5c4de371abf4",
     "src/dictionary.rs": "58374b15d4265e99b44fd95e6a3e899be696b9606138eb76347681af9c8fd336",

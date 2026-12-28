@@ -21,3 +21,32 @@ keywords:
   - WebAssembly
   - portability
   - clean room
+references:
+  - type: article
+    title: "Bit-Optimal Lempel-Ziv compression"
+    authors:
+      - family-names: Ferragina
+        given-names: Paolo
+      - family-names: Nitto
+        given-names: Igor
+      - family-names: Venturini
+        given-names: Rossano
+    year: 2008
+    url: "https://arxiv.org/abs/0802.0835"
+  - type: conference-paper
+    title: "Rapidgzip: Parallel Decompression and Seeking in Gzip Files Using Cache Prefetching"
+    authors:
+      - family-names: Knespel
+        given-names: Maximilian
+      - family-names: Brunst
+        given-names: Holger
+    year: 2023
+    doi: "10.1145/3588195.3592992"
+    url: "https://arxiv.org/abs/2308.08955"
+  - type: article
+    title: "pigzpp: Fast, Parallel, Portable Compression for the Whole Stack"
+    authors:
+      - family-names: Gowda
+        given-names: Thamme
+    year: 2026
+    url: "https://arxiv.org/abs/2608.24153"

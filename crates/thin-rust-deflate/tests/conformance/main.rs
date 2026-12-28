@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod indexed;
 mod members;
 mod reference;
 mod refusals;

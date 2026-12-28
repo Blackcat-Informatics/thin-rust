@@ -91,6 +91,7 @@ KERNELS = {
         "src/kernel.rs",
         'all(target_arch = "x86_64", target_endian = "little")',
     ),
+    "thin-rust-deflate": ("src/kernel.rs", 'all(target_arch = "x86_64", target_endian = "little")'),
     "thin-rust-allocation": (
         "src/kernel.rs",
         'all(not(target_family = "wasm"), not(thin_rust_allocation_base))',
@@ -690,7 +691,7 @@ def main():
             ".sh",
             ".yml",
             ".yaml",
-        ) or path.name in ("pre-commit", "Makefile"):
+        ) or path.name in ("pre-commit", "Makefile", "raf.ttl"):
             spdx(path, path.read_bytes(), licenses.get(path.absolute(), CODE))
         if path.suffix == ".rs":
             require(

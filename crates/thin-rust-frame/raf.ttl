@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-frame> raf:provider "thin-rust-frame" ;
+    raf:summary "Review thin-rust-frame for domain-separated byte framing" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-frame" ;
+    raf:entryPoint "thin_rust_frame::Domain" ;
+    raf:caveat "Preserve domain separation and exact frame bytes." .

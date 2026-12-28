@@ -124,6 +124,20 @@ fn bounded_record() {
 
 fn main() {
     bounded_record();
+    let data = b"abcXabcYabcZabcAabcBabcCabcDabcE";
+    let dense = deflate::compress_dense(data);
+    assert_eq!(inflate::decompress(&dense).as_deref(), Ok(data.as_slice()));
+    let Some(chunk) = core::num::NonZeroUsize::new(8) else {
+        unreachable!("positive chunk size")
+    };
+    let mut packed = Vec::new();
+    gzip::ChunkEncoder::new(Level::DEFAULT, chunk).compress_into(data, &mut packed);
+    let Ok(index) = gzip::GzipIndex::new(&packed, data.len() as u64, chunk) else {
+        unreachable!("valid member")
+    };
+    let mut range = [0; 9];
+    assert_eq!(index.read_at(5, &mut range), Ok(9));
+    assert_eq!(range, data[5..14]);
     let message = b"the same words, the same words, the same words\n".repeat(200);
     let length = message.len() as u64;
     for level in (0..=9).filter_map(Level::new) {

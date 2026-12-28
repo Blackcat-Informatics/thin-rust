@@ -11,6 +11,9 @@
 //! symbol counts decide whether a new block pays for its header. Each block is
 //! stored, fixed or dynamic, whichever is smallest.
 
+mod dense;
+pub use dense::compress_dense;
+
 use core::{fmt, mem};
 
 use alloc::collections::TryReserveError;
@@ -62,7 +65,7 @@ impl Default for Level {
 
 #[derive(Clone, Copy, Debug)]
 struct Params {
-    store_only: bool,
+    level: Level,
     /// Candidates examined per search.
     max_chain: u32,
     /// A pending match at least this long searches a quarter of the chain.
@@ -90,7 +93,7 @@ const fn params(level: u8) -> Params {
         _ => (4096, 32, 258, 258, u32::MAX),
     };
     Params {
-        store_only: level == 0,
+        level: Level(level),
         max_chain,
         good,
         lazy,
@@ -558,19 +561,51 @@ impl Deflater {
         if self.stream != Stream::Finished {
             return Err(UnfinishedStream);
         }
-        // finish drained the tokens and pending match, reset the frequencies
-        // and aligned the writer. Empty chain heads hide every old link.
+        self.reset_aligned();
+        Ok(())
+    }
+
+    // Both sync flush and finish drain every token and align the writer.
+    fn reset_aligned(&mut self) {
+        // Even the last byte of the old buffer must be more than a window
+        // behind the next stream. Clear the heads only on position wrap.
+        const STEP: u32 = 4 * WINDOW as u32;
+        const _: () = assert!(STEP as usize > BUF_CAP + WINDOW);
         self.win.clear();
         self.pos = 0;
         self.inserted = 0;
-        self.base = FIRST_BASE;
-        self.head.fill(0);
+        if self.base <= LAST_BASE - STEP {
+            self.base += STEP;
+        } else {
+            self.head.fill(0);
+            self.base = FIRST_BASE;
+        }
         self.block_start = 0;
         self.covered = 0;
         self.seg_pos = 0;
         self.total_in = 0;
         self.stream = Stream::Ready;
-        Ok(())
+    }
+
+    /// The level used for every stream of this encoder.
+    #[must_use]
+    pub const fn level(&self) -> Level {
+        self.params.level
+    }
+
+    // The preceding bytes prime only the chains. Each aligned chunk
+    // contributes its own bytes to one continuous DEFLATE stream.
+    pub(crate) fn chunk(&mut self, history: &[u8], input: &[u8], last: bool, out: &mut Vec<u8>) {
+        self.reset_aligned();
+        if self.params.level != Level::NONE {
+            let start = history.len().saturating_sub(WINDOW);
+            self.win.extend_from_slice(&history[start..]);
+            self.pos = self.win.len();
+            self.block_start = self.pos;
+            self.covered = self.pos;
+            self.seg_pos = self.pos;
+        }
+        self.encode(input, if last { Flush::Finish } else { Flush::Sync }, out);
     }
 
     pub(crate) fn begin_member(&mut self) -> Result<(), UnfinishedStream> {
@@ -630,7 +665,7 @@ impl Deflater {
         mem::swap(out, &mut self.writer.out);
         self.stream = Stream::Writing;
         self.total_in += input.len() as u64;
-        if self.params.store_only {
+        if self.params.level == Level::NONE {
             self.store(input, flush);
         } else {
             while !input.is_empty() {
@@ -719,6 +754,9 @@ impl Deflater {
                 }
                 continue;
             }
+            if p.is_multiple_of(64) && self.literal_run(finishing) {
+                continue;
+            }
             let (len, dist) = self.search(p, 0);
             if len == 0 {
                 let literal = self.win[p];
@@ -738,6 +776,60 @@ impl Deflater {
                 self.pos = p + 1;
             }
         }
+    }
+
+    // A stretch without a repeated four-byte key cannot have any matches
+    // under the normal parser. Keep the exact chains for later matches,
+    // stopping before a possible match or the next block decision.
+    fn literal_run(&mut self, finishing: bool) -> bool {
+        let start = self.pos;
+        let lookahead = if finishing { MIN_HASHED } else { MIN_LOOKAHEAD };
+        let end = (self.win.len() + 1)
+            .saturating_sub(lookahead)
+            .min(SLIDE_AT)
+            .min(start + CHECK_INTERVAL - (self.tokens.len() - self.seg_token));
+        if self.inserted != start || end < start + 32 {
+            return false;
+        }
+        let mut p = start;
+        'run: while p < end {
+            let Some(key) = self.win[p..].first_chunk::<MIN_HASHED>() else {
+                break;
+            };
+            let h = hash4(*key);
+            let here = self.base + p as u32;
+            let oldest = here - WINDOW as u32;
+            let mut candidate = self.head[h];
+            let mut probes = 0;
+            while candidate >= oldest {
+                if probes == 4 {
+                    break 'run;
+                }
+                probes += 1;
+                let c = (candidate - self.base) as usize;
+                if self.win[c..].starts_with(key) {
+                    break 'run;
+                }
+                candidate = self.prev[c & WMASK];
+            }
+            self.insert_one(p, h);
+            p += 1;
+        }
+        if p == start {
+            return false;
+        }
+        for &byte in &self.win[start..p] {
+            self.litlen_freq[usize::from(byte)] += 1;
+            self.seg_litlen[usize::from(byte)] += 1;
+        }
+        self.tokens
+            .extend(self.win[start..p].iter().copied().map(u32::from));
+        self.pos = p;
+        self.covered = p;
+        if self.tokens.len() - self.seg_token == CHECK_INTERVAL {
+            self.check_block_split();
+        }
+        true
     }
 
     /// Enter every position below `limit` that has a whole hashed window
