@@ -35,9 +35,9 @@
     "sha256": "033c31c5f0991c62b30a8a3766f53e548f772fd522e51e764ef48dd965b3108d"
   },
   "thin-rust-deflate": {
-    "version": "0.1.3",
-    "bytes": 96140,
-    "sha256": "53ccc5d9f0b2f31abf2962846a4ac9af1df5b57be05a797d5ec2aee777bc0342"
+    "version": "0.1.4",
+    "bytes": 98152,
+    "sha256": "f6e99a8ad65d40f17adfd098f87920d818d94af490875ae883a14ee856fc6cb1"
   },
   "thin-rust-delimited": {
     "version": "0.1.1",
