@@ -5,9 +5,9 @@
     "sha256": "c7550716edc990f8293c6e6f0796e0510e0c6cfec4e2641371e7c49d81444c3c"
   },
   "thin-rust-alloc-probe": {
-    "version": "0.1.1",
-    "bytes": 27287,
-    "sha256": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56"
+    "version": "0.1.2",
+    "bytes": 27656,
+    "sha256": "a68455b9fc27f258e3af12c539f173b2434a0f5fb680ad20b46b9fd36931e53a"
   },
   "thin-rust-allocation": null,
   "thin-rust-args": {
