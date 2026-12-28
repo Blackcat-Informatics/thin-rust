@@ -39,7 +39,7 @@ hook and CI check the file against the checkout before release.
 
 Use paths relative to the package root. List `Cargo.toml.orig` with the
 digest of the original manifest, `README.md` and all packaged Rust and
-Markdown sources in `files`. The verifier handles the license texts and
+Markdown sources and the package root `raf.ttl` in `files`. The verifier handles the license texts and
 Cargo's normalized manifest, lockfile and Git metadata separately. It
 rejects additional files. Review the actual inputs before approving their
 digests. Use `sha256sum` on the reviewed bytes. Keep inventory paths

@@ -687,7 +687,7 @@ def main():
             ".sh",
             ".yml",
             ".yaml",
-        ) or path.name in ("pre-commit", "Makefile"):
+        ) or path.name in ("pre-commit", "Makefile", "raf.ttl"):
             spdx(path, path.read_bytes(), licenses.get(path.absolute(), CODE))
         if path.suffix == ".rs":
             require(
