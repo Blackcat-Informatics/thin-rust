@@ -832,6 +832,40 @@ several fields of associated data one unambiguous encoding.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-aes/OPTIMIZATIONS.md)
 
+### `thin-rust-hmac`
+
+**What it is.** HMAC-SHA-256 by FIPS 198-1, at once and in parts, and
+PBKDF2-HMAC-SHA-256 by RFC 8018. The first authenticates a message under a key. The
+second derives a key from a password.
+
+**Why use it.** It runs on the SHA-256 instructions of the processor where they exist
+and gives the same bytes in WebAssembly. It allocates nothing and contains no unsafe
+code. Each call overwrites its working state and the stack that it used. This is best
+effort, and the documentation names what can remain.
+The caller chooses the iteration count, and a count of zero is a typed refusal.
+
+**Where it came from.** Written for this project from FIPS 198-1 and RFC 8018.
+
+**Alternative uses.** The first two were compiled and run as tests of the crate. The
+others were not compiled or run for this guide.
+
+- Check the digest share of a SLIP-0039 backup: `hmac` under its last 28 bytes, of
+  which the first 4 are kept.
+- Decrypt the secret of such a backup: four rounds of `pbkdf2` with an output of
+  16 bytes.
+- Stand in for a hardware token in a test: `hmac` of the 32-byte challenge under a
+  32-byte key.
+- Derive separate keys from one random key: `hmac` of a different label for each. A
+  random key needs no iterations.
+- Sign a cookie or a link on the server that later checks it, with an expiry time in
+  the message.
+
+**Pairs with.** `thin-rust-frame`, which gives several fields one unambiguous encoding,
+`thin-rust-aes`, which encrypts under a derived key, and `thin-rust-hex`, which writes a
+code as text.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hmac/OPTIMIZATIONS.md)
+
 ### `thin-rust-regex`
 
 **What it is.** Regular expressions over UTF-8 text with Unicode 16.0 properties:

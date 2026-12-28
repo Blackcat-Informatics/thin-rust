@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in
+  parts, and derive a key from a password with PBKDF2-HMAC-SHA-256. The crate is
+  written from FIPS 198-1 and RFC 8018. Each call overwrites its working state and
+  the stack that it used. This is best effort, and the documentation names what can
+  remain.
 - `thin-rust-allocation` 0.1.0 — Charge vectors, strings, boxes, heaps, an ordered
   table, shared owners and shared buffers to an account before each allocation, and
   refuse them with a typed error at the limit of the caller. One kernel module makes
