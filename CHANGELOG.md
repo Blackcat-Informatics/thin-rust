@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in
+  parts, and derive a key from a password with PBKDF2-HMAC-SHA-256. The crate is
+  written from FIPS 198-1 and RFC 8018, and overwrites its keyed states after use.
 - `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
   expressions, where one search takes time linear in the text, and read the resolved
   syntax tree of a pattern.

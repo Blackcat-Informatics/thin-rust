@@ -108,6 +108,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-hmac"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-hex",
+ "thin-rust-sha2",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-md5"
 version = "0.1.1"
 dependencies = [
