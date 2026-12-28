@@ -44,6 +44,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
 | Encrypt a buffer in place and refuse it if anyone changed it | [`thin-rust-aes`](#thin-rust-aes) |
 | Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
+| Refuse input that nests too deeply before the stack overflows | [`thin-rust-stack`](#thin-rust-stack) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -801,6 +802,41 @@ example. The others were not compiled or run for this guide.
 `thin-rust-args`, whose values often hold a pattern.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-regex/OPTIMIZATIONS.md)
+
+### `thin-rust-stack`
+
+**What it is.** A measure of the stack that the running thread has left, and a typed
+refusal for a recursion that would use its last part. It also runs a closure on a stack
+of a stated size.
+
+**Why use it.** A limit on nesting guesses at the stack: the same depth fits one thread and
+overflows another. This crate measures it, and a check costs a few instructions. The
+caller gets an error it can report in place of an aborted process or a trapped instance. A
+count of levels bounds a recursion on a system where the crate cannot read the stack, and
+in WebAssembly, whose engine keeps the calls on a stack that no program can measure.
+
+**Where it came from.** PurRDF's `purrdf-stack`, which guards the recursions of that
+workspace. The budget counted in levels is written for this crate.
+
+**Alternative uses.** The first was compiled and run as the crate's portable example. The
+others were not compiled or run for this guide.
+
+- Visit a tree with a function that cannot return an error: `walk` around it and
+  `walk_is_low` in each level. The caller drops what the visitor wrote when the scope
+  refuses.
+- Find how much stack a function needs: run it in `on_stack` with smaller and smaller
+  sizes until its checks refuse. The caller adds the check at the deepest place.
+- Give one deep pass of a small worker thread its own large stack with
+  `on_stack_scoped`, which lets the closure borrow from the worker.
+- Choose between a recursive and an iterative form of an algorithm at run time from
+  `remaining`. The caller supplies both forms.
+- Schedule coroutines on stacks of their own: the host calls `replace_context` with
+  `Context::on_floor` at each switch, and every check measures the right stack.
+
+**Pairs with.** `thin-rust-error`, which reads the fields of a refusal, and
+`thin-rust-args`, whose values may set the size for `on_stack`.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-stack/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 

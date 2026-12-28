@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- `thin-rust-stack` 0.1.0 — Measure the stack that a thread has left, refuse a deep
+  recursion before it overflows, run a closure on a stack of a stated size, and bound
+  a recursion by a count of levels.
 - `thin-rust-regex` 0.1.0 — Search, capture, split and replace with Unicode regular
   expressions, where one search takes time linear in the text, and read the resolved
   syntax tree of a pattern.

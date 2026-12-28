@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Run the suites of thin-rust-testkit on WebAssembly in Node.js.
+"""Run the suites of thin-rust-testkit, and those built on it, on WebAssembly in Node.js.
 
 The runner is observed first. It must fail a panicking case, a refused option,
 a sealed host read and a module that reports nothing, and it must pass the
@@ -37,6 +37,9 @@ SUITES = (
     "text",
     "vectors",
 )
+
+# The suites of other crates that run through the harness of the testkit.
+OTHER_SUITES = (("thin-rust-stack", "on_stack"),)
 
 HARNESS = f"{CRATE}-harness-fixture"
 PRINT = f"{CRATE}-harness-print-fixture"
@@ -258,15 +261,15 @@ def node(*args):
     return run.returncode, run.stdout.decode()
 
 
-def build():
-    """Build the fixtures and the suites, and give the module of each by name.
+def build(crate, suites):
+    """Build the fixtures and the suites of a crate, and give the module of each by name.
 
     Cargo builds the binaries of a crate with its test targets. The option for
     them would build each as a test of its own, which lacks the main function.
     """
-    command = ["cargo", "test", "--release", "--locked", "--no-run", "--package", CRATE]
+    command = ["cargo", "test", "--release", "--locked", "--no-run", "--package", crate]
     command += ["--target", TARGET, "--message-format", "json-render-diagnostics"]
-    for suite in SUITES:
+    for suite in suites:
         command += ["--test", suite]
     built = subprocess.run(command, stdout=subprocess.PIPE, check=True)
     modules = {}
@@ -278,7 +281,7 @@ def build():
 
 
 def main():
-    modules = build()
+    modules = build(CRATE, SUITES)
     with tempfile.TemporaryDirectory() as root:
         silent = Path(root) / "silent.wasm"
         silent.write_bytes(NO_MODULE)
@@ -293,9 +296,12 @@ def main():
     cases = 0
     for suite in SUITES:
         cases += check_suite(suite, *execute(modules[suite], []))
+    for crate, suite in OTHER_SUITES:
+        module = build(crate, (suite,))[suite]
+        cases += check_suite(f"{crate} {suite}", *execute(module, []))
     print(
         f"The WebAssembly test runner passed {len(OBSERVATIONS) + len(LIMITS)} observations,"
-        f" and {cases} cases of {len(SUITES)} suites passed on it."
+        f" and {cases} cases of {len(SUITES) + len(OTHER_SUITES)} suites passed on it."
     )
 
 

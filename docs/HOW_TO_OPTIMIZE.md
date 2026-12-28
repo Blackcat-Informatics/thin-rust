@@ -54,4 +54,5 @@ the guides and the table together.
 | [`thin-rust-ed25519`](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) | Use `sign_parts` and `verify_strict_parts` for separate buffers. Use `VerifyingKey::prepare` to reuse setup under one key. |
 | [`thin-rust-aes`](../crates/thin-rust-aes/OPTIMIZATIONS.md) | Make a key once with `new` and use it for many messages. Take `Aes256Gcm` for short messages where no nonce repeats. |
 | [`thin-rust-regex`](../crates/thin-rust-regex/OPTIMIZATIONS.md) | Compile a pattern once and share it. Ask for `is_match` or `find` where groups do not matter, and reuse `CaptureLocations` where they do. |
+| [`thin-rust-stack`](../crates/thin-rust-stack/OPTIMIZATIONS.md) | Call `check_margin` once for each level of a recursion. Run one `on_stack` around a whole pass that needs more stack than the thread has. |
 | [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Read sequentially with `VerifiedVectors`. Index with `into_compact` for shared field storage or `into_indexed` for a vector per row. Reuse output with `render_into`, `write_hex` and `write_hex_dump`. |

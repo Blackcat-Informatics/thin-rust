@@ -177,6 +177,22 @@ class UnsafePolicy(unittest.TestCase):
     def test_a_declared_kernel_may_hold_proved_unsafe_blocks(self):
         self.accelerated()
 
+    def test_a_declared_kernel_may_hold_proved_declarations_of_platform_functions(self):
+        block = 'unsafe extern "C" {\n    fn getpid() -> i32;\n}\n'
+        self.accelerated(kernel=f"// SAFETY: the signature is the documented one.\n{block}")
+        for reason, kernel in (
+            ("in a // SAFETY: comment", block),
+            ("unsafe blocks only", '// SAFETY: a.\nunsafe extern "C" fn f() {}\n'),
+            (
+                "unsafe blocks only",
+                f"// SAFETY: a.\n{block}".replace("    fn", "    // SAFETY: b.\n    unsafe fn"),
+            ),
+        ):
+            with self.subTest(kernel=kernel), self.assertRaisesRegex(SystemExit, reason):
+                self.accelerated(kernel=kernel)
+        with self.assertRaisesRegex(SystemExit, "belongs in kernel.rs"):
+            self.accelerated(safe=f"// SAFETY: a.\n{block}")
+
     def test_unsafe_code_outside_the_rule_fails(self):
         proof = "    // SAFETY: the caller has checked it,\n    // twice.\n"
         library, kernel = self.LIBRARY, self.KERNEL
