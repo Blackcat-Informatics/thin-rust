@@ -15,21 +15,32 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 #[test]
 fn prepared_streams_and_inspection_do_not_grow() -> Result<(), Box<dyn std::error::Error>> {
     let options = EncoderOptions {
-        window_log: 12,
+        window_log: 14,
         ..EncoderOptions::default()
     };
-    let data = b"temperature,station,measurement\n".repeat(300);
+    let mut data = Vec::new();
+    for i in 0..2600u32 {
+        data.extend_from_slice(b"sensor");
+        data.extend_from_slice(&i.to_le_bytes());
+    }
     let mut packed = Vec::with_capacity(compress_bound(data.len(), options).ok_or("overflow")?);
     let mut plain = Vec::with_capacity(data.len());
     let limits = DecodeLimits {
-        window: 4096,
+        window: 16384,
         output: data.len() as u64,
     };
     let trainer = Trainer {
         id: 68_000,
         capacity: 512,
     };
+    let window = CurrentThreadWindow::open();
     let bytes = trainer.train(&[&data[..128]])?;
+    // The dictionary, the frequency histogram and the candidate list.
+    assert_eq!(window.close().allocations, 3);
+    let window = CurrentThreadWindow::open();
+    let wrapped = trainer.create(&data[..128])?;
+    assert_eq!(window.close().allocations, 1);
+    assert!(wrapped.ends_with(&data[..128]));
     let window = CurrentThreadWindow::open();
     let d = Dictionary::Formatted(&bytes).prepare()?;
     let mut encoder = Encoder::new(options)?;
@@ -37,8 +48,17 @@ fn prepared_streams_and_inspection_do_not_grow() -> Result<(), Box<dyn std::erro
     encoder.set_dictionary(&d)?;
     decoder.set_dictionary(&d)?;
     assert_eq!(window.close().allocations, 0);
+    let window = CurrentThreadWindow::open();
     encoder.prepare()?;
-    decoder.prepare(4096)?;
+    decoder.prepare(16384)?;
+    let storage = window.close_detailed();
+    assert_eq!(storage.reallocations, 0);
+    assert_eq!(
+        storage.measurement.requested_bytes,
+        (encoder.workspace_bytes() + decoder.workspace_bytes()) as u64
+    );
+    // A default search needs no link per byte or dictionary-sized entropy scratch.
+    assert!(encoder.workspace_bytes() < 320 * 1024);
     let window = CurrentThreadWindow::open();
     encoder.compress_into(&data, &mut packed)?;
     let f = Frames::new(&packed, limits)
@@ -46,6 +66,20 @@ fn prepared_streams_and_inspection_do_not_grow() -> Result<(), Box<dyn std::erro
         .ok_or("frame missing")??;
     assert_eq!(f.header.dictionary_id, trainer.id);
     decoder.decompress_into(f.bytes, &mut plain)?;
+    assert_eq!(plain, data);
+    assert_eq!(window.close().allocations, 0);
+    let mut streamed = Vec::with_capacity(packed.capacity());
+    let window = CurrentThreadWindow::open();
+    encoder.reset();
+    for piece in data.chunks(257) {
+        encoder.write(piece, &mut streamed)?;
+    }
+    encoder.finish(&mut streamed)?;
+    assert_eq!(streamed, packed);
+    decoder.reset();
+    let progress = decoder.feed(&packed, &mut plain)?;
+    decoder.finish()?;
+    assert_eq!(progress.written, data.len());
     assert!(Backend::selected().is_available());
     assert_eq!(window.close().allocations, 0);
     assert_eq!(plain, data);

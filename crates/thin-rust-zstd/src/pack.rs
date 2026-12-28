@@ -155,8 +155,8 @@ fn normalized(hist: &[u32; 53], n: u32, log: u8) -> [i16; 53] {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Sequence {
     codes: [u8; 3],
-    ll: u32,
-    ml: u32,
+    ll: u16,
+    ml: u16,
     offset: u32,
 }
 impl Sequence {
@@ -175,8 +175,8 @@ impl Sequence {
         };
         Self {
             codes: [l, offset.ilog2() as u8, m],
-            ll,
-            ml,
+            ll: (ll - LL[l as usize]) as u16,
+            ml: (ml - ML[m as usize]) as u16,
             offset,
         }
     }
@@ -189,8 +189,8 @@ fn send(out: &mut Vec<u8>, seq: &[Sequence], tables: &[&Inverse; 3]) {
             states[i] = Some(tables[i].push(&mut b, s.codes[i], states[i]));
         }
         let [l, o, m] = s.codes;
-        b.put(s.ll - LL[l as usize], LB[l as usize]);
-        b.put(s.ml - ML[m as usize], MB[m as usize]);
+        b.put(u32::from(s.ll), LB[l as usize]);
+        b.put(u32::from(s.ml), MB[m as usize]);
         b.put(s.offset, o);
     }
     for i in [2, 1, 0] {
@@ -199,7 +199,7 @@ fn send(out: &mut Vec<u8>, seq: &[Sequence], tables: &[&Inverse; 3]) {
     b.end();
 }
 
-pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>) {
+pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>, fast: bool) {
     let n = seq.len();
     if n < 128 {
         out.push(n as u8);
@@ -213,8 +213,13 @@ pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>
         return;
     }
     let start = out.len();
-    out.push(0);
-    send(out, seq, &[&INVERSE[0], &INVERSE[1], &INVERSE[2]]);
+    // On large sequence sets the per-symbol savings usually cover the
+    // description. The stable profile prices both from twelve sequences.
+    let adaptive = fast && n > 512;
+    if !adaptive {
+        out.push(0);
+        send(out, seq, &[&INVERSE[0], &INVERSE[1], &INVERSE[2]]);
+    }
     if n < 12 {
         return;
     }
@@ -247,7 +252,7 @@ pub(crate) fn sequences(out: &mut Vec<u8>, seq: &[Sequence], other: &mut Vec<u8>
         }
     });
     send(other, seq, &[&tables[0], &tables[1], &tables[2]]);
-    if other.len() < out.len() - start {
+    if adaptive || other.len() < out.len() - start {
         out.truncate(start);
         out.extend_from_slice(other);
     }

@@ -68,16 +68,12 @@ impl EncoderOptions {
             .min(self.unit_size.unwrap_or(BLOCK))
     }
     fn depth(self) -> usize {
-        match (self.profile, self.level) {
-            (Profile::StableV1, 1..=3) => 1,
-            (_, level) => match level {
-                ..=2 => 1,
-                3 => 2,
-                4..=6 => 4,
-                7..=12 => 12,
-                13..=18 => 32,
-                _ => 64,
-            },
+        match self.level {
+            ..=3 => 1,
+            4..=6 => 4,
+            7..=12 => 12,
+            13..=18 => 32,
+            _ => 64,
         }
     }
 }
@@ -107,19 +103,22 @@ fn capacity<T>(buf: &mut Vec<T>, size: usize) -> Fallible<()> {
     reserve(buf, size.saturating_sub(buf.len()))
 }
 impl Work {
-    fn prepare(&mut self, n: usize, depth: usize) -> Fallible<()> {
+    fn prepare(&mut self, n: usize, dict: usize, depth: usize) -> Fallible<()> {
         capacity(&mut self.cycle, 1024)?;
         capacity(&mut self.tree, 128)?;
-        capacity(&mut self.heads, hash_size(n))?;
+        capacity(&mut self.heads, hash_size(n + dict))?;
         if depth > 1 {
-            capacity(&mut self.links, n)?;
+            capacity(&mut self.links, n + dict)?;
         }
         capacity(&mut self.seq, n / 4)?;
         capacity(&mut self.lits, n)?;
-        // A match covers at least four bytes. Even three entropy states and
-        // all extra bits fit in twelve bytes per sequence.
-        capacity(&mut self.packed, n * 4 + 512)?;
-        capacity(&mut self.other, n * 4 + 512)
+        // A sequence costs at most 24 state bits and 18 offset bits
+        // per four matched bytes. Further length bits cost at most one
+        // per additional byte. Literals cost at most 11 bits each even
+        // while trying a tree. Leave room for descriptions and padding.
+        let scratch = n * 3 / 2 + 512;
+        capacity(&mut self.packed, scratch)?;
+        capacity(&mut self.other, scratch)
     }
     fn bytes(&self) -> usize {
         (self.heads.capacity() + self.links.capacity()) * 4
@@ -199,6 +198,7 @@ fn parse(
     work.heads.clear();
     work.heads.resize(n, 0);
     let depth = options.depth();
+    let sparse = options.level == 3 && options.profile == Profile::Optimized;
     if depth > 1 {
         work.links.resize(data.len(), 0);
     }
@@ -253,10 +253,10 @@ fn parse(
         work.lits.extend_from_slice(&data[anchor..i]);
         work.seq.push(Sequence::new(ll, len, offset as u32));
         let end = i + len;
-        if depth > 1 && end < data.len() {
+        if (depth > 1 || sparse) && end < data.len() {
             for p in (i + 1..end.min(data.len() - 3)).step_by(if len >= 128 {
                 8
-            } else if depth <= 2 && options.profile == Profile::Optimized && len > 12 {
+            } else if sparse && len > 12 {
                 3
             } else {
                 1
@@ -359,9 +359,10 @@ impl<'a> Encoder<'a> {
     /// # Errors
     /// A refused allocation leaves the stream usable.
     pub fn prepare(&mut self) -> Result<(), Error> {
-        let n = self.options.block() + self.dictionary().len();
-        capacity(&mut self.input, n)
-            .and_then(|()| self.work.prepare(n, self.options.depth()))
+        let n = self.options.block();
+        let dict = self.dictionary().len();
+        capacity(&mut self.input, n + dict)
+            .and_then(|()| self.work.prepare(n, dict, self.options.depth()))
             .map_err(|k| k.at(self.frame))
     }
     /// Total bytes reserved in internal vectors.
@@ -453,6 +454,7 @@ impl<'a> Encoder<'a> {
             &mut w.packed,
             &[Sequence::new(lit, n - lit, period as u32 + 3)],
             &mut w.other,
+            false,
         );
         if !last {
             w.cycle.clear();
@@ -489,7 +491,7 @@ impl<'a> Encoder<'a> {
         {
             emit(out, raw, n, 0, last);
         } else {
-            self.work.prepare(input.len(), self.options.depth())?;
+            self.work.prepare(n, self.start, self.options.depth())?;
             let mut reps = self.reps;
             parse(
                 &mut self.work,
@@ -502,7 +504,12 @@ impl<'a> Encoder<'a> {
             let w = &mut self.work;
             w.packed.clear();
             let tree = pack::literals(&w.lits, &mut w.packed, &mut w.other, &w.tree);
-            pack::sequences(&mut w.packed, &w.seq, &mut w.other);
+            pack::sequences(
+                &mut w.packed,
+                &w.seq,
+                &mut w.other,
+                self.options.profile == Profile::Optimized,
+            );
             if w.packed.len() < n {
                 emit(out, &w.packed, w.packed.len(), 2, last);
                 if !tree.is_empty() {
