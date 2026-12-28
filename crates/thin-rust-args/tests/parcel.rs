@@ -10,9 +10,13 @@ mod parcel_spec;
 use std::ffi::OsString;
 
 use parcel_spec::{META, Mode, spec};
+use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow};
 use thin_rust_args::{
     Arg, Kind, Outcome, Parsed, Spec, UsageError, UsageKind, Variant, parse_spec,
 };
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 fn run(tokens: &[&str]) -> Result<Parsed, Outcome> {
     let tokens: Vec<OsString> = tokens.iter().map(OsString::from).collect();
@@ -286,6 +290,11 @@ fn an_option_token_that_is_not_utf8_is_never_taken_as_a_path() {
     let parsed = parse_spec(&line, &META, &declaration).expect("a binary value takes any bytes");
     let out = parsed.matches.paths("out");
     assert_eq!(out[0].as_os_str().as_bytes(), [0x61, 0xff, 0x62]);
+    let prepared = declaration.prepare().expect("binary option");
+    let mut workspace = prepared.workspace();
+    let view = workspace.parse(&line, &META).expect("binary path");
+    let file = view.occurrences().next().expect("out");
+    assert_eq!(file.value.as_deref(), Some(out[0].as_os_str()));
     assert_eq!(parsed.matches.paths("path").len(), 0);
 
     let (kind, index) = kind_of(&["--out".into(), token(b"--quiet\xff")], &declaration);
@@ -425,6 +434,7 @@ fn prepared_parses_distinguish_absent_bare_empty_and_default_values() {
         panic!("a default cannot satisfy a requirement")
     };
     assert!(matches!(error.kind, UsageKind::Requires { .. }));
+    let mut workspace = prepared.workspace();
     for (token, value) in [("--log", None), ("--log=", Some(""))] {
         let line = [token, "--mode=loud"].map(OsString::from);
         let parsed = prepared
@@ -434,6 +444,9 @@ fn prepared_parses_distinguish_absent_bare_empty_and_default_values() {
             parsed.occurrences[0].value.as_deref(),
             value.map(std::ffi::OsStr::new)
         );
+        let view = workspace.parse(&line, &META).expect("supplied mode");
+        let log = view.occurrences().next().expect("log option");
+        assert_eq!(log.value, parsed.occurrences[0].value);
     }
 }
 
@@ -441,22 +454,50 @@ fn prepared_parses_distinguish_absent_bare_empty_and_default_values() {
 fn prepared_help_appends_and_reads_current_choices() {
     use std::sync::atomic::{AtomicBool, Ordering};
     static SECOND: AtomicBool = AtomicBool::new(false);
-    let declaration = flat(vec![option("mode", "mode").possible(|| {
-        vec![(
-            if SECOND.load(Ordering::Relaxed) {
-                "later"
-            } else {
-                "first"
-            },
-            "",
-        )]
-    })]);
+    let declaration = flat(vec![
+        option("mode", "mode")
+            .possible(|| {
+                vec![(
+                    if SECOND.load(Ordering::Relaxed) {
+                        "later"
+                    } else {
+                        "first"
+                    },
+                    "",
+                )]
+            })
+            .checked(|text| {
+                if text
+                    == (if SECOND.load(Ordering::Relaxed) {
+                        "later"
+                    } else {
+                        "first"
+                    })
+                {
+                    Ok(())
+                } else {
+                    Err("unavailable".into())
+                }
+            }),
+    ]);
     let prepared = declaration.prepare().expect("dynamic choices");
+    let mut workspace = prepared.workspace();
+    let initial_choice = ["--mode=first".into()];
+    assert!(workspace.parse(&initial_choice, &META).is_ok());
+    let help = ["--help".into()];
+    let Err(Outcome::Help(initial)) = workspace.parse(&help, &META) else {
+        panic!("help before a change")
+    };
+    assert!(initial.contains("first"));
     let mut out = String::from("prefix");
     prepared.help_into(&META, true, &mut out);
     assert!(out.starts_with("prefix"));
     assert!(out.contains("first"));
     SECOND.store(true, Ordering::Relaxed);
+    let Err(Outcome::Usage(error)) = workspace.parse(&initial_choice, &META) else {
+        panic!("the former mode is unavailable")
+    };
+    assert!(matches!(&error.kind, UsageKind::InvalidValue { legal, .. } if legal == &["later"]));
     let offset = out.len();
     prepared.help_into(&META, true, &mut out);
     let Err(Outcome::Help(expected)) = parse_spec(&["--help".into()], &META, &declaration) else {
@@ -464,4 +505,75 @@ fn prepared_help_appends_and_reads_current_choices() {
     };
     assert_eq!(out.get(offset..), Some(expected.as_str()));
     assert!(expected.contains("later"));
+    let Err(Outcome::Help(current)) = workspace.parse(&help, &META) else {
+        panic!("help after a change")
+    };
+    assert_eq!(current, expected);
+}
+
+#[test]
+fn a_warm_workspace_reuses_storage_after_a_refusal() {
+    let mut declaration = spec();
+    declaration.args.push(
+        option("profile", "profile")
+            .global()
+            .default_value("default"),
+    );
+    let prepared = declaration.prepare().expect("valid parcel");
+    let mut workspace = prepared.workspace();
+    let mut line =
+        Vec::from(["pack", "--profile", "p", "--mode=small", "--tag=a=b"].map(OsString::from));
+    line.extend((0..126).map(|_| OsString::from("path")));
+    let startup = CurrentThreadWindow::open();
+    workspace.parse(&line, &META).expect("warm buffers");
+    let startup = startup.close();
+    let invalid = ["pack", "--mode", "unknown"].map(OsString::from);
+    let Err(Outcome::Usage(error)) = workspace.parse(&invalid, &META) else {
+        panic!("invalid mode")
+    };
+    assert_eq!(error.index, Some(2));
+    let empty = ["pack".into()];
+    let warm = CurrentThreadWindow::open();
+    for _ in 0..16 {
+        let root = workspace.parse(&line, &META).expect("repeated parse");
+        assert_eq!(root.name(), "parcel");
+        let profile = root.occurrences().next().expect("profile");
+        assert_eq!(profile.index, Some(1));
+        assert_eq!(profile.value.as_deref(), Some(line[2].as_os_str()));
+        let child = root.subcommand().expect("pack");
+        assert_eq!(child.name(), "pack");
+        assert!(child.subcommand().is_none());
+        {
+            let mut values = child.occurrences();
+            assert_eq!(values.len(), 128);
+            for text in ["small", "a=b"] {
+                let item = values.next().expect("attached option");
+                assert!(matches!(item.value, Some(std::borrow::Cow::Borrowed(v)) if v == text));
+            }
+            assert!(values.all(|item| item.value.as_deref() == Some(line[5].as_os_str())));
+        }
+        workspace.clear();
+        let root = workspace.parse(&empty, &META).expect("default only");
+        assert_eq!(root.subcommand().expect("pack").occurrences().len(), 0);
+        let default = root.occurrences().next().expect("default");
+        assert_eq!(default.index, None);
+        assert_eq!(
+            default.value.as_deref(),
+            Some(std::ffi::OsStr::new("default"))
+        );
+    }
+    let warm = warm.close();
+    assert_eq!(
+        (
+            warm.allocations,
+            warm.requested_bytes,
+            warm.retained_bytes,
+            warm.peak_working_bytes
+        ),
+        (0, 0, 0, 0)
+    );
+    let released = CurrentThreadWindow::open();
+    workspace.release();
+    assert_eq!(released.close().retained_bytes, -startup.retained_bytes);
+    assert!(workspace.parse(&empty, &META).is_ok());
 }

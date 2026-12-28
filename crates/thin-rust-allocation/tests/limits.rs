@@ -15,7 +15,7 @@ use std::panic::{RefUnwindSafe, UnwindSafe};
 use thin_rust_allocation::{
     Admission, CapacityError, Ceiling, Memory, OrderedTable, Resident, Shared, SharedAllocError,
     SharedBuffer, SharedBufferMut, SharedCloneError, SharedOwned, SharedText, SharedView,
-    StorageError, bounded_growth_capacity, growth_capacity,
+    SortedError, StorageError, bounded_growth_capacity, growth_capacity,
 };
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
@@ -313,4 +313,50 @@ fn each_refusal_keeps_its_code_fields_and_text() {
         "shared-reference-count-overflow",
         "shared owner reference count overflow",
     );
+}
+
+#[test]
+fn a_bulk_reservation_covers_vacancies_and_preserves_live_slots() {
+    let pairs = || (0..9).map(|key| (key, key));
+    let mut account = Ceiling(usize::MAX);
+    let mut memory = Memory::new(&mut account);
+    let mut table = OrderedTable::default();
+    table.reserve(9, &mut memory).unwrap();
+    let bytes = memory.admitted_bytes();
+    memory.admission_mut().0 = bytes;
+    for (key, value) in pairs() {
+        assert_eq!(table.insert(key, value, &mut memory), Ok(None));
+    }
+    let first = table.first_slot().unwrap();
+    table.remove(&4);
+    table.reserve(1, &mut memory).unwrap();
+    assert_eq!(
+        table.reserve(2, &mut memory),
+        Err(StorageError::AdmissionFailed)
+    );
+    assert_eq!(
+        table.reserve(usize::MAX, &mut memory),
+        Err(StorageError::SizeOverflow)
+    );
+    assert_eq!(table.at_slot(first), Some((&0, &0)));
+    assert_eq!(table.storage_bytes(), Ok(bytes));
+    table.release(&mut memory).unwrap();
+    memory.admission_mut().0 = bytes - 1;
+    assert_eq!(
+        OrderedTable::from_sorted(pairs(), &mut memory).unwrap_err(),
+        SortedError::Storage(StorageError::AdmissionFailed)
+    );
+    assert_eq!(memory.admitted_bytes(), 0);
+    memory.admission_mut().0 = bytes;
+    let table = OrderedTable::from_sorted(pairs(), &mut memory).unwrap();
+    assert_eq!(memory.admitted_bytes(), bytes);
+    table.release(&mut memory).unwrap();
+    memory.admission_mut().0 = usize::MAX;
+    let table = OrderedTable::from_sorted(pairs().filter(|_| true), &mut memory).unwrap();
+    assert_eq!(table.storage_bytes(), Ok(memory.admitted_bytes()));
+    let clone = table.try_clone(&mut memory).unwrap();
+    assert!(clone.ordered().map(|(&k, &v)| (k, v)).eq(pairs()));
+    clone.release(&mut memory).unwrap();
+    table.release(&mut memory).unwrap();
+    assert_eq!(memory.admitted_bytes(), 0);
 }

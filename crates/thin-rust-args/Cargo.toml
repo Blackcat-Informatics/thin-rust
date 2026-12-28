@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-args"
 description = "Declarative command-line parsing over caller-supplied OsString arguments: one declaration drives parsing, help, version text and typed usage refusals, with no environment, terminal or filesystem access"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -16,6 +16,9 @@ categories = ["command-line-interface"]
 
 [dependencies]
 thin-rust-error = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+thin-rust-alloc-probe.workspace = true
 
 [lints]
 workspace = true
