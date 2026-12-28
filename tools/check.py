@@ -111,6 +111,15 @@ KERNELS = {
         "src/kernel.rs",
         'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
     ),
+    # The targets on which a hosted job runs the tests of the crate.
+    "thin-rust-stack": (
+        "src/platform.rs",
+        'all(not(target_family = "wasm"), any('
+        'all(target_os = "linux", target_env = "gnu", target_pointer_width = "64",'
+        ' any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))),'
+        ' all(target_os = "macos", target_arch = "aarch64"),'
+        ' all(windows, target_env = "msvc", target_vendor = "pc", target_arch = "x86_64")))',
+    ),
 }
 
 
@@ -213,12 +222,16 @@ def code_only(path, source):
 
 
 def check_kernel(path, source, code):
-    """Accept unsafe blocks alone, each directly below its safety comment."""
+    """Accept unsafe blocks and unsafe extern blocks alone.
+
+    Each stands directly below its safety comment. An extern block declares
+    platform functions, and its comment proves the declared signatures.
+    """
     lines = source.split("\n")
     for match in re.finditer(r"\bunsafe\b", code):
         row = code.count("\n", 0, match.start())
         require(
-            code[match.end() :].lstrip().startswith("{"),
+            re.match(r"\s*(?:extern\b\s*)?\{", code[match.end() :]),
             f"{path}:{row + 1}: use unsafe blocks only",
         )
         above = row

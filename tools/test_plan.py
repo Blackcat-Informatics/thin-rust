@@ -17,12 +17,14 @@ import plan
 from check import KERNELS
 
 ARM = {"thin-rust-block", "thin-rust-hex"}
-WINDOWS = {"thin-rust-args"}
+WINDOWS = {"thin-rust-args", "thin-rust-stack"}
+MACOS = {"thin-rust-stack"}
+PLATFORMS = {"arm", "windows", "macos"}
 
 
 class Groups(unittest.TestCase):
     def due(self, *paths, main=False):
-        groups = plan.plan(list(paths), ARM, WINDOWS, main)
+        groups = plan.plan(list(paths), ARM, WINDOWS, MACOS, main)
         return {name for name, due in groups.items() if due}
 
     def test_documents_alone_build_nothing_on_any_event(self):
@@ -56,6 +58,9 @@ class Groups(unittest.TestCase):
         self.assertEqual(
             self.due("crates/thin-rust-args/src/parse.rs"), {"rust", "windows"}
         )
+        self.assertEqual(
+            self.due("crates/thin-rust-stack/src/lib.rs"), {"rust", "windows", "macos"}
+        )
 
     def test_a_file_that_every_platform_uses_starts_every_platform(self):
         for path in (
@@ -65,28 +70,38 @@ class Groups(unittest.TestCase):
             "rust-toolchain.toml",
         ):
             with self.subTest(path):
-                self.assertEqual(self.due(path), {"rust", "arm", "windows"})
+                self.assertEqual(self.due(path), {"rust"} | PLATFORMS)
         self.assertEqual(self.due("crates/thin-rust-mix/Cargo.toml"), {"rust"})
 
     def test_main_runs_every_platform_for_a_change_to_rust(self):
         self.assertEqual(
             self.due("crates/thin-rust-mix/src/lib.rs", main=True),
-            {"rust", "arm", "windows"},
+            {"rust"} | PLATFORMS,
         )
 
-    def test_code_for_windows_is_found_in_a_condition_alone(self):
+    def test_code_for_a_platform_is_found_in_a_condition_alone(self):
         with tempfile.TemporaryDirectory() as root:
             for name, source in (
                 ("a", "#[cfg(windows)]\nfn a() {}\n"),
                 ("b", "#[cfg(not(any(unix,\n    windows)))]\nfn b() {}\n"),
                 ("c", "fn c() -> bool { cfg!(windows) }\n"),
                 ("d", '#[cfg(target_os = "windows")]\nfn d() {}\n'),
-                ("e", "#[cfg(test)]\nfn windows() {}\n"),
+                ("e", "#[cfg(test)]\nfn windows() {}\nfn macos() {}\n"),
+                ("f", '#[cfg(any(unix,\n    target_os = "macos"))]\nfn f() {}\n'),
             ):
                 path = Path(root) / "crates" / name / "src/lib.rs"
                 path.parent.mkdir(parents=True)
                 path.write_text(source)
-            self.assertEqual(plan.windows_crates(Path(root)), {"a", "b", "c", "d"})
+            self.assertEqual(
+                plan.platform_crates(Path(root), "windows"), {"a", "b", "c", "d"}
+            )
+            self.assertEqual(plan.platform_crates(Path(root), "macos"), {"f"})
+
+    def test_the_macos_job_tests_each_crate_with_code_for_it(self):
+        text = Path(plan.WORKFLOW).read_text(encoding="utf-8")
+        job = re.search(r"^  macos:\n((?:(?:    .*)?\n)+)", text, re.MULTILINE)[1]
+        tested = set(re.findall(r"-p (thin-rust-[a-z0-9-]+)", job))
+        self.assertEqual(tested, plan.platform_crates(Path.cwd(), "macos"))
 
     def test_the_arm_job_covers_every_kernel_and_what_the_kernels_feed(self):
         crates = plan.arm_crates(Path.cwd())
@@ -148,7 +163,7 @@ class Release(unittest.TestCase):
             plan.main()
         self.assertEqual(
             set(out.getvalue().split()),
-            {"rust=true", "arm=true", "windows=true", "documents=false"},
+            {"rust=true", "arm=true", "windows=true", "macos=true", "documents=false"},
         )
 
 
@@ -165,7 +180,7 @@ class Verdict(unittest.TestCase):
         return jobs
 
     def test_a_job_skipped_by_its_group_passes(self):
-        for due in ((), ("documents",), ("rust",), ("rust", "arm", "windows")):
+        for due in ((), ("documents",), ("rust",), ("rust", *PLATFORMS)):
             with self.subTest(due):
                 plan.judge(self.needs(due))
 
@@ -178,8 +193,9 @@ class Verdict(unittest.TestCase):
                 ):
                     plan.judge(self.needs(("rust", "arm"), **{name: result}))
             if result != "skipped":
-                with self.assertRaisesRegex(SystemExit, f"^windows: {result}"):
-                    plan.judge(self.needs(("rust",), windows=result))
+                for name in ("windows", "macos"):
+                    with self.assertRaisesRegex(SystemExit, f"^{name}: {result}"):
+                        plan.judge(self.needs(("rust",), **{name: result}))
 
     def test_a_plan_without_an_answer_is_refused(self):
         for result in ("failure", "cancelled", "skipped"):

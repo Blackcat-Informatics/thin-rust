@@ -86,6 +86,7 @@ cargo raf-census check \
   --registry-features thin-rust-ed25519=default,std \
   --registry-features thin-rust-aes=default,std \
   --registry-features thin-rust-regex=default,std \
+  --registry-features thin-rust-stack= \
   --registry-features thin-rust-testkit=
 ```
 
@@ -119,6 +120,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-ed25519` | `curve25519-dalek`, `ed25519`, `ed25519-compact`, `ed25519-dalek`, `ed25519-zebra`, `x25519-dalek` |
 | `thin-rust-aes` | `aes`, `aes-gcm`, `aes-gcm-siv`, `aes-soft`, `aesni`, `ghash`, `polyval` |
 | `thin-rust-regex` | `fancy-regex`, `onig`, `pcre2`, `regex`, `regex-automata`, `regex-lite`, `regex-syntax` |
+| `thin-rust-stack` | `psm`, `recursive`, `stacker` |
 | `thin-rust-testkit` | `criterion`, `divan`, `expect-test`, `goldenfile`, `insta`, `libtest-mimic`, `proptest`, `quickcheck`, `tempfile`, `wasm-bindgen-test` |
 
 ### Ban local alternatives
