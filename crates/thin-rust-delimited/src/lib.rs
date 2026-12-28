@@ -13,7 +13,7 @@ mod read;
 mod write;
 
 pub use lines::{Line, LineForm, Lines, leading_mark, line_form, lines};
-pub use read::{Field, Reader, Summary};
+pub use read::{Field, Reader, StreamReader, Summary};
 pub use write::{Prepared, Quote, Writer};
 
 /// Compile the record replay example in the crate guide.
@@ -223,6 +223,8 @@ pub enum Kind {
     Fields,
     /// Record spelling too long.
     RecordBytes,
+    /// The cumulative input length would overflow a byte position.
+    InputBytes,
     /// Field spelling too long.
     FieldBytes,
     /// No unambiguous spelling exists for this choice of value and quoting.
@@ -275,6 +277,7 @@ impl StructuredError for Error {
             Kind::Records => "delimited-records",
             Kind::Fields => "delimited-fields",
             Kind::RecordBytes => "delimited-record-bytes",
+            Kind::InputBytes => "delimited-input-bytes",
             Kind::FieldBytes => "delimited-field-bytes",
             Kind::Spelling => "delimited-spelling",
             Kind::Space { .. } => "delimited-space",

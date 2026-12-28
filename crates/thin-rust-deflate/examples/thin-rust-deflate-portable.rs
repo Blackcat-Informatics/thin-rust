@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_deflate::{
-    Deflater, Error, ErrorKind, GzipDecoder, Level, MemberStatus, Status, common_prefix_len,
-    deflate, gzip, inflate,
+    Deflater, Error, ErrorKind, FeedError, GzipDecoder, Inflater, Level, MemberStatus, Status,
+    common_prefix_len, deflate, gzip, inflate,
 };
 
 /// The decoded bytes, taken in chunks of `chunk` and given in pieces of 64.
@@ -50,7 +50,80 @@ fn first_member(file: &[u8]) -> Result<Option<(Vec<u8>, usize)>, Error> {
     }
 }
 
+/// Check a bounded record directly in the window, without staging the output.
+/// A refusal leaves the first offered piece for the next call.
+fn bounded_record() {
+    let text = b"a,b\r\n1,2\r\n";
+    let file = gzip::compress(text, Level::DEFAULT);
+    assert!(file.len() <= 64);
+    let mut decoder = GzipDecoder::new();
+    decoder.set_limit(text.len() as u64);
+    for split in 0..=file.len() {
+        decoder.reset();
+        let mut accepted = 0;
+        let mut refused = false;
+        let mut headers = 0;
+        for mut input in [&file[..split], &file[split..]] {
+            loop {
+                let result = decoder.try_feed_member_with(input, |bytes| {
+                    assert_ne!(bytes, []);
+                    if !refused {
+                        return Err("retry");
+                    }
+                    let end = accepted + bytes.len();
+                    assert_eq!(bytes, &text[accepted..end]);
+                    accepted = end;
+                    Ok(())
+                });
+                match result {
+                    Err(FeedError::Sink {
+                        error: "retry",
+                        consumed,
+                        accepted: 0,
+                    }) if !refused => {
+                        refused = true;
+                        input = &input[consumed..];
+                    }
+                    Ok(progress) => {
+                        input = &input[progress.consumed..];
+                        match progress.status {
+                            MemberStatus::Header(_) => headers += 1,
+                            MemberStatus::End | MemberStatus::NeedsInput => {
+                                assert_eq!(input, []);
+                                break;
+                            }
+                            MemberStatus::OutputFull => unreachable!("short record"),
+                        }
+                    }
+                    Err(_) => unreachable!("one sink refusal only"),
+                }
+            }
+        }
+        assert_eq!(decoder.finish(), Ok(()));
+        assert_eq!((headers, decoder.members(), accepted), (1, 1, text.len()));
+    }
+    let raw = deflate::compress(text, Level::DEFAULT);
+    let mut inflater = Inflater::new();
+    let Err(FeedError::Sink {
+        consumed,
+        accepted: 0,
+        error: (),
+    }) = inflater.try_feed_with(&raw, |_| Err(()))
+    else {
+        unreachable!("first delivery refused")
+    };
+    let progress = inflater.try_feed_with(&raw[consumed..], |bytes| {
+        assert_eq!(bytes, text);
+        Ok::<_, ()>(())
+    });
+    assert_eq!(
+        progress.map(|p| (p.status, p.written)),
+        Ok((Status::StreamEnd, text.len()))
+    );
+}
+
 fn main() {
+    bounded_record();
     let message = b"the same words, the same words, the same words\n".repeat(200);
     let length = message.len() as u64;
     for level in (0..=9).filter_map(Level::new) {

@@ -24,7 +24,7 @@ use thin_rust_crc32::Crc32;
 
 use crate::deflate::{self, Deflater, Level, UnfinishedStream};
 use crate::error::{Error, ErrorKind};
-use crate::inflate::{Inflater, Progress, Sink, SliceSink, Status, VecSink};
+use crate::inflate::{Callback, FeedError, Inflater, Progress, Sink, SliceSink, Status, VecSink};
 
 /// A destination that adds the bytes it took to a checksum.
 struct CheckedSink<'a, S> {
@@ -447,6 +447,30 @@ impl GzipDecoder {
         self.feed_member_sink(input, &mut VecSink::new(output, room))
     }
 
+    /// Stop at the same boundaries as [`Self::feed_member`] and offer
+    /// nonempty slices of the decoder window to the sink. Accept a whole
+    /// slice with `Ok(())` or none with `Err`. Only accepted bytes enter the
+    /// checksum. Output remains provisional until the trailer passes.
+    /// [`MemberStatus::OutputFull`] means this call cannot count another piece.
+    ///
+    /// # Errors
+    /// [`FeedError::Decode`] wraps the errors of [`Self::feed_member`].
+    /// [`FeedError::Sink`] reports the original error and progress. Resume
+    /// with the unconsumed input, even if empty. The first output offered
+    /// will be the refused bytes.
+    pub fn try_feed_member_with<E>(
+        &mut self,
+        input: &[u8],
+        sink: impl FnMut(&[u8]) -> Result<(), E>,
+    ) -> Result<MemberProgress, FeedError<E>> {
+        let mut output = Callback::new(sink);
+        let progress = self
+            .feed_member_sink(input, &mut output)
+            .map_err(FeedError::Decode)?;
+        output.check(progress.consumed)?;
+        Ok(progress)
+    }
+
     fn feed_sink<S: Sink>(&mut self, input: &[u8], output: &mut S) -> Result<Progress, Error> {
         if let Some(error) = self.error {
             return Err(error);
@@ -828,8 +852,6 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>, Error> {
 /// The first refusal in `data`, or [`ErrorKind::LimitExceeded`] at the first
 /// byte past the limit.
 pub fn decompress_with_limit(data: &[u8], limit: u64) -> Result<Vec<u8>, Error> {
-    let mut decoder = GzipDecoder::new();
-    decoder.set_limit(limit);
     // Incompressible members need about their input size. Multiplying that
     // estimate retains unused memory without avoiding growth for highly
     // compressed members. Respect a caller's smaller output limit as well.
@@ -838,9 +860,22 @@ pub fn decompress_with_limit(data: &[u8], limit: u64) -> Result<Vec<u8>, Error> 
         .min(1 << 26)
         .min(usize::try_from(limit).unwrap_or(usize::MAX));
     let mut out = Vec::with_capacity(capacity);
-    decoder.feed_to_vec(data, &mut out)?;
-    decoder.finish()?;
+    decompress_into(data, &mut out, limit)?;
     Ok(out)
+}
+
+/// Append the decoded bytes of all gzip members to `out`. The limit counts
+/// only appended bytes. An output vector with enough room does not grow.
+///
+/// # Errors
+/// Those of [`decompress_with_limit`]. Bytes appended before a refusal remain
+/// in `out`, including data from a member whose checksum failed. Save the
+/// original length and truncate to it on failure to discard this output.
+pub fn decompress_into(data: &[u8], out: &mut Vec<u8>, limit: u64) -> Result<(), Error> {
+    let mut decoder = GzipDecoder::new();
+    decoder.set_limit(limit);
+    decoder.feed_to_vec(data, out)?;
+    decoder.finish()
 }
 
 const FRAMING: usize = HEADER.len() + 8;

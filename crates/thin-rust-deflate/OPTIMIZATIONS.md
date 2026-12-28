@@ -39,8 +39,11 @@ the items.
   and call `reset` before each. A warm decoder allocates nothing. The code
   tables of a short input take most of its time, so join small records into
   one stream.
-- Reserve the output when you know its length, as `inflate::decompress_into`
-  allows.
+- Reserve the output when you know its length and append with
+  `inflate::decompress_into` or `gzip::decompress_into`.
+- Send decoded slices directly to a fallible consumer with
+  `Inflater::try_feed_with` or `GzipDecoder::try_feed_member_with`.
+  Both lend the window without copying through an intermediate buffer.
 - Keep a `Deflater` and call `restart` after finishing each raw stream.
   For gzip, call `gzip::append_member` with the same encoder for each member.
   Each new stream starts with an empty match history.
