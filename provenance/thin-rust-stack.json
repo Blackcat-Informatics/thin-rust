@@ -6,7 +6,7 @@
   "review": "The three moved files were read in full at the donor revision. Their history there, followed through renames, has one author. They contain no reference to a source that they port or adapt and no table derived from external data. The history records that an outside package for the stack bound was replaced by direct calls to the operating system, and no code of that package appears in the files. The donor's license inventory for the crate lists no third-party component. The first-party notices and the three code licenses stand on every source file.",
   "files": {
     "Cargo.toml.orig": "d4d957f8fa01969809083c1823ef5b857a348abb174a8a620eed23f94e09b150",
-    "OPTIMIZATIONS.md": "5f981e524e94ff13938e6ea588d2f63e0ff57d9a22c490c46f8f3a4e4e652432",
+    "OPTIMIZATIONS.md": "d442b7e9fa6059dba05ac2e16c0f717dd153aaaf3cc214a6b58692d2e20f2982",
     "README.md": "e2ae2b8db928139d37f63440d7cffe6b9645fe036982a12d219252fcba23f831",
     "benches/thin-rust-stack-baseline.rs": "9feb6bf26f6f5bd491371c13dd1d2ce72f1c6e519928ee199b8876d0d3303af7",
     "examples/thin-rust-stack-portable.rs": "525422a1d44dcf1697f3eae5b33c722cbc86a9bb3ca7b2aeb825a0bf33d7f40f",
