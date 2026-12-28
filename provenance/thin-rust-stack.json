@@ -7,11 +7,11 @@
   "files": {
     "Cargo.toml.orig": "d4d957f8fa01969809083c1823ef5b857a348abb174a8a620eed23f94e09b150",
     "OPTIMIZATIONS.md": "6749a12e012cd1d80aab9f76cfbed97a0ed7393ea00c9b5a4606ebca8bde3941",
-    "README.md": "16717ea98690f44f441cca04bcd4f4d4f9efcacc1431a43220546ac91e35ce86",
+    "README.md": "61dc052d781a25be3d9d390215fd089586cbca75c5e7093a9c737b7231837a48",
     "benches/thin-rust-stack-baseline.rs": "39fa7a1ab52caef0ce38b716c799204b53c1c4f636d6ec8b854a9e51c124a984",
     "examples/thin-rust-stack-portable.rs": "525422a1d44dcf1697f3eae5b33c722cbc86a9bb3ca7b2aeb825a0bf33d7f40f",
-    "src/lib.rs": "cc3d33393f159e2aa47ed2a708a3ef2febd5b897cdedfded260285f1d80b7b63",
-    "src/platform.rs": "3f3caa5cfd6703f078123b4de35ba219bbf691a05ac14839cb6519b9272e91ee",
+    "src/lib.rs": "35a61efd408b55aa4801a6bbc9f5136bd9b879437edf16558d219d0c0816f5be",
+    "src/platform.rs": "5a15714a585efb32ff1ae899c9e3713106c5d2e1f2a2208c16197ae9341cf869",
     "tests/allocations.rs": "6ea5cacffe5c9ce69c82f8b178e3eefb9cda3503184cc90d919099ff0bfe6ec6",
     "tests/on_stack.rs": "6f5ac1e4be598b522ae75c4fef6a1d4c6ed25eb592a52ac3485b5c44940337aa",
     "tests/recursion.rs": "2575c50ac28f686c13509e146dbea45bfcd86792b382f45fd5a8a85c156f6c1d"

@@ -14,15 +14,16 @@
 //! * **Linux with the GNU C library, x86-64 and little-endian 64-bit Arm**:
 //!   `pthread_getattr_np` fills a `pthread_attr_t` for the calling thread, and
 //!   `pthread_attr_getstack` reads the low end of the stack it describes out of that.
-//! * **macOS**: `pthread_get_stackaddr_np` reports the stack's *high* end and
+//! * **macOS on 64-bit Arm**: `pthread_get_stackaddr_np` reports the stack's *high* end and
 //!   `pthread_get_stacksize_np` its size; the low end is their difference.
-//! * **Windows**, from version 8 on: `GetCurrentThreadStackLimits` reports the low and
-//!   high bounds directly.
-//! * Every other target — Linux with another C library, Android, iOS, the BSD systems and
-//!   any other — declares no function and has no unsafe code: [`stack_floor`] returns
+//! * **Windows on x86-64 with the MSVC ABI**: `GetCurrentThreadStackLimits` reports
+//!   the low and high bounds directly.
+//! * Every other target — Linux with another C library, macOS on x86-64, Windows with the
+//!   GNU ABI or on another processor, Android, iOS, the BSD systems and any other — declares
+//!   no function and has no unsafe code: [`stack_floor`] returns
 //!   [`FloorError::Unsupported`] and the crate takes its base path, as `wasm32` does.
 //!
-//! A hosted job runs the tests of this module for each system in the list.
+//! A hosted job runs the tests of this module for each system, processor and ABI in the list.
 //!
 //! Every call here reads the *calling* thread's own bounds through its own `pthread_t` (or,
 //! on Windows, no handle at all), so none of it reaches across threads; none of it is safe
@@ -107,7 +108,7 @@ mod c {
 }
 
 /// The functions of the system library of macOS.
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod c {
     use core::ffi::c_void;
 
@@ -122,7 +123,12 @@ mod c {
 }
 
 /// The function of the Windows kernel library.
-#[cfg(all(windows, not(target_vendor = "win7")))]
+#[cfg(all(
+    windows,
+    target_env = "msvc",
+    target_vendor = "pc",
+    target_arch = "x86_64"
+))]
 mod c {
     #[link(name = "kernel32")]
     // SAFETY: the signature is the documented one of the table above. `ULONG_PTR` is an
@@ -188,7 +194,7 @@ pub(crate) fn stack_floor() -> Result<usize, FloorError> {
 }
 
 /// The lowest address the calling thread's stack may reach.
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[expect(
     clippy::unnecessary_wraps,
     reason = "the read can fail on another target"
@@ -206,7 +212,12 @@ pub(crate) fn stack_floor() -> Result<usize, FloorError> {
 }
 
 /// The lowest address the calling thread's stack may reach.
-#[cfg(all(windows, not(target_vendor = "win7")))]
+#[cfg(all(
+    windows,
+    target_env = "msvc",
+    target_vendor = "pc",
+    target_arch = "x86_64"
+))]
 #[expect(
     clippy::unnecessary_wraps,
     reason = "the read can fail on another target"
@@ -236,8 +247,13 @@ pub(crate) fn stack_floor() -> Result<usize, FloorError> {
             all(target_arch = "aarch64", target_endian = "little")
         )
     ),
-    target_os = "macos",
-    all(windows, not(target_vendor = "win7"))
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(
+        windows,
+        target_env = "msvc",
+        target_vendor = "pc",
+        target_arch = "x86_64"
+    )
 )))]
 pub(crate) fn stack_floor() -> Result<usize, FloorError> {
     Err(FloorError::Unsupported)
@@ -258,8 +274,13 @@ pub(crate) fn stack_floor() -> Result<usize, FloorError> {
                 all(target_arch = "aarch64", target_endian = "little")
             )
         ),
-        target_os = "macos",
-        all(windows, not(target_vendor = "win7"))
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(
+            windows,
+            target_env = "msvc",
+            target_vendor = "pc",
+            target_arch = "x86_64"
+        )
     )
 ))]
 mod tests {

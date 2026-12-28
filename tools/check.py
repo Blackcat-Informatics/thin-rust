@@ -117,7 +117,8 @@ KERNELS = {
         'all(not(target_family = "wasm"), any('
         'all(target_os = "linux", target_env = "gnu", target_pointer_width = "64",'
         ' any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))),'
-        ' target_os = "macos", all(windows, not(target_vendor = "win7"))))',
+        ' all(target_os = "macos", target_arch = "aarch64"),'
+        ' all(windows, target_env = "msvc", target_vendor = "pc", target_arch = "x86_64")))',
     ),
 }
 

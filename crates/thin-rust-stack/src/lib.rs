@@ -61,9 +61,9 @@
 //!   installs that stack's context with [`replace_context`]
 //!   whenever it switches onto it and puts the previous context back whenever it switches
 //!   away (see [Switching contexts](#switching-contexts)).
-//! * **Linux with the GNU C library on x86-64 and little-endian 64-bit Arm, macOS, and
-//!   Windows from version 8 on**: the floor is the current thread's stack limit, as the
-//!   operating system reports it through `pthread_getattr_np`,
+//! * **Linux with the GNU C library on x86-64 and little-endian 64-bit Arm, macOS on
+//!   64-bit Arm, and Windows on x86-64 with the MSVC ABI**: the floor is the
+//!   current thread's stack limit, as the operating system reports it through `pthread_getattr_np`,
 //!   `pthread_get_stackaddr_np` with `pthread_get_stacksize_np`, or
 //!   `GetCurrentThreadStackLimits`. A successful read is
 //!   cached per thread in the same thread-local, so a check costs one thread-local load
@@ -71,8 +71,9 @@
 //!   new read, as the thread may be running on a different stack. A host that switches
 //!   to a stack above the cached floor installs its own context rather than relying on
 //!   that detection.
-//! * **Every other native target** — Linux with another C library, Android, iOS, the BSD
-//!   systems and the rest — has no call here. A thread knows the floor that
+//! * **Every other native target** — Linux with another C library, macOS on x86-64, Windows
+//!   with the GNU ABI or on another processor, Android, iOS, the BSD systems and the rest — has
+//!   no call here. A thread knows the floor that
 //!   [`on_stack`] derives from its request or that a host installs, and otherwise takes a
 //!   [budget counted in levels](#a-budget-counted-in-levels).
 //! * **An installed floor**, from [`Context::on_floor`], is authoritative for
@@ -176,8 +177,13 @@ use std::rc::Rc;
                     all(target_arch = "aarch64", target_endian = "little")
                 )
             ),
-            target_os = "macos",
-            all(windows, not(target_vendor = "win7"))
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(
+                windows,
+                target_env = "msvc",
+                target_vendor = "pc",
+                target_arch = "x86_64"
+            )
         )
     ),
     expect(
@@ -1980,8 +1986,13 @@ mod tests {
                     all(target_arch = "aarch64", target_endian = "little")
                 )
             ),
-            target_os = "macos",
-            all(windows, not(target_vendor = "win7"))
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(
+                windows,
+                target_env = "msvc",
+                target_vendor = "pc",
+                target_arch = "x86_64"
+            )
         )
     ))]
     mod on_a_measured_thread {

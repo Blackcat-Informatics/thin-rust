@@ -69,15 +69,14 @@ stated size, and a request for more than is left returns `StackError::ExceedsFlo
 | Target | The floor of a thread that the crate did not start |
 | --- | --- |
 | Linux with the GNU C library, on x86-64 and little-endian 64-bit Arm | `pthread_getattr_np` |
-| macOS | `pthread_get_stackaddr_np` and `pthread_get_stacksize_np` |
-| Windows from version 8 on | `GetCurrentThreadStackLimits` |
+| macOS on 64-bit Arm | `pthread_get_stackaddr_np` and `pthread_get_stacksize_np` |
+| Windows on x86-64 with the MSVC ABI | `GetCurrentThreadStackLimits` |
 | `wasm32` | The low end of the shadow stack, address 0, or the floor that the host installs |
-| Every other target, among them Linux with another C library, Android, iOS and the BSD systems | The floor that the host installs |
+| Every other target, among them Linux with another C library, macOS on x86-64, Windows with the GNU ABI or on another processor, Android, iOS and the BSD systems | The floor that the host installs |
 
-The first three rows use a platform call, and hosted jobs run the tests on each of these
-systems, on 64-bit Arm for macOS and on x86-64 for Windows. All other targets take the base
-path, which has no unsafe code: the floor is installed by a host or derived by `on_stack`
-from the size of its request. The two paths give the same answers for the same floor.
+The first three rows use a platform call, and hosted jobs run the tests on each target
+that they name. All other targets take the base path, which has no unsafe code: the floor
+is installed by a host or derived by `on_stack` from the size of its request. The two paths give the same answers for the same floor.
 
 Where no floor is known every check refuses, and `try_remaining` returns the `FloorError`
 that says why. A caller that knows how many levels its thread can hold states a budget.
