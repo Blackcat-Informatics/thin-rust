@@ -26,6 +26,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Prove that an operation allocates nothing, or stays under a memory budget | [`thin-rust-alloc-probe`](#thin-rust-alloc-probe) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
+| Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
@@ -156,6 +157,37 @@ portable example. The others were not compiled or run for this guide.
 refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-args/OPTIMIZATIONS.md)
+
+### `thin-rust-delimited`
+
+**What it is.** A reader and writer of delimited UTF-8 records and a
+separate iterator over plain lines. The caller supplies the buffers,
+grammar and limits.
+
+**Why use it.** A bare empty field and two enclosing quotes can mean
+different things in a table. Each field gives its original spelling,
+byte range, decoded value and following separator. The writer can
+reproduce those choices and refuse an ambiguous spelling.
+
+**Where it came from.** The field scanner and quoting rules come from
+`isotrip-columnar`. The line ranges, mark check and line classification
+come from `isotrip-octets`. Typed values and recovery decisions stay in
+Isotrip.
+
+**Alternative uses.** The portable example runs the first case. The
+remaining cases illustrate other uses.
+
+- Replay a CSV or TSV file with mixed line endings and an unterminated
+  last record in a fixed buffer.
+- Mark the span of an invalid value in an editor with `Field::range`.
+- Check a log for a common record width without keeping its records.
+- Build a line index with `lines`, retaining the byte order mark and CR.
+- Size an outgoing record one field at a time with `Writer::prepare`.
+
+**Pairs with.** `thin-rust-error` exposes the byte offset and the required
+buffer length to a diagnostic visitor.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-delimited/OPTIMIZATIONS.md)
 
 ### `thin-rust-hex`
 
