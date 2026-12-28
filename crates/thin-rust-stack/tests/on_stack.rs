@@ -21,7 +21,11 @@
 
 use std::process::ExitCode;
 
-use thin_rust_stack::{MARGIN_BYTES, StackError, is_low, on_stack, on_stack_scoped, remaining};
+use thin_rust_stack::{
+    Context, EXHAUSTED, MARGIN_BYTES, MarginRefusal, StackError, check_margin, is_low, level,
+    on_stack, on_stack_scoped, remaining, replace_context, replace_floor, reserve, reserved,
+    stack_pointer, walk, walk_is_low, widen,
+};
 use thin_rust_testkit::harness::{self, Failed, Trial};
 
 /// A request inside the floor runs, returns its value, and measures a stack of the size
@@ -93,6 +97,146 @@ fn an_over_floor_scoped_request_is_refused() -> Result<(), Failed> {
     }
 }
 
+/// Fails the case with `what` and both values unless they are equal.
+fn same<T: Copy + PartialEq + std::fmt::Debug>(
+    what: &str,
+    found: T,
+    wanted: T,
+) -> Result<(), Failed> {
+    if found == wanted {
+        Ok(())
+    } else {
+        Err(format!("{what}: {found:?} in place of {wanted:?}").into())
+    }
+}
+
+/// Runs `body` with the floor of a stack of four margins.
+fn above_a_floor(
+    body: impl FnOnce(usize) -> Result<(), Failed> + Send + 'static,
+) -> Result<(), Failed> {
+    on_stack(4 * MARGIN_BYTES, || {
+        let floor = replace_floor(EXHAUSTED);
+        replace_floor(floor);
+        body(floor).map_err(|failed| format!("{failed:?}"))
+    })
+    .map_err(|error| error.to_string())??;
+    Ok(())
+}
+
+/// A walk that several siblings past the budget refuse gives the floor back when it
+/// closes: the next check inside the budget passes, and so does a second walk.
+fn a_walk_refused_by_two_siblings_gives_the_floor_back() -> Result<(), Failed> {
+    fn visit(children: usize) -> usize {
+        let _level = level();
+        if walk_is_low("visit") {
+            return 0;
+        }
+        1 + (0..children).map(|_| visit(0)).sum::<usize>()
+    }
+    above_a_floor(|floor| {
+        for known in [false, true] {
+            replace_context(Context::on_depth(1));
+            if known {
+                replace_floor(floor);
+            }
+            for children in 1..4 {
+                same("the walk", walk(|| visit(children)), Err("visit"))?;
+                let _level = level();
+                same("the next check", check_margin(), Ok(()))?;
+            }
+            same("a walk of one leaf", walk(|| visit(0)), Ok(1))?;
+        }
+        Ok(())
+    })
+}
+
+/// A budget admits no frame that a known floor refuses, whether a reserve took the stack
+/// or the frame is below the floor. The answer is the same on every target.
+fn a_budget_admits_nothing_below_a_known_floor() -> Result<(), Failed> {
+    above_a_floor(|floor| {
+        replace_context(Context::on_depth(100));
+        replace_floor(floor);
+        let _level = level();
+        same("inside both bounds", check_margin(), Ok(()))?;
+        for bytes in [8 * MARGIN_BYTES, usize::MAX] {
+            let kept = reserve(bytes);
+            same(
+                "in a reserve",
+                check_margin(),
+                Err(MarginRefusal::Exhausted),
+            )?;
+            drop(kept);
+            same("after the reserve", check_margin(), Ok(()))?;
+        }
+        replace_floor(stack_pointer() + 4096);
+        same(
+            "below the floor",
+            check_margin(),
+            Err(MarginRefusal::Exhausted),
+        )?;
+        same("below the floor", remaining(), 0)
+    })
+}
+
+/// A reserve larger than the address range keeps what is there and gives back exactly
+/// that, and one inside it keeps nothing and takes nothing away.
+fn an_oversized_reserve_is_given_back_exactly() -> Result<(), Failed> {
+    above_a_floor(|floor| {
+        for bytes in [usize::MAX, EXHAUSTED - floor, EXHAUSTED - 1 - floor] {
+            let outer = reserve(bytes);
+            let kept = reserved();
+            same("the outer reserve", outer.bytes(), kept)?;
+            same("the outer reserve", kept, EXHAUSTED - 1 - floor)?;
+            let inner = reserve(1);
+            same("the inner reserve", inner.bytes(), 0)?;
+            drop(inner);
+            same("the total", reserved(), kept)?;
+            same("under it", check_margin(), Err(MarginRefusal::Exhausted))?;
+            drop(outer);
+            same("the total", reserved(), 0)?;
+            same("the floor", replace_floor(floor), floor)?;
+            same("after it", check_margin(), Ok(()))?;
+        }
+        Ok(())
+    })
+}
+
+/// A widening that would take the total past `usize::MAX` is refused and changes nothing,
+/// its neighbour is kept, and the scope gives everything back.
+fn a_widening_past_the_address_range_is_refused() -> Result<(), Failed> {
+    above_a_floor(|floor| {
+        let outer = reserve(usize::MAX);
+        let kept = reserved();
+        // Only a host that lowers the floor under an open scope leaves room to widen here.
+        replace_floor(1);
+        same(
+            "past the range",
+            widen(stack_pointer() - 2 * MARGIN_BYTES),
+            false,
+        )?;
+        same("the total", reserved(), kept)?;
+        same("the neighbour", widen(4096), true)?;
+        same("the total", reserved(), kept + 4096)?;
+        drop(outer);
+        same("the total", reserved(), 0)?;
+        replace_floor(floor);
+        same("the check", check_margin(), Ok(()))
+    })
+}
+
+/// A thread that the system cannot start is a typed error, and the closure does not run.
+fn a_stack_larger_than_the_address_range_is_not_started() -> Result<(), Failed> {
+    let mut ran = false;
+    match on_stack_scoped(usize::MAX, || ran = true) {
+        Err(StackError::Spawn(_)) if !ran => {}
+        other => return Err(format!("not a failed start: {other:?}").into()),
+    }
+    match on_stack(usize::MAX, || ()) {
+        Err(StackError::Spawn(_)) => Ok(()),
+        other => Err(format!("not a failed start: {other:?}").into()),
+    }
+}
+
 /// A panic in a scoped computation resumes on the caller with its own payload.
 #[expect(
     clippy::expect_used,
@@ -120,6 +264,22 @@ fn main() -> ExitCode {
             "a_scoped_in_floor_request_borrows_the_caller_s_locals",
             a_scoped_in_floor_request_borrows_the_caller_s_locals,
         ),
+        Trial::test(
+            "a_walk_refused_by_two_siblings_gives_the_floor_back",
+            a_walk_refused_by_two_siblings_gives_the_floor_back,
+        ),
+        Trial::test(
+            "a_budget_admits_nothing_below_a_known_floor",
+            a_budget_admits_nothing_below_a_known_floor,
+        ),
+        Trial::test(
+            "an_oversized_reserve_is_given_back_exactly",
+            an_oversized_reserve_is_given_back_exactly,
+        ),
+        Trial::test(
+            "a_widening_past_the_address_range_is_refused",
+            a_widening_past_the_address_range_is_refused,
+        ),
     ];
     if cfg!(target_arch = "wasm32") {
         trials.push(Trial::test(
@@ -135,6 +295,10 @@ fn main() -> ExitCode {
         trials.push(Trial::test(
             "a_scoped_panic_resumes_with_its_payload",
             a_scoped_panic_resumes_with_its_payload,
+        ));
+        trials.push(Trial::test(
+            "a_stack_larger_than_the_address_range_is_not_started",
+            a_stack_larger_than_the_address_range_is_not_started,
         ));
     }
     harness::main(trials)

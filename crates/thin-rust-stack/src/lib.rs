@@ -80,8 +80,8 @@
 //!   that context: a pointer below it has no space left, even if the physical mapping
 //!   is larger. This is how [`on_stack`] enforces the requested size.
 //! * **A floor that cannot be read** is a failure, never a floor of `0`: on a thread whose
-//!   limit the operating system will not report (a failed call, or a target with no call
-//!   to make) [`try_remaining`] returns the typed [`FloorError`], and every other
+//!   limit the operating system will not report (a failed call, or a target where the
+//!   crate makes none) [`try_remaining`] returns the typed [`FloorError`], and every other
 //!   measurement is conservative — [`remaining`] is `0`, [`is_low`] is `true`, [`reserve`]
 //!   keeps nothing and [`widen`] keeps nothing — so a guard refuses instead of going
 //!   unguarded. Nothing is cached from a failed read: the next check asks again, so a
@@ -259,9 +259,8 @@ pub const EXHAUSTED: usize = usize::MAX - 1;
 /// The floor's value before anything has been read or installed on this thread.
 const UNKNOWN: usize = usize::MAX;
 
-/// Highest effective installed floor. A saturating reserve must not imitate
-/// the unknown marker or a latched walk refusal.
-#[cfg(not(target_arch = "wasm32"))]
+/// Highest effective floor. A reserve must not imitate the unknown marker or a latched
+/// walk refusal.
 const SATURATED_FLOOR: usize = EXHAUSTED - 1;
 
 /// Where the running context stands with respect to [`walk`] scopes.
@@ -310,27 +309,48 @@ impl Depth {
     };
 }
 
+/// The state of the running context beside its floor.
+struct Kept {
+    /// The running context's [`WalkState`].
+    walk: Cell<WalkState>,
+    /// A native context's unreserved installed floor, separate from the
+    /// operating system's mapping and from the effective floor.
+    #[cfg(not(target_arch = "wasm32"))]
+    installed_floor: Cell<Option<usize>>,
+    /// The bytes the open [`reserve`] scopes keep above the stack's real floor: `FLOOR`
+    /// is the real floor raised by this much, and a floor read again is raised by it too.
+    /// `widened` is part of it.
+    reserved: Cell<usize>,
+    /// How many [`reserve`] scopes are open in the running context.
+    scopes: Cell<usize>,
+    /// The bytes [`widen`] added to the open scopes, given back when the outermost of
+    /// them closes.
+    widened: Cell<usize>,
+    /// The running context's levels.
+    depth: Cell<Depth>,
+}
+
+impl Kept {
+    /// The state of a thread that has done nothing yet.
+    const fn new() -> Self {
+        Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            installed_floor: Cell::new(None),
+            walk: Cell::new(WalkState::Unscoped),
+            reserved: Cell::new(0),
+            scopes: Cell::new(0),
+            widened: Cell::new(0),
+            depth: Cell::new(Depth::NONE),
+        }
+    }
+}
+
 thread_local! {
     /// The floor of the stack this thread is running on; [`UNKNOWN`] until the first
     /// measurement reads it (or a host installs one with [`replace_floor`]).
     static FLOOR: Cell<usize> = const { Cell::new(UNKNOWN) };
-    /// A native context's unreserved installed floor, separate from the
-    /// operating system's mapping and from the effective floor.
-    #[cfg(not(target_arch = "wasm32"))]
-    static INSTALLED_FLOOR: Cell<Option<usize>> = const { Cell::new(None) };
-    /// The running context's [`WalkState`].
-    static WALK: Cell<WalkState> = const { Cell::new(WalkState::Unscoped) };
-    /// The bytes the open [`reserve`] scopes keep above the stack's real floor: `FLOOR`
-    /// is the real floor raised by this much, and a floor read again is raised by it too.
-    /// [`WIDENED`] is part of it.
-    static RESERVED: Cell<usize> = const { Cell::new(0) };
-    /// How many [`reserve`] scopes are open in the running context.
-    static SCOPES: Cell<usize> = const { Cell::new(0) };
-    /// The bytes [`widen`] added to the open scopes, given back when the outermost of
-    /// them closes.
-    static WIDENED: Cell<usize> = const { Cell::new(0) };
-    /// The running context's levels.
-    static DEPTH: Cell<Depth> = const { Cell::new(Depth::NONE) };
+    /// The rest of the running context, in one block so that a switch is one access.
+    static KEPT: Kept = const { Kept::new() };
     /// Makes this thread's floor reads fail, as a refused operating-system call does.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     static READ_FAILS: Cell<bool> = const { Cell::new(false) };
@@ -340,9 +360,12 @@ thread_local! {
 /// even when its previous value was clamped or masked by an outer refusal.
 #[cfg(not(target_arch = "wasm32"))]
 fn installed_effective_floor() -> Option<usize> {
-    INSTALLED_FLOOR.with(Cell::get).map(|base| {
-        base.saturating_add(RESERVED.with(Cell::get))
-            .min(SATURATED_FLOOR)
+    KEPT.with(|kept| {
+        let base = kept.installed_floor.get()?;
+        Some(match base.checked_add(kept.reserved.get()) {
+            Some(floor) if floor <= SATURATED_FLOOR => floor,
+            _ => SATURATED_FLOOR,
+        })
     })
 }
 
@@ -370,7 +393,8 @@ pub fn stack_pointer() -> usize {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FloorError {
-    /// This target exposes no call that reports a thread's stack bounds.
+    /// The crate makes no call on this target that reports a thread's stack bounds,
+    /// whether or not the system has one, and no host has installed a floor.
     Unsupported,
     /// The operating system call that reports the bounds failed.
     Read {
@@ -395,8 +419,8 @@ impl core::fmt::Display for FloorError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Unsupported => f.write_str(
-                "this target has no call that reports a thread's stack bounds, so the stack \
-                 left cannot be measured and every stack check refuses",
+                "thin-rust-stack reads no stack bounds on this target and no floor is \
+                 installed, so the stack left cannot be measured and its checks refuse",
             ),
             Self::Read { call, code } => write!(
                 f,
@@ -487,7 +511,7 @@ pub fn try_remaining() -> Result<usize, FloorError> {
 #[inline]
 fn remaining_at(sp: usize) -> Result<usize, FloorError> {
     match FLOOR.with(Cell::get) {
-        EXHAUSTED => WALK.with(|state| state.get().floor_error().map_or(Ok(0), Err)),
+        EXHAUSTED => KEPT.with(|kept| kept.walk.get().floor_error().map_or(Ok(0), Err)),
         floor => sp.checked_sub(floor).map_or_else(|| refresh(sp), Ok),
     }
 }
@@ -500,18 +524,22 @@ fn remaining_at(sp: usize) -> Result<usize, FloorError> {
 /// The value returned may be the "not yet read" marker, which is a valid value to put
 /// back: the next measurement reads the floor again. To make a native floor
 /// authoritative even when the frame is below it, install a context created
-/// by [`Context::on_floor`] with [`replace_context`].
+/// by [`Context::on_floor`] with [`replace_context`]. In a context with a budget of
+/// levels, from [`Context::on_depth`], every floor installed here is authoritative.
 #[expect(
     clippy::must_use_candidate,
     reason = "a caller that does not switch back drops the value"
 )]
 pub fn replace_floor(floor: usize) -> usize {
     #[cfg(not(target_arch = "wasm32"))]
-    INSTALLED_FLOOR.with(|installed| {
+    KEPT.with(|kept| {
         if floor == UNKNOWN {
-            installed.set(None);
-        } else if floor < SATURATED_FLOOR && installed.get().is_some() {
-            installed.set(Some(floor.saturating_sub(RESERVED.with(Cell::get))));
+            kept.installed_floor.set(None);
+        } else if floor < SATURATED_FLOOR
+            && (kept.installed_floor.get().is_some() || kept.depth.get().budget.is_some())
+        {
+            kept.installed_floor
+                .set(Some(floor.saturating_sub(kept.reserved.get())));
         }
     });
     FLOOR.with(|cell| cell.replace(floor))
@@ -601,16 +629,17 @@ impl Context {
     reason = "a caller that does not switch back drops the value"
 )]
 pub fn replace_context(context: Context) -> Context {
-    Context {
-        floor: FLOOR.with(|cell| cell.replace(context.floor)),
+    let floor = FLOOR.with(|cell| cell.replace(context.floor));
+    KEPT.with(|kept| Context {
+        floor,
         #[cfg(not(target_arch = "wasm32"))]
-        installed_floor: INSTALLED_FLOOR.with(|cell| cell.replace(context.installed_floor)),
-        walk: WALK.with(|state| state.replace(context.walk)),
-        reserved: RESERVED.with(|reserved| reserved.replace(context.reserved)),
-        scopes: SCOPES.with(|scopes| scopes.replace(context.scopes)),
-        widened: WIDENED.with(|widened| widened.replace(context.widened)),
-        depth: DEPTH.with(|depth| depth.replace(context.depth)),
-    }
+        installed_floor: kept.installed_floor.replace(context.installed_floor),
+        walk: kept.walk.replace(context.walk),
+        reserved: kept.reserved.replace(context.reserved),
+        scopes: kept.scopes.replace(context.scopes),
+        widened: kept.widened.replace(context.widened),
+        depth: kept.depth.replace(context.depth),
+    })
 }
 
 /// Open one level of a recursion in the running context until the returned [`Level`] is
@@ -621,12 +650,13 @@ pub fn replace_context(context: Context) -> Context {
 /// dropped, so every check inside it refuses. In any other context a level changes no
 /// result.
 pub fn level() -> Level {
-    let Depth { budget, open } = DEPTH.with(Cell::get);
-    DEPTH.with(|depth| {
-        depth.set(Depth {
-            budget,
-            open: open.saturating_add(1),
+    let Depth { budget, open } = KEPT.with(|kept| {
+        let depth = kept.depth.get();
+        kept.depth.set(Depth {
+            open: depth.open.saturating_add(1),
+            ..depth
         });
+        depth
     });
     Level {
         replaced: (budget == Some(open)).then(|| FLOOR.with(|cell| cell.replace(EXHAUSTED))),
@@ -654,20 +684,23 @@ pub struct Level {
 
 impl Drop for Level {
     fn drop(&mut self) {
-        DEPTH.with(|depth| {
-            let Depth { budget, open } = depth.get();
-            depth.set(Depth {
-                budget,
-                open: open.saturating_sub(1),
+        KEPT.with(|kept| {
+            let depth = kept.depth.get();
+            kept.depth.set(Depth {
+                open: depth.open.saturating_sub(1),
+                ..depth
             });
         });
         let Some(replaced) = self.replaced else {
             return;
         };
-        WALK.with(|state| match state.get() {
+        KEPT.with(|kept| match kept.walk.get() {
+            // The scope refused before this level opened, and already holds the floor to
+            // put back.
+            WalkState::Refused { .. } if replaced == EXHAUSTED => {}
             // A walk scope around this level refused inside it and has not closed. Its
             // refusal stays latched, and the scope puts the floor back.
-            WalkState::Refused { refusal, .. } => state.set(WalkState::Refused {
+            WalkState::Refused { refusal, .. } => kept.walk.set(WalkState::Refused {
                 refusal,
                 floor: replaced,
             }),
@@ -693,6 +726,11 @@ impl Drop for Level {
 /// a thread whose stack bound cannot be read ([`FloorError`]) nothing is reserved: every
 /// check there already refuses.
 ///
+/// A request for more than the address range holds above the floor keeps what is there,
+/// [`Reserve::bytes`] reports that amount, and dropping the reserve gives back exactly
+/// that amount. Every check then refuses until the drop, and a further reserve keeps
+/// 0 bytes, so the total never overflows.
+///
 /// A reserve is also a *scope* — even one of zero bytes — that [`widen`] can add to while
 /// the computation runs: whatever it adds is given back when the outermost open scope
 /// closes, not the innermost, because what the computation built with it may reach every
@@ -702,28 +740,43 @@ pub fn reserve(bytes: usize) -> Reserve {
     // read" marker. Where it cannot be read there is nothing to raise.
     let measured = try_remaining().is_ok();
     let floor = FLOOR.with(Cell::get);
-    if floor == EXHAUSTED || !measured {
-        return Reserve {
-            bytes: 0,
-            scoped: false,
-            thread_bound: PhantomData,
+    let kept_bytes = KEPT.with(|kept| {
+        let reserved = kept.reserved.get();
+        // `EXHAUSTED` is past the highest floor, so a latched refusal does not fit.
+        let fits = measured
+            && floor
+                .checked_add(bytes)
+                .is_some_and(|raised| raised <= SATURATED_FLOOR)
+            && reserved.checked_add(bytes).is_some();
+        let bytes = if fits {
+            bytes
+        } else if measured && floor != EXHAUSTED {
+            room(floor, reserved)
+        } else {
+            return None;
         };
+        kept.reserved.set(reserved + bytes);
+        kept.scopes.set(kept.scopes.get().saturating_add(1));
+        Some(bytes)
+    });
+    if let Some(bytes) = kept_bytes {
+        FLOOR.with(|cell| cell.set(floor + bytes));
     }
-    let raised = floor.saturating_add(bytes);
-    #[cfg(not(target_arch = "wasm32"))]
-    let raised = if raised > SATURATED_FLOOR && INSTALLED_FLOOR.with(Cell::get).is_some() {
-        SATURATED_FLOOR
-    } else {
-        raised
-    };
-    FLOOR.with(|cell| cell.set(raised));
-    RESERVED.with(|reserved| reserved.set(reserved.get() + bytes));
-    SCOPES.with(|scopes| scopes.set(scopes.get() + 1));
     Reserve {
-        bytes,
-        scoped: true,
+        bytes: kept_bytes.unwrap_or(0),
+        scoped: kept_bytes.is_some(),
         thread_bound: PhantomData,
     }
+}
+
+/// The most that a reserve can keep above `floor` with `reserved` bytes kept already, for a
+/// request that is larger. The total bounds it as well as the floor, for a host that
+/// installed a lower floor while a scope was open.
+#[cold]
+fn room(floor: usize, reserved: usize) -> usize {
+    SATURATED_FLOOR
+        .saturating_sub(floor)
+        .min(usize::MAX - reserved)
 }
 
 /// Keep `bytes` more stack out of reach of every check in the running computation, for
@@ -736,7 +789,9 @@ pub fn reserve(bytes: usize) -> Reserve {
 /// installed), or when the calling frame would be left with less than [`MARGIN_BYTES`]
 /// above the raised floor — the caller refuses then, typed. They are not kept either,
 /// and `false` is returned, when the stack bound cannot be read ([`FloorError`]): there
-/// is nothing to raise, and every check there refuses.
+/// is nothing to raise, and every check there refuses. The same holds where the total of
+/// [`reserved`] would pass `usize::MAX`, which takes a floor that a host lowered under an
+/// open scope. The bytes are kept whole or not at all, so what is given back is exact.
 ///
 /// The bytes are given back when the outermost scope closes rather than the innermost,
 /// because what the computation built with them may be walked in any frame up to the
@@ -749,7 +804,7 @@ pub fn widen(bytes: usize) -> bool {
     }
     let measured = try_remaining().is_ok();
     let floor = FLOOR.with(Cell::get);
-    if !measured || floor == EXHAUSTED || SCOPES.with(Cell::get) == 0 {
+    if !measured || floor == EXHAUSTED || !scoped() {
         return false;
     }
     let raised = floor.saturating_add(bytes);
@@ -760,24 +815,30 @@ pub fn widen(bytes: usize) -> bool {
     {
         return false;
     }
-    FLOOR.with(|cell| cell.set(raised));
-    RESERVED.with(|reserved| reserved.set(reserved.get() + bytes));
-    WIDENED.with(|widened| widened.set(widened.get() + bytes));
-    true
+    KEPT.with(|kept| {
+        let Some(reserved) = kept.reserved.get().checked_add(bytes) else {
+            return false;
+        };
+        FLOOR.with(|cell| cell.set(raised));
+        kept.reserved.set(reserved);
+        // Part of `reserved`, so it cannot overflow where the total did not.
+        kept.widened.set(kept.widened.get() + bytes);
+        true
+    })
 }
 
 /// The bytes the running computation's open [`reserve`] scopes keep above its stack's
 /// real floor, [`widen`]ed bytes included: `0` when none is open.
 #[must_use]
 pub fn reserved() -> usize {
-    RESERVED.with(Cell::get)
+    KEPT.with(|kept| kept.reserved.get())
 }
 
 /// Whether the running computation has a [`reserve`] scope open — whether [`widen`] has
 /// anywhere to keep its bytes.
 #[must_use]
 pub fn scoped() -> bool {
-    SCOPES.with(Cell::get) > 0
+    KEPT.with(|kept| kept.scopes.get()) > 0
 }
 
 /// Stack kept out of reach of every check while it lives; see [`reserve`]. Dropping it
@@ -805,8 +866,9 @@ pub struct Reserve {
 }
 
 impl Reserve {
-    /// The bytes this reserve keeps: what was asked for, or `0` where nothing could be
-    /// reserved (no readable stack bound, or a refusal already latched).
+    /// The bytes this reserve keeps: what was asked for, as far as the address range above
+    /// the floor holds it, or `0` where nothing could be reserved (no readable stack bound,
+    /// or a refusal already latched).
     #[must_use]
     pub const fn bytes(&self) -> usize {
         self.bytes
@@ -818,21 +880,24 @@ impl Drop for Reserve {
         if !self.scoped {
             return;
         }
-        // The outermost scope gives back what `widen` added while any scope was open.
-        let outermost = SCOPES.with(|scopes| {
-            let open = scopes.get().saturating_sub(1);
-            scopes.set(open);
-            open == 0
+        // The last scope to close gives back all that is left: its own bytes and what
+        // `widen` added while any scope was open.
+        let bytes = KEPT.with(|kept| {
+            let open = kept.scopes.get();
+            if open <= 1 {
+                kept.scopes.set(0);
+                kept.widened.set(0);
+                kept.reserved.replace(0)
+            } else {
+                kept.scopes.set(open - 1);
+                kept.reserved
+                    .set(kept.reserved.get().saturating_sub(self.bytes));
+                self.bytes
+            }
         });
-        let bytes = if outermost {
-            self.bytes + WIDENED.with(|widened| widened.replace(0))
-        } else {
-            self.bytes
-        };
         if bytes == 0 {
             return;
         }
-        RESERVED.with(|reserved| reserved.set(reserved.get().saturating_sub(bytes)));
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(restored) = installed_effective_floor() {
             // Keep an outer refusal latched. The walk that owns it restores
@@ -848,9 +913,12 @@ impl Drop for Reserve {
             // A walk scope inside this reserve refused and has not closed: it put
             // EXHAUSTED in place of the raised floor and puts that floor back when it
             // closes, so that is the floor to lower.
-            EXHAUSTED => WALK.with(|state| {
-                if let WalkState::Refused { refusal, floor } = state.get() {
-                    state.set(WalkState::Refused {
+            EXHAUSTED => KEPT.with(|kept| {
+                // A floor that is not read, or an outer refusal, has nothing to lower.
+                if let WalkState::Refused { refusal, floor } = kept.walk.get()
+                    && floor < EXHAUSTED
+                {
+                    kept.walk.set(WalkState::Refused {
                         refusal,
                         floor: floor.saturating_sub(bytes),
                     });
@@ -904,7 +972,7 @@ pub fn walk_with_cause<T>(body: impl FnOnce() -> T) -> Result<T, WalkRefusal> {
     struct Close(WalkState);
     impl Drop for Close {
         fn drop(&mut self) {
-            let inner = WALK.with(|state| state.replace(self.0));
+            let inner = KEPT.with(|kept| kept.walk.replace(self.0));
             if let WalkState::Refused { floor, .. } = inner {
                 #[cfg(not(target_arch = "wasm32"))]
                 let floor = if floor == EXHAUSTED {
@@ -916,13 +984,13 @@ pub fn walk_with_cause<T>(body: impl FnOnce() -> T) -> Result<T, WalkRefusal> {
             }
         }
     }
-    let close = Close(WALK.with(|state| {
-        let old = state.get();
-        state.set(WalkState::Scoped(old.floor_error()));
+    let close = Close(KEPT.with(|kept| {
+        let old = kept.walk.get();
+        kept.walk.set(WalkState::Scoped(old.floor_error()));
         old
     }));
     let value = body();
-    let outcome = WALK.with(Cell::get);
+    let outcome = KEPT.with(|kept| kept.walk.get());
     drop(close);
     match outcome {
         WalkState::Refused { refusal, .. } => Err(refusal),
@@ -949,11 +1017,11 @@ pub fn walk_is_low(construct: &'static str) -> bool {
 #[cold]
 #[inline(never)]
 fn walk_refuse(refusal: WalkRefusal) -> bool {
-    WALK.with(|state| match state.get() {
+    KEPT.with(|kept| match kept.walk.get() {
         WalkState::Unscoped => false,
         WalkState::Scoped(_) => {
             let floor = replace_floor(EXHAUSTED);
-            state.set(WalkState::Refused { refusal, floor });
+            kept.walk.set(WalkState::Refused { refusal, floor });
             true
         }
         WalkState::Refused { .. } => true,
@@ -1004,13 +1072,17 @@ fn check_margin_cold(sp: usize) -> Result<(), MarginRefusal> {
     Ok(())
 }
 
-/// Judge a check on a stack whose floor is unknown for `cause`. A budget admits every level
-/// that it counts: past the budget [`EXHAUSTED`] is installed, and the check does not come
-/// here. Without a budget, outside every level and after a latched refusal the floor's own
-/// error is the answer.
+/// Judge a check whose floor read failed for `cause`. Where no floor is known a budget
+/// admits every level that it counts: past the budget [`EXHAUSTED`] is installed. A frame
+/// below a known floor is refused, and so is one inside a reserve, which was taken from a
+/// known floor. Without a budget, outside every level and after a latched refusal the
+/// floor's own error is the answer.
 fn check_depth(cause: FloorError) -> Result<(), MarginRefusal> {
-    let Depth { budget, open } = DEPTH.with(Cell::get);
-    if budget.is_some() && open > 0 && FLOOR.with(Cell::get) != EXHAUSTED {
+    let counted = KEPT.with(|kept| {
+        let Depth { budget, open } = kept.depth.get();
+        budget.is_some() && open > 0 && kept.reserved.get() == 0
+    });
+    if counted && FLOOR.with(Cell::get) == UNKNOWN {
         Ok(())
     } else {
         Err(MarginRefusal::UnknownFloor(cause))
@@ -1023,7 +1095,7 @@ fn check_depth(cause: FloorError) -> Result<(), MarginRefusal> {
 fn refresh(sp: usize) -> Result<usize, FloorError> {
     // The frame is below the context's effective floor, including its reserves.
     // A physical read could find a larger mapping and widen that floor.
-    if INSTALLED_FLOOR.with(Cell::get).is_some() {
+    if KEPT.with(|kept| kept.installed_floor.get()).is_some() {
         return Ok(0);
     }
     // `platform::stack_floor` reads the thread's bounds directly from the operating
@@ -1037,8 +1109,18 @@ fn refresh(sp: usize) -> Result<usize, FloorError> {
             code: 12,
         });
     }
-    // What the open reserves keep is above the real floor.
-    let floor = platform::stack_floor()?.saturating_add(RESERVED.with(Cell::get));
+    let real = match platform::stack_floor() {
+        Ok(real) => real,
+        // Where the crate has no call to read a floor, a known one was installed.
+        Err(FloorError::Unsupported) if FLOOR.with(Cell::get) != UNKNOWN => return Ok(0),
+        Err(cause) => return Err(cause),
+    };
+    // What the open reserves keep is above the real floor. A sum past the highest floor is
+    // not cached: it leaves nothing now, and the read after the reserve closes is exact.
+    let floor = real
+        .checked_add(reserved())
+        .filter(|floor| *floor <= SATURATED_FLOOR)
+        .unwrap_or(UNKNOWN);
     FLOOR.with(|cell| cell.set(floor));
     Ok(sp.saturating_sub(floor))
 }
@@ -1070,7 +1152,7 @@ const DEFAULT_FLOOR: usize = 0;
 )]
 fn refresh(sp: usize) -> Result<usize, FloorError> {
     if FLOOR.with(Cell::get) == UNKNOWN {
-        let floor = DEFAULT_FLOOR + RESERVED.with(Cell::get);
+        let floor = DEFAULT_FLOOR.saturating_add(reserved());
         FLOOR.with(|cell| cell.set(floor));
         return Ok(sp.saturating_sub(floor));
     }
@@ -1151,6 +1233,28 @@ impl std::error::Error for StackError {
 ///   caller's context is put back when `f` returns. The request is checked against the
 ///   stack actually left above the running floor first, and one larger than that is
 ///   refused with [`StackError::ExceedsFloor`] instead of running `f` into a trap.
+///
+/// On both, `f` starts without the caller's budget of levels: a [`level`] in `f` changes no
+/// result, and the levels the caller has open are not counted. The caller's budget is back
+/// when `on_stack` returns. Natively the new stack makes the old count meaningless. On
+/// `wasm32` the engine's own call stack is the same one, already partly used by the
+/// caller, and nothing bounds it inside `f`. A closure that needs the count there
+/// installs [`Context::on_depth`] with the levels that are left, and then its floor again:
+///
+/// ```
+/// use thin_rust_stack::{Context, EXHAUSTED, on_stack, replace_context, replace_floor};
+///
+/// let deep = on_stack(1 << 20, || {
+///     let floor = replace_floor(EXHAUSTED);
+///     replace_context(Context::on_depth(100));
+///     replace_floor(floor);
+///     // The recursion, with a `level` and a check at each entry.
+/// });
+/// assert!(deep.is_ok());
+/// ```
+///
+/// A caller past its own budget has no stack left to measure, so on `wasm32` its request is
+/// refused with [`StackError::ExceedsFloor`], while natively the new thread runs `f`.
 ///
 /// # Errors
 ///
@@ -1768,6 +1872,38 @@ mod tests {
         .expect("spawn");
     }
 
+    /// Both forms of [`on_stack`] start the closure without the caller's budget, and give
+    /// it back. A caller past its budget has nothing left for the inline form.
+    #[test]
+    fn a_closure_on_a_stack_starts_without_the_caller_s_budget() {
+        fn inside() -> (Depth, Result<usize, (usize, MarginRefusal)>) {
+            (KEPT.with(|kept| kept.depth.get()), descend(8))
+        }
+        on_stack(1024 * 1024, || {
+            let floor = FLOOR.with(Cell::get);
+            replace_context(Context::on_depth(1));
+            replace_floor(floor);
+            let _level = level();
+            let expected = (Depth::NONE, Ok(8));
+            assert_eq!(on_stack(512 * 1024, inside).expect("a thread"), expected);
+            assert_eq!(
+                on_current_stack(512 * 1024, inside).expect("room"),
+                expected
+            );
+            assert_eq!(descend(1), Err((0, MarginRefusal::Exhausted)));
+            let _past = level();
+            assert_eq!(on_stack(512 * 1024, inside).expect("a thread"), expected);
+            assert!(matches!(
+                on_current_stack(1, inside),
+                Err(StackError::ExceedsFloor {
+                    requested: 1,
+                    available: 0
+                })
+            ));
+        })
+        .expect("spawn");
+    }
+
     /// A thread `on_stack` starts has its floor from the request, so a failing system read
     /// does not touch it: a shallow computation is measured and runs, and a deep one is
     /// refused at the margin, exactly as when reads succeed.
@@ -1879,7 +2015,7 @@ mod tests {
                 std::panic::resume_unwind(Box::new("unwinds"));
             });
             assert!(caught.is_err());
-            assert_eq!(DEPTH.with(Cell::get).open, 0);
+            assert_eq!(KEPT.with(|kept| kept.depth.get()).open, 0);
             assert_eq!(descend(4), Ok(4));
         });
     }
@@ -2076,7 +2212,7 @@ mod tests {
                     let adjacent = reserve(4096);
                     let refused = walk(|| {
                         let overflowing = reserve(usize::MAX - adjacent.bytes());
-                        assert_eq!(reserved(), usize::MAX);
+                        assert_eq!(reserved(), SATURATED_FLOOR - installed);
                         assert_eq!(try_remaining(), Ok(0));
                         let previous = replace_floor(EXHAUSTED);
                         assert_eq!(replace_floor(previous), EXHAUSTED);
@@ -2191,6 +2327,34 @@ mod tests {
             assert!(recovered.1.is_ok_and(|left| left > MARGIN_BYTES));
         }
 
+        /// A budget admits a level only while no floor is known. A failed read does not
+        /// admit a frame below a floor that was read before, nor one inside a reserve.
+        #[test]
+        fn a_budget_does_not_replace_a_known_floor_when_a_read_fails() {
+            std::thread::Builder::new()
+                .stack_size(1024 * 1024)
+                .spawn(|| {
+                    replace_context(Context::on_depth(5));
+                    let _level = level();
+                    let kept = reserve(4096);
+                    assert_eq!(kept.bytes(), 4096);
+                    READ_FAILS.with(|fails| fails.set(true));
+                    let refused = Err(MarginRefusal::UnknownFloor(INJECTED));
+                    let read = FLOOR.with(|cell| cell.replace(stack_pointer() + 4096));
+                    assert_eq!(check_margin(), refused, "below a floor that was read");
+                    FLOOR.with(|cell| cell.set(UNKNOWN));
+                    assert_eq!(check_margin(), refused, "inside a reserve");
+                    FLOOR.with(|cell| cell.set(read));
+                    assert_eq!(check_margin(), Ok(()));
+                    drop(kept);
+                    FLOOR.with(|cell| cell.set(UNKNOWN));
+                    assert_eq!(check_margin(), Ok(()), "the budget alone");
+                })
+                .expect("spawn")
+                .join()
+                .expect("refusals");
+        }
+
         /// What the checks answer `levels` frames of 4 KiB down, with and without a reserve and
         /// in a walk.
         fn answers(levels: usize) -> impl PartialEq + core::fmt::Debug + use<> {
@@ -2216,10 +2380,14 @@ mod tests {
                     let contexts = [Context::on_floor(UNKNOWN), Context::on_floor(physical)];
                     // A thread may get a cached stack larger than its request, so the depths
                     // follow from the stack it has: far above the margin, just above it and
-                    // half a margin inside it.
-                    let frame = (remaining() - deeper(16, &remaining)) / 16;
-                    let depth = |left: usize| (remaining() - left) / frame;
-                    let depths = [0, depth(MARGIN_BYTES * 2), depth(MARGIN_BYTES / 2)];
+                    // 32 KiB inside it.
+                    let frame = (deeper(16, &remaining) - deeper(32, &remaining)) / 16;
+                    let above = (remaining() - MARGIN_BYTES * 2) / frame;
+                    let mut inside = above;
+                    while !deeper(inside, &is_low) {
+                        inside += 1;
+                    }
+                    let depths = [0, above, inside + 8];
                     let mut low = Vec::new();
                     for levels in depths {
                         let [read, installed] = contexts.map(|context| {

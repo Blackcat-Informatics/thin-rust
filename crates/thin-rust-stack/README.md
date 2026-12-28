@@ -64,19 +64,24 @@ stacks inside a thread, so the closure sees the thread-local values of a new thr
 WebAssembly has no second thread. There the closure runs inline and sees a stack of the
 stated size, and a request for more than is left returns `StackError::ExceedsFloor`.
 
+On every target the closure starts without the budget of levels of its caller. In
+WebAssembly it still shares the engine's call stack with the caller, so a closure that
+needs a count installs a budget of its own.
+
 ## Where the bound comes from
 
 | Target | The floor of a thread that the crate did not start |
 | --- | --- |
-| Linux with the GNU C library, on x86-64 and little-endian 64-bit Arm | `pthread_getattr_np` |
-| macOS on 64-bit Arm | `pthread_get_stackaddr_np` and `pthread_get_stacksize_np` |
-| Windows on x86-64 with the MSVC ABI | `GetCurrentThreadStackLimits` |
+| Linux with the GNU C library, on x86-64 and little-endian 64-bit Arm, with 64-bit pointers | `pthread_getattr_np` |
+| macOS on 64-bit Arm (`aarch64-apple-darwin`) | `pthread_get_stackaddr_np` and `pthread_get_stacksize_np` |
+| Windows on x86-64 with the MSVC ABI (`x86_64-pc-windows-msvc`) | `GetCurrentThreadStackLimits` |
 | `wasm32` | The low end of the shadow stack, address 0, or the floor that the host installs |
 | Every other target, among them Linux with another C library, macOS on x86-64, Windows with the GNU ABI or on another processor, Android, iOS and the BSD systems | The floor that the host installs |
 
 The first three rows use a platform call, and hosted jobs run the tests on each target
 that they name. All other targets take the base path, which has no unsafe code: the floor
-is installed by a host or derived by `on_stack` from the size of its request. The two paths give the same answers for the same floor.
+is installed by a host or derived by `on_stack` from the size of its request. The two
+paths give the same answers for the same floor.
 
 Where no floor is known every check refuses, and `try_remaining` returns the `FloorError`
 that says why. A caller that knows how many levels its thread can hold states a budget.

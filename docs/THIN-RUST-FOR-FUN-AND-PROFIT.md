@@ -825,13 +825,18 @@ others were not compiled or run for this guide.
   `walk_is_low` in each level. The caller drops what the visitor wrote when the scope
   refuses.
 - Find how much stack a function needs: run it in `on_stack` with smaller and smaller
-  sizes until its checks refuse. The caller adds the check at the deepest place.
+  sizes until its checks refuse. The caller adds a check to each level, because two
+  checks may be at most `MARGIN_BYTES` of stack apart.
 - Give one deep pass of a small worker thread its own large stack with
   `on_stack_scoped`, which lets the closure borrow from the worker.
 - Choose between a recursive and an iterative form of an algorithm at run time from
   `remaining`. The caller supplies both forms.
-- Schedule coroutines on stacks of their own: the host calls `replace_context` with
-  `Context::on_floor` at each switch, and every check measures the right stack.
+- Schedule coroutines on stacks of their own, so that every check measures the right
+  stack. The host installs `Context::on_floor` with `replace_context` once, when a
+  coroutine starts. When it switches away it keeps the context that `replace_context`
+  returns, and it puts that context back when the coroutine resumes. The kept context
+  holds the open walks, reserves and levels of the coroutine. A new context in its place
+  loses them, and a walk that must refuse no longer does.
 
 **Pairs with.** `thin-rust-error`, which reads the fields of a refusal, and
 `thin-rust-args`, whose values may set the size for `on_stack`.
