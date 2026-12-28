@@ -14,7 +14,7 @@ functions and their `AppendError` type.
 
 ```toml
 [dependencies]
-thin-rust-frame = "0.1.1"
+thin-rust-frame = "0.1.2"
 ```
 
 ## Example
@@ -78,6 +78,7 @@ little-endian frame for a new one.
 
 | Item | Contract |
 | --- | --- |
+| `frame_le_len(len)` | Returns the length including the eight-byte prefix, or `None` on overflow. |
 | `frame_le(out, field)` | Appends the little-endian frame to a `Vec`. Needs the feature `std`. |
 | `frame_le_into(out, field)` | Writes the frame to a slice and returns the written region. A short slice stays unchanged. |
 | `frame_le_parts(field, send)` | Passes the length and field to one callback. |

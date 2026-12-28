@@ -73,6 +73,8 @@ or `close_detailed` to separate fresh allocations from successful resizes.
 The process window drains admitted operations at close. A live sample can
 observe concurrent work in progress.
 
+`try_measure_process` returns the result and a `DetailedMeasurement`.
+A busy process window returns `WindowBusy` before the closure runs.
 `measure_process` returns the result and a `Measurement`. Use
 `whole_process_report` for a formatted string. On Linux, pass the host page
 size in bytes to `try_resident_kib` to handle large pages and read errors.

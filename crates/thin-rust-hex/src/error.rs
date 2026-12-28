@@ -13,10 +13,13 @@ use thin_rust_error::StructuredError;
 /// `offset`), `hex-invalid-digit` (`offset`, `byte`) and
 /// `hex-output-too-short` (`needed`, `available`, `offset`). Every field is a
 /// byte count except `byte`, an unsigned integer. Making, copying and
-/// inspecting a refusal allocate nothing.
+/// inspecting a refusal allocate nothing. A stream too long for the
+/// target reports `hex-length-overflow` with `offset` of `usize::MAX`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum HexError {
+    /// Adding a chunk would put its end beyond the representable offsets.
+    LengthOverflow,
     /// The text holds an odd number of digits, so its last byte is half a
     /// pair.
     OddLength {
@@ -44,7 +47,7 @@ impl HexError {
     ///
     /// In the text, the last byte of an odd length, which has no partner, or
     /// the first byte that is not a digit. In the output, the first byte that
-    /// the slice lacks.
+    /// the slice lacks. A cumulative length overflow reports `usize::MAX`.
     ///
     /// ```
     /// use thin_rust_hex::{decode_to_slice, encode_to_slice};
@@ -59,6 +62,7 @@ impl HexError {
     #[must_use]
     pub const fn offset(&self) -> usize {
         match *self {
+            Self::LengthOverflow => usize::MAX,
             Self::OddLength { len } => len.saturating_sub(1),
             Self::InvalidDigit { offset, .. } => offset,
             Self::OutputTooShort { available, .. } => available,
@@ -69,6 +73,7 @@ impl HexError {
 impl Display for HexError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match *self {
+            Self::LengthOverflow => f.write_str("hex input length exceeds usize"),
             Self::OddLength { len } => {
                 write!(f, "hex text of {len} bytes has an odd number of digits")
             }
@@ -91,6 +96,9 @@ impl core::error::Error for HexError {}
 
 impl StructuredError for HexError {
     thin_rust_error::error_visit! {
+        LengthOverflow => "hex-length-overflow" {
+            "offset" => ByteCount(usize::MAX as u128),
+        },
         OddLength { len } => "hex-odd-length" {
             "len" => ByteCount(*len as u128),
             "offset" => ByteCount(len.saturating_sub(1) as u128),

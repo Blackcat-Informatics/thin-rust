@@ -108,7 +108,7 @@ mod error;
 pub use error::{MultisetError, SortedError};
 
 use core::borrow::Borrow;
-use thin_rust_frame::{Domain, frame_le_with, try_frame_le_with};
+use thin_rust_frame::{Domain, frame_le_len, try_frame_le_with};
 
 /// The sum of 256-bit member digests modulo 2^256 and their exact number.
 ///
@@ -302,13 +302,45 @@ impl Multiset256 {
     /// ```
     #[inline]
     pub fn accounting_preimage_with(&self, domain: Domain, append: &mut impl FnMut(&[u8])) {
-        frame_le_with(domain.as_bytes(), append);
+        let Ok(()) = self.try_accounting_preimage_with(domain, |part| {
+            append(part);
+            Ok::<_, core::convert::Infallible>(())
+        });
+    }
+
+    /// Emit the same bytes as [`Self::accounting_preimage_with`].
+    ///
+    /// # Errors
+    /// Return the first sink error without sending further parts. The sink
+    /// retains any prefix it accepted. The multiset is unchanged.
+    #[inline]
+    pub fn try_accounting_preimage_with<E>(
+        &self,
+        domain: Domain,
+        mut append: impl FnMut(&[u8]) -> Result<(), E>,
+    ) -> Result<(), E> {
+        try_frame_le_with(domain.as_bytes(), &mut append)?;
         // One part of 48 bytes costs a digest less than two short ones.
         let mut value = [0; 48];
         value[..16].copy_from_slice(&self.population.to_le_bytes());
         value[16..].copy_from_slice(&self.sum);
-        append(&value);
+        append(&value)
     }
+}
+
+/// Byte count for [`Multiset256::accounting_preimage_with`], or `None` on overflow.
+#[must_use]
+pub fn accounting_preimage_len(domain: Domain) -> Option<usize> {
+    frame_le_len(domain.len())?.checked_add(48)
+}
+
+/// Byte count for [`sorted_preimage_with`], including repeated members,
+/// or `None` if the result exceeds `usize`.
+#[must_use]
+pub fn sorted_preimage_len(domain: Domain, count: usize) -> Option<usize> {
+    frame_le_len(domain.len())?
+        .checked_add(count.checked_mul(32)?)?
+        .checked_add(16)
 }
 
 /// Hands `append` the preimage of the identity of a multiset: the framed

@@ -28,6 +28,8 @@ fn no_operation_allocates() {
             Crc32::checksum(right),
             right.len() as u64,
         ) == whole;
+        let join = thin_rust_crc32::Crc32Combiner::new(right.len() as u64);
+        agree &= join.combine(Crc32::checksum(left), Crc32::checksum(right)) == whole;
         for path in Crc32Backend::all_available() {
             agree &= path.checksum(&data) == Some(whole);
         }

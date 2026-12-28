@@ -154,6 +154,26 @@ impl<const N: usize> BlockBuffer<N> {
         self.absorb_within(N, data, blocks);
     }
 
+    /// Absorb borrowed fragments in order, keeping an incomplete block
+    /// across fragment and call boundaries. Return the byte count of the
+    /// fragments modulo 2^64, for hashes with a wrapping length field.
+    ///
+    /// # Panics
+    /// As in [`Self::absorb`] for each fragment.
+    #[inline]
+    pub fn absorb_parts<'a>(
+        &mut self,
+        parts: impl IntoIterator<Item = &'a [u8]>,
+        mut blocks: impl FnMut(&[u8]),
+    ) -> u64 {
+        let mut bytes = 0_u64;
+        for part in parts {
+            self.absorb(part, &mut blocks);
+            bytes = bytes.wrapping_add(part.len() as u64);
+        }
+        bytes
+    }
+
     /// [`absorb`](Self::absorb) with blocks of `len` bytes.
     ///
     /// # Panics

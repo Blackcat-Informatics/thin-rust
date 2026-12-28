@@ -7,6 +7,11 @@ The time of a suite is mostly the time of the code under test. The crate keeps
 its own part small and spends freely on a failure. See the [README](README.md)
 for the modules.
 
+## Resources
+
+Compare every two-part split with `check_splits`. Use short fixtures because
+replaying the whole input at each split costs quadratic time.
+
 ## Automatic
 
 - `harness` runs cases on as many threads as the machine offers. A program with

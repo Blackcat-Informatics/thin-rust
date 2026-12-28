@@ -81,10 +81,57 @@ fn main() -> io::Result<()> {
             path.checksum(data).unwrap_or_default()
         })?;
     }
+    let message = &input[..8192];
+    let fragmented = |data: &[u8]| {
+        let mut crc = Crc32::new();
+        for chunk in data.chunks(17) {
+            crc.update(chunk);
+        }
+        crc.finalize()
+    };
+    let parts: Vec<_> = message.chunks(256).map(Crc32::checksum).collect();
+    let combine = |_: &[u8]| {
+        black_box(&parts)
+            .iter()
+            .fold(0, |left, &right| Crc32::combine(left, right, 256))
+    };
+    let join = thin_rust_crc32::Crc32Combiner::new(256);
+    let prepared = |_: &[u8]| {
+        black_box(&parts)
+            .iter()
+            .fold(0, |left, &right| join.combine(left, right))
+    };
+    let expected = Crc32::checksum(message);
+    assert_eq!(prepared(message), expected);
+    assert_eq!(fragmented(message), expected);
+    assert_eq!(combine(message), expected);
     row("checksum", &input, &Crc32::checksum)?;
     row("one update", &input, &|data| {
         let mut crc = Crc32::new();
         crc.update(data);
         crc.finalize()
-    })
+    })?;
+    writeln!(
+        io::stdout(),
+        "\n8192 bytes in fragments of 17: {} ns",
+        cell(message, &fragmented)
+    )?;
+    writeln!(
+        io::stdout(),
+        "32 checksums of 256 bytes: {} ns",
+        cell(message, &combine)
+    )?;
+    writeln!(
+        io::stdout(),
+        "32 prepared joins: {} ns",
+        cell(message, &prepared)
+    )?;
+    writeln!(
+        io::stdout(),
+        "prepare 256 bytes: {} ns",
+        cell(message, &|_| {
+            black_box(thin_rust_crc32::Crc32Combiner::new(black_box(256)));
+            0
+        })
+    )
 }

@@ -595,3 +595,41 @@ fn a_refusal_names_what_is_wrong() {
         "a result of 4 bytes does not fit in 2"
     );
 }
+
+/// Splitting a pair or an invalid digit across reads keeps absolute offsets.
+#[test]
+fn chunks_keep_pairs_and_absolute_offsets() {
+    use thin_rust_hex::HexDecoder;
+    for input in ["", "01aBCdef", "0123456789abcdefG0", "abc", "0é0"] {
+        let expected = any(input);
+        let read_parts = |a: &[u8], b: &[u8]| {
+            let mut decoder = HexDecoder::new();
+            let mut out = vec![0; input.len() / 2];
+            let first = decoder.feed(a, &mut out)?;
+            decoder.feed(b, &mut out[first..])?;
+            decoder.finish()?;
+            Ok(out)
+        };
+        for split in 0..=input.len() {
+            let (a, b) = input.as_bytes().split_at(split);
+            assert_eq!(read_parts(a, b), expected, "split at {split}");
+        }
+    }
+    let mut decoder = HexDecoder::canonical();
+    let mut out = [9; 2];
+    assert_eq!(decoder.feed(b"a", &mut out), Ok(0));
+    assert_eq!(
+        decoder.feed(b"bC0", &mut out),
+        Err(HexError::InvalidDigit {
+            offset: 2,
+            byte: b'C'
+        })
+    );
+    assert!(matches!(
+        decoder.feed(b"bc0", &mut out[..1]),
+        Err(HexError::OutputTooShort { needed: 2, .. })
+    ));
+    assert_eq!(out, [9; 2]);
+    assert_eq!(decoder.feed(b"bc0", &mut out), Ok(2));
+    assert_eq!(out, [0xab, 0xc0]);
+}

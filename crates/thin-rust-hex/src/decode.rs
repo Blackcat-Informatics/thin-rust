@@ -131,6 +131,11 @@ fn validate<const ANY_CASE: bool>(digits: &[u8]) -> Result<(), HexError> {
     if !digits.len().is_multiple_of(2) {
         return Err(HexError::OddLength { len: digits.len() });
     }
+    validate_digits::<ANY_CASE>(digits)
+}
+
+#[inline]
+fn validate_digits<const ANY_CASE: bool>(digits: &[u8]) -> Result<(), HexError> {
     let (chunks, tail) = digits.as_chunks::<LANES>();
     for (index, chunk) in chunks.iter().enumerate() {
         let mut rejected = [0; LANES];
@@ -170,6 +175,98 @@ fn checked_pairs<const ANY_CASE: bool>(
     let digits = text.as_bytes();
     validate::<ANY_CASE>(digits)?;
     Ok(digits.as_chunks::<2>().0.iter().copied().map(pack))
+}
+
+/// A strict incremental reader. Each call needs space for the complete
+/// pairs it finishes. One trailing digit can span calls. No allocation.
+#[derive(Clone, Debug, Default)]
+pub struct HexDecoder {
+    offset: usize,
+    high: Option<u8>,
+    canonical: bool,
+}
+
+impl HexDecoder {
+    /// Start a stream accepting either case.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            offset: 0,
+            high: None,
+            canonical: false,
+        }
+    }
+
+    /// Start a stream accepting only lowercase hexadecimal digits.
+    #[must_use]
+    pub const fn canonical() -> Self {
+        Self {
+            canonical: true,
+            ..Self::new()
+        }
+    }
+
+    /// Decode a chunk and return the byte count written to the start of
+    /// `out`. An empty chunk has no effect.
+    ///
+    /// # Errors
+    /// Reject a total input length above `usize::MAX`, the first invalid
+    /// digit at its absolute input offset, or insufficient space for this
+    /// chunk, in that order. A refusal leaves both the reader and output
+    /// untouched, so the caller may retry the chunk.
+    pub fn feed(&mut self, digits: &[u8], out: &mut [u8]) -> Result<usize, HexError> {
+        let end = self
+            .offset
+            .checked_add(digits.len())
+            .ok_or(HexError::LengthOverflow)?;
+        let check = if self.canonical {
+            validate_digits::<false>(digits)
+        } else {
+            validate_digits::<true>(digits)
+        };
+        check.map_err(|error| match error {
+            HexError::InvalidDigit { offset, byte } => HexError::InvalidDigit {
+                offset: self.offset + offset,
+                byte,
+            },
+            other => other,
+        })?;
+        let needed = end / 2 - self.offset / 2;
+        if out.len() < needed {
+            return Err(HexError::OutputTooShort {
+                needed,
+                available: out.len(),
+            });
+        }
+        if digits.is_empty() {
+            return Ok(0);
+        }
+        let (digits, out) = if let Some(high) = self.high {
+            out[0] = pack([high, digits[0]]);
+            (&digits[1..], &mut out[1..])
+        } else {
+            (digits, out)
+        };
+        let (pairs, tail) = digits.as_chunks::<2>();
+        for (slot, pair) in out.iter_mut().zip(pairs) {
+            *slot = pack(*pair);
+        }
+        self.high = tail.first().copied();
+        self.offset = end;
+        Ok(needed)
+    }
+
+    /// Check whether the stream ends on a complete pair.
+    ///
+    /// # Errors
+    /// [`HexError::OddLength`] gives the total byte count if one digit
+    /// still needs its partner. The caller may supply more digits.
+    pub const fn finish(&self) -> Result<(), HexError> {
+        if self.high.is_some() {
+            return Err(HexError::OddLength { len: self.offset });
+        }
+        Ok(())
+    }
 }
 
 /// Validate all digits of either case and borrow them as decoded bytes.

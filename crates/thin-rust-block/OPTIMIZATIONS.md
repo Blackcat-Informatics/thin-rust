@@ -7,6 +7,11 @@ The crate moves message bytes into blocks. The cost of a hash built on it is
 that of the compression function of the caller. See the [README](README.md)
 for the items.
 
+## Resources
+
+Keep one partial block and a count inline. Feed borrowed fragments through
+`absorb_parts` and use its wrapping byte count for a length trailer.
+
 ## Automatic
 
 - `absorb` hands whole blocks of its input to the caller where they lie, as

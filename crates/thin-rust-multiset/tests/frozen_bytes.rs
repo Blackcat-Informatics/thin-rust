@@ -102,6 +102,20 @@ fn member(seed: u8) -> [u8; 32] {
 fn accounting(domain: Domain, set: &Multiset256) -> Vec<u8> {
     let mut bytes = Vec::new();
     set.accounting_preimage_with(domain, &mut |part| bytes.extend_from_slice(part));
+    assert_eq!(
+        thin_rust_multiset::accounting_preimage_len(domain),
+        Some(bytes.len())
+    );
+    let mut prefix = Vec::new();
+    let result = set.try_accounting_preimage_with(domain, |part| {
+        if prefix.len() == 8 {
+            return Err("domain refused");
+        }
+        prefix.extend_from_slice(part);
+        Ok(())
+    });
+    assert_eq!(result, Err("domain refused"));
+    assert_eq!(prefix, bytes[..8]);
     bytes
 }
 
@@ -110,6 +124,10 @@ fn sorted(domain: Domain, seeds: &[u8]) -> Vec<u8> {
     members.sort_unstable();
     let mut bytes = Vec::new();
     sorted_preimage_with(domain, members, &mut |part| bytes.extend_from_slice(part));
+    assert_eq!(
+        thin_rust_multiset::sorted_preimage_len(domain, seeds.len()),
+        Some(bytes.len())
+    );
     bytes
 }
 

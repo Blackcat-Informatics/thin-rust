@@ -5,6 +5,16 @@
 
 ## Unreleased
 
+- `thin-rust-crc32` 0.1.3 prepares a reusable shift for equal-length suffixes.
+- `thin-rust-hex` 0.1.2 decodes fragmented digits with absolute byte offsets.
+  `thin-rust-error` 0.1.3 renders bounded messages beside structured errors.
+- `thin-rust-frame` and `thin-rust-multiset` 0.1.2 check byte counts before
+  writing. Multiset accounting accepts a fallible sink.
+- `thin-rust-block` 0.1.3 absorbs fragments and returns a wrapping byte count.
+  `thin-rust-md5` 0.1.2 uses it for multipart records.
+- `thin-rust-testkit` 0.1.2 checks every two-part split of an input.
+  `thin-rust-alloc-probe` 0.1.2 offers fallible process measurements.
+
 - Overwrite the working stack after each operation on a secret in
   `thin-rust-ed25519` 0.1.2.
 - `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in

@@ -50,6 +50,47 @@ static BYTE_POWERS: [u32; 64] = {
     powers
 };
 
+/// A reusable shift for joining CRC-32 checksums of fixed-size suffixes.
+/// Keeps 512 bytes inline and allocates nothing. Use [`Crc32::combine`]
+/// for a single join or a shorter final part.
+#[derive(Clone, Debug)]
+pub struct Crc32Combiner {
+    shifts: [[u32; 16]; 8],
+}
+
+impl Crc32Combiner {
+    /// Prepare for suffixes of exactly `right_len` bytes, including zero.
+    #[must_use]
+    pub fn new(right_len: u64) -> Self {
+        // Advancing the high bit gives the shift for the first reflected
+        // coefficient. Each following bit is one more multiplication by x.
+        let mut bit = Crc32::combine(1 << 31, 0, right_len);
+        let mut shifts = [[0; 16]; 8];
+        for row in shifts.iter_mut().rev() {
+            for mask in [8, 4, 2, 1] {
+                for i in (0..16).step_by(2 * mask) {
+                    row[i + mask] = row[i] ^ bit;
+                }
+                bit = advance(bit, 2);
+            }
+        }
+        Self { shifts }
+    }
+
+    /// Combine finalized checksums in order. The left part may have any
+    /// length. The right part must have the length given to [`Self::new`].
+    /// Supply zero for the checksum of an empty part.
+    #[must_use]
+    #[inline]
+    pub fn combine(&self, left: u32, right: u32) -> u32 {
+        let mut result = right;
+        for (i, row) in self.shifts.iter().enumerate() {
+            result ^= row[((left >> (4 * i)) & 15) as usize];
+        }
+        result
+    }
+}
+
 /// A CRC-32/ISO-HDLC over the bytes it has absorbed.
 ///
 /// However the input is split over calls of [`update`](Self::update), the

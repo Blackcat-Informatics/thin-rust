@@ -7,6 +7,11 @@ Inspection is a sequence of calls on a visitor. See the [README](README.md).
 The crate allocates nothing during a visit, so its cost is the calls a
 producer makes and the work a visitor does with them.
 
+## Resources
+
+Visit borrowed fields without copying. Use `render_into` for a bounded UTF-8
+message that retains the error for inspection even after truncation.
+
 ## Automatic
 
 - A visit formats nothing and clones nothing. Every text, byte and nested

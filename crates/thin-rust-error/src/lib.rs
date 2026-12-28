@@ -54,6 +54,8 @@ mod host;
 #[cfg(feature = "std")]
 mod io;
 mod macros;
+mod render;
+pub use render::{Diagnostic, render_into};
 mod standard;
 pub use control::{ControlledVisitor, Flow, Inspection, inspect};
 

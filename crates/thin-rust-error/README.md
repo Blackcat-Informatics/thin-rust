@@ -22,7 +22,7 @@ thin-rust-error = "0.1"
 | Form | Dependency line | Holds |
 | --- | --- | --- |
 | Default | `thin-rust-error = "0.1"` | Everything below |
-| `core` only | `thin-rust-error = { version = "0.1", default-features = false }` | The traits, `ErrorValue`, `visit_list`, `visit_record`, the four macros, `inspect` and the implementations for the values of `core` |
+| `core` only | `thin-rust-error = { version = "0.1", default-features = false }` | The traits, `ErrorValue`, `visit_list`, `visit_record`, the four macros, `inspect`, `Diagnostic`, `render_into` and the implementations for the values of `core` |
 
 The feature adds the implementations for `String`, `TryReserveError`,
 `SystemTimeError`, `std::io::ErrorKind` and `std::io::Error`, and the items
@@ -34,7 +34,11 @@ and no `std` does not get the implementations for `String` and
 
 ## Cost
 
-- Nothing runs until an error is visited.
+- A structured visit and a call to `Display` are independent.
+- `render_into` writes the longest complete UTF-8 prefix that fits in
+  the supplied byte slice. Read `Diagnostic::truncated` to detect a short
+  buffer. Visit `Diagnostic::error` for all fields. The writer allocates
+  nothing. A producer can allocate while formatting.
 - An error type gains no field. `Result<T, E>` is as wide as the caller's
   `E`.
 - A visit allocates nothing. It makes one dynamic call for each event,

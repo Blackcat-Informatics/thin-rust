@@ -6,6 +6,11 @@
 A frame costs eight bytes for each length and one copy of each field, which the
 sink forms leave to the sink. See the [README](README.md) for the items.
 
+## Resources
+
+Check the length with `frame_le_len`. Write the prefix and field into caller
+storage or pass them to a sink without joining them.
+
 ## Automatic
 
 - The sink forms hand each field over from where it lies and copy nothing.

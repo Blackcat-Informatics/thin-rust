@@ -74,9 +74,9 @@ impl Md5 {
     #[must_use]
     pub fn digest_parts<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> [u8; Self::OUTPUT_LEN] {
         let mut hasher = Self::new();
-        for part in parts {
-            hasher.update(part);
-        }
+        hasher.length = hasher
+            .buffer
+            .absorb_parts(parts, |blocks| compress(&mut hasher.state, blocks));
         hasher.finalize()
     }
 

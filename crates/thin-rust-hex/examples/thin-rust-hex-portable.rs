@@ -35,6 +35,14 @@ fn paths_agree() {
 }
 
 fn main() {
+    let mut reader = thin_rust_hex::HexDecoder::canonical();
+    let mut byte = [0];
+    assert_eq!(reader.feed(b"a", &mut []), Ok(0));
+    assert_eq!(reader.finish(), Err(HexError::OddLength { len: 1 }));
+    assert_eq!(reader.feed(b"b", &mut byte), Ok(1));
+    assert_eq!(byte, [0xab]);
+    assert_eq!(reader.finish(), Ok(()));
+
     let digest = Digest32::new([0xc3; 32]);
     let mut text = [0; 64];
     let Ok(rendered) = encode_to_slice(digest.as_bytes(), &mut text) else {

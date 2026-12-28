@@ -15,7 +15,7 @@ have `core` only.
 
 ```toml
 [dependencies]
-thin-rust-hex = "0.1.1"
+thin-rust-hex = "0.1.2"
 ```
 
 ## Example
@@ -50,6 +50,7 @@ assert_eq!(decode("666F6F"), Ok(b"foo".to_vec()));
 | Render | `encode_to_slice`, `Lower`, `encode`, `encode_into` | `a` to `f` |
 | Render | `encode_upper_to_slice`, `Upper`, `encode_upper`, `encode_upper_into` | `A` to `F` |
 | Read | `decode_to_slice`, `decoded_len`, `decode_32`, `nibble`, `parse_u32`, `decode` | Either case |
+| Read fragments | `HexDecoder::new`, `HexDecoder::canonical` | Either case, lowercase only respectively |
 | Read one spelling | `decode_canonical_to_slice`, `decode_32_canonical`, `nibble_canonical`, `decode_canonical` | `a` to `f` alone |
 | Validate and iterate | `decoded_bytes`, `decoded_bytes_canonical` | Either case, lowercase only respectively |
 | Compact in place | `decode_in_place`, `decode_canonical_in_place` | Either case, lowercase only respectively |
@@ -64,6 +65,14 @@ the exact number of bytes still to read. In-place decoding takes a mutable
 byte slice and returns the decoded prefix. Its second half keeps the
 original digits. A refusal leaves the whole buffer unchanged.
 
+## Decode a stream
+
+Use `HexDecoder::new` for either case or `HexDecoder::canonical` for
+lowercase only. Pass arbitrary byte chunks to `feed` with space for the
+pairs completed in that call. A refusal leaves both the state and the
+destination unchanged. Retry with a corrected chunk or a larger buffer.
+Call `finish` to detect a trailing unpaired digit.
+
 ## Refusals
 
 `HexError` names what is wrong, and `HexError::offset` says where. It
@@ -71,11 +80,16 @@ implements `StructuredError` with these codes.
 
 | Code | Fields | Offset |
 | --- | --- | --- |
+| `hex-length-overflow` | `offset` | `usize::MAX` when the stream length overflows |
 | `hex-odd-length` | `len`, `offset` | The last byte of the text, which has no partner |
 | `hex-invalid-digit` | `offset`, `byte` | The first byte of the text that is not a digit |
 | `hex-output-too-short` | `needed`, `available`, `offset` | The first byte that the output lacks |
 
-The checks run in that order, and a refused call writes nothing.
+Whole inputs are checked in that order. A stream checks the cumulative
+length first, then digits and output space. A bad digit is reported
+immediately, even in an odd chunk. Digit offsets are absolute and short
+output offsets refer to the current destination. A refused call writes
+nothing.
 `decode_32`, `Digest32::from_hex`, `nibble` and `parse_u32` answer `None`
 instead.
 
@@ -83,8 +97,8 @@ instead.
 
 | Form | Dependency line | Holds |
 | --- | --- | --- |
-| Default | `thin-rust-hex = "0.1.1"` | Everything |
-| `core` only | `thin-rust-hex = { version = "0.1.1", default-features = false }` | Everything but the items below |
+| Default | `thin-rust-hex = "0.1.2"` | Everything |
+| `core` only | `thin-rust-hex = { version = "0.1.2", default-features = false }` | Everything but the items below |
 
 The feature adds the owned forms `encode`, `encode_upper`, `encode_into`,
 `encode_upper_into`, `decode`, `decode_canonical` and `Digest32::to_hex`.

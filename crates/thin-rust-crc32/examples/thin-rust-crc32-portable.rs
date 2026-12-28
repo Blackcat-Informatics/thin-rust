@@ -35,6 +35,14 @@ fn main() {
             assert_eq!(path.checksum(data), Some(crc.finalize()));
         }
     }
+    let join = thin_rust_crc32::Crc32Combiner::new(100);
+    let combined = input
+        .as_chunks::<100>()
+        .0
+        .iter()
+        .fold(0, |left, part| join.combine(left, Crc32::checksum(part)));
+    assert_eq!(combined, Crc32::checksum(&input));
+
     // A path of another processor refuses.
     assert!(
         !(Crc32Backend::X86Pclmulqdq.is_available() && Crc32Backend::Aarch64Crc32.is_available())

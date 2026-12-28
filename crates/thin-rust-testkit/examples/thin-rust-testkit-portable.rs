@@ -36,6 +36,14 @@ fn parsed_bits(numeral: &str) -> Option<String> {
 }
 
 fn main() -> Result<(), VectorError> {
+    use thin_rust_sha2::Sha256;
+    let record = [0x5a; 65];
+    thin_rust_testkit::check_splits(&record, &Sha256::digest(&record), |a, b| {
+        let mut hash = Sha256::new();
+        hash.update(a);
+        hash.update(b);
+        hash.finalize()
+    });
     let inputs = numerals(7);
     assert_eq!(inputs, numerals(7));
     assert_ne!(inputs, numerals(8));
