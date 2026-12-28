@@ -1,8 +1,8 @@
 {
   "thin-rust-aes": {
-    "version": "0.1.0",
-    "bytes": 70738,
-    "sha256": "c7550716edc990f8293c6e6f0796e0510e0c6cfec4e2641371e7c49d81444c3c"
+    "version": "0.1.1",
+    "bytes": 81076,
+    "sha256": "bedc1927440fc3fddaed17174c4ed9a4f761fcb51b76b247d004c770e9108daf"
   },
   "thin-rust-alloc-probe": {
     "version": "0.1.2",
