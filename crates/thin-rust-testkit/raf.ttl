@@ -8,7 +8,7 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <#thin-rust-testkit> raf:provider "thin-rust-testkit" ;
     raf:summary "Review thin-rust-testkit for test support" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-testkit" ;
-    raf:entryPoint "thin_rust_testkit::bench" ;
-    raf:caveat "Check the needed test or benchmark operation and runner integration." ;
+    raf:entryPoint "thin_rust_testkit::bench", "thin_rust_testkit::assert_snapshot!", "thin_rust_testkit::prop::Runner", "thin_rust_testkit::harness" ;
+    raf:caveat "Use explicit review for file changes. JSON assertions need thin-rust-json in development dependencies." ;
     raf:package "criterion", "divan", "expect-test", "goldenfile", "insta", "libtest-mimic", "proptest", "quickcheck", "tempfile", "wasm-bindgen-test" ;
     raf:kind "dev" .

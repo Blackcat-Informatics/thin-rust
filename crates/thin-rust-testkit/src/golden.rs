@@ -170,8 +170,10 @@ pub fn check(path: &Path, actual: &str, mode: Mode) -> Result<(), GoldenError> {
     let Some(expected) = read_or_regenerate(path, actual.as_bytes(), mode, REGENERATE_ENV)? else {
         return Ok(());
     };
+    if crate::snapshot::compare(&expected, actual.as_bytes()).is_ok() {
+        return Ok(());
+    }
     match String::from_utf8(expected) {
-        Ok(expected) if expected == actual => Ok(()),
         Ok(expected) => Err(GoldenError::Differs {
             path: path.to_path_buf(),
             env_var: REGENERATE_ENV,

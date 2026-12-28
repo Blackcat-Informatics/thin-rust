@@ -67,6 +67,7 @@ pub mod paths;
 pub mod prop;
 pub mod rng;
 pub mod scalars;
+pub mod snapshot;
 #[cfg(not(target_arch = "wasm32"))]
 mod temp;
 pub mod text;
@@ -137,7 +138,7 @@ macro_rules! harness_main {
             let mut trials: ::std::vec::Vec<$crate::harness::Trial> = ::std::vec::Vec::new();
             $(
                 $(#[$meta])*
-                trials.push($crate::harness::Trial::test(
+                trials.push($crate::harness::Trial::static_test(
                     ::core::stringify!($case),
                     || {
                         $case();
@@ -220,10 +221,56 @@ struct ReadmeExamples;
 pub fn check_splits<T: PartialEq + std::fmt::Debug>(
     input: &[u8],
     expected: &T,
+    read: impl FnMut(&[u8], &[u8]) -> T,
+) {
+    check_splits_at(input, 0..=input.len(), expected, read);
+}
+
+/// Check selected two-part divisions against one expected result. Each
+/// offset starts a fresh stream, including at zero and the end of input.
+///
+/// # Panics
+/// If no offsets are supplied, an offset is out of bounds, `read` panics,
+/// or the result differs at any selected offset.
+pub fn check_splits_at<T: PartialEq + std::fmt::Debug>(
+    input: &[u8],
+    offsets: impl IntoIterator<Item = usize>,
+    expected: &T,
     mut read: impl FnMut(&[u8], &[u8]) -> T,
 ) {
-    for at in 0..=input.len() {
+    let mut checked = false;
+    for at in offsets {
         let (first, second) = input.split_at(at);
         assert_eq!(&read(first, second), expected, "split at byte {at}");
+        checked = true;
     }
+    assert!(checked, "no split offsets supplied");
+}
+
+/// Check one stream split at nondecreasing byte offsets. Repeated offsets
+/// yield empty chunks. The last chunk always extends to the end, so the
+/// empty plan gives a single chunk. No chunk storage is allocated.
+///
+/// # Panics
+/// If an offset decreases or exceeds the input length, `read` panics,
+/// or the result differs. The whole plan is validated before reading,
+/// even for a reader that rejects a prefix.
+pub fn check_chunks<'a, T: PartialEq + std::fmt::Debug>(
+    input: &'a [u8],
+    offsets: &[usize],
+    expected: &T,
+    read: impl FnOnce(&mut dyn Iterator<Item = &'a [u8]>) -> T,
+) {
+    assert!(
+        offsets.is_sorted() && offsets.last().is_none_or(|&end| end <= input.len()),
+        "invalid chunk offsets {offsets:?} for {} bytes",
+        input.len()
+    );
+    let mut start = 0;
+    let mut chunks = offsets.iter().copied().chain([input.len()]).map(|end| {
+        let chunk = &input[start..end];
+        start = end;
+        chunk
+    });
+    assert_eq!(&read(&mut chunks), expected, "chunk offsets {offsets:?}");
 }

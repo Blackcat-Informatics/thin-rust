@@ -139,13 +139,17 @@ impl Strategy for AnyChar {
 
     fn generate(&self, choices: &mut Choices) -> Result<char, Invalid> {
         let index = choices.draw(SCALAR_VALUES - 1)? as u32;
-        let code = if index >= 0xD800 {
-            index + 0x800
-        } else {
-            index
-        };
-        Ok(char::from_u32(code).expect("the index skips the surrogates"))
+        Ok(scalar_at(index))
     }
+}
+
+pub(super) fn scalar_at(index: u32) -> char {
+    let code = if index >= 0xD800 {
+        index + 0x800
+    } else {
+        index
+    };
+    char::from_u32(code).expect("the index skips the surrogates")
 }
 
 impl Arbitrary for char {

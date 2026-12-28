@@ -99,8 +99,8 @@ impl Estimates {
         throughput: Option<Throughput>,
         seed: u64,
     ) -> Self {
-        let (median, mad, outliers) = stats::summarize(&samples);
-        let interval = stats::bootstrap_median(&samples, RESAMPLES, CONFIDENCE, seed);
+        let (median, mad, outliers, mut scratch) = stats::summarize(&samples);
+        let interval = stats::median_interval(&samples, RESAMPLES, CONFIDENCE, seed, &mut scratch);
         Self {
             median,
             mad,
@@ -125,69 +125,75 @@ impl Estimates {
     }
 
     fn write_json(&self, count: Option<&CountReport>) -> Result<String, EstimatesError> {
-        let mut out = String::with_capacity(256 + 24 * self.samples.len());
-        out.push_str("{\n");
-        let (schema, unit) = count.map_or((SCHEMA, UNIT), |report| (2, report.context.unit.name()));
-        push_member(&mut out, "schema", &schema.to_string());
-        push_member(&mut out, "unit", &quoted(unit)?);
-        if let Some(report) = count {
-            push_member(&mut out, "bootstrap_seed", &report.seed.to_string());
-            push_member(&mut out, "threads", &report.context.threads.to_string());
-            push_member(&mut out, "fixture", &quoted(&report.context.fixture)?);
-            push_member(&mut out, "boundary", &quoted(&report.context.boundary)?);
-            let raw = report
-                .raw_samples
-                .iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            push_member(&mut out, "raw_samples", &format!("[{raw}]"));
-        }
-        for (name, value) in [
+        let mut out = String::with_capacity(384 + 24 * self.samples.len());
+        self.append(&mut out, count)?;
+        Ok(out)
+    }
+
+    /// Append one estimates document to reusable storage.
+    ///
+    /// # Errors
+    /// Returns an error for a non-finite number. The destination stays unchanged.
+    pub fn write_json_into(&self, out: &mut String) -> Result<(), EstimatesError> {
+        self.append(out, None)
+    }
+
+    fn append(&self, out: &mut String, count: Option<&CountReport>) -> Result<(), EstimatesError> {
+        let numbers = [
             ("median", self.median),
             ("mad", self.mad),
             ("ci_low", self.ci_low),
             ("ci_high", self.ci_high),
             ("confidence", self.confidence),
-        ] {
-            push_member(&mut out, name, &number(name, value)?);
+        ];
+        for (name, value) in numbers
+            .into_iter()
+            .chain(self.samples.iter().map(|&x| ("samples", x)))
+        {
+            if !value.is_finite() {
+                return Err(EstimatesError(format!(
+                    "`{name}` is {value}, which JSON cannot express"
+                )));
+            }
         }
-        push_member(&mut out, "resamples", &self.resamples.to_string());
-        push_member(
-            &mut out,
-            "iterations_per_sample",
-            &self.iterations_per_sample.to_string(),
-        );
-        let mut samples = String::from("[");
-        for (index, &sample) in self.samples.iter().enumerate() {
-            if index > 0 {
-                samples.push_str(", ");
-            }
-            samples.push_str(&number("samples", sample)?);
+        let (schema, unit) = count.map_or((SCHEMA, UNIT), |report| (2, report.context.unit.name()));
+        let _ = writeln!(out, "{{\n  \"schema\": {schema},\n  \"unit\": \"{unit}\",");
+        if let Some(report) = count {
+            let _ = writeln!(out, "  \"bootstrap_seed\": {},", report.seed);
+            let context = &report.context;
+            let _ = writeln!(out, "  \"threads\": {},", context.threads);
+            let _ = writeln!(out, "  \"fixture\": \"{}\",", context.fixture);
+            let _ = writeln!(out, "  \"boundary\": \"{}\",", context.boundary);
+            array(out, "raw_samples", &report.raw_samples);
         }
-        samples.push(']');
-        push_member(&mut out, "samples", &samples);
-        let outliers = &self.outliers;
-        push_member(
-            &mut out,
-            "outliers",
-            &format!(
-                "{{\"low_severe\": {}, \"low_mild\": {}, \"high_mild\": {}, \"high_severe\": {}}}",
-                outliers.low_severe, outliers.low_mild, outliers.high_mild, outliers.high_severe
-            ),
+        for (name, value) in numbers {
+            let _ = writeln!(out, "  \"{name}\": {value},");
+        }
+        let _ = writeln!(out, "  \"resamples\": {},", self.resamples);
+        let _ = writeln!(
+            out,
+            "  \"iterations_per_sample\": {},",
+            self.iterations_per_sample
         );
-        let throughput = match self.throughput {
-            None => "null".to_owned(),
-            Some(Throughput::Bytes(amount)) => {
-                format!("{{\"kind\": \"bytes\", \"per_iteration\": {amount}}}")
-            }
-            Some(Throughput::Elements(amount)) => {
-                format!("{{\"kind\": \"elements\", \"per_iteration\": {amount}}}")
-            }
-        };
-        // The last member: no trailing comma.
-        let _ = write!(out, "  \"throughput\": {throughput}\n}}\n");
-        Ok(out)
+        array(out, "samples", &self.samples);
+        let o = &self.outliers;
+        let _ = writeln!(
+            out,
+            "  \"outliers\": {{\"low_severe\": {}, \"low_mild\": {}, \"high_mild\": {}, \"high_severe\": {}}},",
+            o.low_severe, o.low_mild, o.high_mild, o.high_severe
+        );
+        out.push_str("  \"throughput\": ");
+        if let Some(throughput) = self.throughput {
+            let (kind, amount) = match throughput {
+                Throughput::Bytes(n) => ("bytes", n),
+                Throughput::Elements(n) => ("elements", n),
+            };
+            let _ = write!(out, "{{\"kind\": \"{kind}\", \"per_iteration\": {amount}}}");
+        } else {
+            out.push_str("null");
+        }
+        out.push_str("\n}\n");
+        Ok(())
     }
 
     /// Read an estimates file's text.
@@ -297,8 +303,8 @@ impl CountReport {
                 "count fixture and boundary must be named".to_owned(),
             ));
         }
-        quoted(&context.fixture)?;
-        quoted(&context.boundary)?;
+        validate_text(&context.fixture)?;
+        validate_text(&context.boundary)?;
         // The raw integer totals are retained alongside the floating-point
         // statistical projection, so rounding never replaces the measured count.
         #[expect(
@@ -343,6 +349,14 @@ impl CountReport {
     /// A number that is not finite, and text that would need an escape.
     pub fn to_json(&self) -> Result<String, EstimatesError> {
         self.estimates.write_json(Some(self))
+    }
+
+    /// Append one count report to reusable storage.
+    ///
+    /// # Errors
+    /// Returns an error for non-finite estimates. The destination stays unchanged.
+    pub fn write_json_into(&self, out: &mut String) -> Result<(), EstimatesError> {
+        self.estimates.append(out, Some(self))
     }
 
     /// Read only schema 2, checking raw totals against their statistical projection.
@@ -396,28 +410,24 @@ impl CountReport {
     }
 }
 
-fn quoted(text: &str) -> Result<String, EstimatesError> {
+fn validate_text(text: &str) -> Result<(), EstimatesError> {
     if text.contains(['"', '\\']) || text.chars().any(char::is_control) {
         return Err(EstimatesError(
             "record string contains an escape or control character".to_owned(),
         ));
     }
-    Ok(format!("\"{text}\""))
+    Ok(())
 }
 
-fn push_member(out: &mut String, name: &str, value: &str) {
-    let _ = writeln!(out, "  \"{name}\": {value},");
-}
-
-/// `value` in shortest round-trip form, or the refusal of a non-finite one.
-fn number(member: &str, value: f64) -> Result<String, EstimatesError> {
-    if value.is_finite() {
-        Ok(value.to_string())
-    } else {
-        Err(EstimatesError(format!(
-            "`{member}` is {value}, which JSON cannot express"
-        )))
+fn array(out: &mut String, name: &str, values: &[impl fmt::Display]) {
+    let _ = write!(out, "  \"{name}\": [");
+    for (index, value) in values.iter().enumerate() {
+        if index != 0 {
+            out.push_str(", ");
+        }
+        let _ = write!(out, "{value}");
     }
+    out.push_str("],\n");
 }
 
 /// A refused estimates file, or a value no file can carry.

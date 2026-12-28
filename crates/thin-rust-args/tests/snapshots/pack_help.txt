@@ -1,0 +1,16 @@
+Usage: parcel pack [OPTIONS] [PATH]...
+
+Arguments:
+  [PATH]...  
+
+Options:
+  -q, --quiet
+          
+      --tag <TEXT>
+          
+      --mode <MODE>
+          allowed: fast, small
+  -h, --help
+          Show this help text
+  -V, --version
+          Print the program version

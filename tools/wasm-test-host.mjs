@@ -141,6 +141,7 @@ export function createHost({ args, memory }) {
   let status = null;
   let armed = null;
   let reported = false;
+  let sections = null;
 
   // WebAssembly passes a u32 as a signed number. The memory is looked up in
   // each call, because growth detaches the earlier buffer.
@@ -167,6 +168,20 @@ export function createHost({ args, memory }) {
     return bytes.length;
   };
 
+  // Rust orders names by UTF-8 bytes. JavaScript's default UTF-16 order
+  // disagrees for supplementary characters. Sort only after a trap.
+  const names = (values) => values.map((s) => Buffer.from(s))
+    .sort(Buffer.compare).map((s) => `    ${s}\n`).join("");
+  const failures = (message) => {
+    const rows = [...sections.failed, [armed.name, message]];
+    let body = "";
+    for (const [name, text] of rows) {
+      if (text) body += `---- ${name} stdout ----\n${text}\n`;
+    }
+    return "\nfailures:\n" + (body ? "\n" + body : "") +
+      "\nfailures:\n" + names(rows.map(([name]) => name));
+  };
+
   // The report that a failing case ends the run with.
   const report = (message) => {
     if (armed === null || reported) {
@@ -174,9 +189,13 @@ export function createHost({ args, memory }) {
     }
     unsealAll();
     const elapsed = ((clock() - armed.started) / 1000).toFixed(2);
-    process.stdout.write(
-      armed.report.split(MESSAGE_SLOT).join(message).split(ELAPSED_SLOT).join(elapsed),
-    );
+    const template = armed.report.split(ELAPSED_SLOT).join(elapsed);
+    process.stdout.write(sections === null
+      ? template.split(MESSAGE_SLOT).join(message)
+      : template.replace(/\0(successes|failures)\0/g, (_, section) =>
+          section === "successes"
+            ? "\nsuccesses:\n\nsuccesses:\n" + names(sections.passed)
+            : failures(message)));
     reported = true;
   };
 
@@ -184,8 +203,15 @@ export function createHost({ args, memory }) {
     thin_rust_testkit_host: {
       argCount: () => args.length,
       arg: (index, pointer, capacity) => answer(args[index >>> 0], pointer, capacity),
-      envVar: (name, nameLength, pointer, capacity) =>
-        answer(process.env[read(name, nameLength)], pointer, capacity),
+      envVar: (name, nameLength, pointer, capacity) => {
+        const key = read(name, nameLength);
+        if (key === "") {
+          sections = { passed: [], failed: [], parent: sections, pending: armed };
+          armed = null;
+          return answer("sections-1", pointer, capacity);
+        }
+        return answer(process.env[key], pointer, capacity);
+      },
       writeStdout: (pointer, length) => {
         process.stdout.write(copy(pointer, length));
       },
@@ -200,7 +226,18 @@ export function createHost({ args, memory }) {
         status = code;
       },
       arm: (name, nameLength, text, textLength, started) => {
-        armed = { name: read(name, nameLength), report: read(text, textLength), started };
+        const value = read(text, textLength);
+        const label = read(name, nameLength);
+        if (sections !== null && value === "\0end\0") {
+          armed = sections.pending;
+          sections = sections.parent;
+        } else if (sections !== null && value === "\0pass\0") {
+          sections.passed.push(label);
+        } else if (sections !== null && value.startsWith("\0fail\0")) {
+          sections.failed.push([label, value.slice(6)]);
+        } else {
+          armed = { name: label, report: value, started };
+        }
       },
       disarm: () => {
         armed = null;

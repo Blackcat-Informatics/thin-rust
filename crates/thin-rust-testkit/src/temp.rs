@@ -102,6 +102,29 @@ impl TempDir {
         Ok(Self { path })
     }
 
+    /// Create an isolated scratch directory under this existing directory.
+    /// Keep the parent alive until all children have been dropped.
+    ///
+    /// # Errors
+    /// Fails if the parent is missing, creation fails or the name is taken.
+    pub fn child_dir(&self) -> io::Result<Self> {
+        Self::create_at(self.child_path())
+    }
+
+    /// Create an isolated scratch file under this existing directory.
+    /// Keep the parent alive until all children have been dropped.
+    ///
+    /// # Errors
+    /// Fails if the parent is missing, creation fails or the name is taken.
+    pub fn child_file(&self) -> io::Result<NamedTempFile> {
+        NamedTempFile::create_at(self.child_path())
+    }
+
+    fn child_path(&self) -> PathBuf {
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        self.path.join(format!("{DEFAULT_PREFIX}{id}"))
+    }
+
     /// The directory's path.
     #[must_use]
     pub fn path(&self) -> &Path {
