@@ -7,6 +7,7 @@ use core::fmt::{self, Display, Formatter};
 
 use thin_rust_error::StructuredError;
 
+use crate::secret::Secret;
 use crate::{Hmac, TAG_LEN};
 
 /// The longest output of [`pbkdf2`] in bytes: 2³² − 1 blocks of 32 bytes, the limit of
@@ -74,8 +75,8 @@ fn check(iterations: u32, length: usize) -> Result<(), Pbkdf2Error> {
 /// more than the opponent.
 ///
 /// A shorter output is the beginning of a longer one. An empty `out` stays empty and
-/// is no error. The call does not allocate or panic, and overwrites its working state
-/// before it returns.
+/// is no error. The call does not allocate or panic. It overwrites its working state where
+/// that lies, before it returns. The crate documentation names what stays.
 ///
 /// ```
 /// use thin_rust_hmac::{Pbkdf2Error, pbkdf2};
@@ -102,19 +103,21 @@ pub fn pbkdf2(
     out: &mut [u8],
 ) -> Result<(), Pbkdf2Error> {
     check(iterations, out.len())?;
-    let keyed = Hmac::new(password);
+    let mut keyed = Hmac::unkeyed();
+    keyed.take_key(password);
     let mut salted = keyed.clone();
     salted.update(salt);
     // The inclusive range ends at the last block that the limit allows.
     for (index, block) in (1..=u32::MAX).zip(out.chunks_mut(TAG_LEN)) {
         let mut state = salted.clone();
         state.update(&index.to_be_bytes());
-        let mut last = state.finish();
+        let mut last = Secret([0; TAG_LEN]);
+        state.finish_into(&mut last.0);
         let mut sum = last.clone();
         for _ in 1..iterations {
             let mut state = keyed.clone();
             state.update(&last.0);
-            last = state.finish();
+            state.finish_into(&mut last.0);
             for (sum, last) in sum.0.iter_mut().zip(&last.0) {
                 *sum ^= last;
             }

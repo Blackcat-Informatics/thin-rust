@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use thin_rust_sha2::Sha256;
+use thin_rust_sha2::{Digest as _, Sha256};
 
 use crate::TAG_LEN;
 use crate::secret::Secret;
@@ -20,8 +20,11 @@ use crate::secret::Secret;
 ///
 /// The value holds the two states of SHA-256 behind the padded key. A clone made
 /// before the first `update` serves the next message under the same key and saves the
-/// two compressions that take in the key. Both states are overwritten on drop. They
-/// are worth as much as the key: who reads them can authenticate any message.
+/// two compressions that take in the key. The states are worth as much as the key: who
+/// reads them can authenticate any message. They are overwritten where the value lies
+/// when it is finalized or dropped. A move of the value, among them the return from
+/// `new` and `clone` and the call of `finalize`, can leave a whole copy of both on the
+/// stack. [`hmac`] moves no keyed state.
 ///
 /// The specification defines the function for a message shorter than 2⁶¹ − 64 bytes.
 /// Past that length the count of SHA-256 wraps. No method allocates or panics.
@@ -53,27 +56,35 @@ impl Hmac {
     /// key with zeros behind it, up to 64 bytes, give equal codes.
     #[must_use]
     pub fn new(key: &[u8]) -> Self {
+        let mut state = Self::unkeyed();
+        state.take_key(key);
+        state
+    }
+
+    /// Two new states of SHA-256, which hold nothing secret and may be moved.
+    pub(crate) fn unkeyed() -> Self {
+        Self {
+            inner: Secret(Sha256::new()),
+            outer: Secret(Sha256::new()),
+        }
+    }
+
+    /// Takes the key into unkeyed states where they lie. No keyed state is moved, since
+    /// a move leaves a copy that nothing overwrites.
+    pub(crate) fn take_key(&mut self, key: &[u8]) {
         // Table 1 of FIPS 198-1: steps 1 to 3 give K0, steps 4 and 7 the two pads.
         let mut block = Secret([0; Sha256::BLOCK_LEN]);
         if key.len() > block.0.len() {
-            let mut hasher = Secret(Sha256::new());
-            hasher.0.update(key);
-            let digest = Secret(hasher.0.finalize_reset_array());
-            block.0[..TAG_LEN].copy_from_slice(&digest.0);
+            self.inner.0.update(key);
+            self.inner.0.finalize_reset(&mut block.0);
         } else {
             block.0[..key.len()].copy_from_slice(key);
         }
-        let mut keyed = |change: u8| {
+        for (state, change) in [(&mut self.inner, 0x36), (&mut self.outer, 0x36 ^ 0x5c)] {
             for byte in &mut block.0 {
                 *byte ^= change;
             }
-            let mut state = Secret(Sha256::new());
             state.0.update(&block.0);
-            state
-        };
-        Self {
-            inner: keyed(0x36),
-            outer: keyed(0x36 ^ 0x5c),
         }
     }
 
@@ -82,20 +93,26 @@ impl Hmac {
         self.inner.0.update(data);
     }
 
-    /// The code of the whole message. The working state is overwritten.
+    /// The code of the whole message. The states are overwritten where this call holds
+    /// them, and not in the place that the value was moved from.
     ///
-    /// Compare a received code with it in a time that does not depend on the place of
-    /// the first difference. `==` on arrays does not promise that.
+    /// Do not compare a received code with it by `==`, which may stop at the first
+    /// difference and so show its place in the time. Join the exclusive-or of every pair
+    /// of bytes with `|`, pass the result through [`core::hint::black_box`] and compare
+    /// it with zero once. The README shows this.
     #[must_use]
     pub fn finalize(mut self) -> [u8; TAG_LEN] {
-        self.finish().0
+        let mut code = [0; TAG_LEN];
+        self.finish_into(&mut code);
+        code
     }
 
     /// Steps 6, 8 and 9 of Table 1. Leaves both states without the key.
-    pub(crate) fn finish(&mut self) -> Secret<[u8; TAG_LEN]> {
-        let digest = Secret(self.inner.0.finalize_reset_array());
+    pub(crate) fn finish_into(&mut self, code: &mut [u8; TAG_LEN]) {
+        let mut digest = Secret([0; TAG_LEN]);
+        self.inner.0.finalize_reset(&mut digest.0);
         self.outer.0.update(&digest.0);
-        Secret(self.outer.0.finalize_reset_array())
+        self.outer.0.finalize_reset(code);
     }
 }
 
@@ -110,8 +127,8 @@ impl fmt::Debug for Hmac {
 ///
 /// The 32 bytes are the whole code. A format with a shorter one keeps the leading
 /// bytes. [`Hmac`] states the limits, takes a message in parts and serves several
-/// messages under one key. The call does not allocate or panic, and overwrites its
-/// working state before it returns.
+/// messages under one key. The call does not allocate or panic. It overwrites its working
+/// state where that lies, before it returns. The crate documentation names what stays.
 ///
 /// ```
 /// // Test case 2 of RFC 4231.
@@ -120,7 +137,10 @@ impl fmt::Debug for Hmac {
 /// ```
 #[must_use]
 pub fn hmac(key: &[u8], message: &[u8]) -> [u8; TAG_LEN] {
-    let mut state = Hmac::new(key);
+    let mut state = Hmac::unkeyed();
+    state.take_key(key);
     state.update(message);
-    state.finalize()
+    let mut code = [0; TAG_LEN];
+    state.finish_into(&mut code);
+    code
 }

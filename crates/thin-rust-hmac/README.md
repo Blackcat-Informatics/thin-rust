@@ -48,9 +48,28 @@ assert_ne!(parts.finalize(), code);
 ```
 
 The parts of a message are joined without a mark between them. A caller that
-authenticates several fields of variable length encodes their lengths as well. Compare
-a received code in a time that does not depend on the place of the first difference,
-which `==` on arrays does not promise.
+authenticates several fields of variable length encodes their lengths as well.
+
+Do not compare a received code by `==`. It may stop at the first difference, and the time
+then shows an opponent how much of a forged code is right. Look at every byte and decide
+once:
+
+```rust
+use core::hint::black_box;
+
+fn same_code(expected: &[u8; 32], received: &[u8; 32]) -> bool {
+    let pairs = expected.iter().zip(received);
+    black_box(pairs.fold(0, |all, (a, b)| all | (a ^ b))) == 0
+}
+
+let code = thin_rust_hmac::hmac(b"key", b"message");
+let mut forged = code;
+assert!(same_code(&code, &forged));
+forged[31] ^= 1;
+assert!(!same_code(&code, &forged));
+```
+
+`black_box` keeps the compiler from an early end as far as it can and gives no guarantee.
 
 ## What it refuses
 
@@ -69,12 +88,24 @@ between them. The lengths and the iteration count do show in the time. This come
 the way the source is written. No measurement of timing differences and no outside
 review backs it.
 
-Overwritten after use are the block with the padded key, the digest of a long key, the
-keyed hash states and their copies, the inner digest and the block of PBKDF2 output in
-work. Not overwritten are values in registers, copies that the compiler makes, the copy
-that a move of an `Hmac` leaves behind, and what a compression in `thin-rust-sha2` keeps
-on the stack or in registers while it works. The caller clears its own key, password and
-derived key. The crate documentation has the complete list.
+Overwritten where they lie are the block with the padded key, the keyed hash states of
+`hmac` and `pbkdf2` with the copies that each step works on, the inner digest and the
+block of PBKDF2 output in work, all before the call returns, and the states in an `Hmac`
+when it is finalized or dropped.
+
+These stay behind:
+
+- both keyed states, whole, on the stack wherever an `Hmac` was moved from. `new` and
+  `clone` return it by value and `finalize` takes it by value, so this happens in
+  ordinary use. The states are worth as much as the key. `hmac` moves no keyed state;
+- four of the eight words of the outer state after `hmac` and `pbkdf2` on the portable
+  path, where the last compression in `thin-rust-sha2` keeps them. With the SHA
+  extensions of x86-64 a call leaves none;
+- values in registers, and what belongs to the caller: the key, the password, the message
+  and the results.
+
+This was read from the stack of optimized x86-64 builds. The crate documentation has the
+complete list.
 
 ## The `std` feature
 

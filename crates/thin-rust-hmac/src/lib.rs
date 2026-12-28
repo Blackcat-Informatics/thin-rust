@@ -41,32 +41,41 @@
 //! `thin-rust-sha2`, which computes with logical operations, sums, shifts and the SHA-256
 //! instructions of the processor. No measurement of timing differences backs it.
 //!
-//! These values are overwritten:
+//! These values are overwritten where they lie:
 //!
-//! - the block that holds the padded key, and the digest that replaces a long key,
-//!   before [`Hmac::new`] returns;
-//! - the two keyed hash states of an [`Hmac`], with the bytes of the message that wait
-//!   for a whole block, when it is finalized or dropped;
-//! - the inner digest, before the call returns;
-//! - in [`pbkdf2`] the keyed states, every copy of them that a step takes, the value of
-//!   the last step and the block of output in work, before the call returns. The copies
-//!   and the value of a step are overwritten at the end of that step.
+//! - the block that holds the padded key, which is also where the digest of a long key
+//!   is written, before the key is taken in;
+//! - in [`hmac`] and [`pbkdf2`] the two keyed hash states with every copy that a step of
+//!   PBKDF2 works on, the inner digest, the value of the last step and the block of
+//!   output in work, before the call returns. These calls never move a keyed state;
+//! - the two states in an [`Hmac`], with the bytes of the message that wait for a whole
+//!   block, where the value is when it is finalized or dropped.
 //!
 //! An array is overwritten with zeros and a hash state with the public initial value of
 //! SHA-256. The stores are kept by `core::hint::black_box` and a compiler fence.
 //! `black_box` is best effort and does not bind the compiler.
 //!
-//! These are not overwritten:
+//! These stay in memory or in registers:
 //!
-//! - values in registers;
-//! - copies that the compiler makes on the stack, such as a digest that a function
-//!   returns by value;
-//! - the message schedule and the working variables of a compression in
-//!   `thin-rust-sha2`, on its portable path and on the instructions of a processor. The
-//!   schedule of the block with the padded key gives the key;
-//! - the copy that stays behind when the caller moves an [`Hmac`];
-//! - what belongs to the caller: the key, the password, the message, the code and the
+//! - **Both keyed states of an [`Hmac`], whole, wherever the value has been moved from.**
+//!   [`Hmac::new`] and `clone` return it by value and [`Hmac::finalize`] takes it by
+//!   value, and each of these moves can leave a copy on the stack that nothing
+//!   overwrites. An optimized build leaves such copies after `new` alone. They are worth
+//!   as much as the key. Where that matters, call [`hmac`] with the whole message.
+//! - **Four of the eight words of the outer keyed state, after [`hmac`] and [`pbkdf2`] on
+//!   the portable path.** The last compression in `thin-rust-sha2` keeps them on the
+//!   stack while it works. An optimized x86-64 build shows this. With the SHA extensions
+//!   the same build leaves no word of the key, of a keyed state, of the inner digest or
+//!   of a step.
+//! - What else a compression in `thin-rust-sha2` holds while it works: the message
+//!   schedule, which for the block with the padded key gives the key, and the working
+//!   variables. Later compressions of the same call reuse that place on the stack.
+//! - Values in registers, and the code that [`hmac`] returns by value.
+//! - What belongs to the caller: the key, the password, the message, the code and the
 //!   derived key.
+//!
+//! The statements on the stack come from reading it after a call on x86-64. Another
+//! compiler or target can leave other pieces. 64-bit Arm and WebAssembly were not read.
 //!
 //! # The `std` feature
 //!

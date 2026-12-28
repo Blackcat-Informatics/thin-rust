@@ -19,7 +19,8 @@ four, under a key already taken in two, and one iteration of PBKDF2 takes two. S
 ## Opt-in
 
 - Keep an `Hmac` that has the key and no message, and clone it for each message. At
-  32 bytes that takes about half the instructions of `hmac`.
+  32 bytes that takes about half the instructions of `hmac`. Each move of the value can
+  leave a copy of its keyed states on the stack, which `hmac` does not.
 - Ask `pbkdf2` for at most 32 bytes. Each further block repeats all iterations, and an
   opponent who can test a guess on the first block does not pay for the others. Where
   more key material is needed, derive it from those 32 bytes with `hmac` and a
@@ -37,7 +38,8 @@ nothing around them.
 
 ### Retired instructions
 
-The load of the machine leaves these as they are. They spread by less than 0.1 percent.
+The load of the machine leaves these nearly as they are. They spread by less than
+0.2 percent.
 
 | Work | SHA extensions | Portable | WebAssembly |
 | --- | ---: | ---: | ---: |

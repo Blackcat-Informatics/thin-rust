@@ -13,6 +13,8 @@ publish.workspace = true
 readme = "README.md"
 keywords = ["hmac", "pbkdf2", "sha256", "no-std", "no-alloc"]
 categories = ["cryptography", "authentication", "no-std", "no-std::no-alloc"]
+# The SLIP-0039 vectors are data under a license of their own, and this test holds them.
+exclude = ["tests/slip_0039.rs"]
 
 [features]
 default = ["std"]
