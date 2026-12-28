@@ -90,6 +90,10 @@ KERNELS = {
         "src/kernel.rs",
         'all(not(target_family = "wasm"), not(thin_rust_allocation_base))',
     ),
+    "thin-rust-aes": (
+        "src/kernel.rs",
+        'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
+    ),
     "thin-rust-blake3": (
         "src/kernel.rs",
         'any(target_arch = "x86_64", all(target_arch = "aarch64", target_endian = "little"))',
