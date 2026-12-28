@@ -29,6 +29,7 @@
     "bytes": 17469,
     "sha256": "b4687d94b821120eda91f3a844b87684bbb6607979ddc0ab45bd937e0c879db0"
   },
+  "thin-rust-byte-search": null,
   "thin-rust-crc32": {
     "version": "0.1.3",
     "bytes": 32093,

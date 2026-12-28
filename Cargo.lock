@@ -52,6 +52,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-byte-search"
+version = "0.1.0"
+
+[[package]]
 name = "thin-rust-crc32"
 version = "0.1.3"
 dependencies = [
