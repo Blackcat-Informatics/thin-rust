@@ -32,8 +32,8 @@
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
-    "thin-rust-crc32": "13f8782f2e86713211c5b020ed376503ab1c994a2b745e09d99eb326246cd547",
-    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e"
+    "thin-rust-alloc-probe": "a68455b9fc27f258e3af12c539f173b2434a0f5fb680ad20b46b9fd36931e53a",
+    "thin-rust-crc32": "033c31c5f0991c62b30a8a3766f53e548f772fd522e51e764ef48dd965b3108d",
+    "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511"
   }
 }
