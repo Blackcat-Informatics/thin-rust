@@ -10,7 +10,7 @@ uses safe Rust and has no Cargo features.
 
 ```toml
 [dependencies]
-thin-rust-delimited = "0.1.0"
+thin-rust-delimited = "0.1.1"
 ```
 
 ## Replay a record
@@ -36,6 +36,34 @@ fn replay() -> Result<(), Error> {
 
 assert_eq!(replay(), Ok(()));
 ```
+
+## Read chunks
+
+Feed any split of the input to `StreamReader`, including a split inside
+a UTF-8 character, a doubled quote, a leading mark or CRLF. The callback
+borrows complete fields from the chunk. The reader saves an unfinished
+field in the supplied buffer, including a field waiting for its ending.
+Allow as many bytes as the longest raw field, including quotes. Keep a
+separate buffer to decode doubled quotes.
+
+```rust
+use thin_rust_delimited::{Dialect, Error, Limits, StreamReader, Width};
+
+let mut space = [0; 12];
+let mut rows = StreamReader::new(Dialect::CSV, Limits::UNBOUNDED, Width::First, &mut space)?;
+let mut fields = 0;
+for chunk in b"a,\"b\"\"c\"\r\n1,2".chunks(2) {
+    rows.feed(chunk, |_| fields += 1)?;
+}
+let summary = rows.finish(|_| fields += 1)?;
+assert_eq!((fields, summary.records, summary.width), (4, 2, Some(2)));
+# Ok::<(), Error>(())
+```
+
+`finish` emits any final field, including an empty field after a last
+delimiter. Wait for its result before committing the fields. `feed_with`
+and `finish_with` accept a cancellation check. Byte offsets count from
+the start of the stream, including any stripped mark.
 
 ## Choose a grammar
 
@@ -108,6 +136,11 @@ An empty null alone at end of input needs a record terminator. Use
 A short buffer leaves the destination and writer unchanged and reports
 the required length in `Kind::Space`.
 
+Use `Prepared::try_emit` to send the pieces to a fallible sink. It
+returns the first sink error and advances the writer only if the sink
+accepts the entire spelling and ending. Discard or roll back a partial
+write before retrying.
+
 See the [performance guide](OPTIMIZATIONS.md) for the cost of replay.
 
 ## Structured errors
@@ -116,7 +149,9 @@ See the [performance guide](OPTIMIZATIONS.md) for the cost of replay.
 Reads count from byte zero of the original input. A request error has
 offset zero. For a short destination, the offset is its length and a
 second `ByteCount` named `needed` gives the required capacity. Only
-`delimited-space` has this second field.
+`delimited-space` has this second field. For a split field, the offset
+is the first input byte beyond the joining buffer and `needed` gives
+the raw field length seen so far.
 
 | Code | Meaning |
 | --- | --- |
@@ -129,6 +164,7 @@ second `ByteCount` named `needed` gives the required capacity. Only
 | `delimited-records` | The stream exceeds the record count limit. |
 | `delimited-fields` | A record exceeds the field count limit. |
 | `delimited-record-bytes` | A record exceeds its byte limit. |
+| `delimited-input-bytes` | A chunk would take the input length beyond `usize::MAX`. |
 | `delimited-field-bytes` | A field exceeds its byte limit or its encoded length overflows. |
 | `delimited-spelling` | The requested spelling cannot represent the value unambiguously. |
 | `delimited-space` | The destination is too short for the field. |

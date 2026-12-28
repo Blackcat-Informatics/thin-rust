@@ -126,7 +126,7 @@ mod tables;
 pub use deflate::{Deflater, Level, UnfinishedStream};
 pub use error::{Alphabet, Error, ErrorKind};
 pub use gzip::{GzipDecoder, MemberHeader, MemberProgress, MemberStatus};
-pub use inflate::{Inflater, Progress, Status};
+pub use inflate::{FeedError, Inflater, Progress, Status};
 pub use prefix::common_prefix_len;
 #[cfg(feature = "std")]
 pub use stream::{GzipReader, GzipWriter};

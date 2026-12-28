@@ -8,7 +8,8 @@
 use crate::support::{SetLimit, member};
 use thin_rust_crc32::Crc32;
 use thin_rust_deflate::{
-    Error, ErrorKind, GzipDecoder, Level, MemberHeader, MemberStatus, deflate, gzip,
+    Error, ErrorKind, FeedError, GzipDecoder, Inflater, Level, MemberHeader, MemberStatus, Status,
+    deflate, gzip,
 };
 
 /// The optional parts of a header. An absent field is `None`.
@@ -260,4 +261,105 @@ fn a_header_with_a_wrong_checksum_is_not_reported() {
             (Vec::new(), Err((kind, header as u64 - 2)))
         );
     }
+}
+
+/// Refuse the second window of a single call. The first window stays
+/// delivered and the second enters the checksum exactly once, on retry.
+#[test]
+fn resume_after_an_accepted_prefix() {
+    let text = b"header,data\r\n".repeat(13_000);
+    let file = gzip::compress(&text, Level::DEFAULT);
+    let mut decoder = GzipDecoder::new();
+    decoder.set_limit(text.len() as u64);
+    let header = decoder
+        .try_feed_member_with(&file, |_| Err(()))
+        .expect("the header precedes every byte of output");
+    let mut input = &file[header.consumed..];
+    let mut seen = 0;
+    let Err(FeedError::Sink {
+        error: 42,
+        consumed,
+        accepted,
+    }) = decoder.try_feed_member_with(input, |bytes| {
+        if seen != 0 {
+            return Err(42);
+        }
+        seen = bytes.len();
+        assert_eq!(bytes, &text[..seen]);
+        Ok(())
+    })
+    else {
+        unreachable!("second window refused")
+    };
+    assert_eq!(accepted, seen);
+    assert!(seen > 0 && seen < text.len());
+    assert_eq!(decoder.total_out(), seen as u64);
+    input = &input[consumed..];
+    let mut out = Vec::new();
+    let end = decoder.feed_member_to_vec(input, &mut out).unwrap();
+    assert_eq!(end.status, MemberStatus::End);
+    assert_eq!(end.consumed, input.len());
+    assert_eq!(out, &text[seen..]);
+    assert_eq!(decoder.finish(), Ok(()));
+
+    let raw = deflate::compress(&text, Level::DEFAULT);
+    let mut inflater = Inflater::new();
+    let mut output = Vec::new();
+    let Err(FeedError::Sink {
+        error: (),
+        consumed,
+        accepted,
+    }) = inflater.try_feed_with(&raw, |bytes| {
+        if !output.is_empty() {
+            return Err(());
+        }
+        output.extend_from_slice(bytes);
+        Ok(())
+    })
+    else {
+        unreachable!("second window refused")
+    };
+    assert_eq!(accepted, output.len());
+    let end = inflater.feed_to_vec(&raw[consumed..], &mut output).unwrap();
+    assert_eq!(end.status, Status::StreamEnd);
+    assert_eq!(output, text);
+}
+
+#[test]
+fn reusable_output_limits_and_decode_errors_cover_all_members() {
+    let mut file = gzip::compress(b"one", Level::DEFAULT);
+    file.extend(gzip::compress(b"two", Level::DEFAULT));
+    let mut out = Vec::with_capacity(7);
+    out.push(b'!');
+    let capacity = out.capacity();
+    gzip::decompress_into(&file, &mut out, 6).unwrap();
+    assert_eq!(&out, b"!onetwo");
+    assert_eq!(out.capacity(), capacity);
+    out.truncate(1);
+    assert_eq!(
+        gzip::decompress_into(&file, &mut out, 5)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::LimitExceeded { limit: 5 }
+    );
+    assert!(out.starts_with(b"!one"));
+    let at = file.len() - 8;
+    file[at] ^= 1;
+    let mut decoder = GzipDecoder::new();
+    let mut input = &file[..];
+    let error = loop {
+        match decoder.try_feed_member_with(input, |_| Ok::<_, ()>(())) {
+            Ok(p) => {
+                assert!(p.consumed > 0);
+                input = &input[p.consumed..];
+            }
+            Err(error) => break error,
+        }
+    };
+    out.truncate(1);
+    let fault = gzip::decompress_into(&file, &mut out, 6).unwrap_err();
+    assert_eq!(fault.offset(), at as u64);
+    assert_eq!(out, b"!onetwo");
+    assert_eq!(error, FeedError::Decode(fault));
+    assert_eq!(decoder.finish(), Err(fault));
 }

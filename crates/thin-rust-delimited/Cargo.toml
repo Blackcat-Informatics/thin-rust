@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-delimited"
 description = "Read and write UTF-8 CSV, TSV and plain lines in caller buffers, preserving quotes, byte ranges and record endings"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
