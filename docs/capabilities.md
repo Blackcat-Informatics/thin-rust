@@ -55,7 +55,7 @@ using a new operation.
 | Crate | Workspace | Dependencies | Features | Native kernel | Release | Archive bytes |
 | --- | --- | --- | --- | --- | --- | ---: |
 | `aes` | 0.1.0 | `block`, `error` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-aes/0.1.0) | 70,738 |
-| `alloc-probe` | 0.1.2 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-alloc-probe/0.1.1) | 27,287 |
+| `alloc-probe` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-alloc-probe/0.1.2) | 27,656 |
 | `allocation` | 0.1.1 | `error` | `std`★ | yes | — | — |
 | `args` | 0.1.2 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-args/0.1.1) | 38,389 |
 | `blake3` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
