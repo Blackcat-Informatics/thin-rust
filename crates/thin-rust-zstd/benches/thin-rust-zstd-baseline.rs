@@ -42,14 +42,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             value >> 12
         )?;
     }
-    for (name, input, count) in [
-        ("short", row.as_slice(), 300),
-        ("repeated", &repeated, 24),
-        ("mixed", &mixed, 10),
-        ("logs", &logs, 4),
+    for (name, input, count, level) in [
+        ("short", row.as_slice(), 300, 3),
+        ("repeated", &repeated, 24, 3),
+        ("mixed", &mixed, 10, 3),
+        ("logs", &logs, 4, 3),
+        ("logs", &logs, 4, 4),
+        ("logs", &logs, 4, 7),
+        ("logs", &logs, 4, 13),
+        ("logs", &logs, 4, 19),
     ] {
         for backend in Backend::available() {
+            // Isolate search effort on one backend after comparing match kernels.
+            if level > 3 && backend != Backend::selected() {
+                continue;
+            }
             let opts = EncoderOptions {
+                level,
                 backend: Some(backend),
                 ..EncoderOptions::default()
             };
@@ -76,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!(bytes, input);
             writeln!(
                 std::io::stdout().lock(),
-                "{name} {backend:?} {} to {} bytes, encode {pack:?} ns, decode {unpack:?} ns, workspaces {} and {}",
+                "{name} level {level} {backend:?} {} to {} bytes, encode {pack:?} ns, decode {unpack:?} ns, workspaces {} and {}",
                 input.len(),
                 packed.len(),
                 enc.workspace_bytes(),

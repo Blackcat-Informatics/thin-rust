@@ -130,3 +130,38 @@ references:
         given-names: Anthony
     year: 2016
     doi: "10.1145/2872427.2883042"
+  - type: article
+    title: "Asymmetric numeral systems: entropy coding combining speed of Huffman coding with compression rate of arithmetic coding"
+    authors:
+      - family-names: Duda
+        given-names: Jarek
+    year: 2013
+    url: "https://arxiv.org/abs/1311.2540"
+  - type: article
+    title: "The Compression Optimality of Asymmetric Numeral Systems"
+    authors:
+      - family-names: Pieprzyk
+        given-names: Josef
+      - family-names: Duda
+        given-names: Jarek
+      - family-names: Pawłowski
+        given-names: Marcin
+      - family-names: Camtepe
+        given-names: Seyit
+      - family-names: Mahboubi
+        given-names: Arash
+      - family-names: Morawiecki
+        given-names: Paweł
+    year: 2023
+    doi: "10.3390/e25040672"
+  - type: conference-paper
+    title: "Optimal tables for asymmetric numeral systems"
+    authors:
+      - family-names: Steiner
+        given-names: Raphael S.
+      - family-names: De Vita
+        given-names: Mirko
+      - family-names: Bezati
+        given-names: Endri
+    year: 2025
+    doi: "10.1109/ITW62417.2025.11240525"

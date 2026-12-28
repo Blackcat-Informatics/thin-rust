@@ -117,7 +117,6 @@ produces 3069 bytes. The log case encodes 428621 bytes to 50339 bytes.
 With AVX-512BW selected, encoding takes 1970351 ns (1433334 to 2042656)
 and decoding takes 517392 ns (495677 to 534264). Only encoding selects
 a match search backend. The Arm build uses safe Rust.
-Its timing requires a native Arm host.
 
 The portable example compresses a 168-byte record, compares it with
 the frozen encoding, decodes the record and checks an output refusal.
@@ -126,6 +125,25 @@ On the same logical CPU, Node.js 27.0.0-alpha.0.5.0 ran the release
 Instantiate once without imports, call the exported main with two zeros,
 discard two batches of 1000 calls and time 15 more with the host clock.
 The example includes allocation. The timing excludes module loading.
+
+## Native Arm measurements
+
+The same level-three benchmark runs on a native GitHub Actions
+`ubuntu-24.04-arm` host with rustc 1.103.0-nightly (`69d1f356e`).
+The runner reports no processor model in the job log. One worker
+uses the default CPU affinity. Times are median nanoseconds per
+operation with the range across 15 batches.
+
+| Input | Frame bytes | `Arm64` encode | Portable encode | Decode with `Arm64` frame |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 63 | 319 (318 to 508) | 315 (314 to 339) | 328 (309 to 335) |
+| Repeated | 76 | 11380 (11345 to 15386) | 15086 (14977 to 15710) | 9036 (9005 to 9219) |
+| Mixed | 3069 | 127753 (127438 to 131556) | 121703 (121217 to 125090) | 32881 (32841 to 35378) |
+| Logs | 50339 | 1374594 (1366293 to 1386522) | 1327512 (1319436 to 1333686) | 337436 (336000 to 349540) |
+
+`Backend::Arm64` shortens median encoding time by about 25 percent on repeated
+rows. Portable encoding takes less time on the mixed input and logs.
+Measure both paths on the intended workload before choosing a backend.
 
 ## Mixed-log decoding
 
@@ -295,6 +313,28 @@ transitions, keeping the first candidate on ties. Only compressed
 blocks that carry sequences replace the history. A formatted dictionary
 supplies the initial tables, including the row order of negative counts.
 
+### Choosing a level
+
+Run `make bench CRATE=thin-rust-zstd` to measure one level from each
+search band on the same 428621 bytes of logs. The benchmark uses
+checksums and the preferred backend for the higher levels. This run
+uses the Ryzen host and release compiler above without CPU pinning.
+The AVX-512BW path produces the following medians and ranges in
+microseconds over 15 batches of four operations.
+
+| Level | Frame bytes | Encode, µs | Decode, µs |
+| ---: | ---: | ---: | ---: |
+| 3 | 50339 | 2144 (1668 to 2485) | 411 (348 to 599) |
+| 4 | 53919 | 3066 (2919 to 4020) | 351 (349 to 356) |
+| 7 | 53635 | 6146 (4636 to 8063) | 376 (346 to 550) |
+| 13 | 47351 | 7384 (6167 to 8679) | 294 (292 to 327) |
+| 19 | 47634 | 10279 (9731 to 12798) | 292 (290 to 338) |
+
+Level three encodes these logs fastest. Level thirteen gives the
+smallest frame. The match search changes at the same boundaries as
+the table search, so use the fixed-depth comparison below to isolate
+the contribution of table choice.
+
 ### Controlled comparison
 
 The control is `75d8ce1`. The host and release compiler match the native
@@ -382,7 +422,7 @@ over 15 batches on the same CPU for 8192 symbols.
 
 Sixteen candidates fill an AVX-512 vector. The encoder has at most
 eleven normalized proposals and a separate group of at most twelve
-transfers. It uses the portable loop. Native Arm timing is unavailable.
+transfers. It uses the portable loop. The isolated counter experiment covers x86 only.
 
 ### Related objectives
 
@@ -391,8 +431,14 @@ combines model description cost and expected KL loss in equation 3.
 [Efficiency of ANS Entropy Encoders](https://arxiv.org/abs/2201.02514v4)
 discusses state overhead and combined costs on pages 22 and 23.
 [Asymmetric numeral systems](https://arxiv.org/abs/0902.0271)
-discusses initial state choice in section 7.3. The comparison here
-charges the exact transitions and shared rounding specified by
+discusses initial state choice in section 7.3 and
+[the later analysis](https://arxiv.org/abs/1311.2540) treats it in
+section 3.7. [The Compression Optimality of Asymmetric Numeral Systems](https://doi.org/10.3390/e25040672)
+studies expected rates for different arrangements of symbols.
+[Optimal tables for asymmetric numeral systems](https://doi.org/10.1109/ITW62417.2025.11240525)
+studies discrepancy. For each signed distribution, Zstandard fixes
+the arrangement. The encoder here compares the actual transition
+bits for a known symbol order and the shared rounding specified by
 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878#section-4.1.1).
 
 ## Further reading
