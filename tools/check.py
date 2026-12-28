@@ -87,6 +87,10 @@ DEV_TOOLS = {"thin-rust-alloc-probe", "thin-rust-testkit"}
 # Beside the module stands the condition of the targets on which it holds unsafe
 # code, as the library root states it. No condition admits WebAssembly.
 KERNELS = {
+    "thin-rust-zstd": (
+        "src/kernel.rs",
+        'all(target_arch = "x86_64", target_endian = "little")',
+    ),
     "thin-rust-deflate": ("src/kernel.rs", 'all(target_arch = "x86_64", target_endian = "little")'),
     "thin-rust-allocation": (
         "src/kernel.rs",

@@ -50,3 +50,118 @@ references:
         given-names: Thamme
     year: 2026
     url: "https://arxiv.org/abs/2608.24153"
+  - type: standard
+    title: "Zstandard Compression and the 'application/zstd' Media Type"
+    authors:
+      - family-names: Collet
+        given-names: Yann
+      - family-names: Kucherawy
+        given-names: Murray S.
+    year: 2021
+    doi: "10.17487/RFC8878"
+    url: "https://www.rfc-editor.org/rfc/rfc8878"
+  - type: article
+    title: "Linear KL-Optimal Frequency Normalisation"
+    authors:
+      - family-names: Szewczyk
+        given-names: Kamila
+    year: 2026
+    url: "https://arxiv.org/abs/2605.00579v2"
+  - type: article
+    title: "Encoding of probability distributions for Asymmetric Numeral Systems"
+    authors:
+      - family-names: Duda
+        given-names: Jarek
+    year: 2021
+    url: "https://arxiv.org/abs/2106.06438"
+  - type: article
+    title: "Efficiency of ANS Entropy Encoders"
+    authors:
+      - family-names: Kosolobov
+        given-names: Dmitry
+    year: 2022
+    url: "https://arxiv.org/abs/2201.02514v4"
+  - type: article
+    title: "Asymmetric numeral systems"
+    authors:
+      - family-names: Duda
+        given-names: Jarek
+    year: 2009
+    url: "https://arxiv.org/abs/0902.0271"
+  - type: article
+    title: "Interleaved entropy coders"
+    authors:
+      - family-names: Giesen
+        given-names: Fabian
+    year: 2014
+    url: "https://arxiv.org/abs/1402.3392v1"
+  - type: article
+    title: "Bicriteria Data Compression"
+    authors:
+      - family-names: Farruggia
+        given-names: Andrea
+      - family-names: Ferragina
+        given-names: Paolo
+      - family-names: Frangioni
+        given-names: Antonio
+      - family-names: Venturini
+        given-names: Rossano
+    year: 2019
+    doi: "10.1137/17M1121457"
+  - type: conference-paper
+    title: "Engineering a Faster Huffman Decoder"
+    authors:
+      - family-names: Zavadskyi
+        given-names: Igor
+      - family-names: Kovalchuk
+        given-names: Maksym
+    year: 2026
+    doi: "10.1109/DCC66757.2026.00029"
+  - type: conference-paper
+    title: "Effective Construction of Relative Lempel-Ziv Dictionaries"
+    authors:
+      - family-names: Liao
+        given-names: Kewen
+      - family-names: Petri
+        given-names: Matthias
+      - family-names: Moffat
+        given-names: Alistair
+      - family-names: Wirth
+        given-names: Anthony
+    year: 2016
+    doi: "10.1145/2872427.2883042"
+  - type: article
+    title: "Asymmetric numeral systems: entropy coding combining speed of Huffman coding with compression rate of arithmetic coding"
+    authors:
+      - family-names: Duda
+        given-names: Jarek
+    year: 2013
+    url: "https://arxiv.org/abs/1311.2540"
+  - type: article
+    title: "The Compression Optimality of Asymmetric Numeral Systems"
+    authors:
+      - family-names: Pieprzyk
+        given-names: Josef
+      - family-names: Duda
+        given-names: Jarek
+      - family-names: Pawłowski
+        given-names: Marcin
+      - family-names: Camtepe
+        given-names: Seyit
+      - family-names: Mahboubi
+        given-names: Arash
+      - family-names: Morawiecki
+        given-names: Paweł
+    year: 2023
+    doi: "10.3390/e25040672"
+  - type: conference-paper
+    title: "Optimal tables for asymmetric numeral systems"
+    authors:
+      - family-names: Steiner
+        given-names: Raphael S.
+      - family-names: De Vita
+        given-names: Mirko
+      - family-names: Bezati
+        given-names: Endri
+    year: 2025
+    doi: "10.1109/ITW62417.2025.11240525"

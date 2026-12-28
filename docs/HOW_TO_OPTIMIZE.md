@@ -50,6 +50,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash whole messages with `digest_many` or reuse `Sha256Batch` for short multipart input. |
 | [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Use `digest` for a whole message. Reuse storage with `finalize_reset` or `finalize_into_reset`. Keep a SHAKE reader for successive requests. |
 | [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. Use `Crc32Combiner` for repeated joins of equal-length suffixes. |
+| [`thin-rust-zstd`](../crates/thin-rust-zstd/OPTIMIZATIONS.md) | Reuse prepared encoders, decoders and dictionaries. Inspect frame sizes before allocating. |
 | [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Reuse a `Deflater` with `gzip::append_member` or call `restart` after a raw stream. Use `gzip::GzipIndex` for repeated seeks or `gzip::ChunkEncoder` for parallel writes. |
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Use `hash` for a whole slice and `hash_parts` for borrowed fragments. Use `finish_with` for a reusable prefix. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. Fold borrowed parts or independent suffixes. |

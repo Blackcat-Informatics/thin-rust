@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- `thin-rust-zstd` 0.1.0 reads bounded Zstandard streams, trains dictionaries
+  and writes deterministic frames on native targets and WebAssembly.
 - `thin-rust-deflate` 0.1.5 adds cost-aware raw compression, parallel gzip
   compression and indexed reads, and reusable zlib buffers. It batches
   literals and Adler-32 sums and uses BMI2 for inflation on supported x86-64
