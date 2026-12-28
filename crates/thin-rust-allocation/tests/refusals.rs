@@ -11,7 +11,8 @@ use std::error::Error;
 use std::fmt;
 
 use thin_rust_allocation::{
-    Admission, CapacityError, Ceiling, Memory, OrderedTable, OwnedText, SharedText, StorageError,
+    Admission, CapacityError, Ceiling, Memory, OrderedTable, OwnedText, SharedText, SortedError,
+    StorageError,
 };
 
 const REFUSED: StorageError = StorageError::AdmissionFailed;
@@ -159,4 +160,30 @@ fn a_panic_in_a_destructor_leaves_an_empty_table() {
 fn a_text_honors_the_width_and_the_precision_of_a_format() {
     assert_eq!(format!("{:>6.3}", OwnedText::from("words")), "   wor");
     assert_eq!(format!("{:<5}|", SharedText::from_static("abc")), "abc  |");
+}
+
+#[test]
+fn a_refused_sorted_load_refunds_only_its_own_slots() {
+    let mut account = Strict::default();
+    let mut memory = Memory::new(&mut account);
+    memory.add_bytes(5).unwrap();
+    for last in [0, 2] {
+        let rejected = OrderedTable::from_sorted([(1, ()), (2, ()), (last, ())], &mut memory);
+        assert_eq!(rejected.unwrap_err(), SortedError::OutOfOrder { index: 2 });
+        assert_eq!(memory.admitted_bytes(), 5);
+    }
+    // Stop during input, then after the last pair while linking the tree.
+    for steps in [1, 4] {
+        memory.admission_mut().steps = Some(steps);
+        let rejected = OrderedTable::from_sorted((0..3).map(|key| (key, ())), &mut memory);
+        assert_eq!(rejected.unwrap_err(), SortedError::Storage(REFUSED));
+        assert_eq!(memory.admitted_bytes(), 5);
+        assert_eq!(memory.admission().live, 5);
+    }
+    memory.admission_mut().steps = None;
+    memory.admission_mut().keeps = true;
+    let rejected = OrderedTable::from_sorted([(1, ()), (1, ())], &mut memory);
+    assert_eq!(rejected.unwrap_err(), SortedError::OutOfOrder { index: 1 });
+    assert!(memory.admitted_bytes() > 5);
+    assert_eq!(memory.admitted_bytes(), memory.admission().live);
 }

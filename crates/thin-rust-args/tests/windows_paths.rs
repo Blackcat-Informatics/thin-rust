@@ -73,4 +73,8 @@ fn an_attached_native_value_preserves_each_wide_unit_after_the_first_equals() {
         panic!("a non-Unicode attached value needs owned storage")
     };
     assert_eq!(wide(path), value);
+    let mut workspace = prepared.workspace();
+    let view = workspace.parse(&line, &META).expect("native path");
+    let file = view.occurrences().next().expect("file option");
+    assert_eq!(file.value.as_deref(), Some(path.as_os_str()));
 }

@@ -138,7 +138,9 @@ pub use growth::{
     string_with_reserve,
 };
 pub use memory::Memory;
-pub use ordered::{OrderedEntry, OrderedIter, OrderedRange, OrderedSlot, OrderedTable};
+pub use ordered::{
+    OrderedEntry, OrderedIter, OrderedRange, OrderedSlot, OrderedTable, SortedError,
+};
 pub use shared::{
     Shared, SharedAllocError, SharedBuffer, SharedBufferMut, SharedCloneError, SharedOwned,
     SharedText, SharedView,

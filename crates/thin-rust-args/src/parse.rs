@@ -185,7 +185,7 @@ impl PreparedSpec<'_> {
             meta,
             self.root,
             Some(&self.index),
-            core::convert::identity,
+            BorrowedOccurrence::capture,
             |name, occurrences, sub| BorrowedParsed {
                 name,
                 occurrences,
@@ -194,12 +194,202 @@ impl PreparedSpec<'_> {
         )
     }
 
+    /// Create reusable storage for parses against this declaration.
+    #[must_use]
+    pub const fn workspace(&self) -> ParseWorkspace<'_> {
+        ParseWorkspace {
+            root: self.root,
+            index: &self.index,
+            frames: Vec::new(),
+        }
+    }
+
     /// Append root help to `out`. Pass true for long help and false for short.
     pub fn help_into(&self, meta: &Meta, long: bool, out: &mut String) {
         help::help_into(out, meta.name, meta.about, self.root, &[], long);
     }
 }
 
+// The walk checks the value once. A workspace records where to borrow it
+// again so that a later parse can use an unrelated argument list.
+enum Input<'v> {
+    Bare,
+    Static(&'static str),
+    Token(usize, &'v OsStr),
+    Attached(Cow<'v, OsStr>),
+}
+
+impl Input<'_> {
+    fn value(&self) -> Option<&OsStr> {
+        match self {
+            Self::Bare => None,
+            Self::Static(value) => Some(OsStr::new(value)),
+            Self::Token(_, value) => Some(value),
+            Self::Attached(value) => Some(value),
+        }
+    }
+}
+
+impl<'v> BorrowedOccurrence<'v> {
+    fn capture(id: &'static str, index: Option<usize>, input: Input<'v>) -> Self {
+        let value = match input {
+            Input::Bare => None,
+            Input::Static(value) => Some(Cow::Borrowed(OsStr::new(value))),
+            Input::Token(_, value) => Some(Cow::Borrowed(value)),
+            Input::Attached(value) => Some(value),
+        };
+        Self { id, value, index }
+    }
+}
+
+#[derive(Debug)]
+enum Source {
+    Bare,
+    Static(&'static str),
+    Token(usize),
+    Attached,
+    Native(OsString),
+}
+
+#[derive(Debug)]
+struct Saved {
+    id: &'static str,
+    index: Option<usize>,
+    source: Source,
+}
+
+impl Saved {
+    fn capture(id: &'static str, index: Option<usize>, input: Input<'_>) -> Self {
+        let source = match input {
+            Input::Bare => Source::Bare,
+            Input::Static(value) => Source::Static(value),
+            Input::Token(i, _) => Source::Token(i),
+            Input::Attached(Cow::Borrowed(_)) => Source::Attached,
+            Input::Attached(Cow::Owned(value)) => Source::Native(value),
+        };
+        Self { id, index, source }
+    }
+
+    fn borrow<'v>(&'v self, argv: &'v [OsString]) -> BorrowedOccurrence<'v> {
+        let value = match &self.source {
+            Source::Bare => None,
+            Source::Static(value) => Some(Cow::Borrowed(OsStr::new(value))),
+            Source::Token(i) => Some(Cow::Borrowed(argv[*i].as_os_str())),
+            Source::Attached => Some({
+                let Some(i) = self.index else {
+                    unreachable!("attached values have a naming token")
+                };
+                let token = &argv[i];
+                if let Some(text) = token.to_str() {
+                    let Some((_, value)) = text.split_once('=') else {
+                        unreachable!("attached value follows equals")
+                    };
+                    Cow::Borrowed(OsStr::new(value))
+                } else {
+                    let Some(value) = after_equals(token) else {
+                        unreachable!("native value was split during the walk")
+                    };
+                    value
+                }
+            }),
+            Source::Native(value) => Some(Cow::Borrowed(value.as_os_str())),
+        };
+        BorrowedOccurrence {
+            id: self.id,
+            index: self.index,
+            value,
+        }
+    }
+}
+
+/// Reusable command and occurrence storage bound to a prepared declaration.
+/// No reference to a previous argument list survives a parse.
+#[derive(Debug)]
+pub struct ParseWorkspace<'s> {
+    root: &'s Spec,
+    index: &'s Index,
+    frames: Vec<Frame<'s, Saved>>,
+}
+
+impl ParseWorkspace<'_> {
+    /// Parse into this workspace. A view borrows both the workspace and the
+    /// input. Repeated successful parses reuse capacity at each command depth.
+    /// Checks can allocate, as can attached non-Unicode values on Windows.
+    ///
+    /// # Errors
+    /// Returns help, version or a usage refusal as in [`parse_spec`]. The
+    /// workspace remains usable after every outcome.
+    pub fn parse<'v>(
+        &'v mut self,
+        argv: &'v [OsString],
+        meta: &Meta,
+    ) -> Result<ParsedView<'v>, Outcome> {
+        let mut walk = Walk::new(
+            meta,
+            self.root,
+            Some(self.index),
+            &mut self.frames,
+            Saved::capture,
+        );
+        walk.run(argv)?;
+        walk.finish()?;
+        let depth = walk.depth;
+        Ok(ParsedView {
+            argv,
+            frames: &self.frames[..depth],
+        })
+    }
+
+    /// Discard results and owned native values while retaining buffer capacity.
+    pub fn clear(&mut self) {
+        for frame in &mut self.frames {
+            frame.occurrences.clear();
+            frame.first.clear();
+            frame.cursor = 0;
+        }
+    }
+
+    /// Free all parse buffers. The workspace stays bound to the declaration.
+    pub fn release(&mut self) {
+        self.frames = Vec::new();
+    }
+}
+
+/// One command and its selected descendants in a [`ParseWorkspace`].
+#[derive(Clone, Copy, Debug)]
+pub struct ParsedView<'v> {
+    argv: &'v [OsString],
+    frames: &'v [Frame<'v, Saved>],
+}
+
+impl<'v> ParsedView<'v> {
+    /// Return the command name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        self.frames[0].name
+    }
+
+    /// Borrow supplied occurrences in order, then defaults in declaration order.
+    pub fn occurrences(
+        self,
+    ) -> impl ExactSizeIterator<Item = BorrowedOccurrence<'v>> + DoubleEndedIterator {
+        self.frames[0]
+            .occurrences
+            .iter()
+            .map(move |entry| entry.borrow(self.argv))
+    }
+
+    /// Return the selected child, if any.
+    #[must_use]
+    pub fn subcommand(self) -> Option<Self> {
+        (self.frames.len() > 1).then(|| Self {
+            argv: self.argv,
+            frames: &self.frames[1..],
+        })
+    }
+}
+
+#[derive(Debug)]
 struct Frame<'a, O> {
     name: &'static str,
     text: &'static str,
@@ -211,24 +401,7 @@ struct Frame<'a, O> {
     occurrences: Vec<O>,
 }
 
-impl<'a, O> Frame<'a, O> {
-    fn new(
-        name: &'static str,
-        text: &'static str,
-        spec: &'a Spec,
-        index: Option<&'a Index>,
-    ) -> Self {
-        Self {
-            name,
-            text,
-            spec,
-            index,
-            cursor: 0,
-            first: vec![None; spec.args.len()],
-            occurrences: Vec::new(),
-        }
-    }
-
+impl<O> Frame<'_, O> {
     fn locate(&self, key: Key<'_>) -> Option<usize> {
         if let Some(index) = self.index {
             let pos = index
@@ -242,10 +415,13 @@ impl<'a, O> Frame<'a, O> {
     }
 }
 
-struct Walk<'a, 'v, O> {
-    meta: &'a Meta,
-    frames: Vec<Frame<'a, O>>,
-    capture: fn(BorrowedOccurrence<'v>) -> O,
+type Capture<'v, O> = fn(&'static str, Option<usize>, Input<'v>) -> O;
+
+struct Walk<'w, 'a, 'v, O> {
+    version: &'static str,
+    frames: &'w mut Vec<Frame<'a, O>>,
+    depth: usize,
+    capture: Capture<'v, O>,
     /// Tokens read since the current command was entered.
     since_entry: usize,
     /// The position of the token being read, or `None` once the line has ended.
@@ -297,7 +473,7 @@ fn parse_owned(
         meta,
         root,
         index,
-        Occurrence::from,
+        |id, index, input| BorrowedOccurrence::capture(id, index, input).into(),
         |name, entries, sub| Parsed {
             name,
             matches: Matches::new(entries),
@@ -311,33 +487,83 @@ fn walk<'v, O, T>(
     meta: &Meta,
     root: &Spec,
     index: Option<&Index>,
-    capture: fn(BorrowedOccurrence<'v>) -> O,
+    capture: Capture<'v, O>,
     node: impl Fn(&'static str, Vec<O>, Option<Box<T>>) -> T,
 ) -> Result<T, Outcome> {
-    let mut walk = Walk {
-        meta,
-        frames: vec![Frame::new(meta.name, meta.about, root, index)],
-        capture,
-        since_entry: 0,
-        at: None,
-    };
+    let mut frames = Vec::with_capacity(1);
+    let mut walk = Walk::new(meta, root, index, &mut frames, capture);
     walk.run(argv)?;
     walk.finish()?;
     let mut tree = None;
-    for frame in walk.frames.into_iter().rev() {
+    for frame in frames.into_iter().rev() {
         tree = Some(node(frame.name, frame.occurrences, tree.map(Box::new)));
     }
     tree.ok_or_else(|| Outcome::Usage(declaration("no command was parsed".to_owned())))
 }
 
-impl<'a, 'v, O> Walk<'a, 'v, O> {
+impl<'w, 'a, 'v, O> Walk<'w, 'a, 'v, O> {
+    fn new(
+        meta: &Meta,
+        root: &'a Spec,
+        index: Option<&'a Index>,
+        frames: &'w mut Vec<Frame<'a, O>>,
+        capture: Capture<'v, O>,
+    ) -> Self {
+        let mut walk = Self {
+            version: meta.version,
+            frames,
+            depth: 0,
+            capture,
+            since_entry: 0,
+            at: None,
+        };
+        walk.enter(meta.name, meta.about, root, index);
+        walk
+    }
+
+    fn enter(
+        &mut self,
+        name: &'static str,
+        text: &'static str,
+        spec: &'a Spec,
+        index: Option<&'a Index>,
+    ) {
+        if let Some(frame) = self.frames.get_mut(self.depth) {
+            frame.name = name;
+            frame.text = text;
+            frame.spec = spec;
+            frame.index = index;
+            frame.cursor = 0;
+            frame.first.clear();
+            frame.first.resize(spec.args.len(), None);
+            frame.occurrences.clear();
+        } else {
+            self.frames.push(Frame {
+                name,
+                text,
+                spec,
+                index,
+                cursor: 0,
+                first: vec![None; spec.args.len()],
+                occurrences: Vec::new(),
+            });
+        }
+        self.depth += 1;
+        self.since_entry = 0;
+    }
+
     fn leaf(&self) -> &Frame<'a, O> {
-        self.frames.last().unwrap_or(&self.frames[0])
+        &self.frames[self.depth - 1]
     }
 
     fn joined_path(&self, separator: char) -> String {
-        let mut path = String::with_capacity(self.frames.iter().map(|f| f.name.len() + 1).sum());
-        for (i, frame) in self.frames.iter().enumerate() {
+        let mut path = String::with_capacity(
+            self.frames[..self.depth]
+                .iter()
+                .map(|f| f.name.len() + 1)
+                .sum(),
+        );
+        for (i, frame) in self.frames[..self.depth].iter().enumerate() {
             if i != 0 {
                 path.push(separator);
             }
@@ -402,13 +628,13 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
 
     fn version_text(&self) -> String {
         let mut name = self.joined_path('-');
-        name.extend([" ", self.meta.version, "\n"]);
+        name.extend([" ", self.version, "\n"]);
         name
     }
 
     /// The global arguments visible to the current command, which are those of the root.
     fn globals(&self, descending: bool) -> &'a [Arg] {
-        if descending || self.frames.len() > 1 {
+        if descending || self.depth > 1 {
             &self.frames[0].spec.args
         } else {
             &[]
@@ -497,8 +723,9 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
         index: &mut usize,
     ) -> Result<(), Outcome> {
         let bytes = token.as_encoded_bytes();
-        let split = bytes.iter().position(|byte| *byte == b'=');
-        let name = split.and_then(|at| core::str::from_utf8(&bytes[..at]).ok());
+        let name = bytes
+            .split_once(|byte| *byte == b'=')
+            .and_then(|(name, _)| core::str::from_utf8(name).ok());
         let found = name
             .and_then(|name| name.strip_prefix("--"))
             .and_then(|bare| self.find(Key::Long(bare)));
@@ -552,7 +779,6 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
         tokens: &'v [OsString],
         index: &mut usize,
     ) -> Result<(), Outcome> {
-        let named = self.at;
         let arg = &self.frames[owner].spec.args[slot];
         match arg.kind {
             Kind::Switch => {
@@ -562,16 +788,18 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
                         value: lossy(&value),
                     }));
                 }
-                self.store(owner, slot, None, named)
+                self.store(owner, slot, Input::Bare)
             }
             Kind::Optional => {
-                let value = inline.or_else(|| arg.missing.map(|v| Cow::Borrowed(OsStr::new(v))));
-                self.store(owner, slot, value, named)
+                let value = inline.map_or_else(
+                    || arg.missing.map_or(Input::Bare, Input::Static),
+                    Input::Attached,
+                );
+                self.store(owner, slot, value)
             }
             Kind::Value | Kind::Multiple | Kind::Positional => {
-                let mut held = named;
                 let value = if let Some(value) = inline {
-                    value
+                    Input::Attached(value)
                 } else {
                     let next = tokens
                         .get(*index)
@@ -582,18 +810,18 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
                             legal: legal_names(arg),
                         }));
                     };
-                    held = Some(*index);
+                    let position = *index;
                     *index += 1;
                     self.since_entry += 1;
-                    Cow::Borrowed(next.as_os_str())
+                    Input::Token(position, next)
                 };
-                self.store(owner, slot, Some(value), held)
+                self.store(owner, slot, value)
             }
         }
     }
 
     fn find(&self, key: Key<'_>) -> Option<(usize, usize)> {
-        let depth = self.frames.len() - 1;
+        let depth = self.depth - 1;
         if let Some(slot) = self.leaf().locate(key) {
             return Some((depth, slot));
         }
@@ -608,7 +836,7 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
     /// Reads a token that is not an option: a subcommand name or the next positional value.
     /// A `literal` token follows `--` and never names a subcommand.
     fn positional(&mut self, token: &'v OsStr, literal: bool) -> Result<(), Outcome> {
-        let depth = self.frames.len() - 1;
+        let depth = self.depth - 1;
         let spec: &'a Spec = self.frames[depth].spec;
         if let Some(variants) = &spec.subcommands {
             if literal {
@@ -630,9 +858,7 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
                 variant.details
             };
             let index = self.frames[depth].index.map(|idx| &idx.children[position]);
-            self.frames
-                .push(Frame::new(variant.name, text, &variant.spec, index));
-            self.since_entry = 0;
+            self.enter(variant.name, text, &variant.spec, index);
             return Ok(());
         }
         let cursor = self.frames[depth].cursor;
@@ -646,22 +872,20 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
         };
         let slot = cursor + offset;
         self.frames[depth].cursor = slot + usize::from(!spec.args[slot].many);
-        self.store(depth, slot, Some(Cow::Borrowed(token)), self.at)
+        let Some(position) = self.at else {
+            unreachable!("a positional value has a token")
+        };
+        self.store(depth, slot, Input::Token(position, token))
     }
 
-    /// Records one occurrence after checking its value and the repetition rule. `held` is
-    /// the position of the token that holds the value.
-    fn store(
-        &mut self,
-        owner: usize,
-        slot: usize,
-        value: Option<Cow<'v, OsStr>>,
-        held: Option<usize>,
-    ) -> Result<(), Outcome> {
+    /// Records one occurrence after checking its value and the repetition rule.
+    fn store(&mut self, owner: usize, slot: usize, input: Input<'v>) -> Result<(), Outcome> {
         let named = self.at;
         let arg = &self.frames[owner].spec.args[slot];
-        self.at = held;
-        if let Some(value) = &value {
+        if let Input::Token(position, _) = input {
+            self.at = Some(position);
+        }
+        if let Some(value) = input.value() {
             match value.to_str() {
                 None if arg.text => {
                     return Err(self.usage(UsageKind::InvalidUtf8 {
@@ -693,11 +917,7 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
         if frame.first[slot].is_none() {
             frame.first[slot] = named.and_then(|index| NonZeroUsize::new(index + 1));
         }
-        frame.occurrences.push((self.capture)(BorrowedOccurrence {
-            id: arg.id,
-            value,
-            index: named,
-        }));
+        frame.occurrences.push((self.capture)(arg.id, named, input));
         Ok(())
     }
 
@@ -725,19 +945,17 @@ impl<'a, 'v, O> Walk<'a, 'v, O> {
                 subcommands,
             }));
         }
-        if let Err(kind) = validate(&self.frames) {
+        if let Err(kind) = validate(&self.frames[..self.depth]) {
             return Err(self.usage(kind));
         }
-        for frame in &mut self.frames {
+        for frame in &mut self.frames[..self.depth] {
             for (slot, arg) in frame.spec.args.iter().enumerate() {
                 if let Some(default) = arg.default
                     && frame.first[slot].is_none()
                 {
-                    frame.occurrences.push((self.capture)(BorrowedOccurrence {
-                        id: arg.id,
-                        value: Some(Cow::Borrowed(OsStr::new(default))),
-                        index: None,
-                    }));
+                    frame
+                        .occurrences
+                        .push((self.capture)(arg.id, None, Input::Static(default)));
                 }
             }
         }
@@ -760,8 +978,8 @@ fn after_equals(token: &OsStr) -> Option<Cow<'_, OsStr>> {
     use std::os::unix::ffi::OsStrExt;
 
     let bytes = token.as_bytes();
-    let at = bytes.iter().position(|byte| *byte == b'=')?;
-    Some(Cow::Borrowed(OsStr::from_bytes(&bytes[at + 1..])))
+    let (_, value) = bytes.split_once(|byte| *byte == b'=')?;
+    Some(Cow::Borrowed(OsStr::from_bytes(value)))
 }
 
 #[cfg(windows)]
@@ -769,8 +987,8 @@ fn after_equals(token: &OsStr) -> Option<Cow<'_, OsStr>> {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
     let units: Vec<u16> = token.encode_wide().collect();
-    let at = units.iter().position(|unit| *unit == u16::from(b'='))?;
-    Some(Cow::Owned(OsString::from_wide(&units[at + 1..])))
+    let (_, value) = units.split_once(|unit| *unit == u16::from(b'='))?;
+    Some(Cow::Owned(OsString::from_wide(value)))
 }
 
 #[cfg(not(any(unix, windows)))]

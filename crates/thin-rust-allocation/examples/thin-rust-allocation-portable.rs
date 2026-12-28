@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use thin_rust_allocation::{Ceiling, Memory, OrderedTable, StorageError};
+use thin_rust_allocation::{Ceiling, Memory, OrderedTable, SortedError, StorageError};
 
 fn main() -> Result<(), StorageError> {
     let mut account = Ceiling(1024);
@@ -41,6 +41,18 @@ fn main() -> Result<(), StorageError> {
     assert_eq!(table.first_key_value(), Some((&key, &1)));
 
     table.release(&mut memory)?;
+    assert_eq!(memory.admitted_bytes(), 0);
+    let Ok(mut sorted) = OrderedTable::from_sorted([(1, 2), (3, 6), (5, 10)], &mut memory) else {
+        unreachable!("three entries fit")
+    };
+    sorted.reserve(1, &mut memory)?;
+    assert_eq!(sorted.insert(2, 4, &mut memory), Ok(None));
+    assert!(sorted.ordered().map(|(key, _)| *key).eq([1, 2, 3, 5]));
+    sorted.release(&mut memory)?;
+    assert!(matches!(
+        OrderedTable::from_sorted([(1, ()), (1, ())], &mut memory),
+        Err(SortedError::OutOfOrder { index: 1 })
+    ));
     assert_eq!(memory.admitted_bytes(), 0);
     Ok(())
 }

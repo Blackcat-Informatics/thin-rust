@@ -98,7 +98,8 @@ refusal is a typed error.
 **Why use it.** A limit on memory holds before the memory is taken, not after. A refused
 growth leaves the original buffer as it was, so a caller can report the refusal and go
 on. The ordered table keeps its nodes in one charged array, which no map of the standard
-library offers. The crate can do without the standard library. Its base path is safe
+library offers. Build it in linear time with `OrderedTable::from_sorted`
+when the keys arrive in strictly increasing order. The crate can do without the standard library. Its base path is safe
 code, and one kernel module makes a shared owner or a box in one allocation on native
 hosts.
 
@@ -182,7 +183,9 @@ portable example. The others were not compiled or run for this guide.
 
 - Parse arguments that never came from a process: build the `OsString`
   slice in memory and prepare the declaration. Use `parse` for an owned
-  tree or `parse_borrowed` while the arguments stay alive.
+  tree or `parse_borrowed` while the arguments stay alive. For repeated
+  invocations, keep a `PreparedSpec::workspace` and borrow each result
+  until the next parse.
 - Parse the commands of a chat bot, a shell inside an application or a
   configuration line. The caller splits the line into tokens.
 - Generate documentation for a command tree by walking a `Spec` and its

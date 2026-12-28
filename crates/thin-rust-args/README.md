@@ -54,6 +54,11 @@ prepared parser. Each call still consults live checks and choices.
 - `prepared.parse_borrowed(&argv, &meta)` returns a `BorrowedParsed`.
   The occurrences borrow native arguments and static defaults. A non-Unicode
   value attached to a Windows option needs an owned native string.
+- `let mut workspace = prepared.workspace();` creates reusable buffers.
+  Call `workspace.parse(&argv, &meta)` and read the view with `name()`,
+  `occurrences()` and `subcommand()`. Finish reading before the next parse.
+  Each parse resets the current command path, including after a refusal.
+  `clear()` discards results and keeps capacity. `release()` frees the buffers.
 - `prepared.help_into(&meta, true, &mut text)` appends long root help.
   Pass `false` for short help. Clear the string between calls to replace it.
 

@@ -47,6 +47,10 @@
 - `thin-rust-xxh64` 0.1.1 — Hash borrowed fragments in order or finish a
   borrowed suffix without consuming the prefix.
 - `thin-rust-error` 0.1.2 — Skip the work of computing omitted lists and records.
+- `thin-rust-allocation` 0.1.1 — Reserve table slots in bulk and build a
+  balanced table from strictly increasing keys in linear time.
+- `thin-rust-args` 0.1.2 — Reuse command and occurrence buffers and read a
+  borrowed view of each invocation.
 - `thin-rust-args` 0.1.1 — Prepare declarations, borrow native arguments,
   move or borrow match values and append help into reusable storage.
 - `thin-rust-hex` 0.1.1 — Iterate validated digits or decode in place.
