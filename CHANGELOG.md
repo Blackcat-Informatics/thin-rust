@@ -28,6 +28,13 @@
 - `thin-rust-frame` 0.1.3 — Describe the framing operations in `raf.ttl`, name
   the byte-slice entry point and ship an optimization entry point.
 
+- `thin-rust-aes` 0.1.2 — Seal GCM-SIV texts of whole 256-byte groups with eight
+  256-bit VAES registers. Describe the sealing and block operations in
+  `raf.ttl`, and ship a skill and an optimization entry point.
+
+- `thin-rust-args` 0.1.3 — Describe the declarative parser in `raf.ttl`, and
+  ship a skill and an optimization entry point.
+
 - Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
 
 - Add `thin-rust-glob`, compiled Unicode glob patterns and ordered pattern sets with
