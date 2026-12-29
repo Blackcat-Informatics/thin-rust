@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "thin-rust-json-pointer"
+description = "JSON Pointer (RFC 6901): validate a pointer, read its reference tokens and escape or unescape a token in caller buffers, with typed refusals at byte offsets"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["json", "pointer", "rfc6901", "no-std", "no-alloc"]
+categories = ["encoding", "parser-implementations", "no-std", "no-std::no-alloc"]
+
+[dependencies]
+thin-rust-error.workspace = true
+
+[dev-dependencies]
+thin-rust-alloc-probe.workspace = true
+thin-rust-testkit.workspace = true
+
+[[bench]]
+name = "thin-rust-json-pointer-baseline"
+harness = false
+
+[lints]
+workspace = true

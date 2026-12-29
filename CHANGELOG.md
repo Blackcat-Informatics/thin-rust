@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-json-pointer`, RFC 6901 JSON Pointer validation, token
+  reading and token escaping in caller buffers.
+
 - Add `thin-rust-base64`, strict RFC 4648 base64 in caller buffers, whole or
   in pieces, with typed refusals at byte offsets.
 

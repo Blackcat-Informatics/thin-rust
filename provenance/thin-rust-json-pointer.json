@@ -1,0 +1,26 @@
+{
+  "crate": "thin-rust-json-pointer",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test, benchmark and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved reference is RFC 6901, sections 3 to 5, with the examples of its section 5.",
+  "review": "The source is written from RFC 6901. PurRDF crates/lex/src/json_pointer.rs at tag rust-v5.1.3 is an earlier implementation of the same reference. Only its module documentation and the signature and documentation of escape_token were read to establish scope. Its remaining bodies and tests were not read, and nothing from them is used. The RFC examples and grammar are facts of that standard. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "334cc3f0a99d8734736831f8d29c67e37ee6590f277c128ed96ef65c6a3d9e66",
+    "OPTIMIZATIONS.md": "87156cb1d59a6b8500aa5f24e31db7c6a3c6b0d7666a67473de91f1fcdb6112c",
+    "README.md": "eb21eb53cabe9c85aee5fce01e53039a5cf58f0ff64038aac00e5f01bce16132",
+    "raf.ttl": "4cb5a07115aa10764d4effb2f4cd9f86a65cab3becfd01cb415cad9d7ac8479f",
+    "benches/thin-rust-json-pointer-baseline.rs": "5b8daa775aa3a947363d599bfff4189bb6a42d6e63b96dcc1f5e832a23bcabdc",
+    "examples/thin-rust-json-pointer-portable.rs": "30d80fbc07d4fa951db73b12fae309539a5129d7f298aa35ef49b9fc3ab5c4fd",
+    "src/error.rs": "48a51d34dff1cd09cf698f442a1636fbc236701f0d21516471aa6c582c827314",
+    "src/lib.rs": "f8856ae5ce1351845d496f67ddabb417c8fcc4ff07cd9a39523483b9a403ebed",
+    "src/token.rs": "77c06361cf55638ee9aa8964b5c902ce2efe0d275dd05738dbe028d5fb4da4d8",
+    "tests/allocations.rs": "c1d428239bb32fc33d26eca0d250b87f9756d528983fac61c7a13d801e8ad591",
+    "tests/rfc6901.rs": "56ca9fe0a8c9d437d15c24687f49327050b9f07d1141547b0d7c5e06921e9e75",
+    "tests/structured_errors.rs": "b3b5ad682854cd6c69a9c4836058e4bb7796f14ba10573e5afa8332e20e432e5"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511"
+  }
+}
