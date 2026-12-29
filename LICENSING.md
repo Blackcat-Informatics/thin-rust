@@ -43,8 +43,8 @@ derive from them, in addition to the code terms.
   the crate records each with its digest, and `make tooling` fails unless the tool
   gives the tracked tables from them.
 
-`thin-rust-regex` is such a crate. A user of it keeps the notice of the Unicode
-License with a copy of the tables.
+`thin-rust-regex` and `thin-rust-markdown` are such crates. A user of one keeps the
+notice of the Unicode License with a copy of the tables.
 
 ## Documentation
 

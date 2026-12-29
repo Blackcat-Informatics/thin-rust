@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-markdown`, syntax events with source ranges for CommonMark
+  0.31.2 and the GitHub extensions, under limits that the caller sets.
+
 - `thin-rust-json` 0.1.1 — Read Unicode escapes through `thin-rust-hex`, a
   new dependency of the library. Drop the development dependency on
   `thin-rust-testkit`.
