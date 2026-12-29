@@ -18,6 +18,12 @@
 - `thin-rust-base64` 0.1.1 — Describe the provided operations in `raf.ttl`
   and ship an optimization entry point.
 
+- `thin-rust-fixed-hash` 0.1.1 — Describe the hashing contract in `raf.ttl`
+  and ship an optimization entry point.
+
+- `thin-rust-frame` 0.1.3 — Describe the framing operations in `raf.ttl`, name
+  the byte-slice entry point and ship an optimization entry point.
+
 - Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
 
 - Add `thin-rust-glob`, compiled Unicode glob patterns and ordered pattern sets with
