@@ -288,11 +288,12 @@ fn a_directive_is_a_name_without_blanks_and_a_colon() {
 #[test]
 fn a_comment_is_a_hash_and_a_space_or_the_line_end() {
     check(
-        "# a <2026-01-02>\n  #\n#x\n#\tx",
+        "# a <2026-01-02>\n  #\n#x\n#\t\n#\tx",
         &[
             ("comment a <2026-01-02>", "# a <2026-01-02>\n"),
             ("comment ", "  #\n"),
             ("text", "#x\n"),
+            ("text", "#\t\n"),
             ("text", "#\tx"),
         ],
     );
@@ -337,6 +338,7 @@ fn the_same_lines_elsewhere_form_a_generic_drawer() {
         "\n:PROPERTIES:\n:ID: d\n:END:",
         "x\n:PROPERTIES:\n:ID: d\n:END:",
         "#+a: b\n:PROPERTIES:\n:ID: d\n:END:",
+        "#\t \n:PROPERTIES:\n:ID: d\n:END:",
         "* a\n# c\n:PROPERTIES:\n:ID: d\n:END:",
         "* a\n\n:PROPERTIES:\n:ID: d\n:END:",
         // A line that is no property line makes the whole drawer generic.
@@ -379,7 +381,7 @@ fn refused(source: &str) -> Option<OrgError> {
 #[test]
 fn unproved_drawer_names_are_refused() {
     for name in [
-        "a", "NOTES", "x1", "a.b", "a:b", "e\u{301}", "\u{b2}", "a\u{a0}b",
+        "a", "end", "NOTES", "x1", "a.b", "a:b", "e\u{301}", "\u{b2}", "a\u{a0}b",
     ] {
         let source = format!("x\n:{name}:\n:end:");
         assert_eq!(
@@ -416,7 +418,6 @@ fn a_drawer_or_block_needs_its_end_before_the_next_heading() {
     for source in [
         ":logbook:\n",
         ":logbook:\n* h\n:end:",
-        ":end:\n:end:\n",
         "#+begin_src\n",
         "#+begin_src\n* h\n#+end_src",
         "#+begin_src\n#+end_example",

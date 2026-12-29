@@ -8,6 +8,8 @@
 //! callers ask for only grow.
 
 use alloc::vec::Vec;
+use core::cmp::Ordering;
+use core::ops::Range;
 
 use crate::line::Line;
 
@@ -50,29 +52,16 @@ impl NextLine {
     }
 }
 
-const NONE: usize = usize::MAX;
-
-/// One byte of a block name in a tree of the names.
-struct Node {
-    byte: u8,
-    child: usize,
-    sibling: usize,
-    /// The first and the last end line of the name that ends here.
-    first: usize,
-    last: usize,
-}
-
 /// One end line of a block.
 struct End {
+    name: Range<usize>,
     start: usize,
-    next: usize,
 }
 
-/// The end lines of blocks up to the next heading, by their names in any ASCII
-/// letter case.
+/// The end lines of blocks up to the next heading, in the order of their names in
+/// ASCII lowercase and then of their offsets.
 #[derive(Default)]
 pub(crate) struct BlockEnds {
-    nodes: Vec<Node>,
     ends: Vec<End>,
     searched: usize,
 }
@@ -83,39 +72,19 @@ impl BlockEnds {
         if from > self.searched {
             self.collect(source, from);
         }
-        let mut node = 0;
-        for byte in name.bytes() {
-            node = self.child(node, byte.to_ascii_lowercase())?;
-        }
-        let node = self.nodes.get_mut(node)?;
-        while let Some(end) = self.ends.get(node.first) {
-            if end.start >= from {
-                return Some(end.start);
-            }
-            #[cfg(test)]
-            crate::work::visited(1);
-            node.first = end.next;
-        }
-        None
-    }
-
-    fn child(&self, parent: usize, byte: u8) -> Option<usize> {
-        let mut at = self.nodes.get(parent)?.child;
-        while let Some(node) = self.nodes.get(at) {
-            #[cfg(test)]
-            crate::work::visited(1);
-            if node.byte == byte {
-                return Some(at);
-            }
-            at = node.sibling;
-        }
-        None
+        let at = self.ends.partition_point(|end| {
+            compare(named(source, end), name)
+                .then(end.start.cmp(&from))
+                .is_lt()
+        });
+        let end = self.ends.get(at)?;
+        named(source, end)
+            .eq_ignore_ascii_case(name)
+            .then_some(end.start)
     }
 
     fn collect(&mut self, source: &str, from: usize) {
-        self.nodes.clear();
         self.ends.clear();
-        self.push_node(0, NONE);
         let mut at = from;
         while at < source.len() {
             let line = Line::at(source, at);
@@ -123,46 +92,27 @@ impl BlockEnds {
                 break;
             }
             if let Some(name) = line.block_end() {
-                self.insert(line.text(name), at);
+                self.ends.push(End { name, start: at });
             }
             at = line.end;
         }
         self.searched = at;
-    }
-
-    fn push_node(&mut self, byte: u8, sibling: usize) -> usize {
-        self.nodes.push(Node {
-            byte,
-            child: NONE,
-            sibling,
-            first: NONE,
-            last: NONE,
+        self.ends.sort_unstable_by(|a, b| {
+            compare(named(source, a), named(source, b)).then(a.start.cmp(&b.start))
         });
-        self.nodes.len() - 1
     }
+}
 
-    fn insert(&mut self, name: &str, start: usize) {
-        let mut node = 0;
-        for byte in name.bytes().map(|b| b.to_ascii_lowercase()) {
-            node = if let Some(child) = self.child(node, byte) {
-                child
-            } else {
-                let sibling = self.nodes.get(node).map_or(NONE, |n| n.child);
-                let child = self.push_node(byte, sibling);
-                if let Some(parent) = self.nodes.get_mut(node) {
-                    parent.child = child;
-                }
-                child
-            };
-        }
-        let added = self.ends.len();
-        self.ends.push(End { start, next: NONE });
-        if let Some(node) = self.nodes.get_mut(node) {
-            match self.ends.get_mut(node.last) {
-                Some(last) => last.next = added,
-                None => node.first = added,
-            }
-            node.last = added;
-        }
-    }
+fn named<'s>(source: &'s str, end: &End) -> &'s str {
+    source.get(end.name.clone()).unwrap_or_default()
+}
+
+/// The order of two names in ASCII lowercase. It reads no further than the
+/// shorter name.
+fn compare(a: &str, b: &str) -> Ordering {
+    #[cfg(test)]
+    crate::work::visited(a.len().min(b.len()) + 1);
+    a.bytes()
+        .map(|b| b.to_ascii_lowercase())
+        .cmp(b.bytes().map(|b| b.to_ascii_lowercase()))
 }

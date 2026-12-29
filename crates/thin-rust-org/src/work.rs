@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! A count of the bytes and entries that loops visit, and the test that it grows
-//! linearly with the source. The module is compiled for tests alone.
+//! A count of the bytes and entries that loops visit, and the tests of its growth
+//! with the source. The module is compiled for tests alone.
 
 std::thread_local! {
     pub(crate) static STEPS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
@@ -43,19 +43,12 @@ mod tests {
     /// searches the rest of the source again shows here.
     #[test]
     fn work_is_linear_in_the_input() {
-        let names = |n: usize| {
-            (0..n).fold(String::new(), |mut out, i| {
-                assert!(write!(out, "#+begin_n{i:04}\n#+end_m{i:04}\n").is_ok());
-                out
-            })
-        };
-        let sources: [Source<'_>; 12] = [
+        let sources: [Source<'_>; 11] = [
             ("unclosed drawers", &|n| ":a:\n".repeat(n)),
             ("unclosed property drawers", &|n| {
                 "* h\n:PROPERTIES:\n".repeat(n)
             }),
             ("unclosed blocks", &|n| "#+begin_a\n".repeat(n)),
-            ("unclosed blocks of many names", &names),
             ("unclosed dynamic blocks", &|n| "#+begin: a\n".repeat(n)),
             ("unclosed blocks in a drawer", &|n| {
                 format!(":_:\n{}:end:\n{0}#+end_a\n", "#+begin_a\n".repeat(n))
@@ -80,5 +73,23 @@ mod tests {
                 "{name}: {once} steps became {twice}"
             );
         }
+    }
+
+    /// INVARIANT: the end lines of blocks are sorted by name, so twice the names
+    /// take a little more than twice the counted steps, and never the four times
+    /// of a search through all of them.
+    #[test]
+    fn block_names_add_no_more_than_a_sort() {
+        let names = |n: usize| {
+            (0..n).fold(String::new(), |mut out, i| {
+                assert!(write!(out, "#+begin_n{i:04}\n#+end_m{i:04}\n").is_ok());
+                out
+            })
+        };
+        let (once, twice) = (steps(&names(100)), steps(&names(200)));
+        assert!(
+            once > 0 && twice <= 2 * once + once / 2,
+            "{once} steps became {twice}"
+        );
     }
 }

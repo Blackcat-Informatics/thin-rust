@@ -131,7 +131,7 @@ impl<'s> Line<'s> {
         let body = self.body();
         let text = self.text(body.clone());
         let name = text.strip_prefix(':')?.strip_suffix(':')?;
-        if name.is_empty() || name.eq_ignore_ascii_case("end") || name.contains([' ', '\t']) {
+        if name.is_empty() || name.contains([' ', '\t']) {
             return None;
         }
         // The drawers that the profile names, and names of `-` and `_` alone: these

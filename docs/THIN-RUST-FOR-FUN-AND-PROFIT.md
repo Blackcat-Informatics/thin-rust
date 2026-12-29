@@ -550,10 +550,9 @@ directive names that depend on character sets held for origin review, so read th
 **Alternative uses.** The first is the crate's portable example. The others were not
 compiled or run for this guide.
 
-- List the open tasks of a set of notes: take each `EventKind::TaskWord` and the title of
-  the `EventKind::Heading` before it. The caller supplies the task words and the limits.
-- Check the links of a document: slice the source with the `path` of each
-  `EventKind::Link`. The caller decides what a path means.
+- Count the open tasks of a document and check its links: compare the source of each
+  `EventKind::TaskWord`, and slice the source with the `path` of each `EventKind::Link`.
+  The caller supplies the task words and the limits, and decides what a path means.
 - Collect the source blocks: join the ranges of the `EventKind::BlockLine` events after
   each `EventKind::BlockStart`. The caller runs or checks them.
 - Make an agenda: take the `EventKind::Timestamp` events with `active` set. The caller

@@ -146,7 +146,9 @@ impl<S: AsRef<str>> Reader<'_, '_, S> {
     fn element(&mut self, line: &Line<'_>, spot: Spot) -> Result<(), OrgError> {
         let body = line.body();
         let text = line.text(body.clone());
-        if text == "#" || text.starts_with("# ") {
+        // The untrimmed line, where a tab after the hash still stands.
+        let hash = line.text(body.start..line.stop);
+        if hash == "#" || hash.starts_with("# ") {
             if spot == Spot::Zeroth {
                 self.spot = Spot::Zeroth;
             }
