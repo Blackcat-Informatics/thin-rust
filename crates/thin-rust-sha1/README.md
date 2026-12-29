@@ -30,7 +30,7 @@ for targets that have `core` only.
 
 ```toml
 [dependencies]
-thin-rust-sha1 = "0.1.1"
+thin-rust-sha1 = "0.1.2"
 ```
 
 ```rust
@@ -65,8 +65,8 @@ untouched. A short destination returns `OutputTooShort` before any write.
 
 | Form | Dependency line | Paths |
 | --- | --- | --- |
-| Default | `thin-rust-sha1 = "0.1.1"` | Those the processor has, asked at run time |
-| `core` only | `thin-rust-sha1 = { version = "0.1.1", default-features = false }` | Those the build target enables |
+| Default | `thin-rust-sha1 = "0.1.2"` | Those the processor has, asked at run time |
+| `core` only | `thin-rust-sha1 = { version = "0.1.2", default-features = false }` | Those the build target enables |
 
 Both forms have the same items and give the same digests.
 
