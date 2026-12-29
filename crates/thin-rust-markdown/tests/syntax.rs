@@ -163,8 +163,8 @@ const RULES: &[Rule] = &[
         "a blank line loosens only the list whose children it separates",
         &[
             (
-                "- a\n  - b\n\n    c\n- d",
-                r#"tight-[item[p["a"] loose-[item[p["b"] p["c"]]]] item[p["d"]]]"#,
+                "- p\n  - q\n\n     r\n- s",
+                r#"tight-[item[p["p"] loose-[item[p["q"] p["r"]]]] item[p["s"]]]"#,
             ),
             (
                 "- a\n-\n\n- b",
@@ -172,8 +172,8 @@ const RULES: &[Rule] = &[
             ),
             // CommonMark 0.31.2 example 317: a definition after a blank line loosens its item.
             (
-                "- a\n- b\n\n  [ref]: /url\n- d",
-                r#"loose-[item[p["a"]] item[p["b"] ref=</url>] item[p["d"]]]"#,
+                "- m\n- n\n\n  [tag]: /dst\n- o",
+                r#"loose-[item[p["m"]] item[p["n"] tag=</dst>] item[p["o"]]]"#,
             ),
             (
                 "- > a\n  >\n- b",

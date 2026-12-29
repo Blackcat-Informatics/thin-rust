@@ -27,7 +27,8 @@ between them, in document order. Each event comes with a byte range of the sourc
 - Escapes and character references are resolved in `Event::Text` outside code blocks,
   in link destinations and titles, and in the info string of a code block. Autolinks
   resolve character references only. Code spans, code blocks and raw HTML are literal,
-  so an escape or a character reference in them stays as it is written.
+  so an escape or a character reference in them stays as it is written. The one
+  exception is `\|` in a table cell, which is a pipe in a code span too, as GFM requires.
 - In every text a line ending is one line feed, or a space in a code span. U+0000 is
   U+FFFD, and the prefixes of the containers are gone. The text borrows from the source
   where the two are equal.

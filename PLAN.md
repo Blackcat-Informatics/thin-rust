@@ -230,7 +230,7 @@ qualified replacements are available.
 
 | Part | Reason it belongs in thin-rust | Outside data and constraints |
 | --- | --- | --- |
-| Markdown syntax | A general reader of CommonMark with GitHub extensions is reusable outside isotrip. | Named character references come from a table that the caller supplies; the base crate ships none. Case folding uses a permitted Unicode source with an explicit version. The crate keeps link definitions in an ordered map and writes no hash table. |
+| Markdown syntax | A general reader of CommonMark with GitHub extensions is reusable outside isotrip. | Named character references come from a table that the caller supplies; the base crate ships none. Case folding uses a permitted Unicode source with an explicit version. The crate keeps link definitions in a binary radix tree and writes no hash table. |
 | Org syntax | A general reader of the Org grammar is reusable outside isotrip. | Unicode general categories come from the existing `thin-rust-regex` Unicode module. The word-character list has no Unicode source, so it is excluded until its origin is independently reviewed and rewritten or verified. |
 | MIME structure | The message grammar of RFC 2045, RFC 2046 and RFC 5322 is reusable outside isotrip. | Byte coverage is recorded by the caller, not by the reader. |
 | MIME transfer codecs | Base64 and quoted-printable bodies and RFC 2047 encoded words are byte encodings. | Base64 bodies are provided by `thin-rust-base64`, the existing strict RFC 4648 standard-alphabet codec. The byte scanning family above supplies scanning primitives only. Encoded words use a separate header context. |
