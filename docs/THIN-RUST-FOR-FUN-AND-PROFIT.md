@@ -35,6 +35,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
 | Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
+| Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names MD5 | [`thin-rust-md5`](#thin-rust-md5) |
@@ -347,6 +348,34 @@ were not compiled or run for this guide.
 of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md)
+
+### `thin-rust-time`
+
+**What it is.** RFC 3339 dates, times and offsets, with the calendar arithmetic
+of the years 0000 to 9999.
+
+**Why use it.** The caller states whether a space may separate the date and
+time and where a leap second may stand. Reading and writing need only `core`,
+and each refusal of a text names the byte offset of the fault. Equal instants have one
+spelling, so a written text can enter a digest.
+
+**Where it came from.** Written for thin-rust from RFC 3339.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Bring log times with different offsets to one UTC spelling: read each with
+  `parse_date_time`, take `DateTime::instant` and write it with
+  `Instant::format_to_slice`. You supply the text, both policies and the buffer.
+- Count the days between two dates that you supply: subtract the results of
+  `Date::days_since_epoch`.
+- Find the weekday of a `Date` that you supply: day 0 is a Thursday, so take
+  `rem_euclid(7)` of `Date::days_since_epoch`, which also holds before 1970.
+
+**Pairs with.** `thin-rust-error`, whose visitor reads the code and the fields
+of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-time/OPTIMIZATIONS.md)
 
 ### `thin-rust-base64`
 
