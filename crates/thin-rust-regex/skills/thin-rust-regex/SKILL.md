@@ -55,7 +55,8 @@ assert_eq!(out, "prefix/");
 ## Failure modes
 
 - Compilation returns `Error::Syntax { offset, reason }` or `Error::CompiledTooBig`.
-  Report both the offset and the reason to the author of the pattern.
+  Report the offset and the reason for a syntax error. `CompiledTooBig` has no offset;
+  report its byte limit, because no single place in the pattern is at fault.
 - A set may be empty, as `[^\s\S]`. It is valid and matches nothing, so it gives a miss,
   not an error. An unknown `\p{...}` name is a syntax error.
 - `MatchLimit` means the request ran out of budget, not that the pattern failed.

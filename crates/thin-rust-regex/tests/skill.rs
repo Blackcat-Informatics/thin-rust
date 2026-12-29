@@ -5,7 +5,7 @@
 
 #![forbid(unsafe_code)]
 
-use thin_rust_regex::{Error, MatchLimit, MatchLimits, Regex, ReplaceError};
+use thin_rust_regex::{Error, MatchLimits, Regex, ReplaceError};
 
 #[test]
 fn bounded_search_and_replacement_refuse_and_keep_the_destination() -> Result<(), Error> {
@@ -42,7 +42,7 @@ fn lookaround_and_backreference_are_refused_with_an_offset() {
 }
 
 #[test]
-fn a_shared_budget_refuses_the_walk_once_its_steps_run_out() -> Result<(), Error> {
+fn a_shared_budget_refuses_the_walk_once_and_then_ends() -> Result<(), Error> {
     let pattern = Regex::new("a")?;
     let text = "a".repeat(1_000);
     let mut limits = MatchLimits {
@@ -55,10 +55,11 @@ fn a_shared_budget_refuses_the_walk_once_its_steps_run_out() -> Result<(), Error
     assert_eq!(count, Ok(1_000));
 
     let mut tight = MatchLimits {
-        steps: 1,
+        steps: 10,
         states: 1,
     };
-    let refused = pattern.try_is_match(&text, &mut tight);
-    assert!(matches!(refused, Err(MatchLimit { .. })));
+    let items: Vec<_> = pattern.try_find_iter(&text, &mut tight).collect();
+    assert_eq!(items.iter().filter(|item| item.is_err()).count(), 1);
+    assert!(items.last().is_some_and(Result::is_err));
     Ok(())
 }

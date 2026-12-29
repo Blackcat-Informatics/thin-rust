@@ -30,8 +30,8 @@
     "tests/ordered.rs": "84cd49bc511d7124acfe783017a6326ecbbb96f4007ea9955325efaf87497226",
     "tests/structured_errors.rs": "7b5f25dfcdaa3a03e05cd09114524fb7ef03ebdcd09036018a67f8d57f201885",
     "tests/syntax.rs": "a3dfd54b7e33b17d45646320338fff6ac0ccff56b75452976037840032f1d653",
-    "skills/thin-rust-regex/SKILL.md": "11cd6f7e666d67299b0121225db6877d2620c414a0010e18d1e337d1795b2a81",
-    "tests/skill.rs": "3ab328790097362af1ab481bf8113ff9ccccf6ad9b73303201307bf0b170ceb9"
+    "skills/thin-rust-regex/SKILL.md": "bec2085027ff133f79c315233aced58bd29fc3e87d4b38a164bf3c1dc5d1b6b1",
+    "tests/skill.rs": "d822321c23341b7895b821472899856ec7a7d9e9c066f7956972532bc0ee88d7"
   },
   "generated": {
     "src/blocks.rs": "License: Unicode-3.0, copyright Unicode, Inc., in addition to the code terms. Release 16.0.0. Generator: tools/unicode_tables.py, Python standard library and rustfmt. Inputs, each equal to the file served under https://www.unicode.org/Public/16.0.0/ucd/ and recorded with its digest under data: Blocks.txt.",
