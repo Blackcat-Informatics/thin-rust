@@ -11,7 +11,8 @@ Choose the mode by how the nonce is made. Take `Aes256Gcm` where a counter
 gives each message its own nonce, or where a protocol asks for GCM. Take
 `Aes256GcmSiv` where a nonce could repeat, as with several writers under one
 key. A repeated GCM nonce lets an opponent forge tags. The crate makes no
-key and no nonce.
+key and no nonce. A repeated GCM-SIV nonce still shows whether two
+messages are equal.
 
 Put the tag beside the ciphertext: reserve the last 16 bytes of the buffer,
 then call `encrypt_in_place` and `decrypt_in_place` on the whole buffer. Use
@@ -45,7 +46,9 @@ buffer, so keep a copy of a ciphertext that you may need again. Share the
 buffer with no other thread until the call returns. Clear your own copy of
 the key.
 
-`Aes256Cbc` gives no authentication and takes whole blocks. Use it only for
+`Aes256Cbc` gives no authentication and takes whole blocks. Give it a fresh,
+unpredictable 16-byte IV for each message. A partial block returns
+`InvalidBlockLength` and leaves the buffer unchanged. Use it only for
 a protocol that requires it, and follow the authentication rules of that
 protocol.
 
