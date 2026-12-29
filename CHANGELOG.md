@@ -8,6 +8,21 @@
 - Add `thin-rust-markdown`, syntax events with source ranges for CommonMark
   0.31.2 and the GitHub extensions, under limits that the caller sets.
 
+- `thin-rust-json` 0.1.1 — Read Unicode escapes through `thin-rust-hex`, a
+  new dependency of the library. Drop the development dependency on
+  `thin-rust-testkit`.
+
+- `thin-rust-sha2` 0.1.3 and `thin-rust-sha3` 0.1.2 — Describe the provided
+  operations in `raf.ttl` and ship an optimization entry point.
+
+- `thin-rust-base64` 0.1.1 — Describe the provided operations in `raf.ttl`
+  and ship an optimization entry point.
+
+- Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
+
+- Add `thin-rust-glob`, compiled Unicode glob patterns and ordered pattern sets with
+  bounded work, allocation accounting and a caller-driven file-system walk.
+
 - Add `thin-rust-time`, RFC 3339 dates, times and offsets with a chosen
   separator and leap-second policy, one UTC spelling, and calendar days.
 

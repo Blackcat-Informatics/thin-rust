@@ -52,6 +52,8 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-mime`](../crates/thin-rust-mime/OPTIMIZATIONS.md) | Lend one `Open` slice to `Reader` for every message. Stop the iterator after the part that is wanted. |
 | [`thin-rust-json-pointer`](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) | Validate a pointer with `validate` and read its tokens with `Tokens`. Decode each token into a buffer you keep with `decode_token_to_slice`. |
 | [`thin-rust-time`](../crates/thin-rust-time/OPTIMIZATIONS.md) | Reuse one buffer of `Instant::MAX_TEXT_LEN` bytes for each write. Compare `Instant` values rather than texts. |
+| [`thin-rust-gcd`](../crates/thin-rust-gcd/OPTIMIZATIONS.md) | Call `gcd` in a `const` item for values known at compile time. |
+| [`thin-rust-glob`](../crates/thin-rust-glob/OPTIMIZATIONS.md) | Compile each pattern once and reuse it. Match a `CompiledGlobSet` once per candidate, with a workspace you keep. |
 | [`thin-rust-blake3`](../crates/thin-rust-blake3/OPTIMIZATIONS.md) | Use `hash` for a whole message. Read extended output directly in large pieces or call `buffered()` for short reads. |
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Use `absorb_parts` to count and consume borrowed fragments. Finish a partial block at a runtime width. |
 | [`thin-rust-md5`](../crates/thin-rust-md5/OPTIMIZATIONS.md) | Use `digest` for a whole message and `digest_parts` for borrowed fragments of a legacy record. |

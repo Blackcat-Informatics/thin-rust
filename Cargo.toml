@@ -15,6 +15,7 @@ publish = ["crates-io"]
 [workspace.dependencies]
 thin-rust-xxh64 = { path = "crates/thin-rust-xxh64", version = "0.1.0" }
 thin-rust-alloc-probe = { path = "crates/thin-rust-alloc-probe", version = "0.1.0" }
+thin-rust-allocation = { path = "crates/thin-rust-allocation", version = "0.1.1", default-features = false }
 thin-rust-block = { path = "crates/thin-rust-block", version = "0.1.0" }
 thin-rust-byte-search = { path = "crates/thin-rust-byte-search", version = "0.1.1" }
 thin-rust-crc32 = { path = "crates/thin-rust-crc32", version = "0.1.1", default-features = false }
