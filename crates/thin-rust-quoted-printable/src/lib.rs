@@ -4,32 +4,45 @@
 //! Quoted-printable body encoding of RFC 2045 section 6.7 in caller buffers.
 //!
 //! [`encoded_len`] and [`encode_to_slice`] write the encoded body of a byte
-//! slice. CRLF in the input is a hard line break; every other byte outside
-//! printable ASCII, and every `=`, is written as `=XX` with uppercase hex.
-//! Lines of the output have at most 76 characters, counting the `=` of a soft
-//! line break. Space and tab are written as themselves unless they end a line,
-//! in which case they are written as `=20` or `=09`.
+//! slice. The caller says with [`Content`] whether a CRLF in the input is a line
+//! break of text or two bytes of other data. Printable ASCII other than
+//! `=`, and space and tab inside a line, are written as themselves. Every other
+//! byte is written as `=XX` with uppercase hex, including a space or tab at
+//! the end of a line. Lines of the output have at most 76 characters, counting
+//! the `=` of a soft line break.
 //!
-//! [`decoded_len`] and [`decode_to_slice`] read the encoded body back. A
-//! soft line break `=CRLF` is removed. Space and tab before a hard CRLF are
-//! transport padding and are removed. Lowercase hex, a bare CR or LF, and any
-//! other byte outside printable ASCII are refused with the byte offset.
+//! [`decoded_len`] and [`decode_to_slice`] read the encoded body back. Spaces
+//! and tabs at the end of a line are transport padding and are removed, also
+//! at the end of the text and after the `=` of a soft line break. A soft line
+//! break is removed. Lowercase hex, a bare CR or LF, and any other byte outside
+//! printable ASCII are refused with the byte offset. Lines longer than
+//! [`MAX_LINE`] are read.
 //!
-//! The functions take and return slices and allocate nothing. A caller that
-//! has no buffer size to hand asks [`encoded_len`] or [`decoded_len`] first.
+//! The functions take and return slices and allocate nothing. A refusal writes
+//! nothing.
 
 #![forbid(unsafe_code)]
 #![no_std]
 
 use core::fmt::{self, Display, Formatter};
 
+use thin_rust_error::StructuredError;
+
 /// Longest line of an encoded body, including the `=` of a soft break.
 pub const MAX_LINE: usize = 76;
 
 /// Why an encoding or a decoding was refused.
+///
+/// Structured inspection reports the codes `quoted-printable-length-overflow`,
+/// `quoted-printable-output-too-short` (`needed`, `available`),
+/// `quoted-printable-invalid-byte` (`offset`, `byte`),
+/// `quoted-printable-invalid-escape`, `quoted-printable-truncated-escape` and
+/// `quoted-printable-invalid-line-ending` (each with `offset`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum QuotedPrintableError {
+    /// The length of the encoded body does not fit in `usize`.
+    LengthOverflow,
     /// The output slice is shorter than the result.
     OutputTooShort {
         /// The length the result needs.
@@ -64,6 +77,7 @@ pub enum QuotedPrintableError {
 impl Display for QuotedPrintableError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match *self {
+            Self::LengthOverflow => f.write_str("quoted-printable length exceeds usize"),
             Self::OutputTooShort { needed, available } => {
                 write!(
                     f,
@@ -94,189 +108,184 @@ impl Display for QuotedPrintableError {
 
 impl core::error::Error for QuotedPrintableError {}
 
+impl StructuredError for QuotedPrintableError {
+    thin_rust_error::error_visit! {
+        LengthOverflow => "quoted-printable-length-overflow" {},
+        OutputTooShort { needed, available } => "quoted-printable-output-too-short" {
+            "needed" => ByteCount(*needed as u128),
+            "available" => ByteCount(*available as u128),
+        },
+        InvalidByte { offset, byte } => "quoted-printable-invalid-byte" {
+            "offset" => ByteCount(*offset as u128),
+            "byte" => Unsigned(u128::from(*byte)),
+        },
+        InvalidEscape { offset } => "quoted-printable-invalid-escape" {
+            "offset" => ByteCount(*offset as u128),
+        },
+        TruncatedEscape { offset } => "quoted-printable-truncated-escape" {
+            "offset" => ByteCount(*offset as u128),
+        },
+        InvalidLineEnding { offset } => "quoted-printable-invalid-line-ending" {
+            "offset" => ByteCount(*offset as u128),
+        },
+    }
+}
+
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-/// One unit of the encoded body: the bytes it writes and their count.
-enum Unit {
-    Literal(u8),
-    Escape(u8),
-    HardBreak,
+/// What the bytes of a body are, which decides what a CRLF in them means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Content {
+    /// Text in canonical form. Each CRLF is a line break and stays one. The
+    /// caller converts other line endings to CRLF first; a CR or LF alone is
+    /// escaped as a byte.
+    Text,
+    /// Any other data. It has no line breaks, so each CR and LF is escaped.
+    Binary,
 }
 
-fn unit_for(byte: u8, next: Option<u8>) -> Unit {
-    match byte {
-        b'\r' if next == Some(b'\n') => Unit::HardBreak,
-        b' ' | b'\t' if next.is_none() || next == Some(b'\r') || next == Some(b'\n') => {
-            Unit::Escape(byte)
-        }
-        33..=60 | 62..=126 | b' ' | b'\t' => Unit::Literal(byte),
-        _ => Unit::Escape(byte),
-    }
-}
-
-/// Writes the encoded body into `output` when it is given and counts its
-/// length either way.
-fn encode(input: &[u8], mut output: Option<&mut [u8]>) -> Result<usize, QuotedPrintableError> {
-    let mut written = 0;
+/// Hands each piece of the encoded body to `put`, in order.
+fn encode(input: &[u8], content: Content, mut put: impl FnMut(&[u8])) {
+    let hard_break = |at: usize| content == Content::Text && input[at..].starts_with(b"\r\n");
     let mut column = 0;
     let mut index = 0;
-    let mut put = |bytes: &[u8], written: &mut usize| -> Result<(), QuotedPrintableError> {
-        if let Some(out) = output.as_deref_mut() {
-            let end = *written + bytes.len();
-            if end > out.len() {
-                return Err(QuotedPrintableError::OutputTooShort {
-                    needed: end,
-                    available: out.len(),
-                });
-            }
-            out[*written..end].copy_from_slice(bytes);
+    while let Some(&byte) = input.get(index) {
+        if hard_break(index) {
+            put(b"\r\n");
+            column = 0;
+            index += 2;
+            continue;
         }
-        *written += bytes.len();
-        Ok(())
-    };
-    while index < input.len() {
-        let next = input.get(index + 1).copied();
-        let unit = unit_for(input[index], next);
-        match unit {
-            Unit::HardBreak => {
-                put(b"\r\n", &mut written)?;
-                column = 0;
-                index += 2;
-            }
-            Unit::Literal(byte) => {
-                if column + 1 > MAX_LINE - 1 {
-                    put(b"=\r\n", &mut written)?;
-                    column = 0;
-                }
-                put(&[byte], &mut written)?;
-                column += 1;
-                index += 1;
-            }
-            Unit::Escape(byte) => {
-                if column + 3 > MAX_LINE - 1 {
-                    put(b"=\r\n", &mut written)?;
-                    column = 0;
-                }
-                put(
-                    &[b'=', HEX[(byte >> 4) as usize], HEX[(byte & 0x0f) as usize]],
-                    &mut written,
-                )?;
-                column += 3;
-                index += 1;
-            }
+        let escaped = [
+            b'=',
+            HEX[usize::from(byte >> 4)],
+            HEX[usize::from(byte & 15)],
+        ];
+        let literal = match byte {
+            b' ' | b'\t' => index + 1 < input.len() && !hard_break(index + 1),
+            _ => matches!(byte, 33..=60 | 62..=126),
+        };
+        let unit = if literal {
+            core::slice::from_ref(&byte)
+        } else {
+            &escaped
+        };
+        // The last column stays free for the `=` of a soft break.
+        if column + unit.len() >= MAX_LINE {
+            put(b"=\r\n");
+            column = 0;
         }
+        put(unit);
+        column += unit.len();
+        index += 1;
     }
-    Ok(written)
 }
 
-/// Returns the length of the encoded body of `input`.
-///
-/// The length is exact: [`encode_to_slice`] writes this many bytes.
+/// Returns the exact length of the encoded body of `input`, or `None` when it
+/// does not fit in `usize`.
 #[must_use]
-pub fn encoded_len(input: &[u8]) -> usize {
-    // Counting never fails: with no output slice, `encode` cannot refuse.
-    encode(input, None).unwrap_or_default()
+pub fn encoded_len(input: &[u8], content: Content) -> Option<usize> {
+    let mut len = Some(0_usize);
+    encode(input, content, |piece| {
+        len = len.and_then(|len| len.checked_add(piece.len()));
+    });
+    len
 }
 
-/// Writes the encoded body of `input` into `output` and returns its length.
+/// Writes the encoded body of `input` to the front of `output` and returns its
+/// length.
 ///
 /// # Errors
 ///
 /// Returns [`QuotedPrintableError::OutputTooShort`] when `output` is shorter
-/// than [`encoded_len`] of `input`. Nothing is written in that case beyond
-/// the bytes already placed; the caller discards `output`.
-pub fn encode_to_slice(input: &[u8], output: &mut [u8]) -> Result<usize, QuotedPrintableError> {
-    encode(input, Some(output))
+/// than [`encoded_len`] of `input`, and
+/// [`QuotedPrintableError::LengthOverflow`] when that length does not fit in
+/// `usize`. Nothing is written in either case.
+pub fn encode_to_slice(
+    input: &[u8],
+    content: Content,
+    output: &mut [u8],
+) -> Result<usize, QuotedPrintableError> {
+    let needed = encoded_len(input, content).ok_or(QuotedPrintableError::LengthOverflow)?;
+    check_room(needed, output)?;
+    let mut written = 0;
+    encode(input, content, |piece| {
+        output[written..written + piece.len()].copy_from_slice(piece);
+        written += piece.len();
+    });
+    Ok(written)
 }
 
-/// What one `=` of the encoded text produces.
+fn check_room(needed: usize, output: &[u8]) -> Result<(), QuotedPrintableError> {
+    let available = output.len();
+    if needed > available {
+        return Err(QuotedPrintableError::OutputTooShort { needed, available });
+    }
+    Ok(())
+}
+
+/// What one `=` of the encoded text stands for.
 enum Escape {
-    /// An escape that writes one decoded byte.
+    /// Two hex digits that give one byte.
     Byte(u8),
-    /// A soft line break, which writes nothing.
-    SoftBreak,
+    /// A soft line break, with the offset just past it.
+    SoftBreak(usize),
 }
 
 /// Reads the escape whose `=` is at `index`.
 fn escape(text: &[u8], index: usize) -> Result<Escape, QuotedPrintableError> {
-    let Some(&first) = text.get(index + 1) else {
-        return Err(QuotedPrintableError::TruncatedEscape { offset: index });
-    };
-    if first == b'\r' {
-        return match text.get(index + 2) {
-            Some(b'\n') => Ok(Escape::SoftBreak),
-            Some(_) => Err(QuotedPrintableError::InvalidLineEnding { offset: index + 1 }),
-            None => Err(QuotedPrintableError::TruncatedEscape { offset: index }),
-        };
+    let truncated = QuotedPrintableError::TruncatedEscape { offset: index };
+    // Padding that transport added after the `=` of a soft break is removed.
+    let end = blank_run_end(text, index + 1);
+    match (text.get(end), text.get(end + 1)) {
+        (None, _) | (Some(b'\r'), None) => return Err(truncated),
+        (Some(b'\r'), Some(b'\n')) => return Ok(Escape::SoftBreak(end + 2)),
+        _ => {}
     }
-    let Some(&second) = text.get(index + 2) else {
-        return Err(QuotedPrintableError::TruncatedEscape { offset: index });
+    let digit = |at: usize| {
+        let &byte = text.get(at).ok_or(truncated)?;
+        upper_hex(byte).ok_or(QuotedPrintableError::InvalidEscape { offset: index })
     };
-    let (Some(high), Some(low)) = (upper_hex(first), upper_hex(second)) else {
-        return Err(QuotedPrintableError::InvalidEscape { offset: index });
-    };
-    Ok(Escape::Byte((high << 4) | low))
+    Ok(Escape::Byte((digit(index + 1)? << 4) | digit(index + 2)?))
 }
 
 /// Returns the offset just past the run of spaces and tabs that starts at `index`.
 fn blank_run_end(text: &[u8], index: usize) -> usize {
-    let mut end = index;
-    while end < text.len() && (text[end] == b' ' || text[end] == b'\t') {
-        end += 1;
-    }
-    end
+    text[index..]
+        .iter()
+        .position(|byte| !matches!(byte, b' ' | b'\t'))
+        .map_or(text.len(), |run| index + run)
 }
 
-/// Walks the encoded text and writes its decoded bytes when a buffer is given.
-fn decode(text: &[u8], mut output: Option<&mut [u8]>) -> Result<usize, QuotedPrintableError> {
-    let mut written = 0;
-    let mut put = |byte: u8| -> Result<(), QuotedPrintableError> {
-        if let Some(out) = output.as_deref_mut() {
-            if written >= out.len() {
-                return Err(QuotedPrintableError::OutputTooShort {
-                    needed: written + 1,
-                    available: out.len(),
-                });
-            }
-            out[written] = byte;
-        }
-        written += 1;
-        Ok(())
-    };
+/// Checks the encoded text and hands each decoded piece to `put`, in order.
+fn decode(text: &[u8], mut put: impl FnMut(&[u8])) -> Result<(), QuotedPrintableError> {
     let mut index = 0;
-    while index < text.len() {
-        let byte = text[index];
+    while let Some(&byte) = text.get(index) {
         match byte {
             b'=' => match escape(text, index)? {
                 Escape::Byte(value) => {
-                    put(value)?;
+                    put(&[value]);
                     index += 3;
                 }
-                Escape::SoftBreak => index += 3,
+                Escape::SoftBreak(end) => index = end,
             },
-            b'\r' => {
-                if text.get(index + 1) != Some(&b'\n') {
-                    return Err(QuotedPrintableError::InvalidLineEnding { offset: index });
-                }
-                put(b'\r')?;
-                put(b'\n')?;
+            b'\r' if text.get(index + 1) == Some(&b'\n') => {
+                put(b"\r\n");
                 index += 2;
             }
-            b'\n' => return Err(QuotedPrintableError::InvalidLineEnding { offset: index }),
+            b'\r' | b'\n' => {
+                return Err(QuotedPrintableError::InvalidLineEnding { offset: index });
+            }
             b' ' | b'\t' => {
-                // Transport padding before a hard break is removed.
                 let end = blank_run_end(text, index);
-                let before_hard_break =
-                    text.get(end) == Some(&b'\r') && text.get(end + 1) == Some(&b'\n');
-                if !before_hard_break {
-                    for &space in &text[index..end] {
-                        put(space)?;
-                    }
+                // Padding at the end of a line was added by transport.
+                if !matches!(text.get(end), None | Some(b'\r')) {
+                    put(&text[index..end]);
                 }
                 index = end;
             }
-            33..=60 | 62..=126 => {
-                put(byte)?;
+            33..=126 => {
+                put(&[byte]);
                 index += 1;
             }
             _ => {
@@ -287,7 +296,7 @@ fn decode(text: &[u8], mut output: Option<&mut [u8]>) -> Result<usize, QuotedPri
             }
         }
     }
-    Ok(written)
+    Ok(())
 }
 
 /// Accepts only the uppercase hex digits RFC 2045 specifies.
@@ -299,22 +308,33 @@ fn upper_hex(byte: u8) -> Option<u8> {
     }
 }
 
-/// Returns the length of the decoded bytes of `text`.
+/// Returns the exact length of the decoded bytes of `text`, after checking all
+/// of it.
 ///
 /// # Errors
 ///
-/// Returns the first refusal that [`decode_to_slice`] would return.
+/// Returns the first refusal of the text, with its byte offset.
 pub fn decoded_len(text: &[u8]) -> Result<usize, QuotedPrintableError> {
-    decode(text, None)
+    // The decoded bytes are never longer than the text, so this cannot overflow.
+    let mut len = 0;
+    decode(text, |piece| len += piece.len())?;
+    Ok(len)
 }
 
-/// Writes the decoded bytes of `text` into `output` and returns their length.
+/// Writes the decoded bytes of `text` to the front of `output` and returns
+/// their length.
 ///
 /// # Errors
 ///
-/// Returns the refusal with the offset of the byte that causes it. Returns
+/// Returns the first refusal of the text, with its byte offset, and otherwise
 /// [`QuotedPrintableError::OutputTooShort`] when `output` is shorter than
-/// [`decoded_len`] of `text`.
+/// [`decoded_len`] of `text`. Nothing is written in either case.
 pub fn decode_to_slice(text: &[u8], output: &mut [u8]) -> Result<usize, QuotedPrintableError> {
-    decode(text, Some(output))
+    check_room(decoded_len(text)?, output)?;
+    let mut written = 0;
+    decode(text, |piece| {
+        output[written..written + piece.len()].copy_from_slice(piece);
+        written += piece.len();
+    })?;
+    Ok(written)
 }

@@ -15,6 +15,10 @@ keywords = ["quoted-printable", "mime", "rfc2045", "no-std", "no-alloc"]
 categories = ["encoding", "no-std", "no-std::no-alloc"]
 
 [dependencies]
+thin-rust-error.workspace = true
+
+[dev-dependencies]
+thin-rust-testkit.workspace = true
 
 [lints]
 workspace = true

@@ -9,5 +9,5 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
     raf:summary "Review thin-rust-quoted-printable for RFC 2045 quoted-printable bodies" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-quoted-printable" ;
     raf:entryPoint "thin_rust_quoted_printable::encode_to_slice", "thin_rust_quoted_printable::decode_to_slice", "thin_rust_quoted_printable::encoded_len", "thin_rust_quoted_printable::decoded_len" ;
-    raf:caveat "Body encoding only. Encoded words of RFC 2047 and the MIME line rules belong to other providers; the decoder refuses lowercase hex and bare line feeds." ;
-    raf:package "quoted-printable", "mime_quoted_printable" .
+    raf:caveat "Body encoding only. Encoded words of RFC 2047 and Base64 bodies belong to thin-rust-mime-transfer; the decoder refuses lowercase hex and bare line feeds." ;
+    raf:package "quoted_printable" .

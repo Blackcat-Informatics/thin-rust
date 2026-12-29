@@ -179,6 +179,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-mime-transfer"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-base64",
+ "thin-rust-error",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-mix"
 version = "0.1.2"
 dependencies = [
@@ -199,6 +208,10 @@ dependencies = [
 [[package]]
 name = "thin-rust-quoted-printable"
 version = "0.1.0"
+dependencies = [
+ "thin-rust-error",
+ "thin-rust-testkit",
+]
 
 [[package]]
 name = "thin-rust-regex"

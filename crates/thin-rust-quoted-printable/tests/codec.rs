@@ -6,13 +6,21 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_quoted_printable::{
-    MAX_LINE, QuotedPrintableError, decode_to_slice, decoded_len, encode_to_slice, encoded_len,
+    Content, MAX_LINE, QuotedPrintableError, decode_to_slice, decoded_len, encode_to_slice,
+    encoded_len,
 };
 
-fn encode(input: &[u8]) -> Vec<u8> {
-    let mut out = vec![0; encoded_len(input)];
-    assert_eq!(encode_to_slice(input, &mut out), Ok(out.len()));
+fn encode_as(content: Content, input: &[u8]) -> Vec<u8> {
+    let Some(len) = encoded_len(input, content) else {
+        unreachable!("a test input is short")
+    };
+    let mut out = vec![0; len];
+    assert_eq!(encode_to_slice(input, content, &mut out), Ok(len));
     out
+}
+
+fn encode(input: &[u8]) -> Vec<u8> {
+    encode_as(Content::Text, input)
 }
 
 fn decode(text: &[u8]) -> Result<Vec<u8>, QuotedPrintableError> {
@@ -54,7 +62,7 @@ fn long_lines_break_softly_within_the_limit() {
 
 #[test]
 fn escapes_are_not_split_across_a_soft_break() {
-    // Seventy-five literal characters fill the first line; the escape begins
+    // Seventy-four literal characters fill the first line; the escape begins
     // the next one.
     let mut input = vec![b'a'; 74];
     input.push(0xff);
@@ -68,13 +76,53 @@ fn escapes_are_not_split_across_a_soft_break() {
 #[test]
 fn round_trip_covers_every_byte_value() {
     let input: Vec<u8> = (0..=255).collect();
-    assert_eq!(decode(&encode(&input)).unwrap(), input);
+    for content in [Content::Text, Content::Binary] {
+        assert_eq!(decode(&encode_as(content, &input)).unwrap(), input);
+    }
+}
+
+#[test]
+fn line_break_in_binary_content_is_escaped() {
+    // Rule 4: no hard line break can occur in the encoding of other data.
+    let input = b"\x00 \r\n\xff";
+    assert_eq!(encode_as(Content::Binary, input), b"=00 =0D=0A=FF");
+    assert_eq!(encode_as(Content::Text, input), b"=00=20\r\n=FF");
+}
+
+#[test]
+fn equals_sign_before_a_lone_line_ending_byte_is_an_invalid_escape() {
+    for text in [b"a=\rb", b"a=\nb"] {
+        assert_eq!(
+            decode(text),
+            Err(QuotedPrintableError::InvalidEscape { offset: 1 })
+        );
+    }
+    assert_eq!(
+        decode(b"a=\r"),
+        Err(QuotedPrintableError::TruncatedEscape { offset: 1 })
+    );
 }
 
 #[test]
 fn soft_break_is_removed_and_transport_padding_before_crlf_is_removed() {
     assert_eq!(decode(b"abc=\r\ndef").unwrap(), b"abcdef");
     assert_eq!(decode(b"abc  \t\r\ndef").unwrap(), b"abc\r\ndef");
+}
+
+#[test]
+fn transport_padding_is_removed_at_the_end_and_after_a_soft_break_sign() {
+    // Rule 3: "any trailing white space on a line must be deleted".
+    assert_eq!(decode(b"abc \t").unwrap(), b"abc");
+    assert_eq!(decode(b"abc= \t\r\ndef").unwrap(), b"abcdef");
+    // Padding does not turn an escape that never ends into a soft break.
+    assert_eq!(
+        decode(b"abc= "),
+        Err(QuotedPrintableError::TruncatedEscape { offset: 3 })
+    );
+    assert_eq!(
+        decode(b"abc= d"),
+        Err(QuotedPrintableError::InvalidEscape { offset: 3 })
+    );
 }
 
 #[test]
@@ -126,26 +174,32 @@ fn non_printable_literal_byte_is_refused_at_its_offset() {
 }
 
 #[test]
-fn short_output_is_refused_without_a_panic() {
-    let mut out = [0; 2];
+fn short_output_reports_the_full_length_and_writes_nothing() {
+    let mut out = [b'.'; 7];
     assert_eq!(
-        encode_to_slice(b"abc", &mut out),
+        encode_to_slice(b"ab\xff\xff", Content::Text, &mut out),
         Err(QuotedPrintableError::OutputTooShort {
-            needed: 3,
-            available: 2
+            needed: 8,
+            available: 7
         })
     );
     assert_eq!(
-        decode_to_slice(b"abc", &mut out),
+        decode_to_slice(b"abcdefgh", &mut out),
         Err(QuotedPrintableError::OutputTooShort {
-            needed: 3,
-            available: 2
+            needed: 8,
+            available: 7
         })
     );
+    // A bad text is refused before the size of the output is considered.
+    assert_eq!(
+        decode_to_slice(b"abc\n", &mut out),
+        Err(QuotedPrintableError::InvalidLineEnding { offset: 3 })
+    );
+    assert_eq!(out, [b'.'; 7]);
 }
 
 #[test]
 fn empty_input_encodes_and_decodes_to_nothing() {
-    assert_eq!(encoded_len(b""), 0);
+    assert_eq!(encoded_len(b"", Content::Text), Some(0));
     assert_eq!(decoded_len(b"").unwrap(), 0);
 }

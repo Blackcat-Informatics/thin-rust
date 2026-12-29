@@ -2,17 +2,20 @@
   "crate": "thin-rust-quoted-printable",
   "version": "0.1.0",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
-  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved reference is RFC 2045, section 6.7, with the errata listed for that revision on the errata service of the RFC Editor.",
-  "review": "The source is written from the specification. No other implementation of quoted-printable was read, used, translated or compared while it was written. The encoding and decoding rules, the 76-character line limit, the uppercase hexadecimal escapes and the transport padding rule are facts of RFC 2045. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved reference is RFC 2045, section 6.7.",
+  "review": "The source is written from the specification. isotrip crates/isotrip-mime at revision 753e5ed97340f7022ea6dee3e5b147f89aea0486 is the known earlier implementation. Its origin was not reviewed, so it was not moved: its file names and revision history were listed, and its source was not read. No source, table, test body or algorithm description from it or from any other implementation is used. The encoding and decoding rules, the line limit and the hexadecimal digits are facts of RFC 2045. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
   "files": {
-    "Cargo.toml.orig": "493b748f62fe67fdf01e5cce97e56fee98a5ee99160251a6352fedd0ca60cfc5",
-    "OPTIMIZATIONS.md": "47d8927d4395ab7de545752e919d4a18ecf294e52a94a7dd0be853fdb8dcbae8",
-    "README.md": "5488b74e41fa2ff3575774585e99a8278fe0c39a542e42e3067289218b505c3c",
-    "examples/thin-rust-quoted-printable-portable.rs": "5e01f4a043b332cc757883b2df084c1d76a1b2d3dff1df2bd0bd60f5667c9728",
-    "raf.ttl": "4ec850ecd1a1ceb66eb4d943b19d753d58bfe06650776d13d6fc264a718c6d3c",
-    "src/lib.rs": "d14f40b32c7185d2850530b57025a63a1810f70fe55679f37d183c9601232184",
-    "tests/codec.rs": "484ed735928a2f4cdf266165c297f11f1df41e574839b7f56b435b796c3d59fd"
+    "Cargo.toml.orig": "db29a5de2203c9636181bc76608af899faa7494a01074852df345b076ce7d7c7",
+    "OPTIMIZATIONS.md": "bcae9ee10dfe87d7614dbb927ff72107465d3ec25822ffba60bf58082ebf4d00",
+    "README.md": "753f337179dec7365e2c9842460680d3b81004f80f0187c891e00cf43b8e9363",
+    "examples/thin-rust-quoted-printable-portable.rs": "46151b4dbeced8c0ac00465e0e826b5307ecf2d777c2be0d1ddb96cdb92f6ebb",
+    "raf.ttl": "8ee90468effc0bf6ee7e24a1206b46531d2b7103eadf21b5594f322a8d1b70db",
+    "src/lib.rs": "99f1bb6bb7eb27599f6290ad919ecf489f249dfa6032ee24c3f60fa074d3efde",
+    "tests/codec.rs": "1c07b6a55d6058ef0556555553cb05f813c15d96890f752a60c93a39b1bd63d4",
+    "tests/structured_errors.rs": "49f0ff4c7545613bb4adccf9b2d6aa841864b6c70aa4f5e535922f1db2b2b40b"
   },
   "generated": {},
-  "dependencies": {}
+  "dependencies": {
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
 }
