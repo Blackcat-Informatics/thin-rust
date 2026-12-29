@@ -19,7 +19,11 @@
     "bytes": 41867,
     "sha256": "23018c169cb36616cac1a3d94c85b24b4ad6a99001c1b30e8e2794b7149ad555"
   },
-  "thin-rust-base64": null,
+  "thin-rust-base64": {
+    "version": "0.1.0",
+    "bytes": 19538,
+    "sha256": "cd2f1fa503e92473d5589c27814eedbfa2235513ed280d80d246b6429fd38c3a"
+  },
   "thin-rust-blake3": {
     "version": "0.1.1",
     "bytes": 73809,
@@ -92,6 +96,7 @@
     "bytes": 21479,
     "sha256": "ea06fa278d95b656d35c67a7db1fc830bf2fdbd29d4cdc27d0ac99a821149078"
   },
+  "thin-rust-mime": null,
   "thin-rust-mime-transfer": null,
   "thin-rust-mix": {
     "version": "0.1.2",

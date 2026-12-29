@@ -1,0 +1,25 @@
+{
+  "crate": "thin-rust-mime",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved references are RFC 2045, sections 5 and 6, RFC 2046, sections 5.1 and 5.2.1, and RFC 5322, sections 2, 3 and 4, with their verified errata.",
+  "review": "The source is written from the specification. isotrip crates/isotrip-mime at revision ec3b47cd06e97064260b25eab8b2c5dc460a9149 is the known earlier implementation. Its origin was not reviewed, so it was not moved: its file names and revision history were listed, and its source was not read. No source, table, test body or algorithm description from it or from any other implementation is used. The field and boundary grammar and the published example messages in the tests are facts of those documents. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "76cc976a919afc075999fe61e38e4d159b97d4d1d1d2386f8e546be5ffa9fc7c",
+    "OPTIMIZATIONS.md": "a4a8dde480775785f75f51ae4cdcb8612f257b3a6bd2e428c4a5d2db60d2418e",
+    "README.md": "3a1c7933bbae040aef50e6e80cf7a88a472d95e8f148dfffc5cedc87939ed05e",
+    "examples/thin-rust-mime-portable.rs": "f370b16f2b9586fe7b34df15643ba53aaf29a83b57fddce779ac5968f342316d",
+    "raf.ttl": "1459b8adee60dfa546fb79b868f84c47e6b44f04b4631e633246efd497b3f93f",
+    "src/error.rs": "8a14c1b21a0cfc761fa2ed1f61d30eccfd668cd0e862c336f3b12e2f76c513fa",
+    "src/lib.rs": "018055a373ff558ca20eed95be3ee6690f12db2556412aa0a8e27cb90f365dcd",
+    "src/reader.rs": "0c7c153892e35d6e20459bdd15ff82b2205a83309f80b95cb929305b03510b15",
+    "src/value.rs": "7d81619be13df7e406907ba31848d0397fead8ce92d6acb1ed55ce9466f7fc10",
+    "tests/structure.rs": "033ee6cdd3ed38c049abcbce1dd4e32456acbb1ceaa9558a7a3c27e45665ec34",
+    "tests/values.rs": "a41c4bfb136a34210daefd9637477d144b2896828a52c0ec33354ba98babca60"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
+}

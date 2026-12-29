@@ -32,6 +32,7 @@ measure a caller on each target.
 | [`json`](../crates/thin-rust-json/README.md) | Borrow plain strings and numbers. Bound input, output, depth and scratch storage. Stream strings in parts or split JSON Lines into independent ranges. Reuse the output buffer. | [Costs](../crates/thin-rust-json/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-json/examples/thin-rust-json-portable.rs) |
 | [`json-pointer`](../crates/thin-rust-json-pointer/README.md) | No allocation. `Tokens` holds one slice, so a pointer of any length is read without storage. The caller holds the buffer for each name. | [Costs](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-json-pointer/examples/thin-rust-json-pointer-portable.rs) |
 | [`md5`](../crates/thin-rust-md5/README.md) | Check legacy records with `digest_parts`. Borrow each fragment and keep one partial block without allocating. | [Costs](../crates/thin-rust-md5/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-md5/examples/thin-rust-md5-portable.rs) |
+| [`mime`](../crates/thin-rust-mime/README.md) | The reader allocates nothing and contains no unsafe code. It takes the storage for open entities from the caller, one `Open` for each level of nesting. | [Costs](../crates/thin-rust-mime/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mime/examples/thin-rust-mime-portable.rs) |
 | [`mime-transfer`](../crates/thin-rust-mime-transfer/README.md) | Every operation takes caller slices. The crate allocates nothing, keeps no state between calls and contains no unsafe code. | [Costs](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mime-transfer/examples/thin-rust-mime-transfer-portable.rs) |
 | [`mix`](../crates/thin-rust-mix/README.md) | Partition one reproducible stream by draw number. Fill caller slices from an eight-byte state without allocation. | [Costs](../crates/thin-rust-mix/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mix/examples/thin-rust-mix-portable.rs) |
 | [`multiset`](../crates/thin-rust-multiset/README.md) | Keep the sum and population in 48 bytes. Check the preimage length before emitting it. A fallible sink can stop after any accepted prefix. | [Costs](../crates/thin-rust-multiset/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-multiset/examples/thin-rust-multiset-portable.rs) |
@@ -65,7 +66,7 @@ using a new operation.
 | `alloc-probe` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-alloc-probe/0.1.3) | 28,108 |
 | `allocation` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
 | `args` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |
-| `base64` | 0.1.0 | `error` | — | — | — | — |
+| `base64` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-base64/0.1.0) | 19,538 |
 | `blake3` | 0.1.1 | `error`, `hex` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
 | `block` | 0.1.4 | — | — | — | [0.1.4](https://crates.io/crates/thin-rust-block/0.1.4) | 17,916 |
 | `byte-search` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-byte-search/0.1.1) | 16,551 |
@@ -82,6 +83,7 @@ using a new operation.
 | `json` | 0.1.0 | `byte-search`, `error`, `hex` | `std` | — | [0.1.0](https://crates.io/crates/thin-rust-json/0.1.0) | 49,526 |
 | `json-pointer` | 0.1.0 | `error` | — | — | — | — |
 | `md5` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-md5/0.1.2) | 21,479 |
+| `mime` | 0.1.0 | `byte-search`, `error` | — | — | — | — |
 | `mime-transfer` | 0.1.0 | `base64`, `error` | — | — | — | — |
 | `mix` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-mix/0.1.2) | 20,268 |
 | `multiset` | 0.1.2 | `error`, `frame` | — | — | [0.1.2](https://crates.io/crates/thin-rust-multiset/0.1.2) | 27,711 |
