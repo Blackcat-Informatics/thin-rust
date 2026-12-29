@@ -242,6 +242,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-org"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-byte-search",
+ "thin-rust-error",
+ "thin-rust-regex",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-quoted-printable"
 version = "0.1.0"
 dependencies = [

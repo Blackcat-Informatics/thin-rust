@@ -36,6 +36,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
 | List the parts and header fields of a MIME message | [`thin-rust-mime`](#thin-rust-mime) |
 | Read the structure of a Markdown document, with the source of each part | [`thin-rust-markdown`](#thin-rust-markdown) |
+| Read the structure of an Org document, with the source of each part | [`thin-rust-org`](#thin-rust-org) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
@@ -532,6 +533,36 @@ compiled or run for this guide.
 `thin-rust-error`, which reads the fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-markdown/OPTIMIZATIONS.md)
+
+### `thin-rust-org`
+
+**What it is.** A reader for the structure of Org documents: headings, drawers, tables,
+list items, blocks, links, citations and timestamps.
+
+**Why use it.** The events cover every byte of the source, so a caller can change one part
+of a document and keep the rest as it was. The caller sets the limits, and openers without
+an end cannot make the time grow out of proportion to the text. It refuses the drawer and
+directive names that depend on character sets held for origin review, so read the
+[unproved forms](../crates/thin-rust-org/README.md#unproved-forms) before you take it.
+
+**Where it came from.** Written for thin-rust from a structural profile of the Org syntax.
+
+**Alternative uses.** The first is the crate's portable example. The others were not
+compiled or run for this guide.
+
+- List the open tasks of a set of notes: take each `EventKind::TaskWord` and the title of
+  the `EventKind::Heading` before it. The caller supplies the task words and the limits.
+- Check the links of a document: slice the source with the `path` of each
+  `EventKind::Link`. The caller decides what a path means.
+- Collect the source blocks: join the ranges of the `EventKind::BlockLine` events after
+  each `EventKind::BlockStart`. The caller runs or checks them.
+- Make an agenda: take the `EventKind::Timestamp` events with `active` set. The caller
+  reads the date and the calendar.
+
+**Pairs with.** `thin-rust-regex`, whose Unicode categories it uses, and
+`thin-rust-error`, which reads the fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-org/OPTIMIZATIONS.md)
 
 ### `thin-rust-mime`
 

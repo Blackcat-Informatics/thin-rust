@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Add `thin-rust-org`, syntax events with source ranges for the structure of Org
+  documents, under limits that the caller sets. It refuses the drawer and directive
+  names that depend on character sets held for origin review.
+
 - Add `thin-rust-markdown`, syntax events with source ranges for CommonMark
   0.31.2 and the GitHub extensions, under limits that the caller sets.
 
