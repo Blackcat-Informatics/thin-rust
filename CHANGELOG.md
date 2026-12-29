@@ -5,6 +5,14 @@
 
 ## Unreleased
 
+- `thin-rust-json` 0.1.1 — Read Unicode escapes through `thin-rust-hex` and
+  drop the development dependency on `thin-rust-testkit`.
+
+- `thin-rust-sha2` 0.1.3 and `thin-rust-sha3` 0.1.2 — Describe the provided
+  operations in `raf.ttl` and ship an optimization entry point.
+
+- `thin-rust-base64` 0.1.1 — Ship an optimization entry point.
+
 - Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
 
 - Add `thin-rust-time`, RFC 3339 dates, times and offsets with a chosen
