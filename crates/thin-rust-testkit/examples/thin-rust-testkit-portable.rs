@@ -44,6 +44,12 @@ fn main() -> Result<(), VectorError> {
         hash.update(b);
         hash.finalize()
     });
+    let document = r#"{"items":[-0.0E+07,"\ud83d\udc08"]}"#;
+    let pretty = "{\n  \"items\": [\n    -0.0E+07,\n    \"🐈\"\n  ]\n}";
+    thin_rust_testkit::assert_json_snapshot!(inline @pretty, document);
+    thin_rust_testkit::assert_json_snapshot!(
+        inline @document, document, thin_rust_testkit::snapshot::json::Options::exact()
+    );
     let inputs = numerals(7);
     assert_eq!(inputs, numerals(7));
     assert_ne!(inputs, numerals(8));

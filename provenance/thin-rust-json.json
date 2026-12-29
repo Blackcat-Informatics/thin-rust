@@ -5,36 +5,31 @@
   "origin": "The JSON reader, writer and comparison implement RFC 8259 and RFC 6901 from their specifications. The Rust sources, test cases, benchmark, example, manifest and documents are original to this repository. The documents use CC-BY-4.0.",
   "review": "The public grammar and pointer notation supply the behavior. No external implementation, test fixture or data table ships with this crate. The tests cover duplicate names, nested values, number spellings, escape pairs, invalid grammar, byte limits, rollback, chunk boundaries, fragmented scalars, field selection, event batches and JSON Lines partitioning with ordered errors. The portable caller checks encoded JSON, streamed events and first-party writable values. The bundled skills and optimization guide use original examples of the public API and measurements from the crate documentation.",
   "files": {
-    "Cargo.toml.orig": "f2b063eb6aa575414d10886d28e25a1b39ddfc97ba1a55b72b8e02b821a44217",
+    "Cargo.toml.orig": "5fac9023862ead997376be10f7ef4a5c21caf4f4cc21e57f56b2d4c6b8654a1a",
     "OPTIMIZATION.md": "b20f98ef03aeb860b6454d1b6cb60066e3c08b30658408b26e592501c4921c7d",
     "OPTIMIZATIONS.md": "d7092e09073a61e26845dfd4be3f6af99526cc0843269e9a7fcf2dd1c247df02",
     "README.md": "ed5359e71a5fd4d2e30d55e0db27e8552a7fc96c34d0f1d252e10368db7929dc",
     "benches/thin-rust-json-baseline.rs": "78fd6b7cf1c025573605133aedeb629734fe33c9b3f34b2889ecb9a87011f1f7",
-    "examples/thin-rust-json-portable.rs": "bb3c749aa6d7b9f31c02a2e105431e73fe5686068289079f6d6fb73e1044735a",
+    "examples/thin-rust-json-portable.rs": "90a0b93f3fb9ea80aaccdc4e1fb884ad63933d8d756fb56fffd1cd19cdcdef41",
     "raf.ttl": "f5b9817c74253e16458eb9021804dcc5743a44f612bc32e774115f7cd88deb4f",
     "skills/thin-rust-json-lines/SKILL.md": "299f3c0f05a52f7cec2b5b6990713a9fbad46b311f70ef8a88d92ca147c3c57d",
     "skills/thin-rust-json-streaming/SKILL.md": "f93c9b1aa8efba0ece9f813f3eae9b6c57a68239cd1984241c4edd96590756a4",
     "skills/thin-rust-json-streaming/references/fragments.md": "81455bd282db0760b90b72139919830ce859f87de6a7f104da2115817c3973a8",
     "src/compare.rs": "aa1ec54c2db7c6448bb8ec9eac923c23083018a393713037d626ad4b4be9886d",
     "src/lib.rs": "7df3f484d23c6d46acacc5faf72a2e588216be90383c477ad9ba5cfbdea67bd8",
-    "src/read.rs": "9252314bca0eabe70962150740dc56f5c5a8cf9de6066fe19e382a4edd3cd8af",
+    "src/read.rs": "6c1a4c3ae515ba154a751f04132fd77409cf6b862eb9fb787f49a34073fa8c68",
     "src/stack.rs": "5797ab1dd15a0356922b7d76b721e980994425e135a409c1a517f1ce690361d3",
     "src/stream.rs": "a02f5e2f065de9e88a30434f624c5d355f26d6d91aa1878e7ce098551be0d77f",
     "src/stream/fragment.rs": "1c6d97d3390a5e5f31a39dadc5d460c9a603ed480854824cf17f1700c468fcf4",
     "src/write.rs": "31709749fbbf626296ccb20d627a17c0b6c3ab7a0b78ba22d30b07194825cb4a",
     "tests/contract.rs": "ec1ab63e6dd17353e76b76c47d3ebad3cb68c6181f071377b5e34e550f36d46d",
-    "tests/stream.rs": "1174cc5f4faf2baf81ee51df6ad87ca0ff031c1a7719a0bfc6b5d9ec4a7dcdba"
+    "tests/stream.rs": "68d59fb03823311449e621c4a74ab00f1f63c5828bbeaa94d6f88a5cbe599d72"
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-block": "b4687d94b821120eda91f3a844b87684bbb6607979ddc0ab45bd937e0c879db0",
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
     "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511",
-    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
-    "thin-rust-hex": "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d",
-    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
-    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
-    "thin-rust-testkit": "c88a2812faea3560deef3abb56a0f1da842fd71bc8d7a06ac60c0f6f4029511b"
+    "thin-rust-hex": "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d"
   },
   "unshipped": {
     "measurements/large_file.rs": "1ed924165c7e1901fe95b2d79173df8c67af2c78c38e57e832b81d73473c5ac5"

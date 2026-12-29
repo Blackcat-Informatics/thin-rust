@@ -8,7 +8,8 @@ defines it: hashing, keyed hashing, key derivation and output of any length.
 Hash a slice at once, a message in parts, many short messages together, or one
 long message on your own workers. Nothing allocates and no thread starts.
 
-The crate depends on `thin-rust-error` alone. It builds for
+The crate uses `thin-rust-error` for errors and `thin-rust-hex` for digest
+formatting. It builds for
 `wasm32-unknown-unknown`. Without its default feature it needs only `core` and
 builds for `wasm32v1-none`. It does not build for x86-64 targets without
 hardware floating point, such as `x86_64-unknown-none`, because the compiler

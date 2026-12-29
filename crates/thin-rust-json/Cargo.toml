@@ -21,9 +21,7 @@ std = []
 [dependencies]
 thin-rust-byte-search.workspace = true
 thin-rust-error.workspace = true
-
-[dev-dependencies]
-thin-rust-testkit = { version = "0.1.3", path = "../thin-rust-testkit" }
+thin-rust-hex.workspace = true
 
 [[bench]]
 name = "thin-rust-json-baseline"

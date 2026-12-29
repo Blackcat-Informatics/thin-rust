@@ -332,11 +332,7 @@ impl Hash {
 /// Shows the digest as lowercase hexadecimal digits.
 impl fmt::Debug for Hash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Hash(")?;
-        for byte in self.0 {
-            write!(f, "{byte:02x}")?;
-        }
-        f.write_str(")")
+        write!(f, "Hash({})", thin_rust_hex::Lower(&self.0))
     }
 }
 

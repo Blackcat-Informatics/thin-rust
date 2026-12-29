@@ -84,7 +84,7 @@ pub(super) fn render(
         let begin = if start == 0 {
             0
         } else {
-            bytes[..at].iter().position(|&b| b == b'\n')? + 1
+            thin_rust_byte_search::find_byte(&bytes[..at], b'\n')? + 1
         };
         let end = if start + bytes.len() == total {
             bytes.len()
