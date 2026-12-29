@@ -57,6 +57,20 @@ fn every_byte_value_round_trips_at_every_tail_length() {
 }
 
 #[test]
+fn a_pad_with_zero_unused_bits_decodes_and_a_nonzero_one_is_refused() {
+    let mut out = [0; 1];
+    assert_eq!(
+        decode_to_slice(b"AQ==", Whitespace::Refuse, &mut out),
+        Ok(1)
+    );
+    assert_eq!(out, [0x01]);
+    assert_eq!(
+        decode_to_slice(b"AR==", Whitespace::Refuse, &mut out),
+        Err(Base64Error::NonzeroUnusedBits { offset: 1 })
+    );
+}
+
+#[test]
 fn malformed_text_is_refused_at_its_offset_and_writes_nothing() {
     use Base64Error::{
         IncompleteGroup, InvalidByte, MisplacedPadding, NonzeroUnusedBits, TrailingData,

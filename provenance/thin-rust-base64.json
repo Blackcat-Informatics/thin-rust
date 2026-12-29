@@ -17,7 +17,7 @@
     "src/error.rs": "b0d31cb8680df907e3b5d8c3a9e2fbad091e85a1e233153c5ef584a86d8e335a",
     "src/lib.rs": "1b6bf2917791b79de48fe96617220882ad54b95214d7f9a90c2d91b66ac2debd",
     "tests/allocations.rs": "d55193916f39981e4e8ecc37a4ffef2906e2c4d106ca045aa399192b8e80f9ac",
-    "tests/codec.rs": "86d136db9f558d805bd2ad9b9a02b0f149029b20f86da161c088dfba7baf8138",
+    "tests/codec.rs": "687d0c34675ff62f467e2791d1713fc7d4effc165653673752ba1c900863a454",
     "tests/structured_errors.rs": "3ab74d943971d5c7f6ccf028d7abbb706823e395a6f96b7412d801775211db01"
   },
   "generated": {},
