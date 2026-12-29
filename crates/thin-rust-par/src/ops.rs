@@ -127,6 +127,9 @@ pub fn try_map_chunks<T: Sync, R: Send>(
 /// live together while the chunks run. A caller that admits memory charges this before the
 /// call. A chunk length of zero is read as one.
 ///
+/// The count excludes the record that a standing pool allocates once for each call, which
+/// holds the state of the plan. Its size does not depend on `len` or `chunk_len`.
+///
 /// `None` when the total does not fit in `usize`, which is a plan [`try_map_chunks`] refuses.
 #[must_use]
 pub fn try_map_chunks_footprint<R>(len: usize, chunk_len: usize) -> Option<usize> {

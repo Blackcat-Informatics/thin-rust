@@ -37,16 +37,16 @@ assert_eq!(longest, Some(&"three"));
 
 The crate has no global pool and starts no thread by itself. Outside every
 pool, each operation runs in order on the calling thread. A program that
-never calls `Pool::install` therefore gets correct results and no parallel
-work.
+never calls `Pool::install` or `Pool::broadcast` therefore gets correct results
+and no parallel work.
 
 | Pool | Threads | Use it |
 | --- | --- | --- |
 | `Pool::new(n)` | `n` threads that stand until the pool is dropped | For repeated or short work |
 | `Pool::builder(n).scoped().build()` | Threads started for each piece of work, in safe code alone | For rare, long work, or to compare the two |
 
-Both give the same results, except that a scoped broadcast can be refused. A pool of zero threads is refused. Dropping a
-pool stops its threads and waits for them.
+Both give the same results, except that a scoped broadcast can be refused. A pool
+of zero threads is refused. Dropping a pool stops its threads and waits for them.
 
 ## Items
 

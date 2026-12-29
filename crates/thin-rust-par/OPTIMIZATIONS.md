@@ -4,7 +4,7 @@
 # Optimizing with `thin-rust-par`
 
 Work runs in parallel only when the caller creates a pool and enters it with
-`Pool::install`. Outside a pool, every operation runs in order on the calling
+`Pool::install`, or calls `Pool::broadcast` on one. Outside a pool, every operation runs in order on the calling
 thread, so a call that is small or cheap gains nothing from a pool and can
 lose by its handoff. The [README](README.md) gives the items and the contract.
 
