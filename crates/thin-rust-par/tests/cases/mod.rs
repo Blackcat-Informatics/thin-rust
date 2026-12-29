@@ -528,9 +528,10 @@ fn many_joins_on_workers_return_the_sequential_values() {
     assert_eq!(nested, (0..NESTED).map(|i| 2 * i + 1).sum::<u64>());
 }
 
-/// Concurrent broadcasts on one pool all complete with every worker's result in order: each
+/// Concurrent broadcasts on one pool all return, with every worker's result in order: each
 /// owner of a broadcast needs every other worker, so two owners waiting on each other would
-/// hang. Callers outside the pool and closures `install` runs on it race, released together,
+/// hang. A scoped pool refuses a broadcast that finds a worker in use, and the pool serves
+/// the next one. Callers outside the pool and closures `install` runs on it race, released together,
 /// with an `f` slow enough that every owner is still running its own share when the others
 /// post theirs.
 fn concurrent_broadcasts(workers: usize, callers: usize, rounds: usize) {
@@ -552,15 +553,17 @@ fn concurrent_broadcasts(workers: usize, callers: usize, rounds: usize) {
                     for round in 0..rounds {
                         start.wait();
                         let seen = if caller % 2 == 0 {
-                            pool.broadcast(slow).map_err(|error| error.to_string())
+                            pool.broadcast(slow)
                         } else {
                             pool.install(|| thin_rust_par::broadcast(slow))
-                                .map_err(|error| error.to_string())
-                                .and_then(|inner| inner.map_err(|error| error.to_string()))
+                                .and_then(|inner| inner)
                         };
                         let outcome = match seen {
                             Ok(seen) if &seen == expected => None,
                             Ok(seen) => Some(format!("round {round}: got {seen:?}")),
+                            Err(PoolError::BroadcastWorkersBusy) if crate::REFUSES_WHEN_BUSY => {
+                                None
+                            }
                             Err(error) => Some(format!("round {round}: {error}")),
                         };
                         first_failure = first_failure.or(outcome);
@@ -578,10 +581,12 @@ fn concurrent_broadcasts(workers: usize, callers: usize, rounds: usize) {
         failures.iter().all(Option::is_none),
         "broadcast failures: {failures:?}"
     );
+    let after = pool.broadcast(|index| index).expect("the pool is idle");
+    assert_eq!(after, expected);
 }
 
 #[test]
-fn concurrent_broadcasts_on_one_pool_all_complete() {
+fn concurrent_broadcasts_on_one_pool_all_return() {
     concurrent_broadcasts(4, 6, 20);
 }
 
@@ -589,7 +594,7 @@ fn concurrent_broadcasts_on_one_pool_all_complete() {
 /// only helper: both owners wait for each other's worker unless a waiting owner takes the
 /// copy directed at it.
 #[test]
-fn two_broadcasts_on_a_two_worker_pool_complete() {
+fn two_broadcasts_on_a_two_worker_pool_return() {
     concurrent_broadcasts(2, 2, 200);
 }
 
@@ -790,7 +795,8 @@ fn a_panic_in_an_item_map_disposes_every_earlier_result_safely() {
 /// route: a pool of one worker (where the broadcast would wait for a gate its own thread
 /// holds), a `join` whose second closure runs in place or on another worker, and a plan
 /// that runs on the caller outside every pool. The neighbouring valid calls, a broadcast
-/// from outside a plan and from the first closure of a `join`, run.
+/// from outside a plan and from the first closure of a `join`, run; on a scoped pool the
+/// latter is refused while the second closure still runs on another worker.
 #[test]
 fn a_broadcast_inside_a_plan_is_refused_on_every_route() {
     let refused = |result: Result<Vec<usize>, PoolError>| {
@@ -817,10 +823,13 @@ fn a_broadcast_inside_a_plan_is_refused_on_every_route() {
                 )
             })
             .expect("install");
-        assert_eq!(
-            first.expect("the first closure may broadcast"),
-            vec![0, 1, 2, 3]
-        );
+        match first {
+            Err(PoolError::BroadcastWorkersBusy) if crate::REFUSES_WHEN_BUSY => {}
+            first => assert_eq!(
+                first.expect("the first closure may broadcast"),
+                vec![0, 1, 2, 3]
+            ),
+        }
         assert!(refused(second), "the second closure never may");
     }
 

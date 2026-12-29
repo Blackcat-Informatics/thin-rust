@@ -26,6 +26,10 @@ pub enum PoolError {
     /// part in a broadcast, and the thread waiting for that work cannot; broadcast from
     /// outside the plan.
     BroadcastInsidePlan,
+    /// [`broadcast`](crate::broadcast) on a [`scoped`](crate::PoolBuilder::scoped) pool
+    /// needs every worker of the pool, and some of them are running other work, so the
+    /// call returns at once. No callback has run. Call it again when that work has ended.
+    BroadcastWorkersBusy,
 }
 
 impl thin_rust_error::StructuredError for PoolError {
@@ -35,6 +39,7 @@ impl thin_rust_error::StructuredError for PoolError {
         Allocation(cause) => "par-allocation" { "cause" => Cause(cause) },
         NestedInstall => "par-nested-install" {},
         BroadcastInsidePlan => "par-broadcast-inside-plan" {},
+        BroadcastWorkersBusy => "par-broadcast-workers-busy" {},
     }
 }
 
@@ -57,6 +62,10 @@ impl fmt::Display for PoolError {
                 "broadcast was called from inside a plan or a join; call it from a thread \
                  that is not running work another thread waits for",
             ),
+            Self::BroadcastWorkersBusy => f.write_str(
+                "broadcast needs every worker of a scoped pool, and some are running other \
+                 work; nothing ran, so call it again when that work has ended",
+            ),
         }
     }
 }
@@ -66,7 +75,10 @@ impl std::error::Error for PoolError {
         match self {
             Self::Spawn(error) => Some(error),
             Self::Allocation(error) => Some(error),
-            Self::ZeroThreads | Self::NestedInstall | Self::BroadcastInsidePlan => None,
+            Self::ZeroThreads
+            | Self::NestedInstall
+            | Self::BroadcastInsidePlan
+            | Self::BroadcastWorkersBusy => None,
         }
     }
 }

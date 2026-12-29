@@ -164,7 +164,9 @@ impl Pool {
     ///
     /// # Errors
     ///
-    /// As [`install`](Self::install) and the free function [`broadcast`].
+    /// As [`install`](Self::install) and the free function [`broadcast`]. On a
+    /// [`scoped`](PoolBuilder::scoped) pool, a call from outside every pool returns
+    /// [`PoolError::BroadcastWorkersBusy`] at once when a worker is in use, without waiting.
     ///
     /// # Panics
     ///
@@ -173,8 +175,17 @@ impl Pool {
         // A thread outside every pool can be busy too, with the second closure of a `join`
         // or a chunk that runs in place. The worker that `install` chooses does not carry
         // that mark, so it is read here.
-        if worker::current().is_none() && busy::is_busy() {
+        let outside = worker::current().is_none();
+        if outside && busy::is_busy() {
             return Err(PoolError::BroadcastInsidePlan);
+        }
+        if outside {
+            match &self.crew {
+                // It refuses at once rather than wait behind another install.
+                Crew::Scoped(crew) => return crew.broadcast_from_outside(&f),
+                #[cfg(not(target_family = "wasm"))]
+                Crew::Standing(_) => {}
+            }
         }
         self.install(|| broadcast(&f))?
     }
@@ -242,13 +253,15 @@ where
 ///
 /// It sets up or reads state of each thread. An `f` that waits for the `f` of another worker
 /// may wait for ever if that worker is busy. Broadcasts of a standing pool run one at a time,
-/// and concurrent callers all complete. A [`scoped`](PoolBuilder::scoped) pool starts new
-/// threads for a broadcast, beside those that already run.
+/// and concurrent callers all complete. A [`scoped`](PoolBuilder::scoped) pool takes all of
+/// its workers for a broadcast or refuses it, and does not wait for a worker in use.
 ///
 /// # Errors
 ///
 /// * [`PoolError::BroadcastInsidePlan`] inside a chunk of a plan, the second closure of a
 ///   [`join`] or another broadcast.
+/// * [`PoolError::BroadcastWorkersBusy`] when another thread uses a worker of a scoped pool.
+///   `f` has not run.
 /// * [`PoolError::Spawn`] when a scoped pool is refused a thread. `f` may have run on
 ///   others.
 ///

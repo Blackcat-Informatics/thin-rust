@@ -92,10 +92,15 @@ a scratch buffer. `try_map_chunks` returns a refused allocation as an error.
 | `Allocation` | The tables for the workers could not be allocated |
 | `NestedInstall` | `install` on a worker of a different pool |
 | `BroadcastInsidePlan` | `broadcast` where the thread that waits cannot take part |
+| `BroadcastWorkersBusy` | `broadcast` on a scoped pool while one of its workers is in use |
 
 When the system refuses a helper to a scoped pool inside a plan or a `join`,
 the work runs on the threads that exist. A `broadcast` returns `Spawn` in that
 case, and its closure may already have run on some workers.
+
+A `broadcast` on a scoped pool returns `BroadcastWorkersBusy` at once, before
+its closure runs anywhere. Call it again when the other work has ended. On a
+standing pool it waits for the worker instead.
 
 ## WebAssembly
 
