@@ -47,6 +47,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `HexDecoder` for arbitrary chunks, `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
 | [`thin-rust-base64`](../crates/thin-rust-base64/OPTIMIZATIONS.md) | Write into a kept buffer with `encode_to_slice`. Read text that arrives in pieces with `Base64Decoder`. |
 | [`thin-rust-quoted-printable`](../crates/thin-rust-quoted-printable/OPTIMIZATIONS.md) | Size a buffer with `encoded_len` or `decoded_len`, then write with `encode_to_slice` or `decode_to_slice`. |
+| [`thin-rust-json-pointer`](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) | Validate a pointer with `validate` and read its tokens with `Tokens`. Decode each token into a buffer you keep with `decode_token_to_slice`. |
 | [`thin-rust-blake3`](../crates/thin-rust-blake3/OPTIMIZATIONS.md) | Use `hash` for a whole message. Read extended output directly in large pieces or call `buffered()` for short reads. |
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Use `absorb_parts` to count and consume borrowed fragments. Finish a partial block at a runtime width. |
 | [`thin-rust-md5`](../crates/thin-rust-md5/OPTIMIZATIONS.md) | Use `digest` for a whole message and `digest_parts` for borrowed fragments of a legacy record. |

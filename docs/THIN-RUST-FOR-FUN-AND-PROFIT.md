@@ -32,6 +32,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
+| Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names MD5 | [`thin-rust-md5`](#thin-rust-md5) |
@@ -320,6 +321,30 @@ Feed a parser from `decoded_bytes`. Compact a disposable input with
 `decode_in_place` when a separate destination would cost too much.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
+
+### `thin-rust-json-pointer`
+
+**What it is.** JSON Pointer as RFC 6901 defines it: validation of a pointer,
+its reference tokens, and escaping and unescaping of one token.
+
+**Why use it.** Reading and writing use buffers that the caller owns and need
+only `core`. A refused pointer yields no token, and each refusal names the byte
+offset of the fault.
+
+**Where it came from.** Written for thin-rust from RFC 6901.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Find the field a validation error names: take the offset of the refusal and
+  count the tokens before it.
+- Check a configuration path before a lookup: `validate` refuses a path that
+  lacks its leading slash.
+
+**Pairs with.** `thin-rust-error`, whose visitor reads the code and the fields
+of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md)
 
 ### `thin-rust-base64`
 
