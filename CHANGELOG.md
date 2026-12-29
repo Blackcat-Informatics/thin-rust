@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-par`, parallel work over borrowed data on a pool that the
+  caller owns, with ordered results and an in-order path in WebAssembly.
+
 - Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
 
 - Add `thin-rust-time`, RFC 3339 dates, times and offsets with a chosen
