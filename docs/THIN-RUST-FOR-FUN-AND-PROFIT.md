@@ -36,6 +36,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
+| Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names MD5 | [`thin-rust-md5`](#thin-rust-md5) |
@@ -376,6 +377,27 @@ were not compiled or run for this guide.
 of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-time/OPTIMIZATIONS.md)
+
+### `thin-rust-gcd`
+
+**What it is.** The greatest common divisor of two `u128` values, as one
+`const` function.
+
+**Why use it.** It brings no dependency and is fast on small values, such as
+the strides of a record layout.
+
+**Where it came from.** Written for thin-rust from Euclid's algorithm.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Decide whether two regular strides can put two elements a given distance
+  apart: `gcd` of the strides must divide the distance. The example does this
+  for strides 96 and 160.
+
+**Pairs with.** Nothing is needed beside it.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-gcd/OPTIMIZATIONS.md)
 
 ### `thin-rust-base64`
 

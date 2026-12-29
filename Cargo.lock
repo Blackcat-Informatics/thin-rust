@@ -133,6 +133,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-gcd"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-hex"
 version = "0.1.2"
 dependencies = [
