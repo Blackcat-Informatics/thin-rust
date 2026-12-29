@@ -8,6 +8,7 @@
 mod appendix_a;
 mod floats;
 mod limits;
+mod preserving;
 mod refusals;
 mod writer;
 

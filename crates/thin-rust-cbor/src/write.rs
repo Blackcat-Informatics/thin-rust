@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-use crate::head::{ARRAY, BYTES, Head, MAP, NEGATIVE, SIMPLE, TAG, TEXT, UNSIGNED};
+use crate::head::{ARRAY, BREAK, BYTES, Head, MAP, NEGATIVE, SIMPLE, TAG, TEXT, UNSIGNED};
 use crate::nesting::{Nesting, Shape};
 use crate::{Error, Event, Float, Kind, Limits, refuse};
 use alloc::vec::Vec;
@@ -20,6 +20,8 @@ use alloc::vec::Vec;
 #[derive(Debug)]
 pub struct Writer<'o> {
     out: &'o mut Vec<u8>,
+    /// Keep the events as given, for [`Self::preserving`].
+    preserve: bool,
     base: usize,
     limits: Limits,
     events: u64,
@@ -33,9 +35,31 @@ impl<'o> Writer<'o> {
         Self {
             base: out.len(),
             out,
+            preserve: false,
             limits,
             events: 0,
             nesting: Nesting::new(limits.depth, true),
+            failed: None,
+        }
+    }
+
+    /// Start a document that writes the events as they are given, for the
+    /// events of a lax reader.
+    ///
+    /// The output reads back as the same events under [`crate::Mode::Lax`]. A
+    /// bignum keeps its digits, a float its width, a container of indefinite
+    /// length keeps its break, a map keeps the order of its keys and a tag 2 or
+    /// 3 over another item is written as a tag. The output is not deterministic,
+    /// and [`crate::Mode::Deterministic`] refuses it. The limits and the
+    /// refusals of the reserved values still apply.
+    pub const fn preserving(out: &'o mut Vec<u8>, limits: Limits) -> Self {
+        Self {
+            base: out.len(),
+            out,
+            preserve: true,
+            limits,
+            events: 0,
+            nesting: Nesting::new(limits.depth, false),
             failed: None,
         }
     }
@@ -84,6 +108,10 @@ impl<'o> Writer<'o> {
         error
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm for each kind of event, each a single encoding rule"
+    )]
     fn append(&mut self, event: Event<'_>) -> Result<(), Error> {
         let start = self.position();
         if self.nesting.is_complete() {
@@ -98,6 +126,11 @@ impl<'o> Writer<'o> {
         let head = match event {
             Event::Unsigned(value) => Head::shortest(UNSIGNED, value),
             Event::Negative(value) => Head::shortest(NEGATIVE, value),
+            Event::Bignum { negative, digits } if self.preserve => {
+                self.put(start, &Head::shortest(TAG, 2 + u64::from(negative)), &[])?;
+                content = digits;
+                Head::shortest(BYTES, digits.len() as u64)
+            }
             Event::Bignum { negative, digits } => {
                 let zeros = digits.iter().take_while(|&&digit| digit == 0).count();
                 let digits = &digits[zeros..];
@@ -120,7 +153,11 @@ impl<'o> Writer<'o> {
                 content = text.as_bytes();
                 Head::shortest(TEXT, text.len() as u64)
             }
-            Event::Float(float) => match float.shortest() {
+            Event::Float(float) => match if self.preserve {
+                float
+            } else {
+                float.shortest()
+            } {
                 Float::Half(bits) => Head::fixed(0xf9, &bits.to_be_bytes()),
                 Float::Single(bits) => Head::fixed(0xfa, &bits.to_be_bytes()),
                 Float::Double(bits) => Head::fixed(0xfb, &bits.to_be_bytes()),
@@ -131,7 +168,7 @@ impl<'o> Writer<'o> {
             Event::Simple(24..=31) => return refuse(Kind::Reserved, start),
             // 20 to 23 are the encodings of false, true, null and undefined.
             Event::Simple(value) => Head::shortest(SIMPLE, u64::from(value)),
-            Event::Tag(2 | 3) => return refuse(Kind::Bignum, start),
+            Event::Tag(2 | 3) if !self.preserve => return refuse(Kind::Bignum, start),
             Event::Tag(number) => {
                 shape = Shape::Tag;
                 Head::shortest(TAG, number)
@@ -143,6 +180,24 @@ impl<'o> Writer<'o> {
             Event::BeginMap(Some(length)) => {
                 shape = open(true, length);
                 Head::shortest(MAP, length)
+            }
+            Event::BeginArray(None) if self.preserve => {
+                shape = Shape::Open {
+                    map: false,
+                    length: None,
+                };
+                Head::fixed(ARRAY << 5 | 31, &[])
+            }
+            Event::BeginMap(None) if self.preserve => {
+                shape = Shape::Open {
+                    map: true,
+                    length: None,
+                };
+                Head::fixed(MAP << 5 | 31, &[])
+            }
+            Event::End if self.preserve => {
+                shape = Shape::End;
+                Head::fixed(BREAK, &[])
             }
             Event::BeginArray(None) | Event::BeginMap(None) | Event::End => {
                 return refuse(Kind::Indefinite, start);

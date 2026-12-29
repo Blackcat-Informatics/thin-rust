@@ -85,6 +85,12 @@ bytes. The writer refuses an indefinite length and a key that is out of order or
 repeated. After a refusal the output is as it was before the document. Call
 `finish`, because a writer that is dropped earlier leaves an incomplete item.
 
+`Writer::preserving` writes the events of a lax read as they are given: a
+bignum keeps its digits, a float its width, a container of indefinite length its
+break, a map its key order, and tag 2 or 3 over another item stays a tag. The
+output reads back under `Mode::Lax` as the same events. `Mode::Deterministic`
+refuses it. Use it to copy a lax document without changing its events.
+
 ## Limits and errors
 
 The caller sets every field of `Limits`. There is no default. Each limit is
