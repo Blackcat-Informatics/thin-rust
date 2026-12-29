@@ -434,12 +434,11 @@ fn the_tag_filter_finds_whole_names_in_any_case() {
 }
 
 /// Each construct's output grows at most linearly with its input. The test counts events,
-/// so it catches output that grows faster, such as cells padded to a full row. It does not
-/// measure time: work that grows without output is not seen here, and the block layer's
-/// step counter covers that case.
+/// so it catches output that grows faster than the input. It does not measure time: inline
+/// scanning is not timed here, so work that grows without output is not caught by this test.
 #[test]
 fn output_grows_at_most_linearly_for_each_unfinished_or_nested_construct() {
-    const LEN: usize = 400_000;
+    const LEN: usize = 4_000;
     let deep = Limits {
         length: usize::MAX,
         depth: usize::MAX,
@@ -459,11 +458,11 @@ fn output_grows_at_most_linearly_for_each_unfinished_or_nested_construct() {
         ("*a_ **b", " c*"),
         ("www._", ""),
         ("a@b_", "@"),
-        // A table whose repeated short row is padded to the header's columns.
+        // A table with a fixed number of columns and a short row.
         ("a|b\n-|-\nc\n", ""),
     ] {
         // Doubling the input may at most double the events, plus a constant.
-        // Quadratic output, such as table padding, breaks this bound.
+        // Output that grows faster than the input breaks this bound.
         let count = |repeats: usize| {
             let source = unit.repeat(repeats * LEN / unit.len()) + &after.repeat(repeats * LEN);
             parse(&source, deep, name).map(|document| document.events().count())

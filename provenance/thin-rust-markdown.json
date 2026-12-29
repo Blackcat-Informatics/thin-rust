@@ -35,7 +35,7 @@
     "src/resolve/emphasis.rs": "23ec773738719c08271a10ba5d1f395214ce1b2ec18ebe1b12aa6ba6ac0a742b",
     "src/resolve/mod.rs": "9508a2dc00c5cf61e946cf1beb3c86e7a5ae3c06cbc986881b68d9832a325533",
     "tests/limits.rs": "95983536baf2e633e53e2fedb4dfb0acc95667b0ea33bd23c35f63857910cd36",
-    "tests/syntax.rs": "4e07d4d9e49e2cdd623d0287e624b2732b40f121b17987d641abcd700ea18f1d"
+    "tests/syntax.rs": "bf285e6aab4bcc35c1d9a51a73a79767134519548498de52d22c68ae6258b6cf"
   },
   "generated": {
     "src/folds.rs": "License: Unicode-3.0, copyright Unicode, Inc., in addition to the code terms. Release 16.0.0. Generator: tools/unicode_tables.py, Python standard library and rustfmt. Inputs, each equal to the file served under https://www.unicode.org/Public/16.0.0/ucd/ and recorded with its digest under data: CaseFolding.txt, the rows with status C or F."
