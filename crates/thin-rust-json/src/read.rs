@@ -119,6 +119,17 @@ impl Grammar {
     }
 }
 
+/// One event with the byte range of its token in the input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Located<'a> {
+    /// The event, with the same text and number spelling as [`Reader::next_event`].
+    pub event: Event<'a>,
+    /// Zero-based offset of the token's first byte.
+    pub start: usize,
+    /// Zero-based offset one past the token's last byte.
+    pub end: usize,
+}
+
 /// Pull events from one document. Read through the final `Ok(None)` to
 /// detect trailing data. Discard the reader after a failure.
 #[derive(Debug)]
@@ -190,6 +201,25 @@ impl<'a> Reader<'a> {
     /// Return a syntax, nesting or working storage error.
     pub fn next_event(&mut self) -> Result<Option<Event<'a>>, Error> {
         self.step(Decode::Own)
+    }
+
+    /// Read the next event with the byte range of its token.
+    ///
+    /// The range covers the token alone: a separator before it is not part of
+    /// it, and whitespace after it is not part of it. A number's lexeme is the
+    /// text of its range, exactly as written.
+    ///
+    /// # Errors
+    /// Return the same grammar and resource errors as [`Self::next_event`].
+    pub fn next_located(&mut self) -> Result<Option<Located<'a>>, Error> {
+        let Some(event) = self.step(Decode::Own)? else {
+            return Ok(None);
+        };
+        Ok(Some(Located {
+            event,
+            start: self.start,
+            end: self.at,
+        }))
     }
 
     /// Read one event. Escaped keys and values borrow the supplied scratch

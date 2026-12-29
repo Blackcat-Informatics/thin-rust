@@ -20,7 +20,7 @@ mod stack;
 mod stream;
 mod write;
 pub use compare::first_difference;
-pub use read::{Reader, validate, validate_str};
+pub use read::{Located, Reader, validate, validate_str};
 pub use stream::{Fragment, FragmentReader, JsonLines, StreamReader};
 pub use write::{Formatter, Writer};
 
