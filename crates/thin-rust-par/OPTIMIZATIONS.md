@@ -53,10 +53,12 @@ hardware threads, an AMD Ryzen AI Max+ 395, Linux 7.3.8, and its load average
 was between 27 and 59 during the runs, because other sessions used the same
 machine. The spreads are wide, so read them before any single ratio.
 
-Build: `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on the same host, with the
-`bench` profile: `cargo bench --locked -p thin-rust-par --bench thin-rust-par-baseline`.
-That profile inherits the workspace release settings, and its debug and strip
-settings are the defaults of the workspace.
+Build: `rustc 1.103.0-nightly (47a8f579a 2026-12-20)`, run with
+`cargo bench --locked -p thin-rust-par --bench thin-rust-par-baseline`. The
+workspace declares no profile. The `bench` profile takes `opt-level = 3`, thin
+LTO, one codegen unit and stripped symbols from the Cargo configuration of the
+host (`[profile.release]` in `~/.cargo/config.toml`). Another machine with other
+settings builds a different binary from the same command.
 
 ### Crate benchmark, native
 
@@ -88,14 +90,18 @@ before it moves work onto a pool.
 
 ### PurRDF callers, native
 
-Build: PurRDF at revision `ab0828acfe6772b35b4b2999c49739ce26f8eefe`, compiled
-with `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on the same host and with
-its `bench` profile, which inherits `opt-level = 3`, fat LTO, one codegen unit
-and symbols kept. Each run selects the form with the environment variable
-`PAR_FORM` (`seq`, `scoped` or `standing`) and sets `PAR_THREADS=8` for the
-parallel forms. The `seq` form runs one thread. The donor benchmark binaries run
-with `--bench --quick`, and the rounds alternate the forms so that each form
-runs at each position.
+Build: the PurRDF benchmarks at revision `ab0828acfe6772b35b4b2999c49739ce26f8eefe`,
+compiled with `rustc 1.103.0-nightly (47a8f579a 2026-12-20)`. Their `bench`
+profile takes `opt-level = 3`, fat LTO, one codegen unit and symbols kept.
+
+The measured pool was not PurRDF's own `purrdf-par`. A scratch shim replaced
+the crate `crates/par` with an interface over `thin-rust-par`. The shim reads
+`PAR_FORM` (`seq`, `scoped` or `standing`) to choose the form, and `PAR_THREADS`
+sets the thread count, 8 in these runs. `seq` makes the same calls on one
+thread. The shim is not part of the repository, so PurRDF at that revision does
+not reproduce these numbers without it. The donor benchmark binaries run with
+`--bench --quick`, and the rounds alternate the forms so that each form runs at
+each position.
 
 The PurRDF benchmarks ran each call with one thread (`seq`), with the scoped
 pool and with the standing pool. Each pool has eight threads. Each cell is the
