@@ -195,6 +195,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-delimited` | `csv`, `csv-core` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-json-pointer` | `jsonptr`, `json-pointer` |
+| `thin-rust-time` | `chrono`, `jiff`, `time` |
 | `thin-rust-base64` | `base64`, `base64-simd`, `base64ct`, `data-encoding` |
 | `thin-rust-blake3` | `blake3` |
 | `thin-rust-block` | `block-buffer`, `block-padding` |

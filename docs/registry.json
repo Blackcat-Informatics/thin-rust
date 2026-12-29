@@ -21,6 +21,7 @@
   },
   "thin-rust-base64": null,
   "thin-rust-json-pointer": null,
+  "thin-rust-time": null,
   "thin-rust-blake3": {
     "version": "0.1.1",
     "bytes": 73809,

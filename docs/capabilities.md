@@ -40,6 +40,7 @@ measure a caller on each target.
 | [`sha3`](../crates/thin-rust-sha3/README.md) | Reuse inline storage after finalization. Keep one SHAKE reader across short requests and fill the requested slice without allocating. | [Costs](../crates/thin-rust-sha3/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-sha3/examples/thin-rust-sha3-portable.rs) |
 | [`stack`](../crates/thin-rust-stack/README.md) | Guard recursion by depth and stack margin. Reserve 128 KiB on native hosts and 64 KiB on WebAssembly. A depth limit also bounds calls on the engine stack. | [Costs](../crates/thin-rust-stack/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-stack/examples/thin-rust-stack-portable.rs) |
 | [`testkit`](../crates/thin-rust-testkit/README.md) | Compare every two-part split with `check_splits`. Use short fixtures because replaying the whole input at each split costs quadratic time. Compare resident snapshots without allocation. Reuse input with `Runner::run_text` and `run_bytes`. | [Costs](../crates/thin-rust-testkit/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-testkit/examples/thin-rust-testkit-portable.rs) |
+| [`time`](../crates/thin-rust-time/README.md) | No allocation. Each value is a few integers that copy. The caller holds the output buffer, and `Instant::MAX_TEXT_LEN` bytes hold every text. | [Costs](../crates/thin-rust-time/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-time/examples/thin-rust-time-portable.rs) |
 | [`xxh64`](../crates/thin-rust-xxh64/README.md) | Keep a common prefix in an 80-byte state and hash independent suffixes with `finish_with`. A whole slice needs no buffer. | [Costs](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-xxh64/examples/thin-rust-xxh64-portable.rs) |
 | [`zstd`](../crates/thin-rust-zstd/README.md) | Set the window and cumulative output limits. The streaming decoder keeps one window and up to two further blocks of history, partial input and literals. A block holds at most 128 KiB. Frame inspection allocates nothing. | [Costs](../crates/thin-rust-zstd/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-zstd/examples/thin-rust-zstd-portable.rs) |
 
@@ -88,5 +89,6 @@ using a new operation.
 | `sha3` | 0.1.1 | `block` | — | — | [0.1.1](https://crates.io/crates/thin-rust-sha3/0.1.1) | 37,343 |
 | `stack` | 0.1.0 | `error` | — | yes | [0.1.0](https://crates.io/crates/thin-rust-stack/0.1.0) | 53,012 |
 | `testkit` | 0.1.4 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `sha2` | — | — | [0.1.3](https://crates.io/crates/thin-rust-testkit/0.1.3) | 190,604 |
+| `time` | 0.1.0 | `error` | — | — | — | — |
 | `xxh64` | 0.1.2 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-xxh64/0.1.1) | 22,604 |
 | `zstd` | 0.1.0 | `error`, `xxh64` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-zstd/0.1.0) | 58,600 |
