@@ -78,9 +78,9 @@ using a new operation.
 | `delimited` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |
 | `ed25519` | 0.1.2 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-ed25519/0.1.2) | 56,932 |
 | `error` | 0.1.4 | — | `std`★ | — | [0.1.4](https://crates.io/crates/thin-rust-error/0.1.4) | 40,612 |
-| `fixed-hash` | 0.1.0 | `mix` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-fixed-hash/0.1.0) | 92,589 |
+| `fixed-hash` | 0.1.1 | `mix` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-fixed-hash/0.1.0) | 92,589 |
 | `fnv` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-fnv/0.1.2) | 17,587 |
-| `frame` | 0.1.2 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-frame/0.1.2) | 26,204 |
+| `frame` | 0.1.3 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-frame/0.1.2) | 26,204 |
 | `gcd` | 0.1.0 | — | — | — | — | — |
 | `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | — | — |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
