@@ -24,6 +24,8 @@ independent users.
 Start with the contracts for [borrowed error inspection](docs/contracts/error.md)
 and [argument parsing](docs/contracts/args.md). They define the inputs,
 observable results and acceptance cases for the first two libraries.
+The [time contract](docs/contracts/time.md) states which date and time
+forms `thin-rust-time` reads and which a format adapter completes.
 The [compatibility policy](docs/compatibility.md) and
 [measurement guide](docs/measurements.md) apply to each crate separately.
 

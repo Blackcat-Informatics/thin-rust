@@ -139,6 +139,7 @@
     "bytes": 190604,
     "sha256": "c88a2812faea3560deef3abb56a0f1da842fd71bc8d7a06ac60c0f6f4029511b"
   },
+  "thin-rust-time": null,
   "thin-rust-xxh64": {
     "version": "0.1.2",
     "bytes": 23343,

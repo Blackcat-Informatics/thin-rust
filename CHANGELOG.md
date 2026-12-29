@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-time`, RFC 3339 dates, times and offsets with a chosen
+  separator and leap-second policy, one UTC spelling, and calendar days.
+
 - Add `thin-rust-json-pointer`, RFC 6901 JSON Pointer validation, token
   reading and token escaping in caller buffers.
 
