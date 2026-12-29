@@ -20,6 +20,7 @@
     "sha256": "23018c169cb36616cac1a3d94c85b24b4ad6a99001c1b30e8e2794b7149ad555"
   },
   "thin-rust-base64": null,
+  "thin-rust-json-pointer": null,
   "thin-rust-blake3": {
     "version": "0.1.1",
     "bytes": 73809,
