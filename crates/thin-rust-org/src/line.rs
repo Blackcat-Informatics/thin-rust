@@ -134,8 +134,8 @@ impl<'s> Line<'s> {
         if name.is_empty() || name.eq_ignore_ascii_case("end") || name.contains([' ', '\t']) {
             return None;
         }
-        // The two drawers that the profile speaks of, and the two characters that
-        // it adds to the held set.
+        // The drawers that the profile names, and names of `-` and `_` alone: these
+        // are the same under either held set, so the drawer is known without it.
         let known = name.eq_ignore_ascii_case("properties")
             || name.eq_ignore_ascii_case("logbook")
             || name.bytes().all(|b| matches!(b, b'-' | b'_'));
