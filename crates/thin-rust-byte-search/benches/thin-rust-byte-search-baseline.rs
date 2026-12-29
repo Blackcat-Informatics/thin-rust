@@ -65,6 +65,9 @@ fn main() -> io::Result<()> {
         "operation bytes match calls median_ns min_ns max_ns sorted_ns"
     )?;
     measure(&mut out, "one", |input| find_byte(input, black_box(b'\n')))?;
+    measure(&mut out, "two-or-below", |input| {
+        thin_rust_byte_search::find_byte2_or_below(input, b'"', b'\\', 32)
+    })?;
     measure(&mut out, "two", |input| {
         let (first, second) = black_box((b'\r', b'\n'));
         find_byte2(input, first, second)

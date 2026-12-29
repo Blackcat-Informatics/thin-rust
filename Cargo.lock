@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-byte-search"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "thin-rust-crc32"
@@ -146,6 +146,7 @@ dependencies = [
 name = "thin-rust-json"
 version = "0.1.0"
 dependencies = [
+ "thin-rust-byte-search",
  "thin-rust-error",
  "thin-rust-testkit",
 ]

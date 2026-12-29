@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Protect first-match ordering and absence across the three search forms.
+//! Protect first-match ordering and absence across the search forms.
 
 #![forbid(unsafe_code)]
 
-use thin_rust_byte_search::{find_byte, find_byte_in, find_byte2};
+use thin_rust_byte_search::{find_byte, find_byte_in, find_byte2, find_byte2_or_below};
 
 #[test]
 fn returns_the_first_offset_relative_to_the_slice() {
@@ -45,6 +45,12 @@ fn finds_the_earliest_match_across_blocks_and_the_tail() {
     input[32] = 0x80;
     input[48] = 0;
     input[65] = 1;
+    assert_eq!(find_byte2_or_below(input, 0x80, 0x80, 32), Some(32));
+    assert_eq!(find_byte2_or_below(input, 1, 2, 32), Some(48));
+    assert_eq!(find_byte2_or_below(input, 1, 2, 0), Some(65));
+    assert_eq!(find_byte2_or_below(&input[..32], 1, 2, 0x81), None);
+    assert_eq!(find_byte2_or_below(&input[..32], 1, 2, 0x82), Some(31));
+    assert_eq!(find_byte2_or_below(&[], 1, 2, 255), None);
 
     assert_eq!(find_byte(input, 0x80), Some(32));
     assert_eq!(find_byte(input, 1), Some(65));

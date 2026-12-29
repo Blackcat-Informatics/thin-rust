@@ -35,6 +35,11 @@ search borrows the membership table and uses no other buffer.
 
 ## Trade-offs
 
+Use `find_byte2_or_below` for a pair of delimiters and a range starting
+at zero. A single pass checks all three conditions in blocks of 32 bytes.
+A match or partial block needs a scalar search to return the first offset.
+Use a byte class for less regular sets or frequent matches in short text.
+
 The same forward search runs on native hosts and WebAssembly. Each call
 returns one match. To find the next match, pass the remaining slice and
 account for its starting offset.

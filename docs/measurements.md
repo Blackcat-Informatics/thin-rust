@@ -118,3 +118,20 @@ counts describe the executables and do not establish which calls ran.
 At 1 MiB the second build also ran faster on both workloads. The builds
 ran in sequence under varying host load. The results give no consistent
 benefit across sizes, so the helpers retain ordinary inlining.
+
+## Large JSON file
+
+To check whether input and output offsets cross 4 GiB while buffers
+remain bounded, announce the run and use a 64-bit host. From the repository
+root run `python3 -B tools/json_stream.py .stage` with an existing scratch
+directory. Allow 5 GiB of free space and about a minute on a local SSD.
+The command removes its temporary file and caller. Use `--bytes` to
+set the minimum file size. The default leaves room for compact output
+to cross the same boundary after escape decoding.
+
+The caller generates one array of versioned records with repeated names,
+nested arrays, UTF-8, surrogate pairs, a long ASCII value and an exponent.
+It reads chunks of 65,521 bytes, checks decoded values and number spellings
+and drains compact output after each chunk. It checks both byte counts
+and reports retained buffer capacity. This measures one input shape.
+A larger split token, deeper nesting or sorted output can use more memory.

@@ -5,12 +5,19 @@
 
 ## Unreleased
 
+- `thin-rust-byte-search` 0.1.1 finds the first of two delimiters or a
+  byte below a threshold in one pass.
+
 - `thin-rust-testkit` 0.1.3 adds exact snapshots and the native
   `cargo thin-snap` review command. It reuses generated inputs and replay
   storage, reduces runner and oracle allocations and adds borrowed fixture,
   process output and diagnostic views.
 - `thin-rust-json` 0.1.0 validates and formats JSON events and wire bytes.
-  It preserves duplicate keys and number spellings by default.
+  It preserves duplicate keys and number spellings by default. Read one
+  document in chunks, stream a single string in parts or process JSON
+  Lines with a caller-specified worker limit. Batch events or select raw
+  fields while validating the rest. Reuse formatting storage, drain
+  ordered output or check duplicate names without changing member order.
 
 - `thin-rust-aes` 0.1.1 adds unpadded AES-256-CBC for protocols with their
   own authentication, in-place trailing tags for GCM and GCM-SIV, and

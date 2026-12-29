@@ -20,6 +20,10 @@ fn main() {
     assert_eq!(find_byte2(&long, b'\n', b'\r'), Some(29));
     assert_eq!(find_byte2(&long, 0, 255), None);
 
+    assert_eq!(
+        thin_rust_byte_search::find_byte2_or_below(&long, 0, 255, 32),
+        Some(29)
+    );
     let mut members = [false; 256];
     members[usize::from(b'\r')] = true;
     members[usize::from(b'\n')] = true;

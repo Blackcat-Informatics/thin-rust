@@ -99,6 +99,12 @@ cargo raf-census discovery-skills --file crates/thin-rust-aes/src/lib.rs --task 
 cargo raf-census discovery-skills --dependency thin-rust-block --open DIGEST
 ```
 
+From a consumer with a locked direct dependency on `thin-rust-json`, run
+`cargo raf-census discovery-skills --dependency thin-rust-json --task "stream JSON Lines"`.
+Replace `--task` and its value with `--open DIGEST` to read one result.
+For the streaming skill, add `--reference references/fragments.md` to
+open its example of a string split across buffers.
+
 For a local dependency outside the workspace, pass
 `--local PACKAGE=PATH` on both commands with the path to its workspace.
 See the [discovery contract](https://github.com/Blackcat-Informatics/rust-agentic-foundations/blob/main/docs/capabilities/census-guidance.md)
@@ -137,12 +143,15 @@ without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
 `thin-rust-deflate`, `thin-rust-fixed-hash`, `thin-rust-frame`,
 `thin-rust-ed25519`, `thin-rust-aes`, `thin-rust-hmac`, `thin-rust-regex` and
 `thin-rust-allocation` have the default feature `std`. A consumer that builds without
-the standard library states an empty set for them.
+the standard library states an empty set for them. For `thin-rust-json`,
+state an empty set by default or `std` for native scoped workers.
 
 ```sh
 cargo raf-census check \
   --seal-registry 'thin-rust-*' \
   --registry-features thin-rust-error=default,std \
+  --registry-features thin-rust-byte-search= \
+  --registry-features thin-rust-json= \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-delimited= \
   --registry-features thin-rust-hex=default,std \
