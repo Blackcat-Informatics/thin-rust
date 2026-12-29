@@ -161,9 +161,15 @@ impl<'a> Reader<'a> {
             (MAP, length) => (Event::BeginMap(length), Shape::Open { map: true, length }),
             (UNSIGNED, Some(value)) => (Event::Unsigned(value), Shape::Scalar),
             (NEGATIVE, Some(value)) => (Event::Negative(value), Shape::Scalar),
-            (TAG, Some(2)) => return Ok((self.bignum(start, false)?, Shape::Scalar)),
-            (TAG, Some(3)) => return Ok((self.bignum(start, true)?, Shape::Scalar)),
+            (TAG, Some(number @ (2 | 3))) if self.bignum_follows() => {
+                return Ok((self.bignum(start, number == 3)?, Shape::Scalar));
+            }
             (TAG, Some(number)) => {
+                // Tag 2 or 3 over another item is well-formed but not a bignum. A
+                // deterministic reader refuses it, and a lax one reads it as a tag.
+                if self.deterministic() && matches!(number, 2 | 3) {
+                    return refuse(Kind::Bignum, start);
+                }
                 if !self.policy.tags.contains(&number) {
                     return refuse(Kind::Tag, start);
                 }
@@ -283,12 +289,17 @@ impl<'a> Reader<'a> {
         })
     }
 
-    /// Read the digits after tag 2 or 3.
+    /// Whether the item after a tag 2 or 3 starts with a byte string. The end of
+    /// the input counts, so that the truncation is reported by the bignum.
+    fn bignum_follows(&self) -> bool {
+        self.input
+            .get(self.position)
+            .is_none_or(|&first| first >> 5 == BYTES)
+    }
+
+    /// Read the digits after tag 2 or 3, which encloses a byte string.
     fn bignum(&mut self, start: usize, negative: bool) -> Result<Token<'a>, Error> {
-        let (first, length) = self.head()?;
-        if first >> 5 != BYTES {
-            return refuse(Kind::Bignum, start);
-        }
+        let (_, length) = self.head()?;
         let Some(digits) = self.byte_string(start, length)? else {
             return Ok(Token::Bignum { negative });
         };

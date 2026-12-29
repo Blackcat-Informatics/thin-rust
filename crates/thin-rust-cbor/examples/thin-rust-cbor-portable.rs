@@ -49,6 +49,12 @@ fn main() {
     assert_eq!(rewrite(b"\xa2\x02\0\x01\0", LAX), refuse(Kind::KeyOrder, 3));
 
     assert_eq!(second_item(b"\x82\x01\x18\x2a"), Ok(Some((2, 4))));
+    // A claimed length of 2^32 + 1 is over the string limit, so it is refused
+    // before it is converted to a usize on any target.
+    assert_eq!(
+        rewrite(b"\x5b\0\0\0\x01\0\0\0\x01\xaa", LAX),
+        refuse(Kind::String, 0)
+    );
 }
 
 /// The byte range of the token after a head and one item.

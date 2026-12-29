@@ -32,7 +32,7 @@ fn input_that_is_not_well_formed_is_refused_by_its_cause() {
         (
             Kind::Break,
             "ff, 81ff, 8200ff, a1ff, a1ff00, a100ff, a20000ff, 9f81ff, 9f829f819f9fffffffff, \
-             bf00ff, bf000000ff, c0ff, c2ff",
+             bf00ff, bf000000ff, c0ff",
         ),
     ] {
         for case in cases.split(',').map(str::trim) {
@@ -48,8 +48,6 @@ fn a_refusal_in_both_modes_names_the_offset_of_the_fault() {
         ("0000", Kind::Trailing, 1),
         ("62c0ae", Kind::Utf8, 1),
         ("826161 6361ff62", Kind::Utf8, 5),
-        ("81c200", Kind::Bignum, 1),
-        ("81c360", Kind::Bignum, 1),
         ("81c600", Kind::Tag, 1),
         ("8200ff", Kind::Break, 2),
         ("8200fe", Kind::Reserved, 2),
@@ -213,4 +211,66 @@ fn every_refusal_keeps_its_code() {
         let capture = Capture::read(&error);
         assert_eq!((capture.code, capture.events.len()), (code, 1));
     }
+}
+
+/// Tag 2 or 3 over an item other than a byte string is well-formed but not a
+/// bignum. A lax reader reads it as the tag, when the policy admits its number,
+/// and a deterministic reader refuses it.
+#[test]
+fn tag_two_or_three_over_another_item_is_a_tag_for_lax_only() {
+    let admitted = Policy {
+        tags: &[2, 3],
+        ..LAX
+    };
+    for number in [2, 3] {
+        let input = hex(&format!("c{number}00"));
+        let mut events = Vec::new();
+        let result = read(&input, admitted, WIDE, |event| {
+            events.push(format!("{event:?}"));
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(
+            events,
+            [
+                format!("{:?}", Event::Tag(number)),
+                format!("{:?}", Event::Unsigned(0))
+            ]
+        );
+        assert_eq!(
+            check(&input, Policy { tags: &[], ..LAX }),
+            Err(Error {
+                kind: Kind::Tag,
+                offset: 0
+            })
+        );
+        assert_eq!(
+            check(
+                &input,
+                Policy {
+                    tags: &[2, 3],
+                    ..STRICT
+                }
+            ),
+            Err(Error {
+                kind: Kind::Bignum,
+                offset: 0
+            })
+        );
+    }
+    // The break after the tag is still the refusal; the truncated tag is still
+    // truncated, not read as a bignum.
+    assert_eq!(
+        check(&hex("c2ff"), admitted),
+        Err(Error {
+            kind: Kind::Break,
+            offset: 1
+        })
+    );
+    assert_eq!(
+        check(&hex("c2"), admitted),
+        Err(Error {
+            kind: Kind::Truncated,
+            offset: 1
+        })
+    );
 }

@@ -70,9 +70,11 @@ of the events join without a gap, so that they give the whole input.
   It passes on repeated keys: a caller that needs unique keys checks them.
 - `Mode::Deterministic` accepts the encoding of RFC 8949, section 4.2.1, alone.
 
-Both modes refuse an item that is not well-formed, text that is not UTF-8, tag
-2 or 3 on anything but a byte string, and each tag number that `Policy::tags`
-does not list. The content of an admitted tag is not checked.
+Both modes refuse an item that is not well-formed, text that is not UTF-8, and
+each tag number that `Policy::tags` does not list. Tag 2 or 3 over a byte string
+is a bignum. Over another item, deterministic mode refuses the tag, and lax mode
+reads it as `Tag` when the policy lists its number. The content of an admitted tag
+is not checked.
 
 ## Write
 

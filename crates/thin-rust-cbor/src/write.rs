@@ -129,6 +129,7 @@ impl<'o> Writer<'o> {
             Event::Null => Head::shortest(SIMPLE, 22),
             Event::Undefined => Head::shortest(SIMPLE, 23),
             Event::Simple(24..=31) => return refuse(Kind::Reserved, start),
+            // 20 to 23 are the encodings of false, true, null and undefined.
             Event::Simple(value) => Head::shortest(SIMPLE, u64::from(value)),
             Event::Tag(2 | 3) => return refuse(Kind::Bignum, start),
             Event::Tag(number) => {

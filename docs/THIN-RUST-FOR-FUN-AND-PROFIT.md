@@ -306,8 +306,9 @@ so that equal values have equal bytes. The caller sets every limit.
 **Alternative uses.** The first is the crate's portable example. The others
 were not compiled or run for this guide.
 
-- Turn a lax document of definite lengths into deterministic bytes: pass each
-  event of a `Reader` to a `Writer`. The keys of each map must already ascend.
+- Turn a lax document into deterministic bytes: pass each event of a `Reader` to
+  a `Writer`. Its arrays and maps need definite lengths, and the keys of each map
+  must already ascend. Chunked strings are joined by the reader and need no change.
 - Sign or hash one part of a document: take the range from the `start` of its
   first event to the `end` of its last one and slice the input.
 - Check a stored file without a data model: call `Reader::finish` under

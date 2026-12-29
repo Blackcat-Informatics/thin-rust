@@ -33,9 +33,11 @@ pub struct Limits {
     /// nothing.
     pub depth: usize,
     /// Content bytes of one byte string, text string or bignum. The chunks of
-    /// an indefinite-length string count together.
+    /// an indefinite-length string count together. A writer does not count the
+    /// leading zeros of a bignum, which it drops.
     pub string: usize,
-    /// Events of one document, which is the measure of work.
+    /// Events of one document. Chunks and empty items that make no event are
+    /// bounded by [`Limits::input`] alone.
     pub events: u64,
 }
 
@@ -43,8 +45,8 @@ pub struct Limits {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// Accept indefinite lengths, heads and floats longer than necessary,
-    /// bignums that fit an ordinary integer, and map keys in any order or
-    /// repeated. Keep the order of the input.
+    /// bignums that fit an ordinary integer, tags 2 and 3 over other items, and
+    /// map keys in any order or repeated. Keep the order of the input.
     Lax,
     /// Accept the core deterministic encoding of RFC 8949, section 4.2.1, alone.
     Deterministic,
@@ -56,7 +58,8 @@ pub struct Policy<'a> {
     /// The accepted encodings.
     pub mode: Mode,
     /// The tag numbers to report as [`Event::Tag`]. Every other tag is refused.
-    /// Tags 2 and 3 are always read as [`Event::Bignum`], listed or not.
+    /// Tags 2 and 3 over a byte string are always read as [`Event::Bignum`],
+    /// listed or not. Over another item they are ordinary tags and need listing.
     pub tags: &'a [u64],
 }
 
@@ -91,8 +94,12 @@ pub enum Event<'a> {
     /// The value undefined.
     Undefined,
     /// A simple value without a meaning in RFC 8949: 0 to 19 or 32 to 255.
+    /// The writer encodes 20 to 23 as the values that they name, so
+    /// `Simple(20)` reads back as [`Event::Bool`] with `false`.
     Simple(u8),
-    /// A tag number other than 2 and 3. The tagged item follows.
+    /// A tag number that the policy admits, with the tagged item after it. A
+    /// lax reader reports tag 2 or 3 this way when it encloses an item other
+    /// than a byte string, which is well-formed but not a bignum.
     Tag(u64),
     /// Begin an array of this many items, or of an indefinite length.
     ///
@@ -125,8 +132,8 @@ pub enum Kind {
     Utf8,
     /// The policy does not admit this tag number.
     Tag,
-    /// Tag 2 or 3 does not enclose a byte string, or a writer received it as
-    /// [`Event::Tag`].
+    /// A deterministic reader met tag 2 or 3 over an item that is not a byte
+    /// string, or a writer received [`Event::Tag`] with number 2 or 3.
     Bignum,
     /// A deterministic head is longer than necessary.
     Head,
