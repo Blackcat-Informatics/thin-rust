@@ -6,8 +6,8 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <> raf:schema "raf-providers-1" .
 
 <#thin-rust-sha1> raf:provider "thin-rust-sha1" ;
-    raf:summary "Review thin-rust-sha1 for SHA1" ;
+    raf:summary "Compute SHA-1 digests of slices or message parts, for formats and protocols that name SHA-1 and not for collision-sensitive use" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-sha1" ;
     raf:entryPoint "thin_rust_sha1::Sha1" ;
-    raf:caveat "Check digest interfaces and any required collision detection." ;
+    raf:caveat "SHA-1 is not collision resistant. Use it only where a format or protocol requires it, and keep the caller's existing format." ;
     raf:package "sha1", "sha-1", "sha1-asm", "sha1_smol", "sha1collisiondetection" .
