@@ -19,7 +19,7 @@ reads no environment, terminal or file. The host prints the text of an
 - Call `prepare` once for repeated lines.
 
 Names match exactly. A separate value that starts with a hyphen is refused
-unless the argument has `allow_hyphen`. Every token after `--` is positional.
+unless the argument has `allow_hyphen`; a lone `-` is always a value. Every token after `--` is positional.
 
 ```rust
 use std::ffi::OsString;
