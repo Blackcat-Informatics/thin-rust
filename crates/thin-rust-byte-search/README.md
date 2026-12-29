@@ -23,6 +23,9 @@ Use `find_byte2_or_below(input, first, second, below)` to stop on either
 delimiter or a byte strictly below the threshold. For a JSON string,
 use a quote, a backslash and 32 to include ASCII control characters.
 
+See the [search selection guide](OPTIMIZATION.md) and the
+[byte boundary example](skills/thin-rust-byte-search/SKILL.md).
+
 ## License
 
 `MIT OR Apache-2.0 OR MulanPSL-2.0`. The three license texts accompany the crate.

@@ -6,7 +6,27 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <> raf:schema "raf-providers-1" .
 
 <#thin-rust-byte-search> raf:provider "thin-rust-byte-search" ;
-    raf:summary "Find the first matching byte in a slice" ;
+    raf:summary "Find the first occurrence of one or either of two bytes in a borrowed slice" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-byte-search" ;
-    raf:entryPoint "thin_rust_byte_search::find_byte", "thin_rust_byte_search::find_byte2", "thin_rust_byte_search::find_byte_in" ;
-    raf:caveat "Check that the caller needs the first matching byte and uses a slice-relative offset." .
+    raf:entryPoint "thin_rust_byte_search::find_byte", "thin_rust_byte_search::find_byte2" ;
+    raf:caveat "Pass the input first. Offsets are relative to the slice. Check for reverse, three-needle, iterator or substring searches before replacing memchr." ;
+    raf:package "memchr" .
+
+<#thin-rust-byte-search-class> raf:provider "thin-rust-byte-search" ;
+    raf:summary "Find the first byte in a caller-defined class" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-byte-search" ;
+    raf:entryPoint "thin_rust_byte_search::find_byte_in" ;
+    raf:caveat "Initialize a 256-entry membership table and index it by unsigned byte value. The operation has no Unicode character semantics." .
+
+<#thin-rust-byte-search-control> raf:provider "thin-rust-byte-search" ;
+    raf:summary "Scan for either delimiter or an ASCII control in one pass" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-byte-search" ;
+    raf:entryPoint "thin_rust_byte_search::find_byte2_or_below" ;
+    raf:caveat "Use a threshold of 32 for controls. The comparison is strict. The caller must interpret escapes and validate the encoding." .
+
+<#thin-rust-byte-search-lf> raf:provider "thin-rust-byte-search" ;
+    raf:summary "Find the first LF in a byte slice" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-byte-search" ;
+    raf:entryPoint "thin_rust_byte_search::find_byte" ;
+    raf:caveat "Verify that the receiver is a byte slice and the comparison tests the closure argument. The offset is slice-relative. Handle CRLF and partial records in the caller." ;
+    raf:tokens ".iter().position( |& $_ | $_ == b'\\n' )" .

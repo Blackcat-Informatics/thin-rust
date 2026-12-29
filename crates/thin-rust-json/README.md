@@ -196,3 +196,11 @@ Each error reports its cause and zero-based byte offset. The structured
 error code starts with `json-` and ends with `syntax`, `utf8`, `duplicate`,
 `exact`, `input`, `token`, `fragment`, `output`, `allocation`, `worker`, `depth` or `work`
 according to the corresponding `Kind`. Its only field is `offset`, a byte count.
+
+## Guidance for callers
+
+Use the [reader selection guide](OPTIMIZATION.md) to choose a storage
+strategy. The [chunked JSON skill](skills/thin-rust-json-streaming/SKILL.md)
+covers a split exponent and includes a [fragment example](skills/thin-rust-json-streaming/references/fragments.md).
+The [JSON Lines skill](skills/thin-rust-json-lines/SKILL.md) covers raw
+field selection, record offsets and worker limits.
