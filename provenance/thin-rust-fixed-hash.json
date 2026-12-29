@@ -11,7 +11,7 @@
     "README.md": "99079b0695304e13892d96de12cef614e0ec35f40cb8d3efbfb46ea677a62925",
     "benches/thin-rust-fixed-hash-baseline.rs": "af306e1a91e528ab9d9f9596f69df39c796933de7dbfa8646997f0b947167d6c",
     "examples/thin-rust-fixed-hash-portable.rs": "9fd865ac05a23af2745e25ae6154cd4cf80b452fcdf5a1d5a657518ab3222605",
-    "raf.ttl": "7d64bbcc36ed1fe9895b732819c52b1f1a5f505f3b180bee453279f1d54872e7",
+    "raf.ttl": "a7171b1c54b719ea146274b5b2fa59c2604bc7d206f7be71e62087fcefe8bd00",
     "src/aes.rs": "435ce0806bd0ee26144c804b9c50c329498ef539eeac9fb70f94f0766dd53857",
     "src/engine.rs": "af111deb4cb3e1cb99728afda4e55b7f379d2b8b12af6e406b3bc7f32905bc99",
     "src/fold.rs": "5287ddad4e96c72cf14c0e51b2403b5f95f18593845ef730cc562a93c2b2a067",
