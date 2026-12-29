@@ -14,7 +14,7 @@ and no unsafe code, needs `core` only, allocates nothing and builds for
 
 ```toml
 [dependencies]
-thin-rust-multiset = "0.1.2"
+thin-rust-multiset = "0.1.3"
 thin-rust-frame = "0.1"
 ```
 

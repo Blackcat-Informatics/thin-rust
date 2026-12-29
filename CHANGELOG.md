@@ -16,6 +16,9 @@
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
 
+- `thin-rust-multiset` 0.1.3 — Describe the provided operations in `raf.ttl`
+  and ship an optimization entry point.
+
 - `thin-rust-allocation` 0.1.2 — Describe the provided operations in `raf.ttl`
   and ship an optimization entry point.
 
