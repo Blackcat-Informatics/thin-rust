@@ -139,7 +139,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    # A build of the whole workspace without a cache fits this limit.
+    timeout-minutes: 5
     env:
       MSRV: '1.101.0'
     steps:
