@@ -74,7 +74,7 @@ fn check() -> Result<(), Error> {
     assert_eq!(lines.finish()?.map(Reader::finish), Some(Ok(())));
     assert_eq!(lines.line(), 2);
     let pretty = "{\n  \"items\": [\n    -0.0E+07,\n    \"🐈\"\n  ]\n}";
-    thin_rust_testkit::assert_json_snapshot!(inline @pretty, Reading, options);
+    assert_eq!(format(&Reading, options)?, pretty);
     assert_eq!(format(bytes, options)?, pretty);
     assert_eq!(format(bytes, Options::exact())?.as_bytes(), bytes);
     assert_eq!(

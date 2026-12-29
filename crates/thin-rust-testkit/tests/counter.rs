@@ -20,7 +20,9 @@ fn context() -> CountContext {
 
 #[test]
 fn count_reports_preserve_raw_totals_and_explicit_units() {
-    let report = CountReport::from_samples(context(), (100..110).collect(), 17).unwrap();
+    let report =
+        CountReport::from_samples(context(), (100..109).chain([i64::MAX]).collect(), u64::MAX)
+            .unwrap();
     let text = report.to_json().unwrap();
     assert!(text.contains("\"schema\": 2"));
     assert!(text.contains("\"unit\": \"instructions\""));
@@ -45,7 +47,7 @@ fn count_reports_preserve_raw_totals_and_explicit_units() {
         identity.work = 1;
         identity.boundary = "public-query-one-result-retained".to_owned();
         let raw = if unit == CountUnit::RetainedBytes {
-            vec![-7; 10]
+            vec![i64::MIN; 10]
         } else {
             vec![7; 10]
         };

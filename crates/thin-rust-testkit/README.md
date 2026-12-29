@@ -7,14 +7,13 @@ Test support for a crate that wants no outside package in its development
 dependencies: property tests, a test runner, benchmarks, golden files, scratch
 directories, frozen answers, seeded streams and an exact rational oracle.
 
-This is a development tool. Name it under `[dev-dependencies]` alone. It
-depends on four thin-rust crates for hashes, digits and mixing, on
-`thin-rust-error` for the capture of an error, and on nothing outside
-thin-rust.
+Use this crate only under `[dev-dependencies]`. It uses other thin-rust
+crates for hashing, hexadecimal conversion, mixing, error capture, byte
+search and JSON. It has no outside dependencies.
 
 ```toml
 [dev-dependencies]
-thin-rust-testkit = "0.1.3"
+thin-rust-testkit = "0.1.4"
 ```
 
 ## Example
@@ -75,9 +74,9 @@ of results to `snapshot::group` to report every difference in one panic.
 Use `snapshot::Comparison` as an IO or formatting destination and call
 `finish` to detect early end of stream.
 
-For JSON, also name `thin-rust-json = "0.1.0"` in development dependencies.
+Use `thin_rust_testkit::snapshot::json` for JSON types and options.
 `assert_json_snapshot!("items.json", bytes)` accepts encoded text, bytes,
-events or a value implementing `thin_rust_json::Json`. The inline form is
+events or a value implementing `json::Json`. The inline form is
 `assert_json_snapshot!(inline @"[]", "[]")`. Formatting preserves object
 order, duplicate keys and number spellings. Pass `Options::sorted()` as
 the last argument to sort keys and reject duplicates, or

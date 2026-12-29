@@ -6,10 +6,10 @@
   "review": "Origin review at the donor revision: each donor file names the Blackcat Informatics copyright and the three code licenses, the revision history of every line shows one author, and no file holds a porting marker or a table taken from elsewhere. The donor provenance record states that the work is written from the BLAKE3 specification, sections 2.1 to 2.6, and that its first implementation preceded the reading of any other source. Consulted and not copied. For later work on speed the donor's author read these files of the package blake3 1.8.5, https://github.com/BLAKE3-team/BLAKE3/tree/1.8.5: src/lib.rs, for the batches of subtrees and the incremental update; src/platform.rs, for the choice of a backend; c/blake3_avx512.c, for the structure that takes 16, 8 or 4 inputs; and c/blake3_avx512_x86-64_unix.S, for the grouping of four chunks in registers, the message permutation and the order of the rounds. The donor record states that no code, assembly, comment or test of that package was copied or ported, and that its message permutations were derived from the specification. Because that source was read, this work is not described as written without knowledge of it. No source of that package was opened for the move. The expected values in tests/known_answers.rs beside the official vectors are digests that PurRDF froze in its own tests; the donor records that the four content identities were first answered by the public interface of blake3 1.8.5, called as a black box. The donor's three files of recorded answers are not moved. The review compared this crate with the donor on 21,501 messages in every mode and on every path of x86-64. Changes after the move. In every moved file the copyright line drops the contact address, and paths and documentation name this crate. The crate is no_std with the default feature std, which gates the detection of processor features, std::io::Write and std::io::Read. src/portable.rs: the constants, the schedule computed from the permutation, and the compression in safe code, generic over its rotation; in a build for a target with a vector rotation some words pass a barrier that keeps the compiler from using vectors. src/tree.rs: the modes, the nodes, the tree and the one-shot functions; every path takes a whole subtree in one call, the last block is read in quarters, and the key is overwritten on drop. src/lanes.rs: one body of the lane arithmetic for every width, in safe code, in place of one for each kernel; chaining values stay in columns through the tree. src/x86.rs: the lanes of SSE2, AVX2 and AVX-512, and the rows of up to four chunks, which also join the nodes below the top of a tree, whose own compression runs on the general registers; the kernels for one block with SSE2, SSSE3, AVX2 and AVX-512, the four lanes for SSSE3 and AVX-512VL, the parents in 256-bit vectors and the kernels for 32-bit x86 are left out. src/neon.rs and src/simd128.rs: the same lanes; the compression of one block in a NEON vector is left out, because the hosted measurement showed no gain. src/kernel.rs: the sizes from which the lanes of each path gain, the calls into the kernels, the load of a 512-bit vector and the rotation instruction of the donor's crates/hash/src/arch/blake3_x86.rs, which are the only unsafe code; the other vectors are loaded and stored through integers in place of pointers. src/backend.rs: the donor's Backend with its trait and its environment variable becomes Blake3Backend with inherent items, non-exhaustive. src/hasher.rs: the buffer starts on a cache line, a keyed or key-derivation hasher overwrites its key, buffer and chaining values on drop, which the donor does not do, Default is added, a Write past the length limit returns an error in place of a panic, and the donor's Digest trait is left out. src/output.rs: whole blocks of output are computed in lanes; a fill past the end panics before it changes anything. src/batch.rs: groups follow the width of the path, a group too small to gain from the lanes runs message by message, and every path takes the batch in each mode. src/subtree.rs: the nodes of the tree and the Join trait keep their contract. Tests: the donor's harness is replaced by the test attribute; cases are added for every path at every class of length, allocations, debug output, structured inspection and work on threads. The optional output block cache, streams under a prepared derivation context and the seek, limit and reset cases are original work here.",
   "files": {
     "raf.ttl": "52ab8c2a7c67340d94dcf4848a218481fe42d57e1feac4615d063d1e8d7116dc",
-    "Cargo.toml.orig": "7aa036d7f07c5088f5551f35d38c36910de7a922b3005bbbe76648835b22d12d",
+    "Cargo.toml.orig": "57149c4b348f940872540ecd2b658291ccb518ad66d79115ddd974c36bfc0363",
     "OPTIMIZATION.md": "7aece19f46daa9724c0a3bab6a3d93850c6bf102d88b476687b45c68fa79be9a",
     "OPTIMIZATIONS.md": "126f1e7b6c0cc32e7157e387b1e4f06d261c8ffb25db3650d200bf9ee117c61b",
-    "README.md": "70602467c3d0adce54f73ae611c2f082b383594fdbf23afef3a356d61010c2ae",
+    "README.md": "e0d8a605a81859426ac4f0faafe58ce30665a32f73c1674bb7ebf2d5a9a5391b",
     "benches/thin-rust-blake3-baseline.rs": "aa57ddd8449e2c5db5266bc862abeb295f1e0cdd7d96327efb867f1ce8bf6771",
     "examples/thin-rust-blake3-portable.rs": "80093952a462874517d1f437d8b5b1cff144fae487a5fb3724e3e93edbdbb53c",
     "src/backend.rs": "45549847fd031acb8ea2225908bbda74709407b5463e1286eaefa0251638218b",
@@ -24,26 +24,26 @@
     "src/secret.rs": "9c1c971658d509ba02fd3f178e774909aee0fc860792c0af3615627b8ee5243f",
     "src/simd128.rs": "0cab19c1d7e867422bb6464112343cf6b1d72f63aeceeac7fe364def0f38a4e6",
     "src/subtree.rs": "2e7ff6857c715c2172f900f1e7abc9f5eb2d067c2a3e5a8b2b6dc4dabd2e6555",
-    "src/tree.rs": "65f31482706d9957cc6ae658d8a23e68b3b2c1bfa8f851166aa7dbffe1d1c42b",
+    "src/tree.rs": "803e37a69037e86306cb740ab4536ef7832d1285edd8ad49b0844599adc73b86",
     "src/x86.rs": "15cd07b4738da92c33567695de13392180e1a5d53f3e2e9ecf695769e65b6b8b",
     "tests/allocations.rs": "eacd03731f5c5a5ef622ceee4d48efbc4baaa491ecb464c68c9d728fd25b0d6d",
     "tests/paths.rs": "7d4520aeb86c6cf7d502d94e46d26d67a1ba2e53e315030e3790cbe5be023ec3",
     "tests/structured_errors.rs": "1cc4961aa3b3abbf56f0bef15e5072743cbcb6e372a9651636d5ce76049c1b35"
   },
   "unshipped": {
-    "tests/known_answers.rs": "5b79635f3b74577d47ba3a4478b7fbdf84188a2edfee40ba1018afd747d38e82",
+    "tests/known_answers.rs": "559dc8d4b8da88ffb37eaea2c04bcb3df1d096e0a2bdd07fe38d8a5b1613d84a",
     "tests/support/mod.rs": "365fbb4bd78c83adf3d7dcb9bd1cacc64d711ed1f13203a74e3e936649aa653f",
     "tests/support/official.rs": "6cbb6d6d1545cac454fbcb5fd475fb84ae4c414d875480f7f2eec1c6307a706d"
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
-    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
-    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
+    "thin-rust-alloc-probe": "a68455b9fc27f258e3af12c539f173b2434a0f5fb680ad20b46b9fd36931e53a",
+    "thin-rust-block": "b4687d94b821120eda91f3a844b87684bbb6607979ddc0ab45bd937e0c879db0",
+    "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511",
     "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
-    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
+    "thin-rust-hex": "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d",
     "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
     "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
-    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+    "thin-rust-testkit": "c88a2812faea3560deef3abb56a0f1da842fd71bc8d7a06ac60c0f6f4029511b"
   }
 }

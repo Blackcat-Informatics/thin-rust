@@ -32,7 +32,9 @@
 //! only the schema's own constants, so the file never needs an escape; the
 //! reader refuses one.
 
+use std::borrow::Cow;
 use std::fmt::{self, Write as _};
+use thin_rust_json::{Event, Kind, Limits, Reader};
 
 use super::Throughput;
 use super::stats::{self, CONFIDENCE, Outliers, RESAMPLES};
@@ -204,8 +206,8 @@ impl Estimates {
     /// number, a missing or unknown member, and values that contradict each
     /// other.
     pub fn from_json(text: &str) -> Result<Self, EstimatesError> {
-        Reader::new(text)
-            .report(false)
+        ReportReader::new(text)?
+            .report(&MEMBERS, false)
             .map(|report| report.estimates)
     }
 }
@@ -366,7 +368,7 @@ impl CountReport {
     /// Text that is not a file of this schema, and raw totals that do not give
     /// its statistics.
     pub fn from_json(text: &str) -> Result<Self, EstimatesError> {
-        Reader::new(text).report(true)
+        ReportReader::new(text)?.report(&COUNT_MEMBERS, true)
     }
 
     /// Compare matching units, fixed work, workers, fixture and call boundary.
@@ -478,203 +480,139 @@ const COUNT_MEMBERS: [&str; 17] = [
     "bootstrap_seed",
 ];
 
-/// A cursor over the one fixed schema: objects with known members, numbers,
-/// escape-free strings, number arrays and `null`.
-struct Reader<'a> {
-    text: &'a str,
-    at: usize,
+/// The file has one object and at most one level of arrays or child objects.
+/// Every string must be plain, so no escape buffer is needed.
+struct ReportReader<'a> {
+    events: Reader<'a>,
+    source: &'a str,
 }
 
-impl<'a> Reader<'a> {
-    const fn new(text: &'a str) -> Self {
-        Self { text, at: 0 }
+impl<'a> ReportReader<'a> {
+    fn new(text: &'a str) -> Result<Self, EstimatesError> {
+        let limits = Limits {
+            input: text.len(),
+            depth: 2,
+            work: 0,
+            ..Limits::default()
+        };
+        let events = Reader::text(text, limits).map_err(|e| EstimatesError(e.to_string()))?;
+        Ok(Self {
+            events,
+            source: text,
+        })
     }
 
     fn error<T>(&self, message: impl fmt::Display) -> Result<T, EstimatesError> {
-        Err(EstimatesError(format!("{message} at byte {}", self.at)))
+        Err(EstimatesError(format!(
+            "{message} at byte {}",
+            self.events.position()
+        )))
     }
 
-    fn skip_whitespace(&mut self) {
-        let rest = &self.text.as_bytes()[self.at..];
-        self.at += rest
-            .iter()
-            .take_while(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'))
-            .count();
-    }
-
-    fn peek(&mut self) -> Option<u8> {
-        self.skip_whitespace();
-        self.text.as_bytes().get(self.at).copied()
-    }
-
-    fn expect(&mut self, byte: u8) -> Result<(), EstimatesError> {
-        if self.peek() == Some(byte) {
-            self.at += 1;
-            Ok(())
-        } else {
-            self.error(format_args!("expected `{}`", char::from(byte)))
+    fn event(&mut self) -> Result<Event<'a>, EstimatesError> {
+        match self.events.next_event().map_err(|e| self.json_error(e))? {
+            Some(event) => Ok(event),
+            None => self.error("unexpected end of file"),
         }
     }
 
-    /// A string with no escapes and no control characters.
     fn string(&mut self) -> Result<&'a str, EstimatesError> {
-        self.expect(b'"')?;
-        let start = self.at;
-        let rest = self.text.get(start..).unwrap_or_default();
-        let Some((body, _)) = rest.split_once('"') else {
-            return self.error("unterminated string");
-        };
-        if body.contains('\\') || body.chars().any(char::is_control) {
-            return self.error("a string with an escape or a control character");
+        match self.event()? {
+            Event::String(Cow::Borrowed(text)) => {
+                validate_text(text)?;
+                Ok(text)
+            }
+            _ => self.error("expected a plain string"),
         }
-        self.at = start + body.len() + 1;
-        Ok(body)
     }
 
-    /// A JSON number's lexeme, checked against the JSON grammar.
-    fn lexeme(&mut self) -> Result<&'a str, EstimatesError> {
-        self.skip_whitespace();
-        let bytes = self.text.as_bytes();
-        let start = self.at;
-        let mut at = start;
-        let digits = |at: &mut usize| {
-            let first = *at;
-            while bytes.get(*at).is_some_and(u8::is_ascii_digit) {
-                *at += 1;
-            }
-            *at - first
-        };
-        if bytes.get(at) == Some(&b'-') {
-            at += 1;
+    fn number(&mut self) -> Result<&'a str, EstimatesError> {
+        match self.event()? {
+            Event::Number(text) => Ok(text),
+            _ => self.error("expected a number"),
         }
-        let integer_start = at;
-        let integer = digits(&mut at);
-        if integer == 0 || (integer > 1 && bytes[integer_start] == b'0') {
-            return self.error("a malformed number");
-        }
-        if bytes.get(at) == Some(&b'.') {
-            at += 1;
-            if digits(&mut at) == 0 {
-                return self.error("a malformed number");
-            }
-        }
-        if matches!(bytes.get(at), Some(b'e' | b'E')) {
-            at += 1;
-            if matches!(bytes.get(at), Some(b'+' | b'-')) {
-                at += 1;
-            }
-            if digits(&mut at) == 0 {
-                return self.error("a malformed number");
-            }
-        }
-        self.at = at;
-        // A lexeme is ASCII, so both ends are character boundaries.
-        Ok(self.text.get(start..at).unwrap_or_default())
     }
 
     fn float(&mut self) -> Result<f64, EstimatesError> {
-        let lexeme = self.lexeme()?;
+        let text = self.number()?;
+        self.finite(text)
+    }
+
+    fn finite(&self, lexeme: &str) -> Result<f64, EstimatesError> {
         match lexeme.parse::<f64>() {
             Ok(value) if value.is_finite() => Ok(value),
             _ => self.error(format_args!("`{lexeme}` is not a finite number")),
         }
     }
 
+    fn signed_count(&self, text: &str) -> Result<i64, EstimatesError> {
+        match text.parse() {
+            Ok(value) => Ok(value),
+            Err(_) => self.error(format_args!("`{text}` is not a signed 64-bit count")),
+        }
+    }
+
     fn integer(&mut self) -> Result<u64, EstimatesError> {
-        let lexeme = self.lexeme()?;
+        let lexeme = self.number()?;
         match lexeme.parse::<u64>() {
             Ok(value) => Ok(value),
             Err(_) => self.error(format_args!("`{lexeme}` is not a non-negative integer")),
         }
     }
 
-    fn integers(&mut self) -> Result<Vec<i64>, EstimatesError> {
-        self.expect(b'[')?;
-        let mut values = Vec::new();
-        if self.peek() == Some(b']') {
-            self.at += 1;
-            return Ok(values);
-        }
-        loop {
-            let lexeme = self.lexeme()?;
-            match lexeme.parse::<i64>() {
-                Ok(value) => values.push(value),
-                Err(_) => {
-                    return self.error(format_args!("`{lexeme}` is not a signed 64-bit count"));
-                }
-            }
-            match self.peek() {
-                Some(b',') => self.at += 1,
-                Some(b']') => {
-                    self.at += 1;
-                    return Ok(values);
-                }
-                _ => return self.error("expected `,` or `]`"),
-            }
-        }
-    }
-
-    fn floats(&mut self) -> Result<Vec<f64>, EstimatesError> {
-        self.expect(b'[')?;
-        let mut values = Vec::new();
-        if self.peek() == Some(b']') {
-            self.at += 1;
-            return Ok(values);
-        }
-        loop {
-            values.push(self.float()?);
-            match self.peek() {
-                Some(b',') => self.at += 1,
-                Some(b']') => {
-                    self.at += 1;
-                    return Ok(values);
-                }
-                _ => return self.error("expected `,` or `]`"),
-            }
-        }
-    }
-
-    /// An object whose members are exactly `names`, in any order; `member`
-    /// reads each value.
-    fn object(
+    fn numbers<T>(
         &mut self,
-        names: &[&str],
+        parse: impl Fn(&Self, &str) -> Result<T, EstimatesError>,
+    ) -> Result<Vec<T>, EstimatesError> {
+        if self.event()? != Event::BeginArray {
+            return self.error("expected an array");
+        }
+        let mut values = Vec::new();
+        loop {
+            match self.event()? {
+                Event::Number(text) => values.push(parse(self, text)?),
+                Event::EndArray => return Ok(values),
+                _ => return self.error("expected a number or the end of the array"),
+            }
+        }
+    }
+
+    /// Check the members of an open object in any order.
+    fn members<const N: usize>(
+        &mut self,
+        names: &[&str; N],
         mut member: impl FnMut(&mut Self, usize) -> Result<(), EstimatesError>,
     ) -> Result<(), EstimatesError> {
-        self.expect(b'{')?;
-        let mut seen = vec![false; names.len()];
-        if self.peek() != Some(b'}') {
-            loop {
-                let name = self.string()?;
-                let Some(index) = names.iter().position(|known| *known == name) else {
-                    return self.error(format_args!("unknown member `{name}`"));
-                };
-                if seen[index] {
-                    return self.error(format_args!("member `{name}` given twice"));
-                }
-                seen[index] = true;
-                self.expect(b':')?;
-                member(self, index)?;
-                match self.peek() {
-                    Some(b',') => self.at += 1,
-                    Some(b'}') => break,
-                    _ => return self.error("expected `,` or `}`"),
-                }
+        let mut seen = [false; N];
+        loop {
+            let name = match self.event()? {
+                Event::EndObject => break,
+                Event::Key(name) => name,
+                _ => return self.error("expected a member name"),
+            };
+            let Some(index) = names.iter().position(|known| *known == name) else {
+                return self.error(format_args!("unknown member `{name}`"));
+            };
+            if seen[index] {
+                return self.error(format_args!("member `{name}` given twice"));
             }
+            seen[index] = true;
+            member(self, index)?;
         }
-        self.expect(b'}')?;
         if let Some(index) = seen.iter().position(|seen| !seen) {
             return self.error(format_args!("member `{}` is missing", names[index]));
         }
         Ok(())
     }
 
-    fn report(mut self, counted: bool) -> Result<CountReport, EstimatesError> {
-        let names = if counted {
-            &COUNT_MEMBERS[..]
-        } else {
-            &MEMBERS[..]
-        };
+    fn report<const N: usize>(
+        mut self,
+        names: &[&str; N],
+        counted: bool,
+    ) -> Result<CountReport, EstimatesError> {
+        if self.event()? != Event::BeginObject {
+            return self.error("expected an estimates object");
+        }
         let mut context = CountContext {
             unit: CountUnit::Instructions,
             work: 0,
@@ -685,7 +623,7 @@ impl<'a> Reader<'a> {
         let mut raw_samples = Vec::new();
         let mut seed = 0;
         let mut estimates = Estimates::EMPTY;
-        self.object(names, |reader, index| {
+        self.members(names, |reader, index| {
             match names[index] {
                 "schema" => {
                     let schema = reader.integer()?;
@@ -711,18 +649,18 @@ impl<'a> Reader<'a> {
                 "confidence" => estimates.confidence = reader.float()?,
                 "resamples" => estimates.resamples = reader.integer()?,
                 "iterations_per_sample" => estimates.iterations_per_sample = reader.integer()?,
-                "samples" => estimates.samples = reader.floats()?,
+                "samples" => estimates.samples = reader.numbers(Self::finite)?,
                 "threads" => context.threads = reader.integer()?,
                 "fixture" => reader.string()?.clone_into(&mut context.fixture),
                 "boundary" => reader.string()?.clone_into(&mut context.boundary),
-                "raw_samples" => raw_samples = reader.integers()?,
+                "raw_samples" => raw_samples = reader.numbers(Self::signed_count)?,
                 "bootstrap_seed" => seed = reader.integer()?,
                 "outliers" => estimates.outliers = reader.outliers()?,
                 _ => estimates.throughput = reader.throughput()?,
             }
             Ok(())
         })?;
-        if self.peek().is_some() {
+        if !matches!(self.events.next_event(), Ok(None)) {
             return self.error("text after the estimates object");
         }
         if estimates.samples.is_empty() {
@@ -733,12 +671,16 @@ impl<'a> Reader<'a> {
         }
         context.work = estimates.iterations_per_sample;
         if counted {
-            let checked = CountReport::from_samples(context.clone(), raw_samples.clone(), seed)?;
+            let checked = CountReport::from_samples(context, raw_samples, seed)?;
             if checked.estimates != estimates {
                 return self.error(
                     "count statistics disagree with raw totals, fixed work or bootstrap seed",
                 );
             }
+            return Ok(CountReport {
+                estimates,
+                ..checked
+            });
         }
         Ok(CountReport {
             context,
@@ -749,8 +691,11 @@ impl<'a> Reader<'a> {
     }
 
     fn outliers(&mut self) -> Result<Outliers, EstimatesError> {
+        if self.event()? != Event::BeginObject {
+            return self.error("expected an outliers object");
+        }
         let mut counts = [0; 4];
-        self.object(
+        self.members(
             &["low_severe", "low_mild", "high_mild", "high_severe"],
             |reader, index| {
                 let count = reader.integer()?;
@@ -771,16 +716,14 @@ impl<'a> Reader<'a> {
     }
 
     fn throughput(&mut self) -> Result<Option<Throughput>, EstimatesError> {
-        if self.peek() == Some(b'n') {
-            if self.text.as_bytes()[self.at..].starts_with(b"null") {
-                self.at += 4;
-                return Ok(None);
-            }
-            return self.error("expected `null` or an object");
+        match self.event()? {
+            Event::Null => return Ok(None),
+            Event::BeginObject => {}
+            _ => return self.error("expected `null` or an object"),
         }
         let mut kind = "";
         let mut amount = 0;
-        self.object(&["kind", "per_iteration"], |reader, index| {
+        self.members(&["kind", "per_iteration"], |reader, index| {
             if index == 0 {
                 kind = reader.string()?;
             } else {
@@ -794,6 +737,23 @@ impl<'a> Reader<'a> {
             other => self.error(format_args!(
                 "throughput kind `{other}`; the kinds are `bytes` and `elements`"
             )),
+        }
+    }
+
+    fn json_error(&self, error: thin_rust_json::Error) -> EstimatesError {
+        let offset = error.offset;
+        let bytes = self.source.as_bytes();
+        match error.kind {
+            Kind::Work => EstimatesError(format!("string with an escape at byte {offset}")),
+            // The JSON reader reports a leading zero at the following digit.
+            Kind::Syntax
+                if offset > 0
+                    && bytes.get(offset - 1) == Some(&b'0')
+                    && bytes.get(offset).is_some_and(u8::is_ascii_digit) =>
+            {
+                EstimatesError(format!("a malformed number at byte {offset}"))
+            }
+            _ => EstimatesError(error.to_string()),
         }
     }
 }

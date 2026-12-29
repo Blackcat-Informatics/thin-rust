@@ -284,14 +284,7 @@ const CAVP: [[(&str, &str); 7]; 4] = [CAVP_224, CAVP_256, CAVP_384, CAVP_512];
 const MONTE: [(&str, &str); 4] = [MONTE_224, MONTE_256, MONTE_384, MONTE_512];
 
 fn unhex(digits: &str) -> Vec<u8> {
-    let (pairs, _) = digits.as_bytes().as_chunks::<2>();
-    pairs
-        .iter()
-        .map(|pair| {
-            let digits = core::str::from_utf8(pair).unwrap_or_default();
-            u8::from_str_radix(digits, 16).unwrap_or_else(|_| unreachable!("two digits"))
-        })
-        .collect()
+    thin_rust_hex::decode(digits).unwrap_or_else(|_| unreachable!("invalid hexadecimal fixture"))
 }
 
 /// `message` on every path: in one call, and in streaming pieces of `piece`

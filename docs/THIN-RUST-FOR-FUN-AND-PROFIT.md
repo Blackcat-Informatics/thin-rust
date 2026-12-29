@@ -1052,8 +1052,8 @@ example. The others were not compiled or run for this guide.
   with `CompactVectors::replay`.
 - Compare exact text or bytes with `assert_snapshot!` or
   `assert_snapshot_bytes!`. Use the embedded form on WebAssembly.
-  Review runtime fixture changes with `cargo thin-snap`. Add
-  `thin-rust-json` for `assert_json_snapshot!`.
+  Review runtime fixture changes with `cargo thin-snap`. Pass options from
+  `thin_rust_testkit::snapshot::json` to `assert_json_snapshot!`.
 - Exercise a parser on each generated case with `Runner::run_text` and
   `prop::text::utf8`. Choose lengths in bytes.
 - Inspect a large file with `VerifiedVectors::parse` and iterate borrowed

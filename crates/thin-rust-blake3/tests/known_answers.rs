@@ -11,8 +11,6 @@
 
 mod support;
 
-use std::fmt::Write as _;
-
 use support::counted;
 use support::official::{CASES, CONTEXT, KEY};
 use thin_rust_blake3::{
@@ -20,16 +18,10 @@ use thin_rust_blake3::{
     RecordHasher, derive_key, derive_key_xof, hash, hash_batch, hash_with_join, hash_xof,
     keyed_hash, keyed_hash_batch, keyed_hash_xof,
 };
+use thin_rust_hex::encode as hex;
 
 /// The bytes of output that each vector gives.
 const OUTPUT: usize = 131;
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        assert!(write!(text, "{byte:02x}").is_ok());
-        text
-    })
-}
 
 /// The digits of the digest, which starts the output.
 fn digest(output: &str) -> &str {
