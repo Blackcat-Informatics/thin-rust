@@ -32,6 +32,8 @@
 - `thin-rust-testkit` 0.1.4 reads benchmark reports through
   `thin-rust-json`. Use `snapshot::json` for JSON snapshot options.
   The assertion macro works with testkit as the only development dependency.
+  The package includes a skill with patterns for chunk-boundary, generated,
+  replayed and snapshot tests.
 
 - `thin-rust-byte-search` 0.1.1 finds the first of two delimiters or a
   byte below a threshold in one pass.
