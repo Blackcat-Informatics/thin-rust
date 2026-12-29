@@ -6,8 +6,8 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <> raf:schema "raf-providers-1" .
 
 <#thin-rust-regex> raf:provider "thin-rust-regex" ;
-    raf:summary "Review thin-rust-regex for regular expressions" ;
+    raf:summary "Search Unicode regular expressions in linear time with ordered captures, bounded replacement and a shared work budget" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-regex" ;
-    raf:entryPoint "thin_rust_regex::Regex" ;
-    raf:caveat "Check the pattern dialect, Unicode, byte input and APIs used by the caller." ;
+    raf:entryPoint "thin_rust_regex::Regex", "thin_rust_regex::RegexBuilder", "thin_rust_regex::MatchLimits", "thin_rust_regex::ReplaceError", "thin_rust_regex::Parser", "thin_rust_regex::tree::Term", "thin_rust_regex::tree::Form", "thin_rust_regex::tree::Condition", "thin_rust_regex::tree::Class" ;
+    raf:caveat "No lookaround or backreferences: these are refused, not approximated. Offsets are bytes. Pass one MatchLimits to every call on a request. Check the dialect against the pattern's source before replacing fancy-regex, onig, pcre2 or regex-lite." ;
     raf:package "fancy-regex", "onig", "pcre2", "regex", "regex-automata", "regex-lite", "regex-syntax" .
