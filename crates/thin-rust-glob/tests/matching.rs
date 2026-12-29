@@ -835,6 +835,43 @@ fn expansion_refuses_invalid_observations_but_not_neighbors() {
     assert_eq!(refused.path(), "file");
 }
 
+/// Expansion allocates for its scratch and its results. The account sees every retained
+/// byte, and dropping the result returns them all.
+fn expansion_allocations_follow_the_files_found() {
+    use thin_rust_glob::filesystem::{Entry, EntryKind::File};
+    let set = CompiledGlobSet::compile(&["**/*.rs", "*.rs"], Mode::Path).unwrap();
+    let mut out = std::io::stdout().lock();
+    for count in [0_usize, 1, 16, 256] {
+        let names: Vec<String> = (0..count).map(|index| format!("f{index:04}.rs")).collect();
+        let entries: Vec<Entry<'_>> = names
+            .iter()
+            .map(|name| Entry { name, kind: File })
+            .collect();
+        let state = Rc::new(Cell::new((0, 0)));
+        let budget = Budget {
+            limit: usize::MAX,
+            state: state.clone(),
+        };
+        let tree = [("", entries.as_slice())];
+        let window = thin_rust_alloc_probe::CurrentThreadWindow::open();
+        let result = set
+            .expand_files(&mut EntryTree(&tree), u64::MAX, budget)
+            .unwrap();
+        let measured = window.close();
+        assert_eq!(result.files().count(), count);
+        let (live, peak) = state.get();
+        assert_eq!(usize::try_from(measured.retained_bytes).unwrap(), live);
+        writeln!(
+            out,
+            "glob expansion: files={count} allocations={} requested={} admitted_peak={peak} retained={live}",
+            measured.allocations, measured.requested_bytes
+        )
+        .unwrap();
+        drop(result);
+        assert_eq!(state.get().0, 0);
+    }
+}
+
 thin_rust_testkit::harness_main!(
     grammar_and_path_boundaries,
     compiled_storage_is_admitted_retained_and_refunded,
@@ -844,6 +881,7 @@ thin_rust_testkit::harness_main!(
     set_refusals_preserve_pattern_index_original_cause_and_exact_limits,
     set_admission_refunds_and_measured_growth_keep_matching_allocation_free,
     expansion_orders_paths_and_preserves_occurrences_under_one_budget,
+    expansion_allocations_follow_the_files_found,
     expansion_refuses_a_late_source_fault_without_consuming_its_cause,
     expansion_refuses_invalid_observations_but_not_neighbors
 );

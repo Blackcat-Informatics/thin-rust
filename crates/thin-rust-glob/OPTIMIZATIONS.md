@@ -56,8 +56,25 @@ Recorded on AMD Ryzen AI Max+ 395, 98 GB memory, rustc 1.103.0-nightly
 (47a8f579a, 2026-12-20), Cargo 1.103.0-nightly, native release build, one
 worker thread.
 
-Not measured: compile time, artifact and package bytes, the resolved dependency
-graph of a minimal caller, and WebAssembly throughput.
+In WebAssembly both implementations give the same matches, indices and work for the
+same corpus of 24,810 path bytes. The values are the median time per pass in
+milliseconds, with the least and the greatest of 25 batches in brackets, for two runs.
+
+| Calls per pass | Donor | thin-rust-glob |
+| --- | --- | --- |
+| 24,000 single decisions, first run | 1.64 (1.51–2.30) | 1.51 (1.44–2.21) |
+| 24,000 single decisions, second run | 2.04 (1.56–6.47) | 1.88 (1.47–5.57) |
+| 2,000 set decisions, first run | 2.06 (1.60–5.34) | 2.09 (1.53–4.19) |
+| 2,000 set decisions, second run | 2.02 (1.58–4.15) | 1.87 (1.50–2.91) |
+
+The spread is larger than the difference, so speed does not distinguish the two there
+either. The host was busy with other work. The figures are for
+`wasm32-unknown-unknown` in the Node.js that reports `v27.0.0-alpha.0.5.0`, with the
+flags `--single-threaded --no-liftoff --no-wasm-tier-up --no-wasm-dynamic-tiering`.
+They leave out the hash that the native figures include, so do not compare the two.
+
+Not measured: compile time, artifact and package bytes, and the resolved dependency
+graph of a minimal caller.
 
 ## Minimum memory
 
@@ -68,7 +85,15 @@ graph of a minimal caller, and WebAssembly throughput.
 | `CompiledGlobSet::compile` for 1, 8 and 64 copies of one pattern | recorded per count; the storage is admitted before construction |
 | `CompiledGlob::match_literal` | 0 |
 | `CompiledGlobSet::match_literal` for 1, 8 and 64 patterns | 0 |
-| `CompiledGlobSet::expand_files` | not yet measured; the allocation figure is a stated gap |
+| `CompiledGlobSet::expand_files`, empty root | 1 allocation, 16 bytes requested, 0 retained |
+| `CompiledGlobSet::expand_files`, 1 file | 6 allocations, 472 bytes requested, 200 retained |
+| `CompiledGlobSet::expand_files`, 16 files | 30 allocations, 3,536 bytes requested, 1,024 retained |
+| `CompiledGlobSet::expand_files`, 256 files | 286 allocations, 63,056 bytes requested, 16,384 retained |
+
+The expansion figures are for one directory of nine-byte names and a set of two
+patterns that both match every file. The account sees a peak of 2,384 bytes for 16
+files and 37,904 bytes for 256. A result allocates about once for each file, for its
+path. Dropping the result returns every byte.
 
 - Compile under `Ceiling` or another admission account when the pattern source
   is untrusted. A limit refuses an oversized compilation before its arrays are

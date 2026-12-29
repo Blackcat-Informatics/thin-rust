@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "Moved from the glob crate of PurRDF at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe, paths crates/glob/src/lib.rs, compile.rs, execute.rs, set.rs, filesystem.rs and tests/matching.rs. Blackcat Informatics Inc. holds the copyright in these files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The RDF module, the IRI selection and their tests stay in PurRDF and are not part of this crate.",
-  "review": "Each moved file carries the Blackcat Informatics first-party copyright notice and the full license choice. The donor history has seventeen commits by one author. A search of the moved files finds no reference to another implementation and no translated algorithm or external table. The language is specified in SPEC.md. Changes from the donor are the import paths, the removal of the RDF and IRI surfaces, a local scalar-range search with the donor's ascending-range contract, a no_std build over alloc, and the test harness declaration. The donor's behavior cases are kept with the IRI and RDF cases removed; the ordered-set case no longer compares IRI surfaces, and the diagnostic measurements are written to standard output rather than printed.",
+  "review": "Each moved file carries the Blackcat Informatics first-party copyright notice and the full license choice. The donor history has seventeen commits by one author. A search of the moved files finds no reference to another implementation and no translated algorithm or external table. The language is specified in SPEC.md. Changes from the donor are the import paths, the removal of the RDF and IRI surfaces, a local scalar-range search with the donor's ascending-range contract, a no_std build over alloc, and the test harness declaration. The donor's behavior cases are kept with the IRI and RDF cases removed; a case for the allocations of an expansion is added, the ordered-set case no longer compares IRI surfaces, and the diagnostic measurements are written to standard output rather than printed.",
   "files": {
     "Cargo.toml.orig": "b32193f14894c6f76a0fb43d07960524dce89ab31411bb2c9d85a7ba195920e4",
-    "OPTIMIZATIONS.md": "196fc9046f9f5b5ab03dbbae06906e7e53b13465803e9d8a622fa7108b944c97",
+    "OPTIMIZATIONS.md": "ebf7f2453f6feb6a555de3119e8b6cd08a23e0e64013cdf2b90c5090da552a0d",
     "README.md": "39c868b90b4d4d050cd0bc63c1ce3c9f9b30fcd56e594a3d848098949d72eb03",
     "SPEC.md": "3f58070891ef0981ccc13652f6235db3ec2ffe03ca4a81ceee9f9b76b0c63db5",
     "raf.ttl": "b77ecaf9b8a8515bbdf95879cac23c8a21c60c4240dc1e44ac065028ce94d2b1",
@@ -16,7 +16,7 @@
     "src/filesystem.rs": "40c13220bbde24158d11a3dea1357e46051face7ed65197386b6d0bf2b84322b",
     "src/lib.rs": "59b6ca85881283bba6e4c76e611c46e1e60e019a0b148405e1a69574f625ea20",
     "src/set.rs": "ab263c3a2d9787a23755ea512e20535836a9bd3f55ed5ef42642fe40f244b37f",
-    "tests/matching.rs": "0ac46995b4bddcfe85a9292aa5e3016934a548549a5d9d6541101ea6ae06314c"
+    "tests/matching.rs": "75ec64c4825ee0a43b63362ff47c36c2796dcca262142078421843e0ee44b925"
   },
   "generated": {},
   "dependencies": {
