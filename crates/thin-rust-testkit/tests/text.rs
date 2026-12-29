@@ -95,6 +95,16 @@ fn snapshot_drift_is_exact_and_diagnostics_are_bounded() {
         .to_string();
     assert!(window.contains("78 0a") && window.contains("79 0a"));
     assert!(!window.contains("no final newline"));
+    let multiline = format!("{large}\ncontext\nbefore\n");
+    settings.storage = Storage::Resident(multiline.as_bytes());
+    let lines = settings
+        .check(format!("{large}\ncontext\nafter\n").as_bytes())
+        .expect_err("last line differs")
+        .to_string();
+    assert!(
+        lines.contains(r#"- "before""#) && lines.contains(r#"+ "after""#),
+        "{lines}"
+    );
     settings.storage = Storage::Resident(&[0xff, 1]);
     settings.limit = 1024;
     assert!(

@@ -22,9 +22,11 @@ std = ["thin-rust-error/std"]
 
 [dependencies]
 thin-rust-error.workspace = true
+thin-rust-hex.workspace = true
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
+thin-rust-hex = { workspace = true, features = ["std"] }
 thin-rust-testkit.workspace = true
 
 [[bench]]

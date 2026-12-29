@@ -13,6 +13,9 @@ mod file;
 #[doc(hidden)]
 pub use file::{digest, valid_name};
 
+/// JSON values and formatting options for [`crate::assert_json_snapshot!`].
+pub use thin_rust_json as json;
+
 /// The first unequal byte, or the shorter length for a prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Difference {
@@ -356,8 +359,7 @@ macro_rules! assert_debug_snapshot {
 }
 
 /// Compare formatted JSON with a raw fixture or an inline expectation.
-/// Add thin-rust-json directly to the calling crate's development dependencies.
-/// The optional last argument is a `thin_rust_json::Options` value.
+/// The optional last argument is a [`json::Options`] value.
 ///
 /// # Panics
 /// Panics on invalid JSON, a resource limit, a file error or a difference.
@@ -374,11 +376,11 @@ macro_rules! assert_json_snapshot {
         ), $value $(, $options)?)
     };
     (@check $settings:expr, $value:expr) => {
-        $crate::assert_json_snapshot!(@check $settings, $value, ::thin_rust_json::Options::default())
+        $crate::assert_json_snapshot!(@check $settings, $value, $crate::snapshot::json::Options::default())
     };
     (@check $settings:expr, $value:expr, $options:expr) => {{
         let options = $options;
-        let text = match ::thin_rust_json::format(&$value, options) {
+        let text = match $crate::snapshot::json::format(&$value, options) {
             Ok(text) => text,
             Err(e) => ::core::panic!("{}: {}", ::core::stringify!($value), e),
         };
@@ -387,10 +389,10 @@ macro_rules! assert_json_snapshot {
                 return ::std::string::String::from("invalid UTF-8 in JSON fixture");
             };
             // Both sides already have their final wire spelling.
-            let mut exact = ::thin_rust_json::Options::exact();
+            let mut exact = $crate::snapshot::json::Options::exact();
             exact.limits = options.limits;
             exact.limits.input = options.limits.output;
-            match ::thin_rust_json::first_difference(old, &text, exact) {
+            match $crate::snapshot::json::first_difference(old, &text, exact) {
                 Ok(Some(path)) => ::std::format!("JSON pointer {path:?}"),
                 Ok(None) => ::std::string::String::new(),
                 Err(e) => ::std::format!("JSON comparison failed: {e}"),

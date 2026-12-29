@@ -9,6 +9,12 @@ use std::process::Command;
 use thin_rust_testkit::snapshot::{Settings, Storage};
 
 #[test]
+#[should_panic(expected = "JSON pointer \"/items/1\"")]
+fn json_mismatch_identifies_the_changed_element() {
+    thin_rust_testkit::assert_json_snapshot!(inline @r#"{"items":[1,2]}"#, r#"{"items":[1,3]}"#);
+}
+
+#[test]
 fn candidate_producer() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::var_os("THIN_SNAP_PROBE").is_some() {
         let root = std::env::current_dir()?;

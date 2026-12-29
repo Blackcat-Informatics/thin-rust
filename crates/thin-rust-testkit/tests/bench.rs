@@ -405,6 +405,8 @@ fn a_malformed_estimates_file_is_refused_by_what_is_wrong() {
         ),
         (SAMPLE_JSON.replace("\"ns\"", "\"ms\""), "unit `ms`"),
         (SAMPLE_JSON.replace("\"ns\"", "\"n\\s\""), "escape"),
+        (SAMPLE_JSON.replace("schema", r"sch\u0065ma"), "escape"),
+        (SAMPLE_JSON.replace("ns\"", r#"n\u0073""#), "escape"),
         (SAMPLE_JSON.replace("52.3,", "052.3,"), "malformed number"),
         (
             SAMPLE_JSON.replace("\"bytes\"", "\"bits\""),

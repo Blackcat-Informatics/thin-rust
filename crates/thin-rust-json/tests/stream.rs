@@ -312,6 +312,7 @@ fn fragments_decode_split_scalars_and_enforce_encoded_limits() -> Result<(), Err
             (br#""\ud800\u0061""#, Kind::Syntax, 13),
             (br#""\udc00""#, Kind::Syntax, 7),
             (br#""\u1"#, Kind::Syntax, 4),
+            (br#""\uAfG1""#, Kind::Syntax, 5),
         ] {
             assert_eq!(fragments(bad, width, 32), Err(Error { kind, offset }));
         }

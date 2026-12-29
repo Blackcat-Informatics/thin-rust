@@ -34,6 +34,9 @@ and `run_bytes`.
   digest in fixed space, allocating diagnostic strings only on failure.
 - `text::hex_dump` sizes its buffer for the actual offset widths, including
   the extra digits from offset `0x10000` onward.
+- The benchmark reader borrows JSON keys and number spellings. The two
+  report schemas need at most two open containers. Fixed arrays track
+  repeated keys. Count validation reuses the raw totals and context.
 - `bench::Estimates` computes the median and outlier fences on one sorted
   copy, then reuses it for absolute deviations. Bootstrap sampling still
   reads the original order.

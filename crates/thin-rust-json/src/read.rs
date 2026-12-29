@@ -544,10 +544,11 @@ pub(super) fn escape(bytes: &[u8], at: &mut usize) -> Result<char, Error> {
         for _ in 0..4 {
             let digit = bytes
                 .get(*at)
-                .and_then(|&b| char::from(b).to_digit(16))
+                .copied()
+                .and_then(thin_rust_hex::nibble)
                 .ok_or_else(|| syntax(*at))?;
             *at += 1;
-            code = code * 16 + digit;
+            code = code * 16 + u32::from(digit);
         }
         Ok(code)
     }
