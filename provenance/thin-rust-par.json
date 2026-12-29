@@ -33,6 +33,7 @@
   "generated": {},
   "dependencies": {
     "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
-    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-testkit": "b33bf83084fd99e923ee4b6e7beb6c0aab29b27eefbcd66d5b18713698806f68"
   }
 }
