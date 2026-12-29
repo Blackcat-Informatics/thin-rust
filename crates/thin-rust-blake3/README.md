@@ -17,7 +17,7 @@ refuses the vector types of the kernels there.
 
 ```toml
 [dependencies]
-thin-rust-blake3 = "0.1.1"
+thin-rust-blake3 = "0.1.2"
 ```
 
 ## Example
@@ -126,8 +126,8 @@ changes no output.
 
 | Form | Dependency line | Paths |
 | --- | --- | --- |
-| Default | `thin-rust-blake3 = "0.1.1"` | Those the processor has, asked at run time |
-| `core` only | `thin-rust-blake3 = { version = "0.1.1", default-features = false }` | Those the build target enables |
+| Default | `thin-rust-blake3 = "0.1.2"` | Those the processor has, asked at run time |
+| `core` only | `thin-rust-blake3 = { version = "0.1.2", default-features = false }` | Those the build target enables |
 
 The feature also implements `std::io::Write` for the hashers and
 `std::io::Read` for the output. Both forms give the same bytes.

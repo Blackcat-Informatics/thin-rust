@@ -1,12 +1,17 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Generate the Unicode tables of thin-rust-regex from the tracked data files.
+"""Generate the Unicode tables of the crates from the tracked data files.
 
 Without an option, fail unless each tracked table equals the output. With
 --write, replace the tracked tables. The inventory of the crate names each data
 file with its digest, and a changed file stops the run. File formats follow
 UAX 44.
+
+Each data file is the one that unicode.org serves for this release, below
+https://www.unicode.org/Public/16.0.0/ucd/. thin-rust-regex takes its tables from all
+of them, and thin-rust-markdown takes the full case folds from CaseFolding.txt, the
+rows with status C or F.
 """
 
 import argparse
@@ -22,6 +27,8 @@ RELEASE = ".".join(map(str, VERSION))
 FOLDER = f"tools/unicode/{RELEASE}"
 INVENTORY = "provenance/thin-rust-regex.json"
 CRATE = Path("crates/thin-rust-regex/src")
+MARKDOWN = "provenance/thin-rust-markdown.json"
+FOLDS = Path("crates/thin-rust-markdown/src/folds.rs")
 
 LAST = 0x10FFFF
 SURROGATES = (0xD800, 0xDFFF)
@@ -30,18 +37,19 @@ SURROGATES = (0xD800, 0xDFFF)
 class Data:
     """The data files of one release, each read after its digest agrees."""
 
-    def __init__(self, root):
+    def __init__(self, root, inventory=INVENTORY):
         self.root = root
-        record = json.loads((root / INVENTORY).read_text(encoding="utf-8"))
+        self.inventory = inventory
+        record = json.loads((root / inventory).read_text(encoding="utf-8"))
         self.digests = record["data"]
 
     def text(self, name):
         path = f"{FOLDER}/{name}"
-        require(path in self.digests, f"{INVENTORY}: data names no {path}")
+        require(path in self.digests, f"{self.inventory}: data names no {path}")
         data = (self.root / path).read_bytes()
         require(
             hashlib.sha256(data).hexdigest() == self.digests[path],
-            f"{path}: differs from the digest in {INVENTORY}",
+            f"{path}: differs from the digest in {self.inventory}",
         )
         return data.decode("utf-8")
 
@@ -242,13 +250,35 @@ def resolve(data, kinds):
     return properties, aliases
 
 
-def case_variants(text):
-    """Map each scalar that has another spelling to all of its simple-fold class."""
+def case_folding(text, statuses):
+    """Map each scalar to its fold under the rows with one of the given statuses."""
     require(
         text.startswith(f"# CaseFolding-{RELEASE}.txt\n"),
         f"CaseFolding.txt: expected release {RELEASE}",
     )
-    folds = {int(r[0], 16): int(r[2], 16) for r in rows(text) if r[1] in ("C", "S")}
+    return {
+        int(row[0], 16): [int(point, 16) for point in row[2].split()]
+        for row in rows(text)
+        if row[1] in statuses
+    }
+
+
+def full_folds(text):
+    """Map each scalar outside ASCII to its full case fold, filled up with zeros."""
+    folds = case_folding(text, ("C", "F"))
+    for point, target in folds.items():
+        require(len(target) <= 3, f"CaseFolding.txt: {point:04X} has a longer fold")
+        require(not folds.keys() & set(target), f"CaseFolding.txt: {point:04X} folds twice")
+    return {
+        point: target + [0] * (3 - len(target))
+        for point, target in sorted(folds.items())
+        if point > 0x7F
+    }
+
+
+def case_variants(text):
+    """Map each scalar that has another spelling to all of its simple-fold class."""
+    folds = {point: target for point, [target] in case_folding(text, ("C", "S")).items()}
     classes = {}
     for point, target in folds.items():
         require(target not in folds, f"CaseFolding.txt: {target:04X} folds again")
@@ -438,10 +468,33 @@ def blocks(data):
     )
 
 
+def char_literal(c):
+    """Quote one character as a Rust escape."""
+    return f"'\\u{{{c:x}}}'"
+
+
+def folds(data):
+    """Write the full case folds that match the labels of thin-rust-markdown."""
+    table = "\n".join(
+        f"('\\u{{{point:x}}}', [{', '.join(char_literal(c) for c in target)}]),"
+        for point, target in full_folds(data.text("CaseFolding.txt")).items()
+    )
+    digest = data.digests[f"{FOLDER}/CaseFolding.txt"]
+    return (
+        f"{HEADER}//!\n//! Full case folds of Unicode {RELEASE}: the rows with status C or F of\n"
+        f"//! <https://www.unicode.org/Public/{RELEASE}/ucd/CaseFolding.txt>, SHA-256\n"
+        f"//! {digest}.\n\n"
+        "/// Each character outside ASCII that folds, in ascending order, with its fold. A\n"
+        "/// fold shorter than three characters is filled up with NUL.\n"
+        f"pub(crate) const FOLDS: &[(char, [char; 3])] = &[\n{table}\n];\n"
+    )
+
+
 def render(root):
     """Give the formatted source of each generated file."""
     data = Data(root)
     return {
+        FOLDS: formatted(folds(Data(root, MARKDOWN))),
         CRATE / "blocks.rs": formatted(blocks(data)),
         CRATE / "unicode/tables.rs": formatted(tables(data)),
     }
@@ -475,7 +528,7 @@ def main():
         for path, source in rendered.items():
             (root / path).write_text(source, encoding="utf-8")
     compare(root, rendered)
-    print(f"Verified the Unicode {RELEASE} tables of thin-rust-regex.")
+    print(f"Verified the Unicode {RELEASE} tables.")
 
 
 if __name__ == "__main__":

@@ -34,8 +34,12 @@ error protocol in a firmware log, the same digest in a build script.
 | Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
 | Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
 | Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
+| List the parts and header fields of a MIME message | [`thin-rust-mime`](#thin-rust-mime) |
+| Read the structure of a Markdown document, with the source of each part | [`thin-rust-markdown`](#thin-rust-markdown) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
+| Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
+| Match file paths or names against glob patterns, with a bounded work allowance | [`thin-rust-glob`](#thin-rust-glob) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names MD5 | [`thin-rust-md5`](#thin-rust-md5) |
@@ -377,6 +381,55 @@ of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-time/OPTIMIZATIONS.md)
 
+### `thin-rust-gcd`
+
+**What it is.** The greatest common divisor of two `u128` values, as one
+`const` function.
+
+**Why use it.** It brings no dependency and is fast on small values, such as
+the strides of a record layout.
+
+**Where it came from.** Written for thin-rust from Euclid's algorithm.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Decide whether two regular strides can put two elements a given distance
+  apart: `gcd` of the strides must divide the distance. The example does this
+  for strides 96 and 160.
+
+**Pairs with.** Nothing is needed beside it.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-gcd/OPTIMIZATIONS.md)
+
+### `thin-rust-glob`
+
+**What it is.** Compiled Unicode glob patterns and ordered pattern sets. A
+pattern compiles once, matches without allocating and refuses a decision that
+exceeds a stated work allowance. A set reports every matching index.
+
+**Why use it.** It brings no dependency beyond the thin-rust allocation and
+error crates, and it builds for WebAssembly without `std`. Its syntax is
+stated completely in [SPEC.md](../crates/thin-rust-glob/SPEC.md).
+
+**Where it came from.** Moved from the glob crate of PurRDF at a reviewed
+revision, with each file's origin checked. The IRI selection and the RDF plans
+stay in PurRDF.
+
+**Alternative uses.** The portable example routes three paths with one set and
+refuses a match that exceeds its work allowance. It is compiled and run by the
+crate's gate; the other uses were not run for this guide.
+
+- Route a path to a handler by giving each handler a pattern in a
+  `CompiledGlobSet`. The caller supplies the path, a work allowance and a slice
+  with one place for each pattern to `CompiledGlobSet::match_literal`. It returns
+  every matching index in source order, and the caller picks the one it wants.
+
+**Pairs with.** `thin-rust-allocation`, when a caller wants a byte limit on the
+compiled program.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-glob/OPTIMIZATIONS.md)
+
 ### `thin-rust-base64`
 
 **What it is.** Strict base64 with the standard alphabet and padding of
@@ -447,6 +500,64 @@ were not compiled or run for this guide.
 **Pairs with.** `thin-rust-quoted-printable`, for quoted-printable bodies.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md)
+
+### `thin-rust-markdown`
+
+**What it is.** A reader for the syntax of Markdown: CommonMark 0.31.2 with the
+tables, task lists, strikethrough, autolinks and tag filter of GitHub Flavored Markdown.
+
+**Why use it.** Every event has the byte range that it was read from, so a caller can
+quote, check or change one part of a document and leave the other bytes alone. The caller
+sets the limits, and unfinished or nested constructs cannot make the time grow out
+of proportion to the text. It carries a table from Unicode data, so a copy keeps the
+notice of the Unicode License as well.
+
+**Where it came from.** Written for thin-rust from the CommonMark specification 0.31.2
+and the GitHub Flavored Markdown specification 0.29.
+
+**Alternative uses.** The first is the crate's portable example. The others were not
+compiled or run for this guide.
+
+- List the links of a document: for each `Event::Start(Tag::Link)` from `Document::events`, take the
+  `destination` and slice the source with the byte range. The caller supplies the
+  source, the `Limits` and the names of character references.
+- Check the headings of a set of documents: take `Tag::Heading` and the texts inside it.
+- Test the code in a guide: collect the `Event::Text` of each `Tag::CodeBlock` whose
+  `info` names a language. The caller compiles it.
+- Move a site: write a new link over the byte range of each `Event::Start(Tag::Link)`, and copy every
+  other byte. The caller supplies the new destinations and writes the whole link with
+  its text, because the range covers both.
+
+**Pairs with.** `thin-rust-regex`, whose Unicode categories it uses, and
+`thin-rust-error`, which reads the fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-markdown/OPTIMIZATIONS.md)
+
+### `thin-rust-mime`
+
+**What it is.** A reader for the structure of a MIME message, after RFC 2045,
+RFC 2046 and RFC 5322.
+
+**Why use it.** The events borrow from the message and account for every byte, so
+they also write it back. The caller sets the limits, and nested or damaged parts
+cannot make the reader allocate.
+
+**Where it came from.** Written for thin-rust from RFC 2045, RFC 2046 and
+RFC 5322.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Copy a message and find its tables by media type.
+- Remove an attachment: leave out the delimiter before one part and the events
+  of that part, and join the rest.
+- Read an HTTP form body: parse its Content-Type, put that field and an empty line
+  before the body, and read the result as a message.
+
+**Pairs with.** `thin-rust-mime-transfer` and `thin-rust-quoted-printable`, which
+decode the bodies.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mime/OPTIMIZATIONS.md)
 
 ### `thin-rust-blake3`
 

@@ -57,7 +57,7 @@ spend one extra block on buffered short reads. The caller supplies workers.
 
 ### Short and aligned output reads
 
-In 0.1.1, reading 64 consecutive bytes one at a time generates 64 output
+Reading 64 consecutive bytes one at a time generates 64 output
 blocks with the direct reader and one with the buffered reader. A single
 64-byte read generates one block either way. An instrumented build counts
 zero for an empty read and for a second read within a saved block after

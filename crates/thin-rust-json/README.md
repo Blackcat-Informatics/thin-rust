@@ -188,7 +188,7 @@ difference limited to wire spelling points to the root.
 
 ## Resources and errors
 
-By default the library uses `core`, `alloc`, `thin-rust-byte-search` and `thin-rust-error`.
+By default the library uses `core`, `alloc`, `thin-rust-byte-search`, `thin-rust-error` and `thin-rust-hex`.
 Set `Limits` for each encoded input, the output, nesting depth and working storage.
 Generated events have no input document size. The output and depth limits
 still apply. See [storage costs](OPTIMIZATIONS.md) for the working limits.
@@ -205,3 +205,8 @@ strategy. The [chunked JSON skill](skills/thin-rust-json-streaming/SKILL.md)
 covers a split exponent and includes a [fragment example](skills/thin-rust-json-streaming/references/fragments.md).
 The [JSON Lines skill](skills/thin-rust-json-lines/SKILL.md) covers raw
 field selection, record offsets and worker limits.
+
+## License
+
+`MIT OR Apache-2.0 OR MulanPSL-2.0` for the crate and for the code examples
+in its documents. The three complete license texts accompany the crate.

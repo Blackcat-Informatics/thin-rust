@@ -115,3 +115,8 @@ One private module, `src/kernel.rs`, contains the processor instructions and
 the only unsafe code: the calls that enter them, each with its proof beside
 it. The portable path is built on every target, and the tests compare each
 other path with it. A WebAssembly build contains no unsafe code.
+
+## License
+
+`MIT OR Apache-2.0 OR MulanPSL-2.0` for the crate and for the code examples
+in its documents. The three complete license texts accompany the crate.
