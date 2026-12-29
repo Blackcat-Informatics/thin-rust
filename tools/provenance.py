@@ -15,6 +15,7 @@ TABLES = f"({CODE}) AND Unicode-3.0"
 # that hold them. Only these crates offer the terms of TABLES, and only these
 # files carry them in their header.
 UNICODE_TABLES = {
+    "thin-rust-markdown": ("src/folds.rs",),
     "thin-rust-regex": ("src/blocks.rs", "src/unicode/tables.rs"),
 }
 # The folder of the data files, which no crate archive holds.
