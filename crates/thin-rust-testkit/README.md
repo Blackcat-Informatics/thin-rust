@@ -147,7 +147,7 @@ Use `prop::text::utf8(0..4096)` or `ascii` to bound a string by bytes.
 The feature `regex` adds `prop::string`: `regex("[a-z]{1,8}")` gives strings
 that match the entire pattern, and `any::<String>()` gives text without control
 characters. The feature is off by default. Without it, Cargo does not build
-`thin-rust-regex`. `string_regex` returns an error for a word boundary, an
+`thin-rust-regex`, at version `^0.1.0`. `string_regex` returns an error for a word boundary, an
 anchor that cannot hold where it stands and a class without characters.
 
 A test fails by a panic. The documentation of each item says when it panics
