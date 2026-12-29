@@ -61,6 +61,15 @@ graph of a minimal caller, and WebAssembly throughput.
 
 ## Minimum memory
 
+| Operation | Measured allocations |
+| --- | --- |
+| `CompiledGlob::compile`, invalid syntax | 0 (validation precedes any allocation) |
+| `CompiledGlob::compile`, valid pattern under a fresh account | 2 allocations, with the admitted byte count |
+| `CompiledGlobSet::compile` for 1, 8 and 64 copies of one pattern | recorded per count; the storage is admitted before construction |
+| `CompiledGlob::match_literal` | 0 |
+| `CompiledGlobSet::match_literal` for 1, 8 and 64 patterns | 0 |
+| `CompiledGlobSet::expand_files` | not yet measured; the allocation figure is a stated gap |
+
 - Compile under `Ceiling` or another admission account when the pattern source
   is untrusted. A limit refuses an oversized compilation before its arrays are
   built.
