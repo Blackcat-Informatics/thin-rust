@@ -28,6 +28,7 @@ measure a caller on each target.
 | [`fnv`](../crates/thin-rust-fnv/README.md) | Compute known names at compile time. Fold runtime fragments into an eight-byte state without allocating. Compare names to resolve collisions. | [Costs](../crates/thin-rust-fnv/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-fnv/examples/thin-rust-fnv-portable.rs) |
 | [`frame`](../crates/thin-rust-frame/README.md) | Check the length with `frame_le_len`. Write the prefix and field into caller storage or pass them to a sink without joining them. | [Costs](../crates/thin-rust-frame/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-frame/examples/thin-rust-frame-portable.rs) |
 | [`gcd`](../crates/thin-rust-gcd/README.md) | No allocation, no state and no table. | [Costs](../crates/thin-rust-gcd/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-gcd/examples/thin-rust-gcd-portable.rs) |
+| [`glob`](../crates/thin-rust-glob/README.md) | Compiled patterns and pattern sets, a work allowance on every decision, and a caller-driven file-system walk. | [Costs](../crates/thin-rust-glob/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-glob/examples/thin-rust-glob-portable.rs) |
 | [`hex`](../crates/thin-rust-hex/README.md) | Decode fragments into caller storage with `HexDecoder`. A refused chunk leaves state and output intact. Finish to detect a trailing digit. | [Costs](../crates/thin-rust-hex/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-hex/examples/thin-rust-hex-portable.rs) |
 | [`hmac`](../crates/thin-rust-hmac/README.md) | Reuse one key with `finalize_reset` and supply the output slice for password derivation. Allow stack space for clearing working state. Neither operation allocates. | [Costs](../crates/thin-rust-hmac/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-hmac/examples/thin-rust-hmac-portable.rs) |
 | [`json`](../crates/thin-rust-json/README.md) | Borrow plain strings and numbers. Bound input, output, depth and scratch storage. Stream strings in parts or split JSON Lines into independent ranges. Reuse the output buffer. | [Costs](../crates/thin-rust-json/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-json/examples/thin-rust-json-portable.rs) |
@@ -81,6 +82,7 @@ using a new operation.
 | `fnv` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-fnv/0.1.2) | 17,587 |
 | `frame` | 0.1.2 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-frame/0.1.2) | 26,204 |
 | `gcd` | 0.1.0 | — | — | — | — | — |
+| `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | — | — |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
 | `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
 | `json` | 0.1.1 | `byte-search`, `error`, `hex` | `std` | — | [0.1.0](https://crates.io/crates/thin-rust-json/0.1.0) | 49,526 |

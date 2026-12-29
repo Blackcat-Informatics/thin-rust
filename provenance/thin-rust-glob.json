@@ -1,0 +1,28 @@
+{
+  "crate": "thin-rust-glob",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Moved from the glob crate of PurRDF at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe, paths crates/glob/src/lib.rs, compile.rs, execute.rs, set.rs, filesystem.rs, tests/matching.rs and SPEC.md. Blackcat Informatics Inc. holds the copyright in these files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The RDF module, the IRI selection and their tests stay in PurRDF and are not part of this crate.",
+  "review": "Each moved file carries the Blackcat Informatics first-party copyright notice and the full license choice. The donor history has seventeen commits by one author. A search of the moved files finds no reference to another implementation and no translated algorithm or external table. The language is specified in SPEC.md. SPEC.md is the donor specification without its IRI and RDF parts. OPTIMIZATIONS.md, README.md, the example and the benchmark were written for this crate. Changes from the donor are the import paths, the removal of the RDF and IRI surfaces, a local scalar-range search with the donor's ascending-range contract, a no_std build over alloc, and the test harness declaration. The donor's behavior cases are kept with the IRI and RDF cases removed; cases for the allocations of an expansion and of single decisions are added, the second in place of the literal half of a removed IRI case, a generated pattern that does not compile fails its case, the ordered-set case no longer compares IRI surfaces, the diagnostic measurements are written to standard output rather than printed. Structured inspection gives the syntax reason as a record, because it is not an error and has no source. The allocation and error crates bring three more: an account with progress reports is asked for all checkpoints of a growing vector before it allocates, a capacity refusal names its space and gives its cause through source, and a visitor can stop an error visit early.",
+  "files": {
+    "Cargo.toml.orig": "cdbd2a734ac98230800e01825fb09ffbd015bb3271efd81bbc70c3fac2e12dca",
+    "OPTIMIZATIONS.md": "01545fc31d73ad8e6304259c87a383c564daf409a0c30fe0f6f20c40ee2a1d08",
+    "README.md": "39c868b90b4d4d050cd0bc63c1ce3c9f9b30fcd56e594a3d848098949d72eb03",
+    "SPEC.md": "3f58070891ef0981ccc13652f6235db3ec2ffe03ca4a81ceee9f9b76b0c63db5",
+    "raf.ttl": "b77ecaf9b8a8515bbdf95879cac23c8a21c60c4240dc1e44ac065028ce94d2b1",
+    "benches/thin-rust-glob-baseline.rs": "9024b9d6a55ff21953b3fc1d1ff6c7a072ea23afce3f538c1003c95e23509d03",
+    "examples/thin-rust-glob-portable.rs": "35afdd4394061f0938513f668f78b821b4f37d5e9668be12a4dafa4993c57f77",
+    "src/compile.rs": "52f22efb30099145dd7bae472b4408939d0bdeeed4cce918df840121ded13436",
+    "src/execute.rs": "76d84ce89b5278d423f0e13c11a97156443579349c998a07010279626b4a6eee",
+    "src/filesystem.rs": "2ec879c9b36d5c6efa5980b8a8f71d809bf4a0292fabe77580d0121e3c009170",
+    "src/lib.rs": "87d577503acf969fd20121c0232b1651a54615c17e6f018c1c3697ff6a3d7ab0",
+    "src/set.rs": "eff3c7cbefb8d7f346074c6b5b82024c17b52bd178a85a1dbbdb343fb9fe164a",
+    "tests/matching.rs": "8032399698efd8e66194a46e0ae9473333cf1e180f9671b2b052267a0ee3c1a0"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-allocation": "0b477125bbbbb93626fbfd78bcf738d0ec92ed4061cfe705a0ab5500734e4b63",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
+}

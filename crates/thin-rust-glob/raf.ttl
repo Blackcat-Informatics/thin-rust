@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-glob> raf:provider "thin-rust-glob" ;
+    raf:summary "Review thin-rust-glob for compiled Unicode glob patterns and ordered pattern sets with bounded work" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-glob" ;
+    raf:entryPoint "thin_rust_glob::CompiledGlobSet" ;
+    raf:caveat "It matches text verbatim, with no case folding, normalization or percent decoding, and a decision refuses at its work allowance rather than finishing." ;
+    raf:package "glob", "globset", "wax" .
