@@ -42,7 +42,6 @@
     "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
     "thin-rust-json": "97c41d48822cfd78286f77a613f499cb5e6a68c79b09796d5b925272d23c4de1",
     "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
-    "thin-rust-regex": "84f5cb3edcca41280215b157c135c24a9d731790b4c702966993a67cb960316a",
     "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
     "thin-rust-testkit": "b33bf83084fd99e923ee4b6e7beb6c0aab29b27eefbcd66d5b18713698806f68"
   }
