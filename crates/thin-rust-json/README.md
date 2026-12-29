@@ -24,7 +24,8 @@ For a complete input, use `validate` on bytes or `validate_str` on text
 when you only need validation. To inspect events in one pass, start with
 `Reader::new` or `Reader::text`. Use `next_event_into` with a reusable
 string for decoded escapes. Use `next_event` when an escaped event must
-outlive the scratch buffer. `span` gives the source range of the last
+outlive the scratch buffer. `next_located` returns each event with the byte
+range of its token, and a number keeps its spelling. `span` gives the source range of the last
 event. `skip_value` validates and borrows a complete subtree, including its
 original escape and number spellings. Call `finish` to validate the rest.
 

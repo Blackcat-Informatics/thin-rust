@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "specification": "RFC 8259 (the JSON grammar, the string escapes and the offsets of the reader); limits are a caller-set contract that the event reader does not implement",
+  "oracle": "Python 3 standard-library json, a black box run outside the workspace. Its error position is compared with the offset of a syntax refusal. Limit cases have the contract as their only oracle. Where the oracle reports the start of a bad token instead of the first byte that cannot continue a valid prefix, the case lists that position under oracle_offsets; the offset in expect stays the contract.",
+  "cases": [
+    {
+      "id": "empty-object",
+      "input": "{}",
+      "expect": {
+        "events": [
+          "{",
+          "}"
+        ]
+      }
+    },
+    {
+      "id": "empty-array",
+      "input": "[]",
+      "expect": {
+        "events": [
+          "[",
+          "]"
+        ]
+      }
+    },
+    {
+      "id": "scalars",
+      "input": "[\"x\",true,false,null,0]",
+      "expect": {
+        "events": [
+          "[",
+          "s:x",
+          "b:true",
+          "b:false",
+          "null",
+          "n:0",
+          "]"
+        ]
+      }
+    },
+    {
+      "id": "whitespace",
+      "input": " \t\r\n{ \"a\" : [ 1 , 2 ] } \n",
+      "expect": {
+        "events": [
+          "{",
+          "k:a",
+          "[",
+          "n:1",
+          "n:2",
+          "]",
+          "}"
+        ]
+      }
+    },
+    {
+      "id": "duplicate-keys-kept",
+      "input": "{\"a\":1,\"a\":2}",
+      "expect": {
+        "events": [
+          "{",
+          "k:a",
+          "n:1",
+          "k:a",
+          "n:2",
+          "}"
+        ]
+      },
+      "option": "default"
+    },
+    {
+      "id": "duplicate-keys-refused",
+      "input": "{\"a\":1,\"a\":2}",
+      "option": "unique-members",
+      "expect": {
+        "refuse": "duplicate-member",
+        "offset": 7
+      },
+      "oracle": "contract"
+    },
+    {
+      "id": "number-lexeme-kept",
+      "input": "[1.0e+2,-0,1E400]",
+      "expect": {
+        "events": [
+          "[",
+          "n:1.0e+2",
+          "n:-0",
+          "n:1E400",
+          "]"
+        ]
+      }
+    },
+    {
+      "id": "escapes-decoded",
+      "input": "\"a\\u0041\\n\\/\\\"\"",
+      "expect": {
+        "events": [
+          "s:aA\n/\""
+        ]
+      }
+    },
+    {
+      "id": "surrogate-pair",
+      "input": "\"\\ud83d\\ude00\"",
+      "expect": {
+        "events": [
+          "s:😀"
+        ]
+      }
+    },
+    {
+      "id": "nested-at-depth-limit",
+      "input": "[[[]]]",
+      "limits": {
+        "depth": 3
+      },
+      "expect": {
+        "events": [
+          "[",
+          "[",
+          "[",
+          "]",
+          "]",
+          "]"
+        ]
+      }
+    },
+    {
+      "id": "depth-refused",
+      "input": "[[[[]]]]",
+      "limits": {
+        "depth": 3
+      },
+      "expect": {
+        "refuse": "depth",
+        "offset": 3
+      },
+      "oracle": "contract"
+    },
+    {
+      "id": "string-bytes-refused",
+      "input": "\"abcd\"",
+      "limits": {
+        "max_string_bytes": 3
+      },
+      "expect": {
+        "refuse": "string-bytes",
+        "offset": 4
+      },
+      "oracle": "contract"
+    },
+    {
+      "id": "values-refused",
+      "input": "[1,2,3]",
+      "limits": {
+        "max_values": 2
+      },
+      "expect": {
+        "refuse": "values",
+        "offset": 5
+      },
+      "oracle": "contract"
+    },
+    {
+      "id": "input-refused",
+      "input": "[1,2,3]",
+      "limits": {
+        "input": 4
+      },
+      "expect": {
+        "refuse": "input",
+        "offset": 4
+      },
+      "oracle": "contract"
+    },
+    {
+      "id": "trailing-comma-object",
+      "input": "{\"a\":1,}",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 7,
+        "oracle_offsets": [
+          6
+        ]
+      }
+    },
+    {
+      "id": "trailing-comma-array",
+      "input": "[1,]",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 3,
+        "oracle_offsets": [
+          2
+        ]
+      }
+    },
+    {
+      "id": "leading-zero",
+      "input": "01",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 1
+      }
+    },
+    {
+      "id": "bare-dot",
+      "input": "1.",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 2,
+        "oracle_offsets": [
+          1
+        ]
+      }
+    },
+    {
+      "id": "truncated-literal",
+      "input": "tru",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 3,
+        "oracle_offsets": [0]
+      }
+    },
+    {
+      "id": "unterminated-string",
+      "input": "\"a",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 2,
+        "oracle_offsets": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "raw-control-in-string",
+      "input": "\"a\tb\"",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 2
+      }
+    },
+    {
+      "id": "bad-escape",
+      "input": "\"\\x\"",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 2,
+        "oracle_offsets": [1]
+      }
+    },
+    {
+      "id": "trailing-text",
+      "input": "{} x",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 3
+      }
+    },
+    {
+      "id": "two-values",
+      "input": "1 2",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 2
+      }
+    },
+    {
+      "id": "empty-input",
+      "input": "",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 0
+      }
+    },
+    {
+      "id": "nan-literal",
+      "input": "NaN",
+      "expect": {
+        "refuse": "syntax",
+        "offset": 0
+      }
+    },
+    {
+      "id": "invalid-utf8",
+      "input_hex": "22ff22",
+      "expect": {
+        "refuse": "invalid-utf8",
+        "offset": 1
+      },
+      "oracle": "contract"
+    }
+  ]
+}

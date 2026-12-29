@@ -8,6 +8,9 @@
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
 
+- `thin-rust-ed25519` 0.1.3 — Describe the provided operations in `raf.ttl`
+  and state the resource costs of verification in `OPTIMIZATIONS.md`.
+
 - `thin-rust-blake3` 0.1.2 — Format the Debug output of a digest through
   `thin-rust-hex` 0.1.3, which the library now requires at that version.
   Describe the provided operations in `raf.ttl` and ship an optimization
