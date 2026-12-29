@@ -15,6 +15,23 @@ another body in the workspace fails. `make policy` fails any dependency
 of a crate that is not another thin-rust crate, including build and
 development dependencies.
 
+Two kinds of copy can escape the workspace check. Census does not
+expand macros, so a method emitted by a macro can match a handwritten
+method without a finding. Review the macro definition and its invocations
+alongside methods of the same name, including backend selectors such as
+`all_available`. Renaming a closure parameter can also separate otherwise
+equal bodies. Search for the surrounding calls and compare the closures
+with their bound names aligned. Move a repeated operation to one home
+or record the reason that independent methods must remain separate.
+
+For a review of *parts* of functions, run `make census-embedded`. The
+report in `.stage/embedded.nt` is RDF in N-Triples form. Move the report
+before running again. Census refuses to overwrite a file. The Unicode
+tables need a higher allowance than the default, so this target grants
+4 GiB and 16 billion work units. Check the diagnostics for code left
+out by the target configuration or by unresolved names. The report
+creates no allowances in the duplicate gate.
+
 A `distinct` record in `helpers-ledger.ttl` accepts one exact set of equal
 bodies, with its reason. It is the right answer for inherent one-line methods
 on unrelated types in independent crates, where a shared crate would add a
@@ -34,6 +51,27 @@ that donor to the hosted workflow in the same change. The comparison
 covers function bodies. It does not see the body of a macro, so confirm by
 a text search that the donor no longer defines a moved macro.
 
+## Dependency checks
+
+[The dependency policy](../raf-deps.ttl) covers the root workspace.
+`make census` checks the [snapshot](../raf-deps-snapshot.ttl) before
+any change to duplicate debt. Run `cargo raf-census deps inputs` to list
+the files bound to the snapshot. After changing a manifest, lockfile,
+toolchain or policy, run `make deps-refresh`, inspect the diff, run
+`make census` and commit the snapshot with the change.
+
+The workspace resolves only local packages. Refresh uses an offline
+Cargo dry run and leaves the lockfile alone. The input digest is taken
+before Cargo runs. A failed capture or a changed input during capture
+leaves the previous snapshot in place. The check needs no network or
+live registry observations.
+
+Use `make deps-scan` to compare declarations and source against all
+workspace provider definitions. Review each suggestion in its caller.
+For example, parsing a JSON escape has different error and position
+requirements from decoding a byte string. The scan does not change
+the package policy or adopt any debt.
+
 ## Provider definitions
 
 Each crate ships a `raf.ttl` definition in its package root. The definition
@@ -41,10 +79,36 @@ names public entry points, competing packages where known, and behavior to
 check before adoption. A suggestion may cover only part of a package.
 The consumer selects enforcement and the source revision.
 
-With a Census executable that supports dependency checks, run
-`cargo raf-census deps validate-provider` at the workspace root. Include
-the definition in the reviewed archive inventory and verify its digest
-by the [release procedure](releases.md).
+The Census gate runs `cargo raf-census deps validate-provider` at the
+workspace root. Use public paths that the source index can resolve.
+For an exported macro outside that index, name the public module and
+describe the macro in the caveat.
+
+A crate can ship a focused `skills/NAME/SKILL.md` and an
+`OPTIMIZATION.md` entry point for discovery. Keep detailed measurements
+in `OPTIMIZATIONS.md`. Include each file in the reviewed archive
+inventory and verify its digest by the [release procedure](releases.md).
+
+## Discover dependency guidance
+
+From the workspace root, rank guides for the dependencies of a file.
+Open the selected document with the digest from the result.
+
+```sh
+cargo raf-census discovery-skills --file crates/thin-rust-aes/src/lib.rs --task "avoid allocation"
+cargo raf-census discovery-skills --dependency thin-rust-block --open DIGEST
+```
+
+For a local dependency outside the workspace, pass
+`--local PACKAGE=PATH` on both commands with the path to its workspace.
+See the [discovery contract](https://github.com/Blackcat-Informatics/rust-agentic-foundations/blob/main/docs/capabilities/census-guidance.md)
+for source selection and installation.
+
+On a trusted Linux checkout, review [the skill policy](../raf-skills.ttl)
+and run `make skills` after setup or a tool update. This installs only the
+built-in discovery skill in the two configured directories. Reload the
+skill inventory. No dependency skill is approved for installation.
+The commit hook and CI never sync skills.
 
 ## In a consumer
 

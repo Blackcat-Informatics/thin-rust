@@ -7,6 +7,7 @@
   "files": {
     "raf.ttl": "ff9b5c0c0b51204ad7e501d7521db47dd4f351ce738ee967920fc0e3bedfa99c",
     "Cargo.toml.orig": "925ad37b418b02ecf4732a782bed31e675fd3c83193efe195f57a6fcef37d04d",
+    "OPTIMIZATION.md": "48014ac00cede2551170d4b19d4c6bd29cc2d1459b63729d94fe16d8828a7a56",
     "OPTIMIZATIONS.md": "d953515b286d07346f8ecb14383a063d018c4f8e01b68b8d5bd89c7361f9f0e3",
     "README.md": "16e7ecf9470375d08f664ad75b9344bb53a0840fc3d63b5b6b57640063f27e8f",
     "benches/thin-rust-sha1-baseline.rs": "cf6b91852ea3612b1e467683b57ae67d6e6e52875c023c32b898118793bda835",

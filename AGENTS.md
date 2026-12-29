@@ -10,6 +10,11 @@ terms, tool versions and check commands.
 
 ## Libraries
 
+Before changing Rust code, run
+`cargo raf-census discovery-skills --file PATH --task "goal"` and open
+relevant guidance with the printed command. Follow the
+[Census guide](docs/census.md) when changing dependency inputs.
+
 - Apply the [origin rule](GOALS.md#verified-origin). Move source with a
   verified origin by the [move procedure](PLAN.md#move-code-with-a-verified-origin)
   and delete it from its donor. Write a part with a doubtful origin by the
