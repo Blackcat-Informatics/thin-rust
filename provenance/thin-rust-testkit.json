@@ -12,7 +12,7 @@
     "benches/thin-rust-testkit-baseline.rs": "152aa2821d7c7fd8315a08919ef9c95bb96d2399e636715a945e11c912dc5f29",
     "benches/thin-rust-testkit-counts.rs": "48d11819912240ae7a9214e3cb096c90da406c90ab416be529f77b455b089fc2",
     "examples/thin-rust-testkit-portable.rs": "818bd58ab446b4bd312c254a6d5e0f08e87eacb4c69efad9469585737c9c6130",
-    "raf.ttl": "b264c4ac987684f3ad94e3e23a4ae4856221c1a261c22af4592246ef2c9b6819",
+    "raf.ttl": "a69c73d040b3101df995553abb51e959f821d00e7ef43e7cc8e5b07332fbbeb2",
     "skills/thin-rust-testkit/SKILL.md": "7afa021115c21a9fe6ea1d6ade9c82dba118fad32fd9a7d89a44c518a5b9df79",
     "src/bench/args.rs": "f5d8910a6e245195ac3e70d099a86b180d55f1e68e18c4ebdc3b9855d707b1c9",
     "src/bench/counter.rs": "cb6a3d56bd18dd733abec1ec6738082369b1c19b73da04f6ab572224d7f5a85c",
