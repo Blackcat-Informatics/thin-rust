@@ -462,6 +462,12 @@ fn a_block_is_opaque_and_ends_at_its_own_keyword() {
         forms("#+begin_a\n#+begin_b\n#+end_b\n#+begin_a\n#+end_b"),
         ["block b ", "/block"]
     );
+    // Two blocks of one name in a section each take the first end line after
+    // their own opener, whatever the letter case.
+    assert_eq!(
+        forms("#+begin_a\n#+end_a\n#+begin_A\nx\n#+END_a\n"),
+        ["block a ", "/block", "block A ", "body", "/block"]
+    );
 }
 
 #[test]

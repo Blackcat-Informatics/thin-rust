@@ -22,7 +22,7 @@
     "src/work.rs": "624cd0420f711f7466a68b28d058c8b0427063c91890dfc28a281f702a523f7a",
     "tests/allocations.rs": "55d3ea70bb3d339f3ec33a919c68dced31eeadb256a1c9d9087dc70419141a3e",
     "tests/limits.rs": "bab624b314928845a7f3866ae4f69482b8ffcdcbcbe9993d967a9f79daad95ab",
-    "tests/syntax.rs": "f4232004207ae5539b0db353f91a75c22f634c85c49199693fcdf52854c957fd"
+    "tests/syntax.rs": "cca895b778b023fb1318793e0eb5018e62d2139236a937abdcbecf359b3403b4"
   },
   "generated": {},
   "dependencies": {
