@@ -5,9 +5,9 @@
     "sha256": "bedc1927440fc3fddaed17174c4ed9a4f761fcb51b76b247d004c770e9108daf"
   },
   "thin-rust-alloc-probe": {
-    "version": "0.1.2",
-    "bytes": 27656,
-    "sha256": "a68455b9fc27f258e3af12c539f173b2434a0f5fb680ad20b46b9fd36931e53a"
+    "version": "0.1.3",
+    "bytes": 28108,
+    "sha256": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81"
   },
   "thin-rust-allocation": {
     "version": "0.1.1",
@@ -80,7 +80,11 @@
     "sha256": "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d"
   },
   "thin-rust-hmac": null,
-  "thin-rust-json": null,
+  "thin-rust-json": {
+    "version": "0.1.0",
+    "bytes": 49526,
+    "sha256": "71ecf319918f1f51c2d8fe0ad5182999997cf6b4350333403bd766e6ecc8561e"
+  },
   "thin-rust-md5": {
     "version": "0.1.2",
     "bytes": 21479,

@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-fnv"
 description = "FNV-1a with 64 bits (RFC 9923), at run time and at compile time: no allocation, no dependency, no unsafe code"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
