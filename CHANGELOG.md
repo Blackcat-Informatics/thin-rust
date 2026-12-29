@@ -8,6 +8,9 @@
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
 
+- `thin-rust-md5` 0.1.3 — Describe the provided operations in `raf.ttl` and
+  state in its documentation that MD5 is broken for security.
+
 - `thin-rust-ed25519` 0.1.3 — Describe the provided operations in `raf.ttl`
   and state the resource costs of verification in `OPTIMIZATIONS.md`.
 
