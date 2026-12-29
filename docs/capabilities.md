@@ -94,7 +94,7 @@ using a new operation.
 | `mime` | 0.1.0 | `byte-search`, `error` | — | — | — | — |
 | `mime-transfer` | 0.1.0 | `base64`, `error` | — | — | — | — |
 | `mix` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-mix/0.1.2) | 20,268 |
-| `multiset` | 0.1.2 | `error`, `frame` | — | — | [0.1.2](https://crates.io/crates/thin-rust-multiset/0.1.2) | 27,711 |
+| `multiset` | 0.1.3 | `error`, `frame` | — | — | [0.1.2](https://crates.io/crates/thin-rust-multiset/0.1.2) | 27,711 |
 | `par` | 0.1.0 | `error` | — | yes | — | — |
 | `quoted-printable` | 0.1.0 | `error` | — | — | — | — |
 | `regex` | 0.1.1 | `error`, `hex` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-regex/0.1.1) | 264,203 |
