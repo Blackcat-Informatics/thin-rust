@@ -3,6 +3,8 @@
 
 //! The shortest head of an item: its major type and its argument.
 
+use alloc::vec::Vec;
+
 pub(crate) const UNSIGNED: u8 = 0;
 pub(crate) const NEGATIVE: u8 = 1;
 pub(crate) const BYTES: u8 = 2;
@@ -26,24 +28,30 @@ pub(crate) const fn shortest_len(argument: u64) -> usize {
     }
 }
 
-/// An encoded head, or a float, which has the form of one.
+/// A head: its first byte and an argument of `width` bytes, which are pushed as
+/// constant-size writes. A float has the form of a head, with its bits as the
+/// argument.
+#[derive(Clone, Copy)]
 pub(crate) struct Head {
-    bytes: [u8; 9],
-    len: usize,
+    first: u8,
+    argument: u64,
+    width: u8,
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "each narrowing follows the range check that makes it exact"
+)]
 impl Head {
+    /// The shortest head of `argument` under `major`.
     #[inline]
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the argument is below 24 in the branch that narrows it"
-    )]
     pub(crate) fn shortest(major: u8, argument: u64) -> Self {
-        let major = major << 5;
+        let first = major << 5;
         if argument < 24 {
             return Self {
-                bytes: [major | argument as u8, 0, 0, 0, 0, 0, 0, 0, 0],
-                len: 1,
+                first: first | argument as u8,
+                argument: 0,
+                width: 0,
             };
         }
         let (info, width) = match argument {
@@ -52,25 +60,40 @@ impl Head {
             0x1_0000..=0xffff_ffff => (26, 4),
             _ => (27, 8),
         };
-        let mut bytes = [0; 9];
-        bytes[0] = major | info;
-        bytes[1..=width].copy_from_slice(&argument.to_be_bytes()[8 - width..]);
         Self {
-            bytes,
-            len: 1 + width,
+            first: first | info,
+            argument,
+            width,
         }
     }
 
-    /// A first byte and an argument of at most eight bytes.
+    /// A first byte, then `width` bytes of `bits`, most significant first.
     #[inline]
-    pub(crate) fn fixed(first: u8, argument: &[u8]) -> Self {
-        let len = 1 + argument.len();
-        let mut bytes = [first; 9];
-        bytes[1..len].copy_from_slice(argument);
-        Self { bytes, len }
+    pub(crate) const fn bits(first: u8, bits: u64, width: u8) -> Self {
+        Self {
+            first,
+            argument: bits,
+            width,
+        }
     }
 
-    pub(crate) fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..self.len]
+    /// The number of bytes that [`Self::push`] appends.
+    #[inline]
+    pub(crate) const fn len(self) -> usize {
+        1 + self.width as usize
+    }
+
+    /// Append the head to `out`. The widths are constants, so each arm copies a
+    /// fixed number of bytes and does not call `memcpy`.
+    #[inline]
+    pub(crate) fn push(self, out: &mut Vec<u8>) {
+        out.push(self.first);
+        match self.width {
+            0 => {}
+            1 => out.push(self.argument as u8),
+            2 => out.extend_from_slice(&(self.argument as u16).to_be_bytes()),
+            4 => out.extend_from_slice(&(self.argument as u32).to_be_bytes()),
+            _ => out.extend_from_slice(&self.argument.to_be_bytes()),
+        }
     }
 }

@@ -44,12 +44,12 @@ whole document. Reading includes every event and no caller work.
 
 | Operation | Caller file | 512 records, 27,645 bytes |
 | --- | ---: | ---: |
-| Read, lax | 385.57 (323.54 to 731.17) | 125.56 (76.06 to 226.23) |
-| Read, deterministic | 306.76 (299.33 to 365.89) | 133.67 (96.55 to 186.00) |
-| Read, deterministic, and write | 883.88 (639.69 to 996.58) | 285.01 (246.11 to 631.88) |
+| Read, lax | 352.36 (241.51 to 428.69) | 82.07 (50.15 to 111.07) |
+| Read, deterministic | 350.29 (240.96 to 394.54) | 64.58 (53.19 to 101.48) |
+| Read, deterministic, and write | 710.18 (525.28 to 877.28) | 132.46 (118.61 to 181.91) |
 
 The build used Rust 1.101.0 (`4fe83d837`) and the bench profile on x86-64
-Linux 7.3.8, with one thread. The load average of the host was near 37 during the
+Linux 7.3.8, with one thread. The load average of the host was near 55 during the
 run. The ranges of the two modes overlap or lie close together, so the figures
 do not rank the modes. They have no comparison with another implementation.
 

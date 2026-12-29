@@ -158,9 +158,9 @@ impl<'o> Writer<'o> {
             } else {
                 float.shortest()
             } {
-                Float::Half(bits) => Head::fixed(0xf9, &bits.to_be_bytes()),
-                Float::Single(bits) => Head::fixed(0xfa, &bits.to_be_bytes()),
-                Float::Double(bits) => Head::fixed(0xfb, &bits.to_be_bytes()),
+                Float::Half(bits) => Head::bits(0xf9, u64::from(bits), 2),
+                Float::Single(bits) => Head::bits(0xfa, u64::from(bits), 4),
+                Float::Double(bits) => Head::bits(0xfb, bits, 8),
             },
             Event::Bool(value) => Head::shortest(SIMPLE, 20 + u64::from(value)),
             Event::Null => Head::shortest(SIMPLE, 22),
@@ -186,18 +186,18 @@ impl<'o> Writer<'o> {
                     map: false,
                     length: None,
                 };
-                Head::fixed(ARRAY << 5 | 31, &[])
+                Head::bits(ARRAY << 5 | 31, 0, 0)
             }
             Event::BeginMap(None) if self.preserve => {
                 shape = Shape::Open {
                     map: true,
                     length: None,
                 };
-                Head::fixed(MAP << 5 | 31, &[])
+                Head::bits(MAP << 5 | 31, 0, 0)
             }
             Event::End if self.preserve => {
                 shape = Shape::End;
-                Head::fixed(BREAK, &[])
+                Head::bits(BREAK, 0, 0)
             }
             Event::BeginArray(None) | Event::BeginMap(None) | Event::End => {
                 return refuse(Kind::Indefinite, start);
@@ -212,15 +212,15 @@ impl<'o> Writer<'o> {
         if content.len() > self.limits.string {
             return refuse(Kind::String, start);
         }
-        let head = head.as_bytes();
+        let len = head.len();
         let left = self.limits.output - self.position();
-        if left < head.len() || left - head.len() < content.len() {
+        if left < len || left - len < content.len() {
             return refuse(Kind::Output, start);
         }
-        if self.out.try_reserve(head.len() + content.len()).is_err() {
+        if self.out.try_reserve(len + content.len()).is_err() {
             return refuse(Kind::Allocation, start);
         }
-        self.out.extend_from_slice(head);
+        head.push(self.out);
         self.out.extend_from_slice(content);
         Ok(())
     }
