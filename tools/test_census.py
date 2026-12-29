@@ -14,7 +14,7 @@ class PinnedRelease(unittest.TestCase):
         for reported in (
             None,
             "",
-            f"{census.CENSUS} 0.10.2",
+            f"{census.CENSUS} 0.10.1",
             f"{census.CENSUS} {census.VERSION}0",
         ):
             with self.subTest(reported=reported), self.assertRaises(SystemExit):

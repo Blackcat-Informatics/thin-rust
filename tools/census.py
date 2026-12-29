@@ -12,7 +12,7 @@ import tomllib
 from pathlib import Path
 
 CENSUS = "cargo-raf-census"
-VERSION = "0.10.1"
+VERSION = "0.12.0"
 STRICT = "--require-module-paths-in-package"
 DONORS = Path("census-donors.toml")
 REVISION = re.compile(r"[0-9a-f]{40}")
@@ -135,6 +135,7 @@ def main():
         else None
     )
     subprocess.run([CENSUS, "self-test"], check=True)
+    subprocess.run([CENSUS, "deps", "validate-provider"], check=True)
     with tempfile.TemporaryDirectory(prefix="thin-rust-census-") as directory:
         evidence = Path(directory) / "production.ttl"
         subprocess.run(

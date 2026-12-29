@@ -41,7 +41,7 @@ The hook needs `text-check` and `prose-check` on the local path.
 
 ```sh
 cargo install cargo-deny --locked --version '=0.20.2'
-cargo install cargo-raf-census --locked --version '=0.10.1'
+cargo install cargo-raf-census --locked --version '=0.12.0'
 git config core.hooksPath .githooks
 ```
 
