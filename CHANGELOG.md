@@ -8,6 +8,11 @@
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
 
+- `thin-rust-blake3` 0.1.2 — Format the Debug output of a digest through
+  `thin-rust-hex` 0.1.3, which the library now requires at that version.
+  Describe the provided operations in `raf.ttl` and ship an optimization
+  entry point.
+
 - Add `thin-rust-markdown`, syntax events with source ranges for CommonMark
   0.31.2 and the GitHub extensions, under limits that the caller sets.
 
@@ -26,6 +31,13 @@
 
 - `thin-rust-frame` 0.1.3 — Describe the framing operations in `raf.ttl`, name
   the byte-slice entry point and ship an optimization entry point.
+
+- `thin-rust-aes` 0.1.2 — Seal GCM-SIV texts of whole 256-byte groups with eight
+  256-bit VAES registers. Describe the sealing and block operations in
+  `raf.ttl`, and ship a skill and an optimization entry point.
+
+- `thin-rust-args` 0.1.3 — Describe the declarative parser in `raf.ttl`, and
+  ship a skill and an optimization entry point.
 
 - Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
 

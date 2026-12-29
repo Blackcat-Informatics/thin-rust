@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "thin-rust-aes"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-args"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-blake3"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
