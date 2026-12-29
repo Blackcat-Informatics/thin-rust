@@ -49,7 +49,7 @@ the spread. Euclid is faster on byte strides in every run.
 The crate takes Euclid's algorithm for the strides of record layouts. A caller
 whose values all exceed 64 bits gains nothing over `purrdf-xsd`.
 
-## Caller comparison
+### Caller comparison
 
 The caller is `isotrip-value`, whose layout compiler checks that two arrays of
 a layout do not share a bit (`progressions_share`, which calls `gcd` on the two

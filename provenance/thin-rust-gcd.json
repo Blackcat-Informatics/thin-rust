@@ -6,7 +6,7 @@
   "review": "The source is Euclid's algorithm with 64-bit remainders once both values fit. PurRDF crates/xsd/src/wide.rs holds an earlier gcd. It was not opened; a search showed the line of its signature. The released crate purrdf-xsd 5.1.3 was run outside the workspace as a black box to compare answers and speed, and no code from it is used. The test oracle is thin-rust-testkit's binary algorithm on limbs, which stays separate. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
   "files": {
     "Cargo.toml.orig": "affbcfe935fa1c704f00a92d00a2547ba5f128c1f2ecebe9340f7cb9146349a3",
-    "OPTIMIZATIONS.md": "4e002bb2a62daa7f3d5acccd6a47410a88a3daf7e6efa85f0e6837c4266919ad",
+    "OPTIMIZATIONS.md": "dedbf69fb3db60318467b520a96959c29ad074d945aaf92c5a2828f01d044260",
     "README.md": "305d2996b72bd67eb9aff5f62c55e28d9ae0ead155e676a199227629c7a9ee5f",
     "raf.ttl": "0a9ad319151832d61fb6b8ac2f53f56013562c11cb1cfff61ac17f7fa3fe55bd",
     "benches/thin-rust-gcd-baseline.rs": "0ccdeeaa5a48a5f31a5d291babc9c29aa61f6e705ff0b573e997d6416c2a0054",
