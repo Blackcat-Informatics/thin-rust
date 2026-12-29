@@ -49,6 +49,9 @@ assert_eq!(pattern.replace_literal("item-42", "$1"), "$1");
 All offsets count bytes. A group that is repeated zero times keeps its number and
 its name and never takes part in a match.
 
+The [search skill](skills/thin-rust-regex/SKILL.md) covers the choice of dialect and
+the work budgets for a request that can come from a caller.
+
 ## Syntax
 
 A character stands for itself, except `\ . + * ? ( ) | [ { ^ $`. The closing
