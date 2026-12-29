@@ -48,7 +48,8 @@ five segments. The workload is not the PurRDF CLI itself.
   the same consumed work, pattern and offset, in all 24000 cases.
 - The matching loops allocate nothing. The 2001 allocations and 22376 requested
   bytes counted for both come from the harness's own per-decision index copies.
-- Time per pass in milliseconds, as the median with the least and the greatest of 25
+- A pass makes the 24000 single and 2000 set decisions and hashes every result.
+  Its time in milliseconds, as the median with the least and the greatest of 25
   batches in brackets, in alternating order: donor 1.98 (1.28–2.65) and thin-rust-glob
   2.05 (1.28–3.03) in the first run, 1.42 (1.17–2.55) and 1.38 (1.16–2.45) in the
   second. The spread is larger than the difference, so speed does not distinguish them.
@@ -57,7 +58,8 @@ Recorded on AMD Ryzen AI Max+ 395, 98 GB memory, Linux 7.3.8, target
 `x86_64-unknown-linux-gnu` with its default features, rustc and Cargo 1.103.0-nightly
 (47a8f579a, 2026-12-20), release profile, one thread. The host was busy with other
 work. The harness holds the donor as a dependency, so it is kept outside this
-repository, and its raw batches are not published.
+repository. Its source, lockfile and raw batches are not published, so this
+comparison cannot be repeated from the repository alone.
 
 `make bench CRATE=thin-rust-glob` measures this crate alone. On the same host, 1,000
 paths against 6 patterns took 287 µs (251–684) as single decisions and 172 µs
@@ -78,7 +80,7 @@ The spread is larger than the difference, so speed does not distinguish the two 
 either. The figures are for
 `wasm32-unknown-unknown` in the Node.js that reports `v27.0.0-alpha.0.5.0`, with the
 flags `--single-threaded --no-liftoff --no-wasm-tier-up --no-wasm-dynamic-tiering`.
-They leave out the hash that the native figures include, so do not compare the two.
+They leave out the hashing of results that the native figures include, so do not compare the two.
 
 Not measured: compile time, artifact and package bytes, and the resolved dependency
 graph of a minimal caller.
@@ -98,7 +100,7 @@ graph of a minimal caller.
 | `CompiledGlobSet::expand_files`, 256 files | 286 allocations, 63,056 bytes requested, 16,384 retained |
 
 The expansion figures are for one directory of eight-byte names and a set of two
-patterns that both match every file. The account sees a peak of 2,384 bytes for 16
+patterns that both match every file, on a 64-bit target. The account sees a peak of 2,384 bytes for 16
 files and 37,904 bytes for 256. A result allocates about once for each file, for its
 path. Dropping the result returns every byte.
 

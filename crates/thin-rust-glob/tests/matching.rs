@@ -883,7 +883,10 @@ fn expansion_allocations_follow_the_files_found() {
         assert_eq!(result.files().count(), count);
         assert_eq!(measured.allocations, allocations);
         let (live, peak) = state.get();
-        assert_eq!(peak, admitted);
+        // The stated peaks follow the element layouts of a 64-bit target.
+        if cfg!(target_pointer_width = "64") {
+            assert_eq!(peak, admitted);
+        }
         assert_eq!(usize::try_from(measured.retained_bytes).unwrap(), live);
         writeln!(
             out,

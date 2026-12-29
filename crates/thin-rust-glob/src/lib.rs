@@ -97,7 +97,7 @@ thin_rust_error::variant_from!(CompileError { Storage(StorageError) });
 impl thin_rust_error::StructuredError for CompileError {
     thin_rust_error::error_visit! {
         Syntax { offset, reason } => "glob-syntax" {
-            "offset" => ByteCount(*offset as u128), "reason" => Cause(reason)
+            "offset" => ByteCount(*offset as u128), "reason" => Record(reason)
         },
         Storage(cause) => "glob-storage" { "cause" => Cause(cause) },
     }

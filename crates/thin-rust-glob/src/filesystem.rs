@@ -100,7 +100,9 @@ pub struct ExpansionError<E, A: Admission = Resident> {
 }
 
 impl<E, A: Admission> ExpansionError<E, A> {
-    /// Empty denotes the root or a failure before entering it.
+    /// Empty denotes the root, a failure before entering it, or a storage refusal
+    /// outside the reading of a directory. A refusal while a directory is read
+    /// names that directory.
     pub fn path(&self) -> &str {
         &self.fault.path
     }
