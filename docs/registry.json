@@ -79,6 +79,7 @@
     "bytes": 26204,
     "sha256": "c6c1ab192c9885a95ea79e32020a4edb9a494eb82be0a0d9108b30f11601fcf0"
   },
+  "thin-rust-gcd": null,
   "thin-rust-hex": {
     "version": "0.1.3",
     "bytes": 43501,
