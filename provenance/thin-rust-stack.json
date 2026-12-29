@@ -11,7 +11,7 @@
     "README.md": "e2ae2b8db928139d37f63440d7cffe6b9645fe036982a12d219252fcba23f831",
     "benches/thin-rust-stack-baseline.rs": "9feb6bf26f6f5bd491371c13dd1d2ce72f1c6e519928ee199b8876d0d3303af7",
     "examples/thin-rust-stack-portable.rs": "525422a1d44dcf1697f3eae5b33c722cbc86a9bb3ca7b2aeb825a0bf33d7f40f",
-    "raf.ttl": "c4e433f3691fd1479461bfdcaf0bd4b0e5a149fafaae4d5ed2afe0ba998f5bef",
+    "raf.ttl": "c3c0dea827d07331d56eec0cfccd7156ef1d993c58f6c9320e8563010acf64a7",
     "src/lib.rs": "0d106982e460bfd35e416840a39c67d36d379682379617107afccba0bcda5f70",
     "src/platform.rs": "5a15714a585efb32ff1ae899c9e3713106c5d2e1f2a2208c16197ae9341cf869",
     "tests/allocations.rs": "6ea5cacffe5c9ce69c82f8b178e3eefb9cda3503184cc90d919099ff0bfe6ec6",
