@@ -7,6 +7,7 @@
   "files": {
     "raf.ttl": "75171f4693b0e96d9ebc055f741c7dcf9b77e613c51f7999aa91cae85fc9ff63",
     "Cargo.toml.orig": "b7c8947cde979cf08c9a0e4a0aebca1bd9f7fe0eab1b6eadc961db49038a40ed",
+    "OPTIMIZATION.md": "21adee6d3a1f3c4517a4c15344ac519e4a297070459b991769afe705ba6649d2",
     "OPTIMIZATIONS.md": "8cb28bbf344107d63002c64cdf4a796d8d1b70f418e5578c24b65d8a66793eb4",
     "README.md": "47e1129546f10238a125f4e821c102241d8fd4b9381f5f4840eb94040d6147b1",
     "benches/thin-rust-deflate-baseline.rs": "00f6d2ec5a4e8f9245cecda7cd8d383c5ebcb8c3a9d6f01f2d2a3c92134484cd",

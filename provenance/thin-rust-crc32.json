@@ -7,6 +7,7 @@
   "files": {
     "raf.ttl": "c1772ad182c458d93fcde0a238bef471b90f5d32f89826bcf741f63cc7126cbf",
     "Cargo.toml.orig": "f3d8ca86efc649adb42f9e0cc307e1e0411007f6f934f822e58408222ac542fd",
+    "OPTIMIZATION.md": "f78622a176bd1862295d6ec29330db6a1558e61f0a86931907e9d4877387119b",
     "OPTIMIZATIONS.md": "8275d096643945c61596d21afb84310d2d1a17fb336936102bcf01096cc83b60",
     "README.md": "4a933dec612772c08bfc629be0d92068960ec6aab7c81d530339dce351ade265",
     "benches/thin-rust-crc32-baseline.rs": "56b8ec758a66bb6c327e9a6027fd601d1482beddaf198f882ce4702bc0a01e4d",

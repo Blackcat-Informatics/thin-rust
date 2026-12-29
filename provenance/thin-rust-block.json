@@ -7,6 +7,7 @@
   "files": {
     "raf.ttl": "dbd25c51fd845ffb74ad7a9c1ef2fd25bc32cc224afb19f972b7ccc62819913e",
     "Cargo.toml.orig": "433389c831ea27e69977cfca7b103df25bafdd03df8770d8be3fa29b8386eb39",
+    "OPTIMIZATION.md": "369387fafcebe04105bf447acdc3cde1934cd630f4dbc778fac998792eaeb28c",
     "OPTIMIZATIONS.md": "1c144edada9be34cfbcf480c56550623d5ed78ea4f0adcac9dd18d3fe43a22f7",
     "README.md": "e241e87465c74f4bb5c7aa4fe72f63b98cc4b5d46a93738d10c36e77bcf21ea3",
     "examples/thin-rust-block-portable.rs": "aa50e7a17f42c9f11749c343825f4d2649a3d0da595497404298a6591fd44694",

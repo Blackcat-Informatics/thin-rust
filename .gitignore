@@ -1,5 +1,7 @@
 /.worktrees/
 /.stage/
+/.agents/skills/raf-discovery/
+/.claude/skills/raf-discovery/
 .thin-snap/
 /target/
 /site/

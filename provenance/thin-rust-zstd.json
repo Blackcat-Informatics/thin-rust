@@ -6,6 +6,7 @@
   "review": "The independent rewrite uses the public wire contract and original cases. Blackcat Informatics® Inc. offers the code under all three workspace licenses and the documentation under CC-BY-4.0. The reference bytes in tests/wire.rs are the output of the Zstandard CLI 1.6.0 with -cq -5 on the original log records constructed there. Only the encoded records ship under the same three code terms. The portable example fixes the output of the original stable encoder. The command line codec and PurRDF run as separate interoperability checks. No source, patches or test bodies from those codecs enter the crate. The CPU loads are confined to src/kernel.rs and checked against portable Rust.",
   "files": {
     "Cargo.toml.orig": "8aff3fa92ba1c024059df2f7edbc83aef208b735f699bd48f8dda2204677d76b",
+    "OPTIMIZATION.md": "aec476de0f59e559b16a83fb1cbcb8c1cd4524766a803b7ad79ac9b8065417ff",
     "OPTIMIZATIONS.md": "e130142384e06d03c05984b19ca94782f74260883b7dacf97147e67794f8ecff",
     "README.md": "ddb2436ca1b42802d3db44cd1d3370f777950bc2116b591c1d279c8f14fa6cc7",
     "benches/thin-rust-zstd-baseline.rs": "ea6106e5d81cfe617e08fc3ab1a60254bc26c13eca91cd5ef0c731030fe62ddc",

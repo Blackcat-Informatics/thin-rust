@@ -43,6 +43,23 @@ format-and-sources: workspace
 census:
 	python3 -B tools/census.py
 
+.PHONY: census-tool deps-scan deps-refresh skills census-embedded
+census-tool:
+	python3 -B tools/census.py --version-only
+
+deps-scan: census-tool
+	cargo-raf-census deps scan $(foreach file,$(wildcard crates/*/raf.ttl),--catalog "$(abspath $(file))")
+
+deps-refresh:
+	python3 -B tools/census.py --refresh-deps
+
+skills: census-tool
+	cargo-raf-census discovery-skills --sync
+
+census-embedded: census-tool
+	@mkdir -p .stage
+	cargo-raf-census embedded report --max-memory 4294967296 --max-work 16000000000 --out .stage/embedded.nt
+
 census-shrink:
 	python3 -B tools/census.py --shrink
 
