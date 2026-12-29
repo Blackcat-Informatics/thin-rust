@@ -90,12 +90,21 @@ name = "seeds"
 harness = false
 
 [[test]]
+name = "string"
+harness = false
+required-features = ["regex"]
+
+[[test]]
 name = "text"
 harness = false
 
 [[test]]
 name = "vectors"
 harness = false
+
+[features]
+# Strings that match a regular expression, for a caller that wants the engine.
+regex = ["dep:thin-rust-regex"]
 
 [dependencies]
 thin-rust-byte-search.workspace = true
@@ -105,6 +114,7 @@ thin-rust-fnv.workspace = true
 thin-rust-hex = { workspace = true, features = ["std"] }
 thin-rust-json.workspace = true
 thin-rust-mix.workspace = true
+thin-rust-regex = { workspace = true, optional = true }
 thin-rust-sha2 = { workspace = true, features = ["std"] }
 
 [lints]

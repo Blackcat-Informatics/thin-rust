@@ -24,7 +24,6 @@ thin-rust-hex.workspace = true
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
-thin-rust-testkit.workspace = true
 
 [[bench]]
 name = "thin-rust-regex-baseline"
