@@ -148,6 +148,29 @@ assert_eq!(ids, [(100, "1"), (103, "2")]);
 # Ok::<(), thin_rust_json::Error>(())
 ```
 
+## String bodies
+
+When the caller already has the characters between the quotation marks of
+a string, use `unescape_into` to decode them. `escape_into` writes such a
+body, byte for byte as `Writer` does. Both append to a buffer that the
+caller owns and leave it unchanged after a refusal.
+
+```rust
+use thin_rust_json::{escape_into, unescape_into};
+
+let mut body = String::new();
+escape_into("a\tb \"c\"", &mut body)?;
+assert_eq!(body, r#"a\tb \"c\""#);
+let mut text = String::new();
+unescape_into(r"\ud83d\udc08", &mut text)?;
+assert_eq!(text, "\u{1f408}");
+assert_eq!(unescape_into(r"a\u12", &mut text).map_err(|e| e.offset), Err(5));
+# Ok::<(), thin_rust_json::Error>(())
+```
+
+The refusal offset is a byte offset within the body. It equals the body
+length when an escape is cut short.
+
 ## Representations
 
 The reader implements the grammar in RFC 8259. It rejects a leading byte

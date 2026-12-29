@@ -60,3 +60,18 @@ fn finds_the_earliest_match_across_blocks_and_the_tail() {
     assert_eq!(find_byte2(input, 0x7f, 1), Some(65));
     assert_eq!(find_byte2(input, 0x7f, 0x82), None);
 }
+
+#[test]
+fn locates_the_first_match_at_every_offset_around_a_block() {
+    for length in [31, 32, 33, 63, 64, 65] {
+        for at in 0..length {
+            let mut bytes = [0x81; 65];
+            let input = &mut bytes[..length];
+            input[length - 1] = 0x80;
+            input[at] = 0x80;
+            assert_eq!(find_byte(input, 0x80), Some(at), "{length}");
+            assert_eq!(find_byte2(input, 0x7f, 0x80), Some(at), "{length}");
+            assert_eq!(find_byte2_or_below(input, 0x7f, 0x80, 0), Some(at));
+        }
+    }
+}
