@@ -1,17 +1,17 @@
 {
   "crate": "thin-rust-md5",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
-  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Whole file with its test: crates/hash/src/md5.rs. Parts: the behavior of default_from_new from crates/hash/src/impls.rs; the MD5 cases of crates/hash/tests/known_answers.rs, which are the test suite of RFC 1321 and the split of 300 bytes at each point. The block buffer and the padding that the donor file uses, crates/hash/src/block.rs over crates/hash/src/secret.rs, are those of thin-rust-block and have no copy here. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/compress.rs, src/hasher.rs and tests/known_answers.rs hold moved source or cases and keep the three code licenses. src/lib.rs, tests/allocations.rs, benches/thin-rust-md5-baseline.rs, examples/thin-rust-md5-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Whole file with its test: crates/hash/src/md5.rs. Parts: the behavior of default_from_new from crates/hash/src/impls.rs; the MD5 cases of crates/hash/tests/known_answers.rs, which are the test suite of RFC 1321 and the split of 300 bytes at each point. The block buffer and the padding that the donor file uses, crates/hash/src/block.rs over crates/hash/src/secret.rs, are those of thin-rust-block and have no copy here. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/compress.rs, src/hasher.rs and tests/known_answers.rs hold moved source or cases and keep the three code licenses. src/lib.rs, tests/allocations.rs, benches/thin-rust-md5-baseline.rs, examples/thin-rust-md5-portable.rs, Cargo.toml, README.md, OPTIMIZATION.md, OPTIMIZATIONS.md and raf.ttl are new; README.md, OPTIMIZATION.md and OPTIMIZATIONS.md are offered under CC-BY-4.0. raf.ttl is written for this repository and cites no outside source.",
   "review": "Origin review at the donor revision, for each file named: md5.rs, block.rs, secret.rs, impls.rs and tests/known_answers.rs carry the copyright notice and the license choice; a search of each for porting markers and other copyright notices finds none; the revision history of each shows one author. The donor's notice and license inventory name no other origin for these paths, their one third-party component being a word list elsewhere in the crate. The donor provenance record names RFC 1321, sections 2, 3.1 to 3.5 and A.5, as consulted for MD5, and states that the reference C code of appendix A.1 to A.4 was not read and that the implementation was written without consulting a third-party implementation. The source cites sections of RFC 1321 and no other implementation. The table of 64 sines is computed at compile time from its definition in section 3.4, so no data table is moved. The initial state and the rotations are facts of sections 3.3 and 3.4. Not moved: the donor's recorded answers of an outside package (md5_differential_vectors.txt). The expected values of tests/known_answers.rs are the facts published in RFC 1321, appendix A.5. Changes after the move. Copyright lines drop the contact address, and paths and documentation name this crate. The crate is no_std without a feature. src/compress.rs: the constants, the functions that compute the sine table and the rounds are unchanged; the test of the table compares it with the double-precision sine through bounds in place of an integer conversion, skips an entry only where the product lies within 2^-20 of an integer, and requires that at least 60 of the 64 entries are compared. src/hasher.rs: the block buffer is that of thin-rust-block; the object-safe Digest trait is left out, and finalize_reset and reset are inherent items; OUTPUT_LEN and BLOCK_LEN are items of the hasher; Default and Debug are written out; update and finish carry an inline hint. tests/known_answers.rs: each message of RFC 1321 is also split at each point, and the split message of 300 bytes is a plain sequence. helpers-ledger.ttl records the one-shot digest functions of the MD5, SHA-1 and SHA-3 hashers as distinct: each only composes the inherent new, update and finalize of its own type. The borrowed multipart interface, reuse of cleared block storage and the padding, wrapping and reset cases are original work here. The multipart caller uses the block crate to count and absorb borrowed fragments.",
   "files": {
-    "raf.ttl": "f0b1e4d247152c2967ac0159a3ba9a8d93f5138851235ef91f57011b5bc5e585",
-    "Cargo.toml.orig": "cdc10315b0e568c16076cf9bb48250929c197241b05debb74860a412546454e7",
+    "Cargo.toml.orig": "40109bb909d89cf25e6a155b32631507982231d90ee286f03c23217bfbba0dd4",
     "OPTIMIZATION.md": "5f947ad01fbf63561d21ed511df72476bff9bf36847e4640c30f40aa233bde79",
     "OPTIMIZATIONS.md": "b1b7ed03b74f7b743542b4f4b3771d74784493a2921203f53d4b553e907a5b25",
     "README.md": "3693ce75f3a7e87266b41453a93e7ca612cc60a811606c871ce0e43eca591695",
     "benches/thin-rust-md5-baseline.rs": "1d0c378048220366a0f48a313a3ed93086287944c2aae5af4c77fe5c8f35bb04",
     "examples/thin-rust-md5-portable.rs": "f70915de0829d9297e96ff68b8ce82320e013942fc809a54d9d7072ea7f8bea7",
+    "raf.ttl": "eaee9bf074bb3b82a07c0060c66533074325b39cd39eea956acf41d20ca16249",
     "src/compress.rs": "304deeba86dfc836fca00bd972ccead404945a89791b067d135534152662912a",
     "src/hasher.rs": "4cb925a1622c2224ac52a52c28b444ebc89bf5a2d1c8f2c0549483176d686fd1",
     "src/lib.rs": "928abca62d7c402fc4b4d189466f8c8c4220120dc0b73f9587a8f025ca01c9a7",
@@ -20,13 +20,15 @@
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "a68455b9fc27f258e3af12c539f173b2434a0f5fb680ad20b46b9fd36931e53a",
-    "thin-rust-block": "b4687d94b821120eda91f3a844b87684bbb6607979ddc0ab45bd937e0c879db0",
-    "thin-rust-error": "46a37ef66d5f68584ea3442f964da53f43726f5bcfa16bbcd2ea759cf011d511",
-    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
-    "thin-rust-hex": "a51558771f15b286ff1214f1bf824d3d34891a78987fdd3da97b793ec2de994d",
-    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
-    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
-    "thin-rust-testkit": "98743e51f70b4b16a28a81cf7962e474a7a1669010dc1ef55811466141e52a6d"
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-json": "97c41d48822cfd78286f77a613f499cb5e6a68c79b09796d5b925272d23c4de1",
+    "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
+    "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
+    "thin-rust-testkit": "b33bf83084fd99e923ee4b6e7beb6c0aab29b27eefbcd66d5b18713698806f68"
   }
 }
