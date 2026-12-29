@@ -22,7 +22,7 @@
     "src/stack.rs": "5797ab1dd15a0356922b7d76b721e980994425e135a409c1a517f1ce690361d3",
     "src/stream.rs": "a02f5e2f065de9e88a30434f624c5d355f26d6d91aa1878e7ce098551be0d77f",
     "src/stream/fragment.rs": "1c6d97d3390a5e5f31a39dadc5d460c9a603ed480854824cf17f1700c468fcf4",
-    "src/string.rs": "e2b82faec4f42d0fd98254d957fb02bc99bdeb218d106baa82207b4ba1454e04",
+    "src/string.rs": "89e983f5144888512a6d4391deb82faa3667e5c8a60cbe3a3b022c928526c4ab",
     "src/write.rs": "31709749fbbf626296ccb20d627a17c0b6c3ab7a0b78ba22d30b07194825cb4a",
     "tests/contract.rs": "ec1ab63e6dd17353e76b76c47d3ebad3cb68c6181f071377b5e34e550f36d46d",
     "tests/located.rs": "f44a154d5c606aef3320b7deb2311153526206e06382d911b999ddf2dc5ef0ca",

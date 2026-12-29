@@ -23,10 +23,11 @@ use crate::{Error, Kind};
 /// # Errors
 ///
 /// Returns [`Kind::Syntax`] at the byte offset of the fault within `body`. The
-/// offset is the length of `body` when an escape is cut short, so a caller
-/// reading a stream can tell that more input would complete it. A lone
-/// surrogate, an unknown escape and a non-hexadecimal digit in `\u` are
-/// refused the same way. Returns [`Kind::Allocation`] when `out` cannot grow.
+/// offset is the length of `body` when an escape is cut short, and more input
+/// may complete it. The same offset also marks a complete escape at the end of
+/// `body` that is invalid, such as a lone surrogate, so the offset alone does
+/// not prove truncation. A lone surrogate, an unknown escape and a
+/// non-hexadecimal digit in `\u` are refused the same way. Returns [`Kind::Allocation`] when `out` cannot grow.
 /// A refusal leaves `out` as it was.
 pub fn unescape_into(body: &str, out: &mut String) -> Result<(), Error> {
     let start = out.len();
@@ -89,7 +90,7 @@ fn escape_body(text: &str, out: &mut String, start: usize) -> Result<(), Error> 
     let mut at = 0;
     while at < bytes.len() {
         let plain = at + plain_len(&bytes[at..]);
-        push(out, run(text, at, plain)?, plain)?;
+        push(out, run(text, at, plain)?, out.len() - start)?;
         at = plain;
         if at == bytes.len() {
             break;
