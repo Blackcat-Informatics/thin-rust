@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- `thin-rust-blake3` 0.1.2 — Format the Debug output of a digest through
+  `thin-rust-hex` 0.1.3, which the library now requires at that version.
+  Describe the provided operations in `raf.ttl` and ship an optimization
+  entry point.
+
 - Add `thin-rust-markdown`, syntax events with source ranges for CommonMark
   0.31.2 and the GitHub extensions, under limits that the caller sets.
 
