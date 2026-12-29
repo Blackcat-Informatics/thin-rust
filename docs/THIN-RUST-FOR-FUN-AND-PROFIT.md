@@ -354,7 +354,7 @@ of the years 0000 to 9999.
 
 **Why use it.** The caller states whether a space may separate the date and
 time and where a leap second may stand. Reading and writing need only `core`,
-and each refusal names the byte offset of the fault. Equal instants have one
+and each refusal of a text names the byte offset of the fault. Equal instants have one
 spelling, so a written text can enter a digest.
 
 **Where it came from.** Written for thin-rust from RFC 3339.
@@ -362,10 +362,13 @@ spelling, so a written text can enter a digest.
 **Alternative uses.** The first is the crate's portable example. The others
 were not compiled or run for this guide.
 
-- Bring log times with different offsets to one UTC spelling.
-- Count the days between two dates: subtract their `days_since_epoch`.
-- Find the weekday of a date: day 0 is a Thursday, so take
-  `rem_euclid(7)` of the day number, which also holds before 1970.
+- Bring log times with different offsets to one UTC spelling: read each with
+  `parse_date_time`, take `DateTime::instant` and write it with
+  `Instant::format_to_slice`. You supply the text, both policies and the buffer.
+- Count the days between two dates that you supply: subtract the results of
+  `Date::days_since_epoch`.
+- Find the weekday of a `Date` that you supply: day 0 is a Thursday, so take
+  `rem_euclid(7)` of `Date::days_since_epoch`, which also holds before 1970.
 
 **Pairs with.** `thin-rust-error`, whose visitor reads the code and the fields
 of a refusal.

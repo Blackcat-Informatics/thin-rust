@@ -58,17 +58,24 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let mut out = io::stdout().lock();
-    writeln!(out, "operation calls median_ns min_ns max_ns")?;
+    writeln!(
+        out,
+        "operation calls median_ns min_ns max_ns, then each batch in ascending order"
+    )?;
     for (name, times) in ["read-to-instant", "write-instant", "day-round-trip"]
         .iter()
         .zip(&mut batches)
     {
         times.sort_by(f64::total_cmp);
-        writeln!(
+        write!(
             out,
             "{name} {CALLS} {:.2} {:.2} {:.2}",
             times[5], times[0], times[10]
         )?;
+        for time in times {
+            write!(out, " {time:.2}")?;
+        }
+        writeln!(out)?;
     }
     Ok(())
 }

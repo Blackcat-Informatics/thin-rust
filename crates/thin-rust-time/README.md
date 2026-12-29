@@ -6,8 +6,8 @@
 Date and time as [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339): read a
 date, a time with its offset or both, write an instant in one UTC spelling,
 and count days in the Gregorian calendar over the years 0000 to 9999. The
-caller chooses the separator and where a leap second may stand. A refusal
-names the byte offset of the fault.
+caller chooses the separator and where a leap second may stand. A refused
+text names the byte offset of the fault.
 
 The only dependency is `thin-rust-error`. The crate links `core` only,
 allocates nothing and builds for `wasm32-unknown-unknown`. It reads no clock

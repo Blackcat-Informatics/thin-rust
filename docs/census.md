@@ -155,6 +155,9 @@ cargo raf-census check \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-delimited= \
   --registry-features thin-rust-hex=default,std \
+  --registry-features thin-rust-base64= \
+  --registry-features thin-rust-json-pointer= \
+  --registry-features thin-rust-time= \
   --registry-features thin-rust-blake3=default,std \
   --registry-features thin-rust-block= \
   --registry-features thin-rust-md5= \
