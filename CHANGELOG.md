@@ -7,6 +7,9 @@
 
 - Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
 
+- Add `thin-rust-glob`, compiled Unicode glob patterns and ordered pattern sets with
+  bounded work, allocation accounting and a caller-driven file-system walk.
+
 - Add `thin-rust-time`, RFC 3339 dates, times and offsets with a chosen
   separator and leap-second policy, one UTC spelling, and calendar days.
 

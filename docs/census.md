@@ -161,6 +161,7 @@ cargo raf-census check \
   --registry-features thin-rust-mime-transfer= \
   --registry-features thin-rust-time= \
   --registry-features thin-rust-gcd= \
+  --registry-features thin-rust-glob= \
   --registry-features thin-rust-blake3=default,std \
   --registry-features thin-rust-block= \
   --registry-features thin-rust-md5= \
@@ -206,6 +207,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-quoted-printable` | `quoted_printable` |
 | `thin-rust-mime-transfer` | `rfc2047-decoder` |
 | `thin-rust-gcd` | `gcd`, `num-integer` |
+| `thin-rust-glob` | `glob`, `globset`, `wax` |
 | `thin-rust-mime` | `mail-parser`, `mailparse` |
 | `thin-rust-blake3` | `blake3` |
 | `thin-rust-block` | `block-buffer`, `block-padding` |
