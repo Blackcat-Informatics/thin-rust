@@ -193,7 +193,7 @@ jobs:
           restore-keys: build-arm-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
       - name: Compare the Arm kernels with the portable paths
         run: |
-          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-zstd -p thin-rust-fixed-hash -p thin-rust-aes -p thin-rust-stack -p thin-rust-allocation
+          cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-block -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-zstd -p thin-rust-fixed-hash -p thin-rust-aes -p thin-rust-stack -p thin-rust-allocation -p thin-rust-par
           cargo test --locked --release -p thin-rust-hex -p thin-rust-blake3 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-deflate -p thin-rust-zstd -p thin-rust-fixed-hash -p thin-rust-aes -p thin-rust-allocation --no-default-features
           RUSTFLAGS='-C target-cpu=native' cargo test --locked --release -p thin-rust-zstd -p thin-rust-blake3 -p thin-rust-sha1 -p thin-rust-sha2 -p thin-rust-crc32 -p thin-rust-fixed-hash -p thin-rust-aes --no-default-features
       # Saved before the measurements, so no run compares itself with the record

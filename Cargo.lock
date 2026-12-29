@@ -251,6 +251,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-par"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-quoted-printable"
 version = "0.1.0"
 dependencies = [
