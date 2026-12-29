@@ -316,8 +316,9 @@ impl Parser<'_> {
             .filter(|kind| !self.in_paragraph() || kind.can_interrupt_paragraph())
         {
             self.close_to(matched)?;
-            let id = self.add(NodeKind::HtmlBlock, start, line.number)?;
-            self.tree.nodes[id].lines.push(cursor.trimmed());
+            // The indentation of the first line is content, as on every other line.
+            let id = self.add(NodeKind::HtmlBlock, cursor.offset(), line.number)?;
+            self.tree.nodes[id].lines.push(cursor.rest());
             self.tree.extend(id, line.next, line.number);
             self.open.push(Open {
                 id,

@@ -468,10 +468,15 @@ def blocks(data):
     )
 
 
+def char_literal(c):
+    """Quote one character as a Rust escape."""
+    return f"'\\u{{{c:x}}}'"
+
+
 def folds(data):
     """Write the full case folds that match the labels of thin-rust-markdown."""
     table = "\n".join(
-        f"('\\u{{{point:x}}}', [{', '.join(f"'\\u{{{c:x}}}'" for c in target)}]),"
+        f"('\\u{{{point:x}}}', [{', '.join(char_literal(c) for c in target)}]),"
         for point, target in full_folds(data.text("CaseFolding.txt")).items()
     )
     digest = data.digests[f"{FOLDER}/CaseFolding.txt"]

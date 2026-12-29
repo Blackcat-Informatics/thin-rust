@@ -518,12 +518,15 @@ and the GitHub Flavored Markdown specification 0.29.
 **Alternative uses.** The first is the crate's portable example. The others were not
 compiled or run for this guide.
 
-- List the links of a document with the text of each as it was written.
+- List the links of a document: for each `Tag::Link` from `Document::events`, take the
+  `destination` and slice the source with the byte range. The caller supplies the
+  source, the `Limits` and the names of character references.
 - Check the headings of a set of documents: take `Tag::Heading` and the texts inside it.
 - Test the code in a guide: collect the `Event::Text` of each `Tag::CodeBlock` whose
   `info` names a language. The caller compiles it.
-- Move a site: replace the ranges of the `Tag::Link` events in a copy of the source
-  and keep every other byte.
+- Move a site: write a new link over the byte range of each `Tag::Link`, and copy every
+  other byte. The caller supplies the new destinations and writes the whole link with
+  its text, because the range covers both.
 
 **Pairs with.** `thin-rust-regex`, whose Unicode categories it uses, and
 `thin-rust-error`, which reads the fields of a refusal.

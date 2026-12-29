@@ -24,10 +24,13 @@ between them, in document order. Each event comes with a byte range of the sourc
   line ending. A block that ends with a code or HTML block inside a container
   includes the line ending of its last line; any other block ends before the
   line ending that follows its content.
-- `Event::Text`, `Event::Code` and `Event::Html` are decoded. Escapes and character
-  references are resolved, a line ending is one line feed, U+0000 is U+FFFD, and the
-  prefixes of the containers are gone. The text borrows from the source where the two
-  are equal.
+- Escapes and character references are resolved in `Event::Text` outside code blocks,
+  in link destinations and titles, and in the info string of a code block. Autolinks
+  resolve character references only. Code spans, code blocks and raw HTML are literal,
+  so an escape or a character reference in them stays as it is written.
+- In every text a line ending is one line feed, or a space in a code span. U+0000 is
+  U+FFFD, and the prefixes of the containers are gone. The text borrows from the source
+  where the two are equal.
 - One stretch of text can come in several events.
 - `Event::Definition` reports a link reference definition where it stands. A writer
   of HTML passes over it.

@@ -170,6 +170,11 @@ const RULES: &[Rule] = &[
                 "- a\n-\n\n- b",
                 r#"loose-[item[p["a"]] item[] item[p["b"]]]"#,
             ),
+            // CommonMark 0.31.2 example 317: a definition after a blank line loosens its item.
+            (
+                "- a\n- b\n\n  [ref]: /url\n- d",
+                r#"loose-[item[p["a"]] item[p["b"] ref=</url>] item[p["d"]]]"#,
+            ),
             (
                 "- > a\n  >\n- b",
                 r#"tight-[item[quote[p["a"]]] item[p["b"]]]"#,
@@ -241,6 +246,11 @@ const RULES: &[Rule] = &[
                 r#"html[raw"<pre>\n\n*a*</PRE> b\n"] p["c"]"#,
             ),
             ("a\n<div\n\nb", r#"p["a"] html[raw"<div\n"] p["b"]"#),
+            // The indentation of the first line belongs to the block.
+            (
+                "  <div>\n   a\n\n>  <!-- b -->",
+                r#"html[raw"  <div>\n   a\n"] quote[html[raw" <!-- b -->"]]"#,
+            ),
             (
                 "a\n<b>\n\n<b>\nc",
                 r#"p["a" SoftBreak raw"<b>"] html[raw"<b>\nc"]"#,

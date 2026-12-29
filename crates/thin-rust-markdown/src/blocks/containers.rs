@@ -85,25 +85,17 @@ pub(crate) fn finish_list(tree: &mut Tree, list: NodeId) {
     }
 }
 
-/// Whether a blank line lies between two block-level children of an item.
-/// Definitions are no block-level elements.
+/// Whether a blank line lies between two children of an item. A link reference
+/// definition is a child like any other: CommonMark 0.31.2 example 317 makes a list
+/// loose when a definition follows a blank line inside an item.
 fn has_inner_gap(tree: &Tree, item: NodeId) -> bool {
     step(tree.nodes[item].children.len());
     let mut previous = None;
-    let mut block_seen = false;
-    let mut gap = false;
     for &child in &tree.nodes[item].children {
         if previous.is_some_and(|p| tree.first_line(child) > tree.last_line(p) + 1) {
-            gap = true;
+            return true;
         }
         previous = Some(child);
-        if !matches!(tree.nodes[child].kind, NodeKind::Definition { .. }) {
-            if block_seen && gap {
-                return true;
-            }
-            block_seen = true;
-            gap = false;
-        }
     }
     false
 }

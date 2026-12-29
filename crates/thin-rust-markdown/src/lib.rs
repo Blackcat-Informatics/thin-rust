@@ -9,9 +9,11 @@
 //! and inline and the text between them, in document order.
 //!
 //! - **Preserved bytes.** Each event comes with a byte range of the source, and the
-//!   range of a node holds the ranges of everything inside it. The text of an event
-//!   is decoded: escapes, character references, line endings and U+0000 are
-//!   resolved. It borrows from the source where the two are equal.
+//!   range of a node holds the ranges of everything inside it. Escapes and
+//!   character references are resolved in text, link destinations, titles and info
+//!   strings. Code spans, code blocks and raw HTML are literal. Line endings and
+//!   U+0000 are normalized in all of them. A text borrows from the source where the
+//!   two are equal.
 //! - **Limits.** Every text is a Markdown document, so [`parse`] refuses only what
 //!   exceeds [`Limits`]. The caller sets each of them, and none has a default.
 //! - **Outside data.** The caller supplies the named character references. Numeric
