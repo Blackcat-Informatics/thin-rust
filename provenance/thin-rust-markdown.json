@@ -1,0 +1,52 @@
+{
+  "crate": "thin-rust-markdown",
+  "version": "0.1.0",
+  "license": "(MIT OR Apache-2.0 OR MulanPSL-2.0) AND Unicode-3.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics® Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved references are the CommonMark specification 0.31.2 and sections 4.10, 5.3, 6.5, 6.9 and 6.11 of the GitHub Flavored Markdown specification 0.29. The fold table in src/folds.rs is generated from Unicode data, which generated and data record.",
+  "review": "Exposure: a first version of the crate was written by an author who had read the appendix of the CommonMark specification 0.31.2, which describes a delimiter-stack parsing algorithm. Its block layer (block.rs, content.rs) and table helpers were replaced and deleted. The block layer in src/blocks/ was written by a separate author from written contracts and from independently written block cases. The contracts are written from the normative prose of CommonMark 0.31.2 and GitHub Flavored Markdown 0.29; decisions where that prose is silent were made by the coordinating session and recorded in the contract decisions. That author received no appendix text and no earlier source. An integrator connected the block layer to the inline layer and read the deleted files of the earlier version in order to remove them. The following parts were written in the earlier version and are retained, so they carry its exposure: src/document.rs, src/emit.rs, src/html.rs, src/link.rs, src/autolink.rs, src/classes.rs, src/error.rs, and in src/inline.rs the bracket stack, the rule against nested links, the target and label lookup, the strikethrough matching and the scanning of constructs. src/resolve/ (emphasis, strong emphasis, link and image pairing) was written from the normative emphasis and link-text prose of CommonMark 0.31.2 alone by an author who received that prose and the interface, and no test cases and no other material. The author may know the CommonMark parsing algorithm from general training, which cannot be excluded. The fold table in src/folds.rs is generated from Unicode data. The general categories come from thin-rust-regex. No source, table, test body or algorithm description from another Markdown implementation is used. The specification examples were run outside the repository with separate renderers, which are not included, and the tests use inputs written for this crate. The list of elements that begin an HTML block and the tag filter names are facts of the specifications. The labels of definitions are kept in a binary radix tree written for this crate (src/blocks/labels.rs), so the crate has no hash table. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "a0000694900765258460883f92c48bc93263f4a51b4bdbc475c3696bca647e2e",
+    "OPTIMIZATIONS.md": "5b22d68a615a0b046e5378f7b46c9eedaace51c84633d3d957b9a8c328b18cf2",
+    "README.md": "54ffdb02a426fc1577f2c071ed9d9005420e518a906d07fb048a3d5498017135",
+    "examples/thin-rust-markdown-portable.rs": "71f6ced0d0d4ebc75b5949b366cac5973aaf34e784dc5a923f6f2cdbc5e7f902",
+    "raf.ttl": "07b2acc7b372f1c74248f786be104a1e13d4a2cc58316fd6a1d06cad1eb4ece0",
+    "src/autolink.rs": "e59a57ac6cf0ca94b9c31ad34a2bcf77978e8e51ed8ab3380e978939bcb4c8a6",
+    "src/blocks/containers.rs": "5e5a168a33454c7447896c06fd111c4a8d4af1fe1c4eac17056ebc2301baf9ca",
+    "src/blocks/content.rs": "d5d90e80b6991c4491f7237c17c6c24c7913fa5ff22df78ad311916fde0a67a4",
+    "src/blocks/definitions.rs": "e87616bc6366e507085c8b3a82296d3d88e920968d93b35f9f0d52a59678753e",
+    "src/blocks/labels.rs": "928fc074eb2422efaddb118c4f9d67c6b7d830ef3aa9890944ebe10eaf1fdc25",
+    "src/blocks/leaves.rs": "568f33f2712d8ff698303f1cb29f2d890108e07ba455a8946f1d0ea5fe6b1744",
+    "src/blocks/lines.rs": "07bb468453a7d02ad9bed5cb07db1a2683ae3876a14761472c9d293f1afa71f2",
+    "src/blocks/mod.rs": "0d6b901301bc5e814972eb8f4211f3509e2b71a7e57fde1c8920667d9476da47",
+    "src/blocks/parser.rs": "c723c4df6d10d62357ae9c7db920b26101049cbe8a2ad23a635c150c5e961cb3",
+    "src/blocks/tables.rs": "21a1af066f3170ae97335e541e4361b4659e1690539754e75b9c10d0ba7a270f",
+    "src/blocks/tree.rs": "663de2add5726efef0305a5fab12ae579bf5584856ea0779d97f4435aca02429",
+    "src/blocks/work.rs": "2c35049947f71747eaeab876066c9367bd31bbe9517e5b5199b50423899fd2a9",
+    "src/classes.rs": "4ad32f02a4ac7221f9c565fc143dfe6141328e44cac3d196d0bfe906c4707fc3",
+    "src/document.rs": "7e74e7aa63bde6c497153416763fd7d19cc7fb4b4a3c039ea75477017c6b334f",
+    "src/emit.rs": "4fd2fdb2da2ff75acdc76ff4a76fb2a9b241e3e987287bc15be037e9647c8c6f",
+    "src/error.rs": "1e95f2f5b580bdd606b1ee984e3af90ad6b46991617e3596fe86890965d2c988",
+    "src/folds.rs": "0088b013622f8d512559fadc640817ee591512c37c27619408a314c6a3a897c1",
+    "src/html.rs": "3ce57eb542242e1940a4392811170a747783f5dc889b662636cf8bded9bee7f9",
+    "src/inline.rs": "2560fa3059f94923f4f02a475fa7aa212817c9585b9e7f3f99038305fd8783da",
+    "src/lib.rs": "e8b3a097091d606ae7aecc455186d74fc2de4da17a8d1fdcb05d772174432585",
+    "src/link.rs": "588f36dee7ad5bd0fa94e72d9e0efff1b4444ff10186557ef7f56499e8d2ccef",
+    "src/resolve/brackets.rs": "fb55d6de88c5626943ccaeba10dcc36dfb8264c41e4aaeb896bfe19529a96783",
+    "src/resolve/emphasis.rs": "23ec773738719c08271a10ba5d1f395214ce1b2ec18ebe1b12aa6ba6ac0a742b",
+    "src/resolve/mod.rs": "9508a2dc00c5cf61e946cf1beb3c86e7a5ae3c06cbc986881b68d9832a325533",
+    "tests/limits.rs": "95983536baf2e633e53e2fedb4dfb0acc95667b0ea33bd23c35f63857910cd36",
+    "tests/syntax.rs": "baec4d20f669e95c26e85f2e969a097c66ed6d2013cd04498cd5f7da29a04e39"
+  },
+  "generated": {
+    "src/folds.rs": "License: Unicode-3.0, copyright Unicode, Inc., in addition to the code terms. Release 16.0.0. Generator: tools/unicode_tables.py, Python standard library and rustfmt. Inputs, each equal to the file served under https://www.unicode.org/Public/16.0.0/ucd/ and recorded with its digest under data: CaseFolding.txt, the rows with status C or F."
+  },
+  "data": {
+    "tools/unicode/16.0.0/CaseFolding.txt": "6f1f9c588eb4a5c718d9e8f93b782685e5c7fec872cf05e8e6878053599e09bb"
+  },
+  "dependencies": {
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-regex": "84f5cb3edcca41280215b157c135c24a9d731790b4c702966993a67cb960316a"
+  }
+}

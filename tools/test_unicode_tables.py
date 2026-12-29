@@ -71,6 +71,13 @@ class Derivations(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "expected release"):
             unicode_tables.case_variants(text.replace("16.0.0", "17.0.0"))
 
+    def test_a_full_fold_takes_common_and_full_rows_outside_ascii(self):
+        head = "# CaseFolding-16.0.0.txt\n"
+        text = f"{head}0041; C; 0061;\n1E9E; F; 0073 0073;\n1E9E; S; 00DF;\n0130; T; 0069;\n"
+        self.assertEqual(unicode_tables.full_folds(text), {0x1E9E: [0x73, 0x73, 0]})
+        with self.assertRaisesRegex(SystemExit, "folds twice"):
+            unicode_tables.full_folds(f"{head}00C0; C; 00E0;\n00E0; C; 0061;\n")
+
     def test_one_alias_has_one_meaning(self):
         table = {"sc=latn": "Script=Latin"}
         unicode_tables.name_alias(table, "sc=latn", "Script=Latin")

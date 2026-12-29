@@ -33,6 +33,7 @@ measure a caller on each target.
 | [`hmac`](../crates/thin-rust-hmac/README.md) | Reuse one key with `finalize_reset` and supply the output slice for password derivation. Allow stack space for clearing working state. Neither operation allocates. | [Costs](../crates/thin-rust-hmac/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-hmac/examples/thin-rust-hmac-portable.rs) |
 | [`json`](../crates/thin-rust-json/README.md) | Borrow plain strings and numbers. Bound input, output, depth and scratch storage. Stream strings in parts or split JSON Lines into independent ranges. Reuse the output buffer. | [Costs](../crates/thin-rust-json/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-json/examples/thin-rust-json-portable.rs) |
 | [`json-pointer`](../crates/thin-rust-json-pointer/README.md) | No allocation. `Tokens` holds one slice, so a pointer of any length is read without storage. The caller holds the buffer for each name. | [Costs](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-json-pointer/examples/thin-rust-json-pointer-portable.rs) |
+| [`markdown`](../crates/thin-rust-markdown/README.md) | The reader holds one record for each block, line and node, and copies only the text that differs from the source. It contains no unsafe code. The caller limits the length, the nesting, the definitions and the nodes. | [Costs](../crates/thin-rust-markdown/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-markdown/examples/thin-rust-markdown-portable.rs) |
 | [`md5`](../crates/thin-rust-md5/README.md) | Check legacy records with `digest_parts`. Borrow each fragment and keep one partial block without allocating. | [Costs](../crates/thin-rust-md5/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-md5/examples/thin-rust-md5-portable.rs) |
 | [`mime`](../crates/thin-rust-mime/README.md) | The reader allocates nothing and contains no unsafe code. It takes the storage for open entities from the caller, one `Open` for each level of nesting. | [Costs](../crates/thin-rust-mime/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mime/examples/thin-rust-mime-portable.rs) |
 | [`mime-transfer`](../crates/thin-rust-mime-transfer/README.md) | Every operation takes caller slices. The crate allocates nothing, keeps no state between calls and contains no unsafe code. | [Costs](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mime-transfer/examples/thin-rust-mime-transfer-portable.rs) |
@@ -88,6 +89,7 @@ using a new operation.
 | `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
 | `json` | 0.1.1 | `byte-search`, `error`, `hex` | `std` | — | [0.1.0](https://crates.io/crates/thin-rust-json/0.1.0) | 49,526 |
 | `json-pointer` | 0.1.0 | `error` | — | — | — | — |
+| `markdown` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
 | `md5` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-md5/0.1.2) | 21,479 |
 | `mime` | 0.1.0 | `byte-search`, `error` | — | — | — | — |
 | `mime-transfer` | 0.1.0 | `base64`, `error` | — | — | — | — |
