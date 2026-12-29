@@ -99,6 +99,11 @@ fn every_form_matches_a_byte_by_byte_search_at_each_length_and_position() {
                     naive(&input, |byte| members[usize::from(byte)]),
                     "class {length} {at}"
                 );
+                assert_eq!(
+                    find_byte2_or_below(&input, 0x7f, 0x80, 0),
+                    naive(&input, is_member),
+                    "two or below {length} {at}"
+                );
             }
         }
     }
