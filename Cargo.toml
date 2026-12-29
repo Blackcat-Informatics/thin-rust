@@ -18,6 +18,7 @@ thin-rust-alloc-probe = { path = "crates/thin-rust-alloc-probe", version = "0.1.
 thin-rust-block = { path = "crates/thin-rust-block", version = "0.1.0" }
 thin-rust-byte-search = { path = "crates/thin-rust-byte-search", version = "0.1.1" }
 thin-rust-crc32 = { path = "crates/thin-rust-crc32", version = "0.1.1", default-features = false }
+thin-rust-base64 = { path = "crates/thin-rust-base64", version = "0.1.0", default-features = false }
 thin-rust-error = { path = "crates/thin-rust-error", version = "0.1.0", default-features = false }
 thin-rust-fixed-hash = { path = "crates/thin-rust-fixed-hash", version = "0.1.0", default-features = false }
 thin-rust-fnv = { path = "crates/thin-rust-fnv", version = "0.1.0" }

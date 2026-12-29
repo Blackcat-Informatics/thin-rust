@@ -32,6 +32,8 @@ error protocol in a firmware log, the same digest in a build script.
 | Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
+| Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
+| Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
@@ -370,6 +372,52 @@ were not compiled or run for this guide.
 fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-base64/OPTIMIZATIONS.md)
+
+### `thin-rust-quoted-printable`
+
+**What it is.** Quoted-printable body encoding and decoding of RFC 2045,
+section 6.7.
+
+**Why use it.** Writing and reading use caller buffers and need only `core`.
+Every refusal of a text names a byte offset, and no refusal writes anything.
+
+**Where it came from.** Written for thin-rust from RFC 2045.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Write a text body: size the buffer with `encoded_len`, then call
+  `encode_to_slice` with `Content::Text`.
+- Read a text body: `decoded_len` validates and sizes the text and writes
+  nothing.
+
+**Pairs with.** `thin-rust-mime-transfer`, for Base64 bodies and header words.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-quoted-printable/OPTIMIZATIONS.md)
+
+### `thin-rust-mime-transfer`
+
+**What it is.** Base64 message bodies of RFC 2045, section 6.8, and the encoded
+words of RFC 2047.
+
+**Why use it.** Writing and reading use caller buffers and need only `core`. The
+caller keeps control of the header context, the limits and the charset
+conversion, and offsets count from the start of the body or the word.
+
+**Where it came from.** Written for thin-rust from RFC 2045 and RFC 2047.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Write an attachment and a subject in another language, then read both back.
+- Recover a body damaged in transport: `Foreign::Ignore` skips the characters
+  that do not belong to Base64.
+- Validate a stored body: `base64_body_decoded_len` checks and sizes it and
+  writes nothing.
+
+**Pairs with.** `thin-rust-quoted-printable`, for quoted-printable bodies.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md)
 
 ### `thin-rust-blake3`
 
