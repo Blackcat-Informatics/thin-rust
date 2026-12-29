@@ -91,6 +91,7 @@
     "sha256": "71ecf319918f1f51c2d8fe0ad5182999997cf6b4350333403bd766e6ecc8561e"
   },
   "thin-rust-json-pointer": null,
+  "thin-rust-markdown": null,
   "thin-rust-md5": {
     "version": "0.1.2",
     "bytes": 21479,

@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-markdown`, syntax events with source ranges for CommonMark
+  0.31.2 and the GitHub extensions, under limits that the caller sets.
+
 - Add `thin-rust-time`, RFC 3339 dates, times and offsets with a chosen
   separator and leap-second policy, one UTC spelling, and calendar days.
 

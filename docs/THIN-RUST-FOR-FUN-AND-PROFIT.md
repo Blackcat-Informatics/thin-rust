@@ -35,6 +35,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
 | Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
 | List the parts and header fields of a MIME message | [`thin-rust-mime`](#thin-rust-mime) |
+| Read the structure of a Markdown document, with the source of each part | [`thin-rust-markdown`](#thin-rust-markdown) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
@@ -448,6 +449,35 @@ were not compiled or run for this guide.
 **Pairs with.** `thin-rust-quoted-printable`, for quoted-printable bodies.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md)
+
+### `thin-rust-markdown`
+
+**What it is.** A reader for the syntax of Markdown: CommonMark 0.31.2 with the
+tables, task lists, strikethrough, autolinks and tag filter of GitHub Flavored Markdown.
+
+**Why use it.** Every event has the byte range that it was read from, so a caller can
+quote, check or change one part of a document and leave the other bytes alone. The caller
+sets the limits, and unfinished or nested constructs cannot make the time grow out
+of proportion to the text. It carries a table from Unicode data, so a copy keeps the
+notice of the Unicode License as well.
+
+**Where it came from.** Written for thin-rust from the CommonMark specification 0.31.2
+and the GitHub Flavored Markdown specification 0.29.
+
+**Alternative uses.** The first is the crate's portable example. The others were not
+compiled or run for this guide.
+
+- List the links of a document with the text of each as it was written.
+- Check the headings of a set of documents: take `Tag::Heading` and the texts inside it.
+- Test the code in a guide: collect the `Event::Text` of each `Tag::CodeBlock` whose
+  `info` names a language. The caller compiles it.
+- Move a site: replace the ranges of the `Tag::Link` events in a copy of the source
+  and keep every other byte.
+
+**Pairs with.** `thin-rust-regex`, whose Unicode categories it uses, and
+`thin-rust-error`, which reads the fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-markdown/OPTIMIZATIONS.md)
 
 ### `thin-rust-mime`
 

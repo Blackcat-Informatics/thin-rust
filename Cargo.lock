@@ -170,6 +170,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-markdown"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-byte-search",
+ "thin-rust-error",
+ "thin-rust-regex",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-md5"
 version = "0.1.2"
 dependencies = [
