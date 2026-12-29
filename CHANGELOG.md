@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
+  reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
+
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
 

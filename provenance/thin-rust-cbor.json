@@ -1,0 +1,39 @@
+{
+  "crate": "thin-rust-cbor",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test, benchmark and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved inputs are the behavior contract (contract.md, SHA-256 123fa550438cbe8713427423f45ddd9f0a2df576594644397b0b65e0c310d4d2); RFC 8949 without its code appendices (rfc8949-without-code.txt, SHA-256 17dac361daf78375254de1a78996b8b667204436c3224dcac8b27de9cf4ed1be); the acceptance items (issue-acceptance.md, SHA-256 caa1d104110d68c0102de84fed57d16ab9d63c88f0e9a1442df497b4184cebe1); the recorded cases (cases.jsonl, SHA-256 7aa2f9f8c560f2bd2222190af9402f01a3f1c1d0d00bc55b479cdfbc8aab4139); the recorded map key cases (keys.jsonl, SHA-256 d7ae1bef8d5ec5938ad05b0ea2cb214b8c376fd9ffa64c32a26ac2f28bc89c92).",
+  "review": "The code is written from the RFC and the contract, in contexts that read no other CBOR implementation, test suite or package. The contract and the cases come from a separate context. The files tests/cases.jsonl and tests/keys.jsonl are byte copies of the recorded inputs, and each line states the source of its answer. The conversion among float widths, the sort and the binary radix tree are written from their definitions and hold no table. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "3f6f561cd2101b51fd41936146f767be496ea25a198ad2bb6f14c839b616cced",
+    "OPTIMIZATIONS.md": "e710e66d098571c7ff627fa9261f968e6f200026433415ca8ae1c14e88e04f18",
+    "README.md": "6190be4d7621ba643ad7ea938a6710d81a5d9d69df1378245560964bca1298e8",
+    "raf.ttl": "9e93bed2170040c4b96cdb2d36327b8efdbb53002afb77572440c03bf929b833",
+    "benches/thin-rust-cbor-baseline.rs": "af2d4aeefb0efda644595b8bf0fed11b3f837a2573108b81d4372a99db24c60c",
+    "examples/thin-rust-cbor-portable.rs": "8bc7045b7cc889f4dc7619f96932d7ca2260b1837d5ace48c102c78446a776cc",
+    "src/float.rs": "618c354fd6d20a3fbb3461a7051e49c1be929f8b5b1030071454aecce56f0fe6",
+    "src/form.rs": "039e84d9cde0bf8e02384b544bf2a035a21b0c215b589599bfb7b54a4a7da6c1",
+    "src/head.rs": "41d326811a5e47558afc2cc507da6be81fec69e78baaec43503471bf342541a3",
+    "src/lib.rs": "2357c79e5585cdd437e037c3c0535ca618e68d3c52ba063440a2b0032b87fe5d",
+    "src/read.rs": "ac05dd042494c37cbf6db79682624fb74da7dce6ac74f73f683c437fd2f3ee29",
+    "src/track.rs": "9c1944c6afd1a5148f024b5f75f0d96c8619726692f86da79c7e1fe1130e20d3",
+    "src/write.rs": "68ec8884b2c39986776ef9c3273a1585edc207ebb64080b82afd40d7f6cf4afa",
+    "tests/cases.jsonl": "7aa2f9f8c560f2bd2222190af9402f01a3f1c1d0d00bc55b479cdfbc8aab4139",
+    "tests/cases.rs": "6cf09aa50bef06445b7dc5dc937a94bdc85f46efd4a74ad0fbe7a182eb6d508f",
+    "tests/contract.rs": "2a538fc356d6fe6041ef564a641fabf24ba0c251c64e1a5de49f3e7dcfab5edb",
+    "tests/keys.jsonl": "d7ae1bef8d5ec5938ad05b0ea2cb214b8c376fd9ffa64c32a26ac2f28bc89c92",
+    "tests/structured_errors.rs": "e5e48636183ec55c5983558b34222460151134c0d62e935b83b338f900700b53"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-json": "97c41d48822cfd78286f77a613f499cb5e6a68c79b09796d5b925272d23c4de1",
+    "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
+    "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
+    "thin-rust-testkit": "b33bf83084fd99e923ee4b6e7beb6c0aab29b27eefbcd66d5b18713698806f68"
+  }
+}

@@ -37,6 +37,7 @@ error protocol in a firmware log, the same digest in a build script.
 | List the parts and header fields of a MIME message | [`thin-rust-mime`](#thin-rust-mime) |
 | Read the structure of a Markdown document, with the source of each part | [`thin-rust-markdown`](#thin-rust-markdown) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
+| Read CBOR strictly, or write the one deterministic encoding of a value | [`thin-rust-cbor`](#thin-rust-cbor) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
 | Match file paths or names against glob patterns, with a bounded work allowance | [`thin-rust-glob`](#thin-rust-glob) |
@@ -353,6 +354,33 @@ were not compiled or run for this guide.
 of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md)
+
+### `thin-rust-cbor`
+
+**What it is.** CBOR as RFC 8949 defines it, one data item as a sequence of
+events: a reader, a writer and the deterministic encoding of section 4.2.1.
+
+**Why use it.** The reader borrows every string and refuses repeated keys by
+value, also where their encodings differ. The writer sorts and reduces events
+in any order to one encoding. Each refusal names its cause and byte offset.
+
+**Where it came from.** Written for thin-rust from RFC 8949 and a contract of
+its behavior.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Give a record a stable digest: write its events with
+  `Profile::Deterministic` and hash the bytes.
+- Forward an item that another program must judge: read it with
+  `Profile::Structural` and take the verdict from `Reader::validity`.
+- Repeat a stored encoding byte for byte: pass the width of each `Located`
+  event to `Writer::event_as`.
+
+**Pairs with.** `thin-rust-error`, whose visitor reads the code and the offset
+of a refusal, and `thin-rust-sha2` for a digest of the encoding.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-cbor/OPTIMIZATIONS.md)
 
 ### `thin-rust-time`
 
