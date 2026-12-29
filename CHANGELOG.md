@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-base64`, strict RFC 4648 base64 in caller buffers, whole or
+  in pieces, with typed refusals at byte offsets.
+
 - `thin-rust-testkit` 0.1.4 reads benchmark reports through
   `thin-rust-json`. Use `snapshot::json` for JSON snapshot options.
   The assertion macro works with testkit as the only development dependency.

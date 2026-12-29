@@ -1,0 +1,27 @@
+{
+  "crate": "thin-rust-base64",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test, benchmark and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved reference is RFC 4648, sections 4 and 10, together with the acceptance criteria for Base64 of this repository.",
+  "review": "The source is written from the specification. PurRDF crates/xsd/src/binary.rs at revision 15dc214ec62c6c255ac416a711ac77e695614122, tag rust-v5.1.3, is the known earlier implementation. It carries the Blackcat Informatics copyright notice and the three code licenses; its revision history was not reviewed, so it was not moved, and the part is written anew for the padded standard alphabet with caller buffers and offsets: its file header, documentation comment and public signatures were read to establish scope and its function bodies and tests were not. No source, table, test body or algorithm description from it or from any other implementation is used. The alphabet and the seven vector pairs are facts of RFC 4648. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "dc698cdcdb679ae03f378ca1e8e66179709b98ae354b034764391726c983f96e",
+    "OPTIMIZATIONS.md": "c9bce7902b46aab7cc52e2e51db3e96c5a0a047453a2475e3e81c9fc46422552",
+    "README.md": "27fe3d106827fc0417c377fa2b162d6a8c76c8addae28ef6ad9b685df7d3b16d",
+    "benches/thin-rust-base64-baseline.rs": "141478a378c31eacafae9f77a8a95f1dc3df2b1dfd6193fae537b89bdc610cfa",
+    "examples/thin-rust-base64-portable.rs": "02592dcb1a8c9dbd2bfb05621b160da60f9cc517e3fbbb3edb2e81b351bfd3e3",
+    "raf.ttl": "1246b1d0b96cad5cc18dab6cc47d1b03df7044d49fa494dfc9c8b851d072ec5a",
+    "src/decode.rs": "2320efd22fd5f86546062562ea874c1f3500a0ddea856db9ecfa82a30c67c181",
+    "src/encode.rs": "7e19cde215e9d72195c4aae7f5750a13e4ed05dfc617fbb6eadd6466e2ea736c",
+    "src/error.rs": "b0d31cb8680df907e3b5d8c3a9e2fbad091e85a1e233153c5ef584a86d8e335a",
+    "src/lib.rs": "1b6bf2917791b79de48fe96617220882ad54b95214d7f9a90c2d91b66ac2debd",
+    "tests/allocations.rs": "d55193916f39981e4e8ecc37a4ffef2906e2c4d106ca045aa399192b8e80f9ac",
+    "tests/codec.rs": "86d136db9f558d805bd2ad9b9a02b0f149029b20f86da161c088dfba7baf8138",
+    "tests/structured_errors.rs": "3ab74d943971d5c7f6ccf028d7abbb706823e395a6f96b7412d801775211db01"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
+}

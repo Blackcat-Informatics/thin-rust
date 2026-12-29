@@ -31,6 +31,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
+| Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names MD5 | [`thin-rust-md5`](#thin-rust-md5) |
@@ -319,6 +320,31 @@ Feed a parser from `decoded_bytes`. Compact a disposable input with
 `decode_in_place` when a separate destination would cost too much.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hex/OPTIMIZATIONS.md)
+
+### `thin-rust-base64`
+
+**What it is.** Strict base64 with the standard alphabet and padding of
+RFC 4648, section 4.
+
+**Why use it.** Writing and reading use buffers that the caller owns and need
+only `core`. A reader takes text in pieces, and every refusal names a byte
+offset and writes nothing.
+
+**Where it came from.** Written for thin-rust from RFC 4648.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Read a wrapped message body: choose `Whitespace::Skip` and feed each line.
+- Refuse a second spelling of a signature or a key: read with
+  `Whitespace::Refuse`. Either choice refuses unused bits.
+- Check an upload before storing it: `decoded_len` validates and sizes the
+  text and writes nothing.
+
+**Pairs with.** `thin-rust-error`, whose visitor reads the code and the
+fields of a refusal.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-base64/OPTIMIZATIONS.md)
 
 ### `thin-rust-blake3`
 

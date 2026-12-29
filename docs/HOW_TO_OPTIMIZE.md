@@ -45,6 +45,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader` and size the next write with `Writer::prepare`. |
 | [`thin-rust-json`](../crates/thin-rust-json/OPTIMIZATIONS.md) | Select fields with `Reader`, partition JSON Lines, stream large strings with `FragmentReader` and drain ordered output. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `HexDecoder` for arbitrary chunks, `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
+| [`thin-rust-base64`](../crates/thin-rust-base64/OPTIMIZATIONS.md) | Write into a kept buffer with `encode_to_slice`. Read text that arrives in pieces with `Base64Decoder`. |
 | [`thin-rust-blake3`](../crates/thin-rust-blake3/OPTIMIZATIONS.md) | Use `hash` for a whole message. Read extended output directly in large pieces or call `buffered()` for short reads. |
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Use `absorb_parts` to count and consume borrowed fragments. Finish a partial block at a runtime width. |
 | [`thin-rust-md5`](../crates/thin-rust-md5/OPTIMIZATIONS.md) | Use `digest` for a whole message and `digest_parts` for borrowed fragments of a legacy record. |
