@@ -257,8 +257,22 @@ fn tag_two_or_three_over_another_item_is_a_tag_for_lax_only() {
             })
         );
     }
-    // The break after the tag is still the refusal; the truncated tag is still
-    // truncated, not read as a bignum.
+    // The tag's offset is the fault even inside an array.
+    assert_eq!(
+        check(
+            &hex("81c200"),
+            Policy {
+                tags: &[2, 3],
+                ..STRICT
+            }
+        ),
+        Err(Error {
+            kind: Kind::Bignum,
+            offset: 1
+        })
+    );
+    // The policy lists 2 and 3, so the break after the tag is the fault, and the
+    // end of the input after it is the truncation.
     assert_eq!(
         check(&hex("c2ff"), admitted),
         Err(Error {

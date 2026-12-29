@@ -36,8 +36,9 @@ pub struct Limits {
     /// an indefinite-length string count together. A writer does not count the
     /// leading zeros of a bignum, which it drops.
     pub string: usize,
-    /// Events of one document. Chunks and empty items that make no event are
-    /// bounded by [`Limits::input`] alone.
+    /// Events of one document. Every item is an event, empty ones included. The
+    /// chunks of an indefinite-length string make no event, so [`Limits::input`]
+    /// bounds them.
     pub events: u64,
 }
 
@@ -132,8 +133,9 @@ pub enum Kind {
     Utf8,
     /// The policy does not admit this tag number.
     Tag,
-    /// A deterministic reader met tag 2 or 3 over an item that is not a byte
-    /// string, or a writer received [`Event::Tag`] with number 2 or 3.
+    /// A deterministic reader refused tag 2 or 3 over an item that is not a
+    /// byte string, at the tag's own offset and before it read that item. A
+    /// writer also refuses [`Event::Tag`] with number 2 or 3.
     Bignum,
     /// A deterministic head is longer than necessary.
     Head,

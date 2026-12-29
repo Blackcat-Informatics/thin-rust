@@ -13,7 +13,7 @@
     "raf.ttl": "19e7fba06aaeb013540affa4c1cb313a046cb6dc6622262f39e77b6c13cebdbb",
     "src/float.rs": "0868a0eadd6578f2c9582905d49e6b3a1b9d696966de6c48ba27ad3c04d7cf51",
     "src/head.rs": "26b37c3b7979c62c087067ba5f5ea6010199cad686606783c70fcbea8b80e04f",
-    "src/lib.rs": "276f614b74acdcc32317c13c0843b00b5d27eddd42d79c2925f36d346a2b638c",
+    "src/lib.rs": "1bac579a771974226a3423c968de20931974b4739b264e8b43ad164baf2482cf",
     "src/nesting.rs": "e1d681aba6ff63e7f19494db40ac09095d8d5f19d024f2a56206c93524cf994a",
     "src/read.rs": "71cf07317f5be9de4de88529bbf04940a490b33722e0b122de1c186df73fb6fd",
     "src/write.rs": "b15981a0b2200da1b7441e6cb8f875f0cdfc45422f44d044962db75e3908f7f4",
@@ -21,7 +21,7 @@
     "tests/contract/floats.rs": "4d32d6d4e15d6cda7388f6dc61a51f31324da233a19bf2fb363617da51b7afd8",
     "tests/contract/limits.rs": "4d9b52ed9a46f2a18f6fca6ca7d39e3ec84187c94bfef5ba8f010245f3e5f62a",
     "tests/contract/main.rs": "1a34285ef5e5afb1977f9b2475fa813035e75657c601c492e9eb181293a63df9",
-    "tests/contract/refusals.rs": "44f4a8a87b0f5159210ef9a11f0ba91605a2df851a01644ca4d3189264cf92db",
+    "tests/contract/refusals.rs": "5a552bd5170fe63eafdc86de004a79fc45a5c108771a8f6a75a07fd6ed01afa7",
     "tests/contract/writer.rs": "bfa6d497784a19776ea97a2fb744486cd43d0bceb1b1187a67b46b1103d9f6b0"
   },
   "generated": {},
