@@ -9,12 +9,12 @@
     "OPTIMIZATION.md": "3c4fc2f158210026bff991c25fa49157e9d4b91c9d4beaf728d604a4f332a763",
     "OPTIMIZATIONS.md": "a09a9cf865194dd286cea63fa40c5d71e24853a27d02933b7e755d964a3db961",
     "README.md": "a10a940b628fe9152029a2d0beeaa4ac0bf7f7c3a0fee78d8720abadcb64e0af",
+    "raf.ttl": "0cb739c0713146445c30b9780dc1e37fabe9b3790d15efbe80a70fa65f1e41c7",
     "benches/thin-rust-byte-search-baseline.rs": "e4fadaced9896920731e69a113453096ce55736d56691247b958afda41b9094f",
     "examples/thin-rust-byte-search-portable.rs": "29d69f23f6d27f4383e758695f12197c50e541f025ee594dff7a6b85afa6ca9a",
-    "raf.ttl": "0cb739c0713146445c30b9780dc1e37fabe9b3790d15efbe80a70fa65f1e41c7",
     "skills/thin-rust-byte-search/SKILL.md": "16456aed37c15be9356d7b4ea620289dbb835d7f758b9648221d19151a9229dc",
     "src/lib.rs": "250cf4dd07c6ae913494666f5f037aae92e5685a147bae70080b3c6934da775e",
-    "tests/first_match.rs": "1180ace90a0c217eeefa067bc61180870fdaeed3522cf2e77ac8b06b65ba7531"
+    "tests/first_match.rs": "c63fa506787429d9216f880f0d10f6eff84fef66574fa12daaa5ad8d2ed9ce93"
   },
   "generated": {},
   "dependencies": {}

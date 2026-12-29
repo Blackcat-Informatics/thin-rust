@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-allocation"
 description = "Charge each allocation to an account before it is made and get a typed refusal at a limit: vectors, strings, boxes, shared owners and an ordered table"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

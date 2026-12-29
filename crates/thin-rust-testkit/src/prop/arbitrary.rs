@@ -32,7 +32,10 @@ pub trait Arbitrary: Sized + fmt::Debug {
 /// * signed integers — uniform over the whole type, shrinking to 0 (the
 ///   choice is zig-zag decoded, so `0, -1, 1, -2, …` are its simplest values);
 /// * `char` — uniform over the Unicode scalar values, shrinking to NUL;
-/// * [`Index`] — a position in a collection chosen later.
+/// * [`Index`] — a position in a collection chosen later;
+/// * `String`, with the feature `regex` — the pattern `\PC*`: characters outside
+///   the Unicode categories of "Other", so no control characters, shrinking to
+///   the empty string.
 #[must_use]
 pub fn any<T: Arbitrary>() -> T::Strategy {
     T::arbitrary()
@@ -165,5 +168,14 @@ impl Arbitrary for Index {
 
     fn arbitrary() -> IndexStrategy {
         IndexStrategy
+    }
+}
+
+#[cfg(feature = "regex")]
+impl Arbitrary for String {
+    type Strategy = super::string::RegexStrategy;
+
+    fn arbitrary() -> Self::Strategy {
+        super::string::regex(r"\PC*")
     }
 }

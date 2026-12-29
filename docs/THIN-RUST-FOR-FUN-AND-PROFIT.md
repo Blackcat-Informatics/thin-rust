@@ -1360,6 +1360,8 @@ example. The others were not compiled or run for this guide.
   `thin_rust_testkit::snapshot::json` to `assert_json_snapshot!`.
 - Exercise a parser on each generated case with `Runner::run_text` and
   `prop::text::utf8`. Choose lengths in bytes.
+- Feed a form validator only well-formed codes: enable the feature `regex` and
+  draw them from `prop::string::regex("[A-Z]{3}-[0-9]{4}")`.
 - Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
   records. Use `into_compact` for random access through a shared field
   table or `into_indexed` for a slice of records with separate vectors.
