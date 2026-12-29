@@ -69,7 +69,7 @@ using a new operation.
 | --- | --- | --- | --- | --- | --- | ---: |
 | `aes` | 0.1.2 | `block`, `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-aes/0.1.2) | 83,240 |
 | `alloc-probe` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-alloc-probe/0.1.3) | 28,108 |
-| `allocation` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
+| `allocation` | 0.1.2 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
 | `args` | 0.1.3 | `error` | — | — | [0.1.3](https://crates.io/crates/thin-rust-args/0.1.3) | 43,624 |
 | `base64` | 0.1.1 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-base64/0.1.1) | 19,764 |
 | `blake3` | 0.1.2 | `error`, `hex` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-blake3/0.1.2) | 74,813 |
