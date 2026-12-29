@@ -7,6 +7,8 @@
 #![no_std]
 
 extern crate alloc;
+#[cfg(all(feature = "std", not(target_family = "wasm")))]
+extern crate std;
 
 use alloc::{borrow::Cow, string::String, vec::Vec};
 use core::fmt;
@@ -19,7 +21,7 @@ mod stream;
 mod write;
 pub use compare::first_difference;
 pub use read::{Reader, validate, validate_str};
-pub use stream::{JsonLines, StreamReader};
+pub use stream::{Fragment, FragmentReader, JsonLines, StreamReader};
 pub use write::{Formatter, Writer};
 
 /// Inclusive limits. Stack storage grows with depth. No limit depends on
@@ -67,7 +69,7 @@ pub struct Options<'a> {
     /// Output representation.
     pub mode: Mode,
     /// Replace every value with one of these decoded property names by
-    /// the JSON string "[redacted]". Exact mode rejects this option.
+    /// the JSON string `"[redacted]"`. Exact mode rejects this option.
     pub redact: &'a [&'a str],
     /// Resource ceilings.
     pub limits: Limits,
@@ -109,12 +111,16 @@ pub enum Kind {
     Input,
     /// A streamed token exceeds its encoded byte limit.
     Token,
+    /// A policy requiring complete names cannot process a fragmented key.
+    Fragment,
     /// Output too large.
     Output,
     /// Too many open containers.
     Depth,
     /// The allocator refused a buffer reservation.
     Allocation,
+    /// The host could not start a JSON Lines worker.
+    Worker,
     /// Insufficient scratch space.
     Work,
 }
@@ -145,10 +151,12 @@ impl StructuredError for Error {
             Kind::Duplicate => "json-duplicate",
             Kind::Exact => "json-exact",
             Kind::Input => "json-input",
+            Kind::Fragment => "json-fragment",
             Kind::Token => "json-token",
             Kind::Output => "json-output",
             Kind::Depth => "json-depth",
             Kind::Allocation => "json-allocation",
+            Kind::Worker => "json-worker",
             Kind::Work => "json-work",
         });
         visitor.value(Some("offset"), ErrorValue::ByteCount(self.offset as u128));

@@ -28,6 +28,26 @@ outlive the scratch buffer. `span` gives the source range of the last
 event. `skip_value` validates and borrows a complete subtree, including its
 original escape and number spellings. Call `finish` to validate the rest.
 
+Use `read_batch` when several events must coexist. Pass a nonempty
+slice initialized with `Event::Null` and process only the returned count.
+A full batch needs another call or `finish`. Escaped events own their
+text and can reuse storage when they replace another owned text event.
+
+Use `select_fields` to borrow the first raw value for each requested
+decoded name in the next object. Missing names give `None`. Unselected
+content still has to be valid JSON.
+
+```rust
+use thin_rust_json::{Limits, Reader};
+
+let mut reader = Reader::text(r#"{"v":1.00,"v":2,"other":[true]}"#, Limits::default())?;
+let mut fields = [("v", None), ("id", None)];
+reader.select_fields(&mut fields, &mut String::new())?;
+reader.finish()?;
+assert_eq!(fields, [("v", Some("1.00")), ("id", None)]);
+# Ok::<(), thin_rust_json::Error>(())
+```
+
 For a single document larger than the input buffer, use `StreamReader`.
 The host chooses the chunks and can pause after each event. Pass each
 chunk by mutable reference until the reader returns `None`. At EOF,
@@ -48,6 +68,35 @@ for mut chunk in b"[1.0e+2,3]".chunks(2) {
 }
 numbers += usize::from(matches!(stream.finish()?, Some(Event::Number(_))));
 assert_eq!(numbers, 2);
+# Ok::<(), thin_rust_json::Error>(())
+```
+
+Use `visit_chunk` to consume a chunk in one call. The callback sees
+each complete event. Handle the result of `finish` separately.
+
+When a key or string can exceed memory, pass chunks to `FragmentReader`.
+It delivers a start, decoded text at Unicode scalar boundaries and an end.
+The encoded string limit includes both quotes. The other token limit
+still bounds numbers, literals and punctuation. Drain between parts for
+bounded ordered output. Sorting, redaction and duplicate detection require
+whole keys via `Writer::key` and accept fragmented values.
+
+```rust
+use thin_rust_json::{FragmentReader, Limits, Options, Writer};
+
+let mut reader = FragmentReader::new(Limits::default(), 64, 1 << 20);
+let mut out = String::new();
+let mut writer = Writer::compact(&mut out, Options::default());
+for mut chunk in br#""a\uD83D\uDC08b""#.chunks(3) {
+    while let Some(part) = reader.next_fragment(&mut chunk)? {
+        writer.fragment(&part)?;
+    }
+}
+if let Some(last) = reader.finish()? {
+    writer.fragment(&last)?;
+}
+writer.finish()?;
+assert_eq!(out, r#""a🐈b""#);
 # Ok::<(), thin_rust_json::Error>(())
 ```
 
@@ -74,6 +123,27 @@ assert_eq!(lines.line(), 2);
 let mut out = String::new();
 Formatter::default().format_line("[ 1, 2 ]", Options::default(), &mut out)?;
 assert_eq!(out, "[1,2]\n");
+# Ok::<(), thin_rust_json::Error>(())
+```
+
+For a complete JSON Lines buffer, `JsonLines::visit_records` validates
+the unread part of each record and reports byte offsets from a supplied
+base. Use `JsonLines::partitions` to lend disjoint ranges to an existing
+worker pool. With the optional `std` feature on native hosts,
+`JsonLines::par_visit_records` runs up to the specified number of workers
+including the calling thread. It returns the first record error in input
+order. Callbacks can run out of order and continue after an error. Use
+record offsets to restore order when collecting results.
+
+```rust
+use thin_rust_json::{JsonLines, Limits};
+
+let mut ids = Vec::new();
+JsonLines::visit_records(b"1\r\n2", 100, Limits::default(), |start, reader| {
+    ids.push((start, reader.skip_value()?));
+    Ok(())
+})?;
+assert_eq!(ids, [(100, "1"), (103, "2")]);
 # Ok::<(), thin_rust_json::Error>(())
 ```
 
@@ -117,12 +187,12 @@ difference limited to wire spelling points to the root.
 
 ## Resources and errors
 
-The library uses `core`, `alloc`, `thin-rust-byte-search` and `thin-rust-error`.
+By default the library uses `core`, `alloc`, `thin-rust-byte-search` and `thin-rust-error`.
 Set `Limits` for each encoded input, the output, nesting depth and working storage.
 Generated events have no input document size. The output and depth limits
 still apply. See [storage costs](OPTIMIZATIONS.md) for the working limits.
 
 Each error reports its cause and zero-based byte offset. The structured
 error code starts with `json-` and ends with `syntax`, `utf8`, `duplicate`,
-`exact`, `input`, `token`, `output`, `allocation`, `depth` or `work`
+`exact`, `input`, `token`, `fragment`, `output`, `allocation`, `worker`, `depth` or `work`
 according to the corresponding `Kind`. Its only field is `offset`, a byte count.

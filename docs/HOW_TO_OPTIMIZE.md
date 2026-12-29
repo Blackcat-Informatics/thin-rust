@@ -43,7 +43,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Use `parse_spec` once or keep a prepared workspace for repeated borrowed parses. |
 | [`thin-rust-byte-search`](../crates/thin-rust-byte-search/OPTIMIZATIONS.md) | Search for two delimiters and an optional control range together. Reuse a table for a custom byte class. |
 | [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader` and size the next write with `Writer::prepare`. |
-| [`thin-rust-json`](../crates/thin-rust-json/OPTIMIZATIONS.md) | Borrow complete records with `JsonLines`, bound split tokens with `StreamReader` and reuse a `Formatter` or drain ordered output. |
+| [`thin-rust-json`](../crates/thin-rust-json/OPTIMIZATIONS.md) | Select fields with `Reader`, partition JSON Lines, stream large strings with `FragmentReader` and drain ordered output. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `HexDecoder` for arbitrary chunks, `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
 | [`thin-rust-blake3`](../crates/thin-rust-blake3/OPTIMIZATIONS.md) | Use `hash` for a whole message. Read extended output directly in large pieces or call `buffered()` for short reads. |
 | [`thin-rust-block`](../crates/thin-rust-block/OPTIMIZATIONS.md) | Use `absorb_parts` to count and consume borrowed fragments. Finish a partial block at a runtime width. |

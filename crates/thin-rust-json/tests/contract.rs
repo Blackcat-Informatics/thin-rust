@@ -354,3 +354,75 @@ fn long_strings_check_controls_before_delimiters_and_deep_values_stay_iterative(
     assert_eq!(out, input);
     Ok(())
 }
+
+#[test]
+fn batches_keep_decoded_text_and_check_the_suffix() -> Result<(), Error> {
+    let mut reader = Reader::text(r#"["a\n","raw","\t",0,""]"#, Limits::default())?;
+    let mut slots = [Event::Null, Event::Null];
+    assert_eq!(reader.read_batch(&mut slots)?, 2);
+    assert_eq!(
+        slots,
+        [Event::BeginArray, Event::String(Cow::Owned("a\n".into()))]
+    );
+    assert_eq!(reader.read_batch(&mut slots)?, 2);
+    assert!(matches!(slots[0], Event::String(Cow::Borrowed("raw"))));
+    assert!(matches!(&slots[1], Event::String(Cow::Owned(s)) if s == "\t"));
+    assert_eq!(reader.read_batch(&mut slots)?, 2);
+    assert_eq!(slots, [Event::Number("0"), Event::String("".into())]);
+    assert_eq!(reader.read_batch(&mut slots)?, 1);
+    assert_eq!(slots[0], Event::EndArray);
+    assert_eq!(reader.read_batch(&mut slots)?, 0);
+    let mut reader = Reader::text("[0,]", Limits::default())?;
+    assert_eq!(reader.read_batch(&mut slots)?, 2);
+    assert_eq!(
+        reader.read_batch(&mut slots),
+        Err(Error {
+            kind: Kind::Syntax,
+            offset: 3
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn selection_borrows_first_matches_and_checks_skipped_content() -> Result<(), Error> {
+    let mut fields = [("x", None), ("absent", Some("stale")), ("k", None)];
+    let mut scratch = String::new();
+    let mut reader = Reader::text(
+        r#"[{"\u0078": -0.1E+2, "x":3,"k": [1, "\n"] },0]"#,
+        Limits::default(),
+    )?;
+    assert_eq!(reader.next_event()?, Some(Event::BeginArray));
+    reader.select_fields(&mut fields, &mut scratch)?;
+    assert_eq!(
+        fields,
+        [
+            ("x", Some("-0.1E+2")),
+            ("absent", None),
+            ("k", Some(r#"[1, "\n"]"#))
+        ]
+    );
+    assert_eq!(reader.next_event()?, Some(Event::Number("0")));
+    reader.finish()?;
+    for (input, kind) in [
+        (r#"{"x":1,"unused":[0,]}"#, Kind::Syntax),
+        (r#"{"x":1,"unused":"\n"}"#, Kind::Work),
+        ("[]", Kind::Syntax),
+    ] {
+        let mut reader = Reader::text(
+            input,
+            Limits {
+                work: 0,
+                ..Limits::default()
+            },
+        )?;
+        assert_eq!(
+            reader
+                .select_fields(&mut fields[..1], &mut scratch)
+                .err()
+                .map(|e| e.kind),
+            Some(kind)
+        );
+    }
+    Ok(())
+}

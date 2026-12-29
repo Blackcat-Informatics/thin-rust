@@ -5,8 +5,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_json::{
-    Error, Event, Formatter, Json, JsonLines, Kind, Options, Reader, StreamReader, Writer,
-    first_difference, format,
+    Error, Event, Formatter, FragmentReader, Json, JsonLines, Kind, Options, Reader, StreamReader,
+    Writer, first_difference, format,
 };
 
 struct Reading;
@@ -49,6 +49,22 @@ fn check() -> Result<(), Error> {
     assert_eq!(stream.finish()?, None);
     writer.finish()?;
     assert_eq!(sink, compact);
+    let mut fragments = FragmentReader::new(options.limits, 16, 32);
+    sink.clear();
+    let mut writer = Writer::compact(&mut sink, options);
+    for mut part in bytes.chunks(2) {
+        while let Some(fragment) = fragments.next_fragment(&mut part)? {
+            writer.fragment(&fragment)?;
+        }
+    }
+    assert_eq!(fragments.finish()?, None);
+    writer.finish()?;
+    assert_eq!(sink, compact);
+    let mut selected = [("items", None)];
+    let mut reader = Reader::new(bytes, options.limits)?;
+    reader.select_fields(&mut selected, &mut scratch)?;
+    reader.finish()?;
+    assert_eq!(selected[0].1, Some(r#"[-0.0E+07,"\ud83d\udc08"]"#));
     let mut lines = JsonLines::new(options.limits);
     for mut part in b"true\n0".chunks(2) {
         while let Some(record) = lines.next_record(&mut part)? {

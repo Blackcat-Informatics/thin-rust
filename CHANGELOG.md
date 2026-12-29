@@ -14,9 +14,10 @@
   process output and diagnostic views.
 - `thin-rust-json` 0.1.0 validates and formats JSON events and wire bytes.
   It preserves duplicate keys and number spellings by default. Read one
-  document in chunks or process JSON Lines by record. Reuse formatting
-  storage, drain ordered output or check duplicate names without changing
-  member order.
+  document in chunks, stream a single string in parts or process JSON
+  Lines with a caller-specified worker limit. Batch events or select raw
+  fields while validating the rest. Reuse formatting storage, drain
+  ordered output or check duplicate names without changing member order.
 
 - `thin-rust-aes` 0.1.1 adds unpadded AES-256-CBC for protocols with their
   own authentication, in-place trailing tags for GCM and GCM-SIV, and

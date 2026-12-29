@@ -27,8 +27,9 @@ pub fn validate_str(input: &str, limits: Limits) -> Result<&str, Error> {
     Ok(input)
 }
 
-enum Decode<'s> {
+pub(super) enum Decode<'s, 'slot> {
     Own,
+    Slot(&'slot mut String),
     Reuse(&'s mut String),
     Skip,
 }
@@ -46,14 +47,85 @@ pub(super) enum State {
     AfterObject,
 }
 
+// Both input forms commit a transition once per token, independently of
+// whether its text is contiguous, split across buffers or delivered in parts.
+#[derive(Debug, Default)]
+pub(super) struct Grammar {
+    started: bool,
+    pub(super) stack: Stack<State, 16>,
+}
+
+impl Grammar {
+    #[inline]
+    pub(super) fn separator(&mut self, byte: u8, offset: usize) -> Result<(), Error> {
+        let syntax = Error {
+            kind: Kind::Syntax,
+            offset,
+        };
+        let top = self.stack.last_mut().ok_or(syntax)?;
+        *top = match (*top, byte) {
+            (State::Colon, b':') => State::ObjectValue,
+            (State::AfterObject, b',') => State::Key,
+            (State::AfterArray, b',') => State::ArrayValue,
+            _ => return Err(syntax),
+        };
+        Ok(())
+    }
+
+    // Return true only when this token names an object member.
+    #[inline]
+    pub(super) fn begin(&mut self, byte: u8, offset: usize, depth: usize) -> Result<bool, Error> {
+        let error = |kind| Error { kind, offset };
+        match self.stack.last_mut() {
+            None if !self.started => self.started = true,
+            Some(State::Array | State::AfterArray) if byte == b']' => {
+                self.stack.pop();
+                return Ok(false);
+            }
+            Some(State::Object | State::AfterObject) if byte == b'}' => {
+                self.stack.pop();
+                return Ok(false);
+            }
+            Some(state @ (State::Object | State::Key)) if byte == b'"' => {
+                *state = State::Colon;
+                return Ok(true);
+            }
+            Some(state @ (State::Array | State::ArrayValue)) => *state = State::AfterArray,
+            Some(state @ State::ObjectValue) => *state = State::AfterObject,
+            _ => return Err(error(Kind::Syntax)),
+        }
+        match byte {
+            b'}' | b']' => return Err(error(Kind::Syntax)),
+            b'{' | b'[' => {
+                if self.stack.len() == depth {
+                    return Err(error(Kind::Depth));
+                }
+                let state = if byte == b'{' {
+                    State::Object
+                } else {
+                    State::Array
+                };
+                self.stack
+                    .push(state)
+                    .map_err(|_allocation| error(Kind::Allocation))?;
+            }
+            _ => (),
+        }
+        Ok(false)
+    }
+
+    pub(super) fn complete(&self) -> bool {
+        self.started && self.stack.is_empty()
+    }
+}
+
 /// Pull events from one document. Read through the final `Ok(None)` to
 /// detect trailing data. Discard the reader after a failure.
 #[derive(Debug)]
 pub struct Reader<'a> {
     source: &'a str,
     at: usize,
-    pub(super) started: bool,
-    pub(super) stack: Stack<State, 16>,
+    pub(super) grammar: Grammar,
     start: usize,
     pub(super) plain: bool,
     limits: Limits,
@@ -105,8 +177,7 @@ impl<'a> Reader<'a> {
         Ok(Self {
             source,
             at: 0,
-            started: false,
-            stack: Stack::default(),
+            grammar: Grammar::default(),
             start: 0,
             plain: false,
             limits,
@@ -137,6 +208,75 @@ impl<'a> Reader<'a> {
         self.step(Decode::Reuse(scratch))
     }
 
+    /// Fill caller slots with consecutive events. Return the number written.
+    /// A short batch validates the end of the document. A full batch needs
+    /// another call or [`Self::finish`] to detect trailing data. Plain text
+    /// borrows the input. Escaped text owns its slot's decode storage.
+    ///
+    /// # Errors
+    /// Return [`Kind::Syntax`] for an empty destination, or the first
+    /// grammar or resource error. Discard partial results on error.
+    pub fn read_batch(&mut self, slots: &mut [Event<'a>]) -> Result<usize, Error> {
+        if slots.is_empty() {
+            return Err(self.syntax());
+        }
+        for (i, slot) in slots.iter_mut().enumerate() {
+            let decode = match slot {
+                Event::Key(Cow::Owned(s)) | Event::String(Cow::Owned(s)) => Decode::Slot(s),
+                _ => Decode::Own,
+            };
+            let Some(event) = self.step(decode)? else {
+                return Ok(i);
+            };
+            *slot = event;
+        }
+        Ok(slots.len())
+    }
+
+    /// Consume the next object and fill each requested name with its first
+    /// matching raw value, or `None` if absent. Compare decoded names and
+    /// validate every member. Values borrow the exact source spelling.
+    /// The scratch string is available for escaped keys.
+    ///
+    /// # Errors
+    /// Refuse a non-object, malformed content or exhausted limits. Discard
+    /// partial results on error. Call [`Self::finish`] to check the suffix.
+    pub fn select_fields(
+        &mut self,
+        fields: &mut [(&str, Option<&'a str>)],
+        scratch: &mut String,
+    ) -> Result<(), Error> {
+        if self.step(Decode::Skip)? != Some(Event::BeginObject) {
+            return Err(syntax(self.start));
+        }
+        for (_, value) in fields.iter_mut() {
+            *value = None;
+        }
+        let mut missing = fields.len();
+        while missing != 0 {
+            match self.next_event_into(scratch)? {
+                Some(Event::EndObject) => return Ok(()),
+                Some(Event::Key(key)) => {
+                    let raw = self.skip_value()?;
+                    for (name, value) in fields.iter_mut() {
+                        if value.is_none() && *name == key.as_ref() {
+                            *value = Some(raw);
+                            missing -= 1;
+                        }
+                    }
+                }
+                _ => return Err(syntax(self.start)),
+            }
+        }
+        // Once every requested field is present, validate the rest without
+        // decoding keys or comparing them against the selection.
+        let depth = self.grammar.stack.len();
+        while self.grammar.stack.len() >= depth {
+            self.step(Decode::Skip)?;
+        }
+        Ok(())
+    }
+
     /// Byte offset immediately after the last token or consumed whitespace.
     #[must_use]
     pub const fn position(&self) -> usize {
@@ -158,7 +298,7 @@ impl<'a> Reader<'a> {
     /// Refuse a key, closing delimiter, missing value, malformed input or
     /// exhausted limit.
     pub fn skip_value(&mut self) -> Result<&'a str, Error> {
-        let depth = self.stack.len();
+        let depth = self.grammar.stack.len();
         if matches!(
             self.step(Decode::Skip)?,
             None | Some(Event::Key(_) | Event::EndArray | Event::EndObject)
@@ -169,7 +309,7 @@ impl<'a> Reader<'a> {
             });
         }
         let start = self.start;
-        while self.stack.len() > depth {
+        while self.grammar.stack.len() > depth {
             self.step(Decode::Skip)?;
         }
         self.start = start;
@@ -189,97 +329,56 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    #[inline]
-    fn step<'s>(&mut self, decode: Decode<'s>) -> Result<Option<Event<'s>>, Error>
+    #[expect(
+        clippy::inline_always,
+        reason = "specialize the shared grammar for validation, borrowed and owned decoding"
+    )]
+    #[inline(always)]
+    fn step<'s>(&mut self, decode: Decode<'s, '_>) -> Result<Option<Event<'s>>, Error>
     where
         'a: 's,
     {
         self.space();
         self.start = self.at;
         self.plain = false;
-        match self.stack.last_mut().copied() {
-            None if self.started => {
-                return if self.at == self.source.len() {
-                    Ok(None)
-                } else {
-                    Err(self.syntax())
-                };
-            }
-            None => self.started = true,
-            Some(state @ (State::Object | State::AfterObject | State::Key)) => {
-                if !matches!(state, State::Key) && self.take(b'}') {
-                    self.stack.pop();
-                    return Ok(Some(Event::EndObject));
-                }
-                if matches!(state, State::AfterObject) {
-                    self.require(b',')?;
-                }
-                self.start = self.at;
-                let key = self.string(decode)?;
-                self.replace(State::Colon);
-                return Ok(Some(Event::Key(key)));
-            }
-            Some(state @ (State::Colon | State::ObjectValue)) => {
-                if matches!(state, State::Colon) {
-                    self.require(b':')?;
-                }
-                self.replace(State::AfterObject);
-            }
-            Some(state @ (State::Array | State::AfterArray | State::ArrayValue)) => {
-                if !matches!(state, State::ArrayValue) && self.take(b']') {
-                    self.stack.pop();
-                    return Ok(Some(Event::EndArray));
-                }
-                if matches!(state, State::AfterArray) {
-                    self.require(b',')?;
-                }
-                self.replace(State::AfterArray);
-            }
+        if let Some(separator @ (b',' | b':')) = self.peek() {
+            self.grammar.separator(separator, self.at)?;
+            self.at += 1;
+            self.space();
+            self.start = self.at;
         }
-        self.start = self.at;
-        self.value(decode).map(Some)
-    }
-
-    fn replace(&mut self, state: State) {
-        if let Some(top) = self.stack.last_mut() {
-            *top = state;
-        }
-    }
-
-    #[inline]
-    fn value<'s>(&mut self, decode: Decode<'s>) -> Result<Event<'s>, Error>
-    where
-        'a: 's,
-    {
-        match self.peek() {
-            Some(b'{' | b'[') => {
-                if self.stack.len() == self.limits.depth {
-                    return Err(self.error(Kind::Depth));
-                }
-                if self.take(b'{') {
-                    self.stack
-                        .push(State::Object)
-                        .map_err(|_allocation| self.error(Kind::Allocation))?;
-                    Ok(Event::BeginObject)
+        let Some(byte) = self.peek() else {
+            return if self.grammar.complete() {
+                Ok(None)
+            } else {
+                Err(self.syntax())
+            };
+        };
+        let key = self.grammar.begin(byte, self.at, self.limits.depth)?;
+        let event = match byte {
+            b'{' | b'[' | b'}' | b']' => {
+                self.at += 1;
+                structural(byte)
+            }
+            b'"' => {
+                let (value, plain) = string(self.source, &mut self.at, decode, self.limits.work)?;
+                self.plain = plain;
+                if key {
+                    Event::Key(value)
                 } else {
-                    self.at += 1;
-                    self.stack
-                        .push(State::Array)
-                        .map_err(|_allocation| self.error(Kind::Allocation))?;
-                    Ok(Event::BeginArray)
+                    Event::String(value)
                 }
             }
-            Some(b'"') => self.string(decode).map(Event::String),
-            Some(b'n') => self.literal(b"null", Event::Null),
-            Some(b't') => self.literal(b"true", Event::Bool(true)),
-            Some(b'f') => self.literal(b"false", Event::Bool(false)),
-            Some(b'-' | b'0'..=b'9') => {
-                let start = self.at;
+            b'n' => self.literal(b"null", Event::Null)?,
+            b't' => self.literal(b"true", Event::Bool(true))?,
+            b'f' => self.literal(b"false", Event::Bool(false))?,
+            b'-' | b'0'..=b'9' => {
                 number(self.source.as_bytes(), &mut self.at).ok_or_else(|| self.syntax())?;
-                self.part(start).map(Event::Number)
+                Event::Number(self.part(self.start)?)
             }
-            _ => Err(self.syntax()),
-        }
+            _ => return Err(self.syntax()),
+        };
+        Ok(Some(event))
     }
 
     fn literal(&mut self, word: &[u8], event: Event<'a>) -> Result<Event<'a>, Error> {
@@ -291,119 +390,6 @@ impl<'a> Reader<'a> {
         Ok(event)
     }
 
-    fn string<'s>(&mut self, mut decode: Decode<'s>) -> Result<Cow<'s, str>, Error>
-    where
-        'a: 's,
-    {
-        if !self.take(b'"') {
-            return Err(self.syntax());
-        }
-        let body = self.at;
-        self.at += plain_len(&self.source.as_bytes()[body..]);
-        if self.peek() == Some(b'"') {
-            let part = self.part(body)?;
-            self.at += 1;
-            self.plain = true;
-            return Ok(Cow::Borrowed(part));
-        }
-        let mut owned = String::new();
-        let mut len = 0;
-        let mut start = body;
-        loop {
-            let part = self.part(start)?;
-            let closed = self.take(b'"');
-            if !closed && self.peek() != Some(b'\\') {
-                return Err(self.syntax());
-            }
-            if part.len() > self.limits.work - len {
-                return Err(self.error(Kind::Work));
-            }
-            len += part.len();
-            let escape = if closed {
-                None
-            } else {
-                self.at += 1;
-                let ch = self.escape()?;
-                if ch.len_utf8() > self.limits.work - len {
-                    return Err(self.error(Kind::Work));
-                }
-                len += ch.len_utf8();
-                Some(ch)
-            };
-            let target = match &mut decode {
-                Decode::Own => Some(&mut owned),
-                Decode::Reuse(scratch) => Some(&mut **scratch),
-                Decode::Skip => None,
-            };
-            if let Some(out) = target {
-                if start == body {
-                    out.clear();
-                }
-                if len > out.capacity() {
-                    out.try_reserve(len - out.len())
-                        .map_err(|_allocation| self.error(Kind::Allocation))?;
-                }
-                out.push_str(part);
-                if let Some(ch) = escape {
-                    out.push(ch);
-                }
-            }
-            if closed {
-                return Ok(match decode {
-                    Decode::Own => Cow::Owned(owned),
-                    Decode::Reuse(scratch) => Cow::Borrowed(scratch.as_str()),
-                    Decode::Skip => Cow::Borrowed(part),
-                });
-            }
-            start = self.at;
-            self.at += plain_len(&self.source.as_bytes()[start..]);
-        }
-    }
-
-    fn escape(&mut self) -> Result<char, Error> {
-        let byte = self.peek().ok_or_else(|| self.syntax())?;
-        self.at += 1;
-        match byte {
-            b'"' | b'/' | b'\\' => Ok(char::from(byte)),
-            b'n' => Ok('\n'),
-            b'r' => Ok('\r'),
-            b't' => Ok('\t'),
-            b'b' => Ok('\u{8}'),
-            b'f' => Ok('\u{c}'),
-            b'u' => {
-                let mut code = self.quad()?;
-                if (0xd800..=0xdbff).contains(&code) {
-                    if !(self.take(b'\\') && self.take(b'u')) {
-                        return Err(self.syntax());
-                    }
-                    let low = self.quad()?;
-                    if !(0xdc00..=0xdfff).contains(&low) {
-                        return Err(self.syntax());
-                    }
-                    code = 0x10000 + ((code - 0xd800) << 10) + low - 0xdc00;
-                }
-                char::from_u32(code).ok_or_else(|| self.syntax())
-            }
-            _ => Err(Error {
-                kind: Kind::Syntax,
-                offset: self.at - 1,
-            }),
-        }
-    }
-
-    fn quad(&mut self) -> Result<u32, Error> {
-        let mut code = 0;
-        for _ in 0..4 {
-            let digit = self
-                .peek()
-                .and_then(|b| char::from(b).to_digit(16))
-                .ok_or_else(|| self.syntax())?;
-            self.at += 1;
-            code = code * 16 + digit;
-        }
-        Ok(code)
-    }
-
     fn part(&self, start: usize) -> Result<&'a str, Error> {
         self.source.get(start..self.at).ok_or_else(|| self.syntax())
     }
@@ -412,14 +398,6 @@ impl<'a> Reader<'a> {
         while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             self.at += 1;
         }
-    }
-
-    fn require(&mut self, byte: u8) -> Result<(), Error> {
-        if !self.take(byte) {
-            return Err(self.syntax());
-        }
-        self.space();
-        Ok(())
     }
 
     fn take(&mut self, byte: u8) -> bool {
@@ -446,6 +424,164 @@ impl<'a> Reader<'a> {
     }
 }
 
+#[inline]
+pub(super) fn structural(byte: u8) -> Event<'static> {
+    match byte {
+        b'[' => Event::BeginArray,
+        b']' => Event::EndArray,
+        b'{' => Event::BeginObject,
+        _ => Event::EndObject,
+    }
+}
+
+fn syntax(offset: usize) -> Error {
+    Error {
+        kind: Kind::Syntax,
+        offset,
+    }
+}
+
+// The caller has already identified an opening quote.
+#[inline]
+pub(super) fn string<'s>(
+    source: &'s str,
+    at: &mut usize,
+    decode: Decode<'s, '_>,
+    work: usize,
+) -> Result<(Cow<'s, str>, bool), Error> {
+    *at += 1;
+    let body = *at;
+    *at += plain_len(&source.as_bytes()[body..]);
+    if source.as_bytes().get(*at).copied() == Some(b'"') {
+        let part = source.get(body..*at).ok_or_else(|| syntax(*at))?;
+        *at += 1;
+        return Ok((Cow::Borrowed(part), true));
+    }
+    escaped_string(source, at, body, decode, work)
+}
+
+fn escaped_string<'s>(
+    source: &'s str,
+    at: &mut usize,
+    body: usize,
+    mut decode: Decode<'s, '_>,
+    work: usize,
+) -> Result<(Cow<'s, str>, bool), Error> {
+    let mut owned = String::new();
+    let mut len = 0;
+    let mut start = body;
+    loop {
+        let part = source.get(start..*at).ok_or_else(|| syntax(*at))?;
+        let closed = source.as_bytes().get(*at) == Some(&b'"');
+        *at += usize::from(closed);
+        if !closed && source.as_bytes().get(*at).copied() != Some(b'\\') {
+            return Err(syntax(*at));
+        }
+        if part.len() > work - len {
+            return Err(Error {
+                kind: Kind::Work,
+                offset: *at,
+            });
+        }
+        len += part.len();
+        let escape = if closed {
+            None
+        } else {
+            *at += 1;
+            let ch = escape(source.as_bytes(), at)?;
+            if ch.len_utf8() > work - len {
+                return Err(Error {
+                    kind: Kind::Work,
+                    offset: *at,
+                });
+            }
+            len += ch.len_utf8();
+            Some(ch)
+        };
+        let target = match &mut decode {
+            Decode::Own => Some(&mut owned),
+            Decode::Slot(slot) => Some(&mut **slot),
+            Decode::Reuse(scratch) => Some(&mut **scratch),
+            Decode::Skip => None,
+        };
+        if let Some(out) = target {
+            if start == body {
+                out.clear();
+            }
+            if len > out.capacity() {
+                out.try_reserve(len - out.len())
+                    .map_err(|_allocation| Error {
+                        kind: Kind::Allocation,
+                        offset: *at,
+                    })?;
+            }
+            out.push_str(part);
+            if let Some(ch) = escape {
+                out.push(ch);
+            }
+        }
+        if closed {
+            return Ok((
+                match decode {
+                    Decode::Own => Cow::Owned(owned),
+                    Decode::Slot(slot) => Cow::Owned(core::mem::take(slot)),
+                    Decode::Reuse(scratch) => Cow::Borrowed(scratch.as_str()),
+                    Decode::Skip => Cow::Borrowed(part),
+                },
+                false,
+            ));
+        }
+        start = *at;
+        *at += plain_len(&source.as_bytes()[start..]);
+    }
+}
+
+// Start immediately after the backslash. An error at bytes.len() means
+// more input may complete this escape.
+pub(super) fn escape(bytes: &[u8], at: &mut usize) -> Result<char, Error> {
+    fn quad(bytes: &[u8], at: &mut usize) -> Result<u32, Error> {
+        let mut code = 0;
+        for _ in 0..4 {
+            let digit = bytes
+                .get(*at)
+                .and_then(|&b| char::from(b).to_digit(16))
+                .ok_or_else(|| syntax(*at))?;
+            *at += 1;
+            code = code * 16 + digit;
+        }
+        Ok(code)
+    }
+    let byte = *bytes.get(*at).ok_or_else(|| syntax(*at))?;
+    *at += 1;
+    match byte {
+        b'"' | b'/' | b'\\' => Ok(char::from(byte)),
+        b'n' => Ok('\n'),
+        b'r' => Ok('\r'),
+        b't' => Ok('\t'),
+        b'b' => Ok('\u{8}'),
+        b'f' => Ok('\u{c}'),
+        b'u' => {
+            let mut code = quad(bytes, at)?;
+            if (0xd800..=0xdbff).contains(&code) {
+                for byte in b"\\u" {
+                    if bytes.get(*at) != Some(byte) {
+                        return Err(syntax(*at));
+                    }
+                    *at += 1;
+                }
+                let low = quad(bytes, at)?;
+                if !(0xdc00..=0xdfff).contains(&low) {
+                    return Err(syntax(*at));
+                }
+                code = 0x10000 + ((code - 0xd800) << 10) + low - 0xdc00;
+            }
+            char::from_u32(code).ok_or_else(|| syntax(*at))
+        }
+        _ => Err(syntax(*at - 1)),
+    }
+}
+
+#[inline]
 pub(super) fn number(bytes: &[u8], at: &mut usize) -> Option<()> {
     fn digits(bytes: &[u8], at: &mut usize) -> Option<()> {
         let start = *at;
@@ -493,27 +629,10 @@ pub(super) fn plain_len(input: &[u8]) -> usize {
     if let Some(i) = thin_rust_byte_search::find_byte_in(&input[..8], &SPECIAL) {
         return i;
     }
-    // Limit lookahead before checking controls. A decoded string may
-    // contain many line breaks without a single quote or backslash.
-    let mut offset = 8;
-    for rest in input[8..].chunks(512) {
-        let end = thin_rust_byte_search::find_byte2(rest, b'"', b'\\').unwrap_or(rest.len());
-        let (blocks, tail) = rest[..end].as_chunks::<32>();
-        for block in blocks {
-            if block.iter().copied().min().is_some_and(|b| b < 32)
-                && let Some(at) = thin_rust_byte_search::find_byte_in(block, &SPECIAL)
-            {
-                return offset + at;
-            }
-            offset += 32;
-        }
-        if let Some(at) = thin_rust_byte_search::find_byte_in(tail, &SPECIAL) {
-            return offset + at;
-        }
-        offset += tail.len();
-        if end < rest.len() {
-            break;
-        }
-    }
-    offset
+    8 + long_run(&input[8..])
+}
+
+#[inline(never)]
+fn long_run(rest: &[u8]) -> usize {
+    thin_rust_byte_search::find_byte2_or_below(rest, b'"', b'\\', 32).unwrap_or(rest.len())
 }

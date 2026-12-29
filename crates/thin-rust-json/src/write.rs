@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 use super::{
-    Error, Event, Json, Kind, Mode, Options, Reader,
+    Error, Event, Fragment, Json, Kind, Mode, Options, Reader,
     read::{State, number, plain_len},
     stack::Stack,
 };
@@ -153,6 +153,12 @@ impl Formatter {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum StringKind {
+    Key,
+    Value,
+}
+
 /// Append one validated document to a string. Stop after the first error
 /// and discard partial output. Use [`crate::format_into`] for rollback.
 #[derive(Debug)]
@@ -163,6 +169,7 @@ pub struct Writer<'out, 'opts> {
     drained: usize,
     open_objects: usize,
     transactional: bool,
+    fragment: Option<StringKind>,
     started: bool,
     buffers: Formatter,
     work: usize,
@@ -182,6 +189,7 @@ impl<'out, 'opts> Writer<'out, 'opts> {
             drained: 0,
             open_objects: 0,
             transactional: false,
+            fragment: None,
             out,
             options,
             buffers,
@@ -245,12 +253,12 @@ impl<'out, 'opts> Writer<'out, 'opts> {
     }
 
     fn document(&mut self, mut reader: Reader<'_>) -> Result<(), Error> {
-        mem::swap(&mut reader.stack, &mut self.buffers.reader);
+        mem::swap(&mut reader.grammar.stack, &mut self.buffers.reader);
         let mut decoded = mem::take(&mut self.buffers.decoded);
         let result = self.copy_document(&mut reader, &mut decoded);
         self.buffers.decoded = decoded;
-        reader.stack.clear();
-        self.buffers.reader = reader.stack;
+        reader.grammar.stack.clear();
+        self.buffers.reader = reader.grammar.stack;
         result
     }
 
@@ -316,6 +324,49 @@ impl<'out, 'opts> Writer<'out, 'opts> {
         self.emit(event, false)
     }
 
+    /// Write one event or decoded string part. Use [`Self::drain`] between
+    /// parts to bound output storage. A key or value must end before any
+    /// other event. To sort, reject duplicates or redact, send whole keys
+    /// with [`Self::key`]. Values can still arrive in parts.
+    ///
+    /// # Errors
+    /// Refuse invalid order, exact mode, exhausted limits or fragmented
+    /// keys under a policy requiring complete names ([`Kind::Fragment`]).
+    pub fn fragment(&mut self, part: &Fragment<'_>) -> Result<(), Error> {
+        if self.options.mode == Mode::Exact {
+            return Err(self.error(Kind::Exact));
+        }
+        match (self.fragment, part) {
+            (None, Fragment::Event(event)) => self.event(event),
+            (None, Fragment::BeginKey) => {
+                if self.index_keys() || !self.options.redact.is_empty() {
+                    return Err(self.error(Kind::Fragment));
+                }
+                self.start_key()?;
+                self.fragment = Some(StringKind::Key);
+                self.push("\"")
+            }
+            (None, Fragment::BeginString) => {
+                self.value()?;
+                self.fragment = Some(StringKind::Value);
+                self.push("\"")
+            }
+            (Some(_), Fragment::Text(text)) => self.quoted_body(text),
+            (Some(kind), Fragment::EndString) => {
+                self.push("\"")?;
+                self.fragment = None;
+                match kind {
+                    StringKind::Key => self.colon(),
+                    StringKind::Value => {
+                        self.end_hidden();
+                        Ok(())
+                    }
+                }
+            }
+            _ => Err(self.error(Kind::Syntax)),
+        }
+    }
+
     /// Complete the document.
     ///
     /// # Errors
@@ -325,7 +376,7 @@ impl<'out, 'opts> Writer<'out, 'opts> {
     }
 
     fn complete(&self) -> Result<(), Error> {
-        if self.started && self.buffers.frames.is_empty() {
+        if self.started && self.buffers.frames.is_empty() && self.fragment.is_none() {
             Ok(())
         } else {
             Err(self.error(Kind::Syntax))
@@ -334,6 +385,9 @@ impl<'out, 'opts> Writer<'out, 'opts> {
 
     #[inline]
     fn emit(&mut self, event: &Event<'_>, plain: bool) -> Result<(), Error> {
+        if self.fragment.is_some() {
+            return Err(self.error(Kind::Syntax));
+        }
         match event {
             Event::Key(key) => return self.write_key(key, plain),
             Event::EndObject => return self.close(true),
@@ -387,7 +441,7 @@ impl<'out, 'opts> Writer<'out, 'opts> {
         self.options.mode == Mode::Sorted || self.buffers.unique
     }
 
-    fn write_key(&mut self, key: &str, plain: bool) -> Result<(), Error> {
+    fn start_key(&mut self) -> Result<(), Error> {
         let Some(top) = self.buffers.frames.last_mut() else {
             return Err(self.error(Kind::Syntax));
         };
@@ -400,7 +454,15 @@ impl<'out, 'opts> Writer<'out, 'opts> {
         if !empty && self.index_keys() {
             self.end_member();
         }
-        self.separator(empty)?;
+        self.separator(empty)
+    }
+
+    fn colon(&mut self) -> Result<(), Error> {
+        self.push(if self.buffers.compact { ":" } else { ": " })
+    }
+
+    fn write_key(&mut self, key: &str, plain: bool) -> Result<(), Error> {
+        self.start_key()?;
         if self.index_keys() {
             let bytes = MEMBER_COST + key.len();
             if bytes > self.options.limits.work - self.work {
@@ -423,7 +485,7 @@ impl<'out, 'opts> Writer<'out, 'opts> {
             });
         }
         self.quoted(key, plain)?;
-        self.push(if self.buffers.compact { ":" } else { ": " })?;
+        self.colon()?;
         if self.hidden.is_none() && self.options.redact.contains(&key) {
             self.push("\"[redacted]\"")?;
             self.hidden = Some(self.buffers.frames.len());
@@ -544,6 +606,14 @@ impl<'out, 'opts> Writer<'out, 'opts> {
             self.push(value)?;
             return self.push("\"");
         }
+        self.quoted_body(value)?;
+        self.push("\"")
+    }
+
+    fn quoted_body(&mut self, value: &str) -> Result<(), Error> {
+        if self.hidden.is_some() {
+            return Ok(());
+        }
         let mut start = 0;
         while start < value.len() {
             let at = start + plain_len(&value.as_bytes()[start..]);
@@ -577,8 +647,7 @@ impl<'out, 'opts> Writer<'out, 'opts> {
             }
             start = at + 1;
         }
-        self.push(value.get(start..).ok_or_else(|| self.error(Kind::Syntax))?)?;
-        self.push("\"")
+        self.push(value.get(start..).ok_or_else(|| self.error(Kind::Syntax))?)
     }
 
     #[inline]

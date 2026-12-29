@@ -270,10 +270,12 @@ object keys when order carries no meaning or keep the original bytes.
 **Where it came from.** The grammar follows RFC 8259. RFC 6901 defines
 the path notation. The parser, writer and comparison are original.
 
-**Alternative uses.** Use `Reader` for a complete input, `StreamReader`
-for arbitrary chunks of one document and `JsonLines` for independent
-records. Reuse a `Formatter` to produce compact lines or reject duplicate
-names. Drain a `Writer` to bound ordered output. Sorting holds open objects.
+**Alternative uses.** Select fields or read batches with `Reader`.
+Use `StreamReader` for arbitrary chunks and `FragmentReader` for keys
+or strings larger than memory. Split complete JSON Lines buffers with
+`JsonLines::partitions` or enable `std` for scoped native workers.
+Reuse a `Formatter` to produce compact lines or reject duplicate names.
+Drain a `Writer` to bound ordered output. Sorting holds open objects.
 
 **Pairs with.** `thin-rust-testkit` compares JSON against an inline
 expectation or a file.

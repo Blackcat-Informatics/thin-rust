@@ -1,9 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-use super::{Error, Event, Kind, Limits, Reader, read::State, stack::Stack};
-use alloc::{string::String, vec::Vec};
-use core::mem;
+use super::{
+    Error, Event, Kind, Limits, Reader,
+    read::{self, Decode, Grammar},
+};
+use alloc::{borrow::Cow, string::String, vec::Vec};
+use core::num::NonZeroUsize;
+mod fragment;
+pub use fragment::{Fragment, FragmentReader};
 use thin_rust_byte_search::{find_byte, find_byte2};
 
 /// Read one document from arbitrary byte chunks. Borrow complete tokens
@@ -14,8 +19,7 @@ pub struct StreamReader {
     limits: Limits,
     max_token: usize,
     offset: usize,
-    started: bool,
-    stack: Stack<State, 16>,
+    grammar: Grammar,
     pending: Vec<u8>,
     escaped: bool,
     complete: bool,
@@ -31,8 +35,7 @@ impl StreamReader {
             limits,
             max_token,
             offset: 0,
-            started: false,
-            stack: Stack::default(),
+            grammar: Grammar::default(),
             pending: Vec::new(),
             escaped: false,
             complete: false,
@@ -49,7 +52,7 @@ impl StreamReader {
     /// Heap capacity for split tokens, decoded escapes and excess depth.
     #[must_use]
     pub fn retained_bytes(&self) -> usize {
-        self.pending.capacity() + self.decoded.capacity() + self.stack.heap_bytes()
+        self.pending.capacity() + self.decoded.capacity() + self.grammar.stack.heap_bytes()
     }
 
     /// Advance the chunk past one event. Repeat until `None` requests a
@@ -57,49 +60,111 @@ impl StreamReader {
     ///
     /// # Errors
     /// Return a grammar, encoding or resource error at a document byte offset.
+    #[inline]
     pub fn next_event<'s, 'a: 's>(
         &'s mut self,
         chunk: &mut &'a [u8],
     ) -> Result<Option<Event<'s>>, Error> {
-        self.reset_token();
-        if chunk.len() > self.limits.input - self.offset {
-            return Err(Error {
-                kind: Kind::Input,
-                offset: self.limits.input,
-            });
+        self.prefix(chunk)?;
+        self.token(chunk)
+    }
+
+    /// Consume a chunk in one call, lending each complete event to the
+    /// visitor. Call [`Self::finish`] at EOF to obtain any final number.
+    ///
+    /// # Errors
+    /// Stop at the first parser or visitor error. Earlier calls to the
+    /// visitor remain visible. Discard the reader after a failure.
+    #[inline]
+    pub fn visit_chunk(
+        &mut self,
+        mut chunk: &[u8],
+        mut visit: impl FnMut(Event<'_>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        while let Some(event) = self.next_event(&mut chunk)? {
+            visit(event)?;
         }
+        Ok(())
+    }
+
+    #[inline]
+    fn prefix(&mut self, chunk: &mut &[u8]) -> Result<(), Error> {
+        self.reset_token();
+        self.check_input(chunk.len())?;
         if self.pending.is_empty() {
             while let Some((&byte, rest)) = chunk.split_first() {
                 match byte {
                     b' ' | b'\t' | b'\n' | b'\r' => (),
-                    b',' | b':' => {
-                        let Some(top) = self.stack.last_mut() else {
-                            return Err(Error {
-                                kind: Kind::Syntax,
-                                offset: self.offset,
-                            });
-                        };
-                        *top = match (*top, byte) {
-                            (State::Colon, b':') => State::ObjectValue,
-                            (State::AfterObject, b',') => State::Key,
-                            (State::AfterArray, b',') => State::ArrayValue,
-                            _ => {
-                                return Err(Error {
-                                    kind: Kind::Syntax,
-                                    offset: self.offset,
-                                });
-                            }
-                        };
-                    }
+                    b',' | b':' => self.grammar.separator(byte, self.offset)?,
                     _ => break,
                 }
                 self.offset += 1;
                 *chunk = rest;
             }
         }
-        if chunk.is_empty() {
-            return Ok(None);
+        Ok(())
+    }
+
+    fn check_input(&self, len: usize) -> Result<(), Error> {
+        if len > self.limits.input - self.offset {
+            return Err(Error {
+                kind: Kind::Input,
+                offset: self.limits.input,
+            });
         }
+        Ok(())
+    }
+
+    #[inline]
+    fn token<'s, 'a: 's>(&'s mut self, chunk: &mut &'a [u8]) -> Result<Option<Event<'s>>, Error> {
+        let Some(&first) = chunk.first() else {
+            return Ok(None);
+        };
+        if self.pending.is_empty() && self.max_token != 0 {
+            let window = &chunk[..chunk.len().min(self.max_token.saturating_add(1))];
+            let fast = match first {
+                b'[' | b']' | b'{' | b'}' => Some((1, read::structural(first))),
+                b'n' if window.starts_with(b"null") => Some((4, Event::Null)),
+                b't' if window.starts_with(b"true") => Some((4, Event::Bool(true))),
+                b'f' if window.starts_with(b"false") => Some((5, Event::Bool(false))),
+                b'"' => {
+                    let i = 1 + read::plain_len(&window[1..]);
+                    if i < self.max_token && window.get(i) == Some(&b'"') {
+                        let text = utf8(&window[1..i], self.offset + 1)?;
+                        Some((i + 1, Event::String(Cow::Borrowed(text))))
+                    } else {
+                        None
+                    }
+                }
+                b'-' | b'0'..=b'9' => {
+                    let mut end = 0;
+                    if read::number(window, &mut end).is_some()
+                        && window.get(end).is_some_and(|&byte| !numeric(byte))
+                    {
+                        Some((end, Event::Number(utf8(&window[..end], self.offset)?)))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            if let Some((used, event)) = fast {
+                if used > self.max_token {
+                    return Err(Error {
+                        kind: Kind::Token,
+                        offset: self.offset + self.max_token,
+                    });
+                }
+                let key = self.grammar.begin(first, self.offset, self.limits.depth)?;
+                self.offset += used;
+                *chunk = &chunk[used..];
+                return Ok(Some(as_key(event, key)));
+            }
+        }
+        self.split(chunk)
+    }
+
+    fn split<'s, 'a: 's>(&'s mut self, chunk: &mut &'a [u8]) -> Result<Option<Event<'s>>, Error> {
         let buffered = self.pending.len();
         let start = self.offset - buffered;
         let first = self.pending.first().copied().unwrap_or(chunk[0]);
@@ -132,8 +197,7 @@ impl StreamReader {
             token,
             start,
             self.limits,
-            &mut self.stack,
-            &mut self.started,
+            &mut self.grammar,
             &mut self.decoded,
         )?;
         // A split token can be borrowed by the event until the next call.
@@ -155,12 +219,11 @@ impl StreamReader {
                 &self.pending,
                 self.offset - self.pending.len(),
                 self.limits,
-                &mut self.stack,
-                &mut self.started,
+                &mut self.grammar,
                 &mut self.decoded,
             )?)
         };
-        if !self.started || !self.stack.is_empty() {
+        if !self.grammar.complete() {
             return Err(Error {
                 kind: Kind::Syntax,
                 offset: self.offset,
@@ -176,6 +239,12 @@ impl StreamReader {
             self.complete = false;
         }
     }
+}
+
+// A malformed numeric run must be checked as a whole even if the
+// contiguous prefix would by itself form a complete number.
+fn numeric(byte: u8) -> bool {
+    matches!(byte, b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')
 }
 
 // Locate a token boundary without interpreting its contents. Only scan
@@ -199,9 +268,7 @@ fn boundary(first: u8, buffered: usize, bytes: &[u8], escaped: &mut bool) -> Opt
             *escaped = at > bytes.len();
             None
         }
-        b'-' | b'0'..=b'9' => bytes
-            .iter()
-            .position(|b| !matches!(b, b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')),
+        b'-' | b'0'..=b'9' => bytes.iter().position(|b| !numeric(*b)),
         _ => {
             let len = match first {
                 b't' | b'n' | 0xf0..=0xf4 => 4,
@@ -226,35 +293,70 @@ fn boundary(first: u8, buffered: usize, bytes: &[u8], escaped: &mut bool) -> Opt
     }
 }
 
-#[inline]
+fn utf8(bytes: &[u8], start: usize) -> Result<&str, Error> {
+    core::str::from_utf8(bytes).map_err(|e| Error {
+        kind: Kind::Utf8,
+        offset: start + e.valid_up_to(),
+    })
+}
+
+fn as_key(event: Event<'_>, key: bool) -> Event<'_> {
+    match event {
+        Event::String(value) if key => Event::Key(value),
+        other => other,
+    }
+}
+
 fn parse<'a>(
     bytes: &'a [u8],
     start: usize,
     limits: Limits,
-    stack: &mut Stack<State, 16>,
-    started: &mut bool,
+    grammar: &mut Grammar,
     decoded: &'a mut String,
 ) -> Result<Event<'a>, Error> {
-    let absolute = |e: Error| Error {
-        kind: e.kind,
-        offset: start + e.offset,
-    };
-    let mut reader = Reader::new(bytes, limits).map_err(absolute)?;
-    reader.started = *started;
-    reader.stack = mem::take(stack);
-    let event = reader.next_event_into(decoded).map_err(absolute)?;
-    if reader.position() != bytes.len() {
-        return Err(Error {
-            kind: Kind::Syntax,
-            offset: start + reader.position(),
-        });
-    }
-    *started = reader.started;
-    *stack = reader.stack;
-    event.ok_or(Error {
+    let source = utf8(bytes, start)?;
+    let syntax = |i| Error {
         kind: Kind::Syntax,
-        offset: start,
-    })
+        offset: start + i,
+    };
+    let first = *bytes.first().ok_or_else(|| syntax(0))?;
+    let key = grammar.begin(first, start, limits.depth)?;
+    match first {
+        b'"' => {
+            let mut at = 0;
+            let (value, _) = read::string(source, &mut at, Decode::Reuse(decoded), limits.work)
+                .map_err(|e| Error {
+                    offset: start + e.offset,
+                    ..e
+                })?;
+            Ok(as_key(Event::String(value), key))
+        }
+        b'-' | b'0'..=b'9' => {
+            let mut at = 0;
+            if read::number(bytes, &mut at).is_none() || at != bytes.len() {
+                return Err(syntax(at));
+            }
+            Ok(Event::Number(source))
+        }
+        b'n' | b't' | b'f' => {
+            let (word, event) = match first {
+                b'n' => ("null", Event::Null),
+                b't' => ("true", Event::Bool(true)),
+                _ => ("false", Event::Bool(false)),
+            };
+            if source != word {
+                return Err(syntax(
+                    bytes
+                        .iter()
+                        .zip(word.bytes())
+                        .take_while(|(a, b)| **a == *b)
+                        .count(),
+                ));
+            }
+            Ok(event)
+        }
+        _ => Err(syntax(0)),
+    }
 }
 
 fn append(buf: &mut Vec<u8>, bytes: &[u8]) -> Result<(), Error> {
@@ -278,6 +380,129 @@ pub struct JsonLines {
 }
 
 impl JsonLines {
+    /// Split a complete JSON Lines buffer into at most `workers` borrowed
+    /// ranges for independent processing. Cut only after LF, keeping CRLF
+    /// and blank lines intact. A final unterminated line belongs to the
+    /// last range. Empty input produces no ranges. The host schedules work.
+    /// Each pair gives the absolute byte offset and the corresponding bytes.
+    pub fn partitions(
+        mut input: &[u8],
+        workers: NonZeroUsize,
+    ) -> impl Iterator<Item = (usize, &[u8])> {
+        let target = input.len().div_ceil(workers.get());
+        let mut offset = 0;
+        core::iter::from_fn(move || {
+            if input.is_empty() {
+                return None;
+            }
+            let end = if input.len() <= target {
+                input.len()
+            } else {
+                find_byte(&input[target - 1..], b'\n').map_or(input.len(), |i| target + i)
+            };
+            let (part, rest) = input.split_at(end);
+            let start = offset;
+            offset += end;
+            input = rest;
+            Some((start, part))
+        })
+    }
+
+    /// Visit all records in a complete buffer or one of [`Self::partitions`].
+    /// Pass the record start in bytes and a cursor to the visitor. Check the
+    /// unread suffix of each record. Use the partition start as `base`.
+    ///
+    /// # Errors
+    /// Return the first parser or visitor error with the record start added
+    /// to its local offset. Refuse an overflowing range with [`Kind::Input`].
+    pub fn visit_records<'a>(
+        input: &'a [u8],
+        base: usize,
+        limits: Limits,
+        mut visit: impl FnMut(usize, &mut Reader<'a>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let mut rest = input;
+        let mut start = base;
+        base.checked_add(input.len()).ok_or(Error {
+            kind: Kind::Input,
+            offset: usize::MAX,
+        })?;
+        while !rest.is_empty() {
+            let end = find_byte(
+                &rest[..rest.len().min(limits.input.saturating_add(1))],
+                b'\n',
+            )
+            .unwrap_or(rest.len());
+            let record = &rest[..end];
+            let result = Reader::new(record, limits).and_then(|mut reader| {
+                visit(start, &mut reader)?;
+                reader.finish()
+            });
+            result.map_err(|e| Error {
+                kind: e.kind,
+                offset: start.saturating_add(e.offset),
+            })?;
+            let consumed = end + usize::from(end < rest.len());
+            start += consumed;
+            rest = &rest[consumed..];
+        }
+        Ok(())
+    }
+
+    /// Visit a complete JSON Lines buffer on up to `workers` threads,
+    /// including the caller. Each visitor receives the record byte offset
+    /// and its reader as in [`Self::visit_records`]. Visits in different
+    /// partitions can overlap and continue after another partition fails.
+    /// All workers finish before return. Available on native hosts with
+    /// the `std` feature.
+    ///
+    /// # Errors
+    /// Return [`Kind::Worker`] or [`Kind::Allocation`] at the partition
+    /// start if worker setup fails. Otherwise return the first parser or
+    /// visitor error in input order with a buffer-relative offset.
+    ///
+    /// # Panics
+    /// Propagate a panic from the visitor.
+    #[cfg(all(feature = "std", not(target_family = "wasm")))]
+    pub fn par_visit_records<'a>(
+        input: &'a [u8],
+        limits: Limits,
+        workers: NonZeroUsize,
+        visit: impl Fn(usize, &mut Reader<'a>) -> Result<(), Error> + Sync,
+    ) -> Result<(), Error> {
+        let mut parts = Self::partitions(input, workers);
+        let Some((base, first)) = parts.next() else {
+            return Ok(());
+        };
+        let visit = &visit;
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for (offset, part) in parts {
+                handles.try_reserve(1).map_err(|_allocation| Error {
+                    kind: Kind::Allocation,
+                    offset,
+                })?;
+                let handle = std::thread::Builder::new()
+                    .spawn_scoped(scope, move || {
+                        Self::visit_records(part, offset, limits, visit)
+                    })
+                    .map_err(|_spawn| Error {
+                        kind: Kind::Worker,
+                        offset,
+                    })?;
+                handles.push(handle);
+            }
+            let mut result = Self::visit_records(first, base, limits, visit);
+            for handle in handles {
+                let status = handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                result = result.and(status);
+            }
+            result
+        })
+    }
+
     /// Apply the limits independently to each record, excluding the LF.
     #[must_use]
     pub const fn new(limits: Limits) -> Self {
