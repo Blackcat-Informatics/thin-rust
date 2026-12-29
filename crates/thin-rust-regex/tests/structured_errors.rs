@@ -4,10 +4,61 @@
 //! The codes, fields and texts of the refusals.
 
 #![forbid(unsafe_code)]
+#![expect(clippy::expect_used, clippy::panic, reason = "a case fails by a panic")]
 
-use thin_rust_error::ErrorValue;
+use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 use thin_rust_regex::{Error, MatchLimit, MatchLimits, Regex, RegexBuilder, ReplaceError};
-use thin_rust_testkit::error_capture::Capture;
+
+/// The code and the named fields of one refusal. A list, a record or a field
+/// without a name fails the case, since no refusal of this crate has one.
+#[derive(Default)]
+struct Capture<'error> {
+    code: &'static str,
+    fields: Vec<(&'static str, ErrorValue<'error>)>,
+}
+
+impl<'error> Capture<'error> {
+    fn read(error: &'error dyn StructuredError) -> Self {
+        let mut capture = Self::default();
+        error.visit(&mut capture);
+        assert!(!capture.code.is_empty(), "the refusal reports its code");
+        capture
+    }
+
+    fn field(&self, name: &str) -> ErrorValue<'error> {
+        let mut found = self.fields.iter().filter(|(field, _)| *field == name);
+        let (_, value) = found.next().expect(name);
+        assert!(found.next().is_none(), "{name} is reported once");
+        *value
+    }
+}
+
+impl<'error> ErrorVisitor<'error> for Capture<'error> {
+    fn variant(&mut self, code: &'static str) {
+        assert!(self.code.is_empty(), "the refusal reports one code");
+        self.code = code;
+    }
+
+    fn value(&mut self, name: Option<&'static str>, value: ErrorValue<'error>) {
+        self.fields.push((name.expect("a field has a name"), value));
+    }
+
+    fn begin_list(&mut self, name: Option<&'static str>, _: usize) {
+        panic!("unexpected list {name:?}");
+    }
+
+    fn end_list(&mut self) {
+        panic!("unexpected end of a list");
+    }
+
+    fn begin_record(&mut self, name: Option<&'static str>, code: &'static str) {
+        panic!("unexpected record {name:?} {code}");
+    }
+
+    fn end_record(&mut self) {
+        panic!("unexpected end of a record");
+    }
+}
 
 #[test]
 fn each_refusal_reports_its_code_and_fields() {

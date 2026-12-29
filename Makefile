@@ -65,6 +65,7 @@ census-shrink:
 
 clippy:
 	cargo clippy --locked --workspace --all-targets -- -D warnings
+	cargo clippy --locked -p thin-rust-testkit --features regex --all-targets -- -D warnings
 
 examples:
 	RUSTFLAGS='-D warnings' python3 -B tools/compose.py
@@ -77,6 +78,7 @@ wasm: examples
 test:
 	RUSTFLAGS='-D warnings' cargo test --locked --workspace --release
 	RUSTFLAGS='-D warnings --cfg thin_rust_allocation_base' cargo test --locked --release -p thin-rust-allocation
+	RUSTFLAGS='-D warnings' cargo test --locked --release -p thin-rust-testkit --features regex
 else
 census clippy wasm test: policy
 	@echo "$@ — no Rust packages declared. Repository checks only."

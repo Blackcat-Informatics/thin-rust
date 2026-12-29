@@ -265,7 +265,6 @@ dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
  "thin-rust-hex",
- "thin-rust-testkit",
 ]
 
 [[package]]
@@ -316,6 +315,7 @@ dependencies = [
  "thin-rust-hex",
  "thin-rust-json",
  "thin-rust-mix",
+ "thin-rust-regex",
  "thin-rust-sha2",
 ]
 

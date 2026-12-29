@@ -79,6 +79,8 @@ mod runner;
 pub mod sample;
 pub mod state_machine;
 mod strategy;
+#[cfg(feature = "regex")]
+pub mod string;
 pub mod text;
 
 pub use arbitrary::{AnyBool, AnyChar, AnyInt, Arbitrary, any};
