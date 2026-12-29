@@ -7,6 +7,7 @@
   "files": {
     "raf.ttl": "fd788f55d13191ccc04bf5bb0a8cbdb3f86d55ef5229a2aaa0d5bed6e1226aa1",
     "Cargo.toml.orig": "e3117d3f68c798fe6b2a8a63eaa8141361e060acc3f26ff1b7098a874946d8a9",
+    "OPTIMIZATION.md": "392724165bafa223d2d861e79ed36bde27494c95df27550f7af2cd61d22cf6f5",
     "OPTIMIZATIONS.md": "f824e14064bc3633e97b78d733a0d168369b2599428f22df05d2f6ed104d4bf6",
     "README.md": "ac0833535caeafc72219043033880463cfa672d2d14e1f02d222251697f8312a",
     "benches/thin-rust-fnv-baseline.rs": "f23f22c9fc74f4a189f786ef6b3722c3bc35b59803c3f4eab56d41f674e30708",

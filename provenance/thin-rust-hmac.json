@@ -7,6 +7,7 @@
   "files": {
     "raf.ttl": "260510ca960a3bd0068b1e62d4434ef8bbb84451cd86f65e0338ebb9905e01c8",
     "Cargo.toml.orig": "3bcb28531cc9fb4496b97bbb77221e0300faedd022373e87e92316c2f85b0afc",
+    "OPTIMIZATION.md": "f68226bd5e697f5312d0249d6765718e071398b267f9d21d4430210808cbb78a",
     "OPTIMIZATIONS.md": "4a5f56f0f234b86041d8af9c028b25eaf935395ff5f94a2e07eb8de084eba35e",
     "README.md": "f9eb9157fee95a941b8fd1bf3fe437675d183ebc4947be1a6339c819d4a393b6",
     "benches/thin-rust-hmac-baseline.rs": "40e6b287b0dd2543ab6d3afdac4351d93fef60aa8fbe01c3196898b32a247f7b",

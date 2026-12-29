@@ -1,9 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Exercise the Census release pin."""
+"""Exercise Census version, dependency evidence and retirement checks."""
 
+import subprocess
+import tempfile
 import unittest
+from contextlib import chdir
+from pathlib import Path
+from unittest.mock import patch
 
 import census
 
@@ -19,6 +24,29 @@ class PinnedRelease(unittest.TestCase):
         ):
             with self.subTest(reported=reported), self.assertRaises(SystemExit):
                 census.require_version(reported)
+
+
+class DependencySnapshot(unittest.TestCase):
+    def test_failed_refresh_preserves_the_previous_snapshot(self):
+        with tempfile.TemporaryDirectory() as root, chdir(root):
+            snapshot = Path("raf-deps-snapshot.ttl")
+            snapshot.write_bytes(b"reviewed")
+            with (
+                patch("census.subprocess.check_output", return_value="input-id"),
+                patch("census.subprocess.run") as run,
+            ):
+                run.return_value = subprocess.CompletedProcess(["cargo"], 1)
+                with self.assertRaises(SystemExit):
+                    census.refresh_dependencies()
+                self.assertEqual(snapshot.read_bytes(), b"reviewed")
+
+                run.side_effect = [
+                    subprocess.CompletedProcess(["cargo"], 0),
+                    subprocess.CalledProcessError(1, ["census", "deps", "snapshot"]),
+                ]
+                with self.assertRaises(subprocess.CalledProcessError):
+                    census.refresh_dependencies()
+                self.assertEqual(snapshot.read_bytes(), b"reviewed")
 
 
 class DonorRetirement(unittest.TestCase):

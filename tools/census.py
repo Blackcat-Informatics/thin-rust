@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Enforce duplication checks in the Rust libraries."""
+"""Check duplication, provider definitions and dependency resolution with Census."""
 
 import argparse
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -123,19 +124,54 @@ def check_donors():
             )
 
 
+def refresh_dependencies():
+    """Capture the local-only workspace without changing its lock or publishing partial evidence."""
+    snapshot = Path("raf-deps-snapshot.ttl")
+    inputs = subprocess.check_output([CENSUS, "deps", "input-id"], text=True).strip()
+    with tempfile.TemporaryDirectory(dir=".") as directory:
+        log = Path(directory) / "cargo.log"
+        with log.open("wb") as output:
+            result = subprocess.run(
+                ["cargo", "update", "--offline", "--dry-run", "--verbose", "--color", "never"],
+                stdout=output,
+                stderr=subprocess.STDOUT,
+            )
+        if result.returncode:
+            diagnostic = log.read_text(encoding="utf-8", errors="replace")
+            raise SystemExit(f"Cargo dry run failed ({result.returncode}): {diagnostic}")
+        candidate = Path(directory) / snapshot.name
+        with candidate.open("wb") as output:
+            subprocess.run(
+                [
+                    CENSUS, "deps", "snapshot", "--input-id", inputs,
+                    "--captured", str(int(time.time())), "--cargo", f".={log}",
+                ],
+                stdout=output,
+                check=True,
+            )
+        candidate.replace(snapshot)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--shrink", action="store_true", help="record removed debt only"
-    )
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--shrink", action="store_true", help="record removed debt only")
+    action.add_argument("--refresh-deps", action="store_true", help="capture Cargo resolution")
+    action.add_argument("--version-only", action="store_true", help="check the release pin only")
     args = parser.parse_args()
     require_version(
         subprocess.check_output([CENSUS, "--version"], text=True)
         if shutil.which(CENSUS)
         else None
     )
+    if args.version_only:
+        return
+    if args.refresh_deps:
+        refresh_dependencies()
+        return
     subprocess.run([CENSUS, "self-test"], check=True)
     subprocess.run([CENSUS, "deps", "validate-provider"], check=True)
+    subprocess.run([CENSUS, "deps", "check"], check=True)
     with tempfile.TemporaryDirectory(prefix="thin-rust-census-") as directory:
         evidence = Path(directory) / "production.ttl"
         subprocess.run(

@@ -49,7 +49,12 @@ git config core.hooksPath .githooks
 | --- | --- |
 | `make policy` | Test release safeguards, check licenses, contribution records and workspace dependencies, and assemble the guide |
 | `make precommit` | Check staged prose, repository policy and Census |
+| `make census` | Check public provider paths, the dependency snapshot, duplicate bodies and donor retirements |
 | `make census-shrink` | Lower the Census debt record after removing a duplicate, then check |
+| `make deps-refresh` | Refresh the [dependency snapshot](docs/census.md#dependency-checks) after a change to Cargo inputs |
+| `make deps-scan` | Review replacement suggestions from the workspace providers |
+| `make census-embedded` | Report matching regions inside functions for review |
+| `make skills` | Install or refresh the approved discovery skill on Linux |
 | `make portable test` | Run portable CI checks, including Clippy, native and WebAssembly examples, and release tests |
 | `make examples` | Run the record pipeline on native and WebAssembly targets |
 | `make wasm` | Check libraries for WebAssembly, run the same examples on the host and in Node.js, and run the suites of `thin-rust-testkit` in Node.js |

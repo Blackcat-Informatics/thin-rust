@@ -7,6 +7,7 @@
   "files": {
     "raf.ttl": "8cd1eb5ce9c8be967270784ec101f9b3047017895b842281f6b27d9278de42f9",
     "Cargo.toml.orig": "c334e2c78fb33b9e6550a022760f805acfdee999a95c76b664dfe93b5b82ae26",
+    "OPTIMIZATION.md": "b9ebcc36e6daefe32fb6f42e0e9befe28e4f045a572d499bb2617386ac5f7042",
     "OPTIMIZATIONS.md": "925cdb0c458e60405cb50a8ca222bede0c536cb5d1df7cc8a003d550701b5290",
     "README.md": "e9491ea16a586f1f1877e8774871422e5b2156553ffd956bb69fc9d36e0d5b8a",
     "examples/thin-rust-alloc-probe-portable.rs": "75686fcb8a46a220fc001551b0bc22f3dd240be30df4c4504fef9b1a8ed39e1c",
