@@ -301,16 +301,49 @@ make bench CRATE=thin-rust-aes
 
 ### Short GCM-SIV seals across processes
 
-For a 256-byte message under a reusable key, 20 launches of one
-benchmark executable gave a median of 193.7 ns across process medians.
-The range was 163.8 to 204.1 ns. These samples establish neither a
-cause for the variation nor parity with an external implementation.
-Use the same executable for all launches.
+In [GCM-SIV sealing](https://www.rfc-editor.org/rfc/rfc8452#section-4),
+the tag is ready before counter mode starts. A 256-bit VAES register
+holds two blocks. The hash uses six registers per pass. Applying that
+limit to counter mode splits 256 bytes into a 192-byte pass and four
+blocks on narrow registers. For whole groups of 256 bytes, counter
+mode uses eight registers per pass and avoids that second set of
+rounds. Other lengths retain the six-register loop. This keeps the
+table of powers at twelve blocks.
 
-The build on the Ryzen AI Max+ 395 above uses the native CPU with
-AVX-512F disabled and the default features off. This selects 256-bit
-VAES and omits runtime feature detection. Each process compares the
-output with the portable path and takes 25 samples.
+On the Ryzen above, a 256-byte seal with a reused key retired 970
+instructions per call against 1,072 with six registers. At 1,024 bytes
+the counts were 1,650 and 1,757. Each count is the median of nine
+processes with 120,000 calls each, including process overhead, from
+`perf stat -e instructions:u`.
+
+The table gives time per call divided by the time for `purrdf-aes`
+5.1.3 on the same input. Each cell gives the median and range of
+40 process medians. All builds use release settings, the native CPU
+and one thread pinned to logical CPU 14. The native comparison disables
+selection of the 512-bit kernel in the measurement build only. The
+last row uses the normal selection with AVX-512F off. All three use
+`thin-rust-aes` without default features.
+
+| Counter mode | Reused key | Fresh key |
+| --- | ---: | ---: |
+| Six registers, 0.1.1 | 0.990 (0.972 to 1.012) | 0.954 (0.930 to 1.002) |
+| Eight registers, native | 0.963 (0.941 to 0.999) | 0.934 (0.921 to 0.973) |
+| Eight registers, AVX-512F off | 0.931 (0.883 to 1.034) | 0.922 (0.876 to 1.053) |
+
+Each process checks the ciphertext and detached tag against the
+reference before timing. Use 256 bytes, empty associated data and
+synthetic inputs. After eight warmup pairs, alternate the order of
+the two implementations for 1,201 pairs of 200 calls. Take the median
+of the paired ratios. A fresh key includes construction in each call.
+
+The six-register split explains the extra instructions. It does not
+establish why five of eight earlier native runs took 1.45 to 1.60 times
+the reference time. In 51 replays of that executable, the reused-key
+ratio ranged from 0.946 to 1.018. The earlier slow group did not recur
+in either version. Absolute times vary with load.
+
+To time the public call alone, build once and run the same executable
+for each sample. The crate benchmark checks the portable result.
 
 ```sh
 RUSTFLAGS='-C target-cpu=native -C target-feature=-avx512f' \

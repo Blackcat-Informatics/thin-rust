@@ -568,8 +568,22 @@ macro_rules! bulk {
             let input = narrow::xor(narrow::or(input, top), top);
             let sealed = encrypt(&schedule, [input])[0];
             if received.is_none() {
+                // With two blocks per register, eight registers cover 256 bytes.
+                // Sealing has already hashed the text, so counter mode can use
+                // all eight without extending the twelve-block table of powers.
+                const REGISTERS: usize = 8;
                 work.counter = narrow::or(sealed, top);
-                text::<true, NOTHING>(&work, &[], buffer);
+                if WIDTH == 2 && buffer.len().is_multiple_of(REGISTERS * REGISTER) {
+                    let step = narrow::block(ahead::<true>(REGISTERS * WIDTH));
+                    for group in buffer.as_chunks_mut::<{ REGISTERS * REGISTER }>().0 {
+                        let counters = consecutive::<true>(work.counter);
+                        let text = crypt_pass::<true, REGISTERS>(&schedule, counters, read(group));
+                        write(text, group);
+                        work.counter = narrow::add(work.counter, step);
+                    }
+                } else {
+                    text::<true, NOTHING>(&work, &[], buffer);
+                }
             }
             let mut tag = [0; 16];
             narrow::store(sealed, &mut tag);
