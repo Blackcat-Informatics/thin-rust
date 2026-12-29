@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 //! Read one CBOR data item (RFC 8949) as a sequence of events and write
-//! deterministic CBOR from events. The caller builds its own values: the
+//! events as deterministic CBOR or as they were read. The caller builds its own values: the
 //! crate has no value tree. It sets every limit: the crate has no default.
 #![forbid(unsafe_code)]
 #![no_std]
@@ -33,8 +33,8 @@ pub struct Limits {
     /// nothing.
     pub depth: usize,
     /// Content bytes of one byte string, text string or bignum. The chunks of
-    /// an indefinite-length string count together. A writer does not count the
-    /// leading zeros of a bignum, which it drops.
+    /// an indefinite-length string count together. A deterministic writer does
+    /// not count the leading zeros of a bignum, which it drops.
     pub string: usize,
     /// Events of one document. Every item is an event, empty ones included. The
     /// chunks of an indefinite-length string make no event, so [`Limits::input`]
@@ -135,12 +135,12 @@ pub enum Kind {
     Tag,
     /// A deterministic reader refused tag 2 or 3 over an item that is not a
     /// byte string, at the tag's own offset and before it read that item. A
-    /// writer also refuses [`Event::Tag`] with number 2 or 3.
+    /// deterministic writer also refuses [`Event::Tag`] with number 2 or 3.
     Bignum,
     /// A deterministic head is longer than necessary.
     Head,
-    /// Deterministic CBOR has no indefinite lengths. A writer also refuses
-    /// [`Event::End`] with this cause.
+    /// Deterministic CBOR has no indefinite lengths. A deterministic writer also
+    /// refuses [`Event::End`] with this cause.
     Indefinite,
     /// A shorter float holds the same deterministic value.
     Float,

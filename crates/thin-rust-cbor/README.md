@@ -4,8 +4,8 @@
 # thin-rust-cbor
 
 Read CBOR, as [RFC 8949](https://www.rfc-editor.org/rfc/rfc8949) defines it,
-as a sequence of events with byte ranges, and write deterministic CBOR from
-events. The crate has no value tree: the caller builds its own values. It
+as a sequence of events with byte ranges, and write events as deterministic CBOR
+or as they were read. The crate has no value tree: the caller builds its own values. It
 depends on `thin-rust-error` alone, uses `core` and `alloc` and builds for
 `wasm32-unknown-unknown`.
 
@@ -78,7 +78,7 @@ is not checked.
 
 ## Write
 
-`Writer` appends one deterministic item to a `Vec<u8>`. It chooses the shortest
+`Writer::new` appends one deterministic item to a `Vec<u8>`. It chooses the shortest
 head and float, and writes a bignum as an ordinary integer if it fits one. The
 caller states each length and sends map keys in ascending order of their encoded
 bytes. The writer refuses an indefinite length and a key that is out of order or
@@ -88,8 +88,11 @@ repeated. After a refusal the output is as it was before the document. Call
 `Writer::preserving` writes the events of a lax read as they are given: a
 bignum keeps its digits, a float its width, a container of indefinite length its
 break, a map its key order, and tag 2 or 3 over another item stays a tag. The
-output reads back under `Mode::Lax` as the same events. `Mode::Deterministic`
-refuses it. Use it to copy a lax document without changing its events.
+output reads back under `Mode::Lax` as the same events. The bytes can differ
+from the input: a head becomes the shortest one, and a chunked string becomes a
+string of definite length. `Mode::Deterministic` accepts the output only if the
+events are already deterministic. Use this writer to copy a lax document without
+changing its events.
 
 ## Limits and errors
 

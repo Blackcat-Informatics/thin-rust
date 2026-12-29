@@ -69,6 +69,9 @@ impl Nesting {
         encoded: &[u8],
         start: usize,
     ) -> Result<(), Error> {
+        if let Shape::Scalar = shape {
+            return self.scalar(encoded, start);
+        }
         let tagged = core::mem::take(&mut self.tagged);
         if let Shape::End = shape {
             let ends = |frame: &Frame| frame.left.is_none() && !frame.keyed;
@@ -78,12 +81,7 @@ impl Nesting {
             self.frames.pop();
             return self.finish_item(encoded);
         }
-        if let Some(frame) = self.frames.last_mut()
-            && !tagged
-            && !frame.keyed
-        {
-            frame.key = start;
-        }
+        self.begin(tagged, start);
         match shape {
             Shape::Tag => {
                 self.tagged = true;
@@ -100,6 +98,37 @@ impl Nesting {
             Shape::Scalar | Shape::End => {}
         }
         self.finish_item(encoded)
+    }
+
+    /// Take an item without items of its own, from `start` to the end of
+    /// `encoded`.
+    #[inline]
+    pub(crate) fn scalar(&mut self, encoded: &[u8], start: usize) -> Result<(), Error> {
+        let tagged = core::mem::take(&mut self.tagged);
+        // An array item with others after it is no key and ends nothing.
+        if let Some(Frame {
+            map: false,
+            left: Some(left),
+            ..
+        }) = self.frames.last_mut()
+            && *left > 1
+        {
+            *left -= 1;
+            return Ok(());
+        }
+        self.begin(tagged, start);
+        self.finish_item(encoded)
+    }
+
+    /// Note where a map key starts. A tag before the item is part of the key.
+    #[inline]
+    fn begin(&mut self, tagged: bool, start: usize) {
+        if let Some(frame) = self.frames.last_mut()
+            && !tagged
+            && !frame.keyed
+        {
+            frame.key = start;
+        }
     }
 
     fn open(&mut self, map: bool, left: Option<u64>, start: usize) -> Result<(), Error> {

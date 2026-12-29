@@ -295,7 +295,7 @@ expectation or a file.
 ### `thin-rust-cbor`
 
 **What it is.** A CBOR event reader with a lax and a deterministic mode, and a
-writer of deterministic CBOR.
+writer that gives deterministic CBOR or keeps the events of a lax read.
 
 **Why use it.** Each event has the byte range of its token, and each refusal has
 a cause and an offset. The deterministic mode accepts one encoding of a value,
@@ -307,7 +307,7 @@ so that equal values have equal bytes. The caller sets every limit.
 were not compiled or run for this guide.
 
 - Turn a lax document into deterministic bytes: pass each event of a `Reader` to
-  a `Writer`. Its arrays and maps need definite lengths, the keys of each map
+  `Writer::new`. Its arrays and maps need definite lengths, the keys of each map
   must already ascend, and tags 2 and 3 must enclose byte strings. Chunked strings
   are joined by the reader and need no change.
 - Sign or hash one part of a document: take the range from the `start` of its
