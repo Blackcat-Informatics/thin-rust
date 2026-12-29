@@ -152,6 +152,7 @@ cargo raf-census check \
   --registry-features thin-rust-error=default,std \
   --registry-features thin-rust-byte-search= \
   --registry-features thin-rust-json= \
+  --registry-features thin-rust-cbor= \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-delimited= \
   --registry-features thin-rust-hex=default,std \
@@ -200,6 +201,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-error` | `anyhow`, `eyre`, `miette`, `snafu`, `thiserror` |
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
 | `thin-rust-delimited` | `csv`, `csv-core` |
+| `thin-rust-cbor` | `ciborium`, `minicbor`, `serde_cbor` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-json-pointer` | `jsonptr`, `json-pointer` |
 | `thin-rust-time` | `chrono`, `jiff`, `time` |

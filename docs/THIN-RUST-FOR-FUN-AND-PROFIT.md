@@ -30,6 +30,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Find the first delimiter or member of a byte class | [`thin-rust-byte-search`](#thin-rust-byte-search) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
+| Read CBOR within limits, or write one value as the same bytes each time | [`thin-rust-cbor`](#thin-rust-cbor) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
 | Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
@@ -290,6 +291,32 @@ Drain a `Writer` to bound ordered output. Sorting holds open objects.
 expectation or a file.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json/OPTIMIZATIONS.md)
+
+### `thin-rust-cbor`
+
+**What it is.** A CBOR event reader with a lax and a deterministic mode, and a
+writer of deterministic CBOR.
+
+**Why use it.** Each event has the byte range of its token, and each refusal has
+a cause and an offset. The deterministic mode accepts one encoding of a value,
+so that equal values have equal bytes. The caller sets every limit.
+
+**Where it came from.** Written for thin-rust from RFC 8949.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Turn a lax document of definite lengths into deterministic bytes: pass each
+  event of a `Reader` to a `Writer`. The keys of each map must already ascend.
+- Sign or hash one part of a document: take the range from the `start` of its
+  first event to the `end` of its last one and slice the input.
+- Check a stored file without a data model: call `Reader::finish` under
+  `Mode::Deterministic`.
+
+**Pairs with.** `thin-rust-sha2` or `thin-rust-blake3`, to name a value by the
+hash of its deterministic bytes.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-cbor/OPTIMIZATIONS.md)
 
 ### `thin-rust-hex`
 

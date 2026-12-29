@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-cbor> raf:provider "thin-rust-cbor" ;
+    raf:summary "Read CBOR as events with byte ranges and write deterministic CBOR under caller limits" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-cbor" ;
+    raf:entryPoint "thin_rust_cbor::Reader", "thin_rust_cbor::Writer", "thin_rust_cbor::Event", "thin_rust_cbor::Policy", "thin_rust_cbor::Limits" ;
+    raf:caveat "Events only: check whether the caller needs Serde traits or an owned value tree. The writer needs definite lengths and sorted map keys. The reader takes a whole slice and refuses tags that the policy does not list." ;
+    raf:package "ciborium", "minicbor", "serde_cbor" .

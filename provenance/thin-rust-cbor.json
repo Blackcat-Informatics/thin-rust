@@ -1,0 +1,33 @@
+{
+  "crate": "thin-rust-cbor",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test, benchmark and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved reference is RFC 8949.",
+  "review": "The source is written from the text of RFC 8949. No other CBOR implementation and no test of one was read. The expected answers of the tests come from Appendix A, Appendix F and sections 3.2.3, 4.1 and 4.2.1 of the RFC, whose encoded examples are facts of that standard, and from the limits and the refusals that the crate documents. The crate ships no data table. The benchmark can read a file that its caller names, and no such file ships.",
+  "files": {
+    "Cargo.toml.orig": "9a63e6b3adf5845d5dda2c0e2c56edfc3fa11cfb2d51209bca3f6722bc4f112e",
+    "OPTIMIZATIONS.md": "d29e32e64cf50c26607a00cf9725da33d3005b34e170b599d738215b356b1530",
+    "README.md": "de216deb9bcbb3b96493a50dbcab37c451f89e0725815f0846fae9e6b028229d",
+    "benches/thin-rust-cbor-baseline.rs": "ad255d9392c1744041b51b7da5a1d72cce3150e9d06aff69669a5a5e699b59c2",
+    "examples/thin-rust-cbor-portable.rs": "b04dd6806fb880e39e43723c43fa7c698ec5c6de9bf6e9bfe1cd431c48bebc03",
+    "raf.ttl": "19e7fba06aaeb013540affa4c1cb313a046cb6dc6622262f39e77b6c13cebdbb",
+    "src/float.rs": "0868a0eadd6578f2c9582905d49e6b3a1b9d696966de6c48ba27ad3c04d7cf51",
+    "src/head.rs": "26b37c3b7979c62c087067ba5f5ea6010199cad686606783c70fcbea8b80e04f",
+    "src/lib.rs": "c4a7d00e134bbdaf2eef5ab2e644a193a74d5d67733516e1413a389033dc727e",
+    "src/nesting.rs": "e1d681aba6ff63e7f19494db40ac09095d8d5f19d024f2a56206c93524cf994a",
+    "src/read.rs": "8d4bd1a71fbab3e51ccc723386505c76f5a64e470115b066b82201b864d66417",
+    "src/write.rs": "47609c8276abda31df7e968263a024157df22ecc3dd5bd6fbd638156b1536798",
+    "tests/contract/appendix_a.rs": "75c1107380be663e1617cb157ef5c8ed5affa281fb5dd264b89daaa6ec13dfc5",
+    "tests/contract/floats.rs": "4d32d6d4e15d6cda7388f6dc61a51f31324da233a19bf2fb363617da51b7afd8",
+    "tests/contract/limits.rs": "4d9b52ed9a46f2a18f6fca6ca7d39e3ec84187c94bfef5ba8f010245f3e5f62a",
+    "tests/contract/main.rs": "1a34285ef5e5afb1977f9b2475fa813035e75657c601c492e9eb181293a63df9",
+    "tests/contract/refusals.rs": "d457bf3d0e2346abd149a544582e00e92383862aeac2590e20a6db45be38e0bf",
+    "tests/contract/writer.rs": "bfa6d497784a19776ea97a2fb744486cd43d0bceb1b1187a67b46b1103d9f6b0"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-testkit": "c88a2812faea3560deef3abb56a0f1da842fd71bc8d7a06ac60c0f6f4029511b"
+  }
+}

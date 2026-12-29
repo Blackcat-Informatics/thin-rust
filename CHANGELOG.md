@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-cbor`, a reader of CBOR events with byte ranges and a writer of
+  deterministic CBOR, under limits that the caller sets.
+
 - `thin-rust-ed25519` 0.1.3 — Describe the provided operations in `raf.ttl`
   and state the resource costs of verification in `OPTIMIZATIONS.md`.
 
