@@ -204,6 +204,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-base64` | `base64`, `base64-simd`, `base64ct`, `data-encoding` |
 | `thin-rust-quoted-printable` | `quoted_printable` |
 | `thin-rust-mime-transfer` | `rfc2047-decoder` |
+| `thin-rust-mime` | `mail-parser`, `mailparse` |
 | `thin-rust-blake3` | `blake3` |
 | `thin-rust-block` | `block-buffer`, `block-padding` |
 | `thin-rust-md5` | `md5`, `md-5`, `md5-asm` |

@@ -34,6 +34,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
 | Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
 | Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
+| List the parts and header fields of a MIME message | [`thin-rust-mime`](#thin-rust-mime) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
@@ -447,6 +448,32 @@ were not compiled or run for this guide.
 **Pairs with.** `thin-rust-quoted-printable`, for quoted-printable bodies.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md)
+
+### `thin-rust-mime`
+
+**What it is.** A reader for the structure of a MIME message, after RFC 2045,
+RFC 2046 and RFC 5322.
+
+**Why use it.** The events borrow from the message and account for every byte, so
+they also write it back. The caller sets the limits, and nested or damaged parts
+cannot make the reader allocate.
+
+**Where it came from.** Written for thin-rust from RFC 2045, RFC 2046 and
+RFC 5322.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Copy a message and find its tables by media type.
+- Remove an attachment: leave out the delimiter before one part and the events
+  of that part, and join the rest.
+- Read an HTTP form body: parse its Content-Type, put that field and an empty line
+  before the body, and read the result as a message.
+
+**Pairs with.** `thin-rust-mime-transfer` and `thin-rust-quoted-printable`, which
+decode the bodies.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-mime/OPTIMIZATIONS.md)
 
 ### `thin-rust-blake3`
 
