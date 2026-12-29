@@ -1,12 +1,12 @@
 {
   "crate": "thin-rust-alloc-probe",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e, path crates/alloc-probe. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. Terms at the donor revision, file by file: src/lib.rs carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0; README.md carries the same notice and the same three code licenses; OPTIMIZATIONS.md carries SPDX-License-Identifier CC-BY-4.0 and no copyright line, and the donor repository's licensing statement assigns its documentation to the same holder. Terms here: src/lib.rs keeps the three code licenses; README.md and OPTIMIZATIONS.md are rewritten for this crate and offered by the same holder under CC-BY-4.0 with the copyright notice. Cargo.toml and examples/thin-rust-alloc-probe-portable.rs are new.",
   "review": "Origin review at the donor revision: the crate has no dependency; its packaged notice lists no third-party component; the donor license inventory and provenance records name no other origin for the path; the revision history of the path shows one author; the source cites no other implementation and holds no derived table. One donor file, OPTIMIZATIONS.md, lacks a copyright line; its authorship is established by the same single-author history. Changes after the move, in src/lib.rs: the crate name in documentation; module, type and window documentation and test comments restated without reference to the donor workspace; the unsafe expectation on the GlobalAlloc implementation; must_use on the two close methods; peak_report returning its line in place of report_peak printing it; a note on the page-size assumption of resident_kib; in the test module, one lint expectation and one statement moved below its constants. README.md and OPTIMIZATIONS.md are rewritten. The thread counters, single admission for a resize, detailed and fallible windows, process measurement and bounded resident count reader are original changes here under the package license. The allocator continues to forward its pointer, layout and size to System. The fallible process measurement and its example are original work here.",
   "files": {
     "raf.ttl": "8cd1eb5ce9c8be967270784ec101f9b3047017895b842281f6b27d9278de42f9",
-    "Cargo.toml.orig": "c334e2c78fb33b9e6550a022760f805acfdee999a95c76b664dfe93b5b82ae26",
+    "Cargo.toml.orig": "30c00e4095a74e0dc7994eb0a9ee6631a00cb8071f4e455eb76ef8af28ca18b6",
     "OPTIMIZATION.md": "b9ebcc36e6daefe32fb6f42e0e9befe28e4f045a572d499bb2617386ac5f7042",
     "OPTIMIZATIONS.md": "925cdb0c458e60405cb50a8ca222bede0c536cb5d1df7cc8a003d550701b5290",
     "README.md": "e9491ea16a586f1f1877e8774871422e5b2156553ffd956bb69fc9d36e0d5b8a",
