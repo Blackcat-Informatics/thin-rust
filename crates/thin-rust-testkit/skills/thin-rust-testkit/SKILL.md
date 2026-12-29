@@ -17,7 +17,9 @@ too. The cost is quadratic in the fixture length, so keep fixtures short.
 For generated input use `prop_test!`. Use `prop_assert!` and
 `prop_assert_eq!` in a property that runs on WebAssembly, because a panic
 ends the module before the input is simplified. Turn a reported
-counterexample into an ordinary test with `prop::replay`.
+counterexample into an ordinary test with `prop::replay`. A property with several
+inputs passes its strategies as a tuple, for example
+`prop::replay(&(0_u32..1000, 0_u32..1000), "…")`.
 
 For expected text use `assert_inline_snapshot!`. It compares exact bytes,
 so line endings and final whitespace count.
@@ -55,6 +57,8 @@ Put the tests in `tests/kit.rs` and run `cargo test --locked --test kit`.
 
 `assert_snapshot!("name.txt", text)` reads `tests/snapshots/name.txt` at
 run time and needs `**/tests/snapshots/* -text` in the Git attributes.
-Review candidates with `cargo thin-snap`. A target that also runs on
+Install the review command with `cargo install thin-rust-testkit --bin
+cargo-thin-snap`, capture candidates with `cargo thin-snap test -- <test command>`
+and review them with `cargo thin-snap review`. A target that also runs on
 WebAssembly uses `harness = false` and ends in `harness_main!`; the README
 states the runner.
