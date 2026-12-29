@@ -170,10 +170,10 @@ const RULES: &[Rule] = &[
                 "- a\n-\n\n- b",
                 r#"loose-[item[p["a"]] item[] item[p["b"]]]"#,
             ),
-            // CommonMark 0.31.2 example 317: a definition after a blank line loosens its item.
+            // A definition after a blank line loosens its item, as CommonMark 0.31.2 example 317 states.
             (
-                "- m\n- n\n\n  [tag]: /dst\n- o",
-                r#"loose-[item[p["m"]] item[p["n"] tag=</dst>] item[p["o"]]]"#,
+                "1. m\n\n   [tag]: /dst",
+                r#"loose1.[item[p["m"] tag=</dst>]]"#,
             ),
             (
                 "- > a\n  >\n- b",

@@ -7,7 +7,7 @@
   "files": {
     "Cargo.toml.orig": "a0000694900765258460883f92c48bc93263f4a51b4bdbc475c3696bca647e2e",
     "OPTIMIZATIONS.md": "5b22d68a615a0b046e5378f7b46c9eedaace51c84633d3d957b9a8c328b18cf2",
-    "README.md": "1ae1ae50331204b66ff381e340829511f1233b7182eeed80b90f088cd5e478e5",
+    "README.md": "54ffdb02a426fc1577f2c071ed9d9005420e518a906d07fb048a3d5498017135",
     "examples/thin-rust-markdown-portable.rs": "71f6ced0d0d4ebc75b5949b366cac5973aaf34e784dc5a923f6f2cdbc5e7f902",
     "raf.ttl": "07b2acc7b372f1c74248f786be104a1e13d4a2cc58316fd6a1d06cad1eb4ece0",
     "src/autolink.rs": "e59a57ac6cf0ca94b9c31ad34a2bcf77978e8e51ed8ab3380e978939bcb4c8a6",
@@ -29,13 +29,13 @@
     "src/folds.rs": "0088b013622f8d512559fadc640817ee591512c37c27619408a314c6a3a897c1",
     "src/html.rs": "3ce57eb542242e1940a4392811170a747783f5dc889b662636cf8bded9bee7f9",
     "src/inline.rs": "2560fa3059f94923f4f02a475fa7aa212817c9585b9e7f3f99038305fd8783da",
-    "src/lib.rs": "aefc06227ae6f94f2acfa17a3c1f2507b0fd9359b113e38845e418db53c70429",
+    "src/lib.rs": "e8b3a097091d606ae7aecc455186d74fc2de4da17a8d1fdcb05d772174432585",
     "src/link.rs": "588f36dee7ad5bd0fa94e72d9e0efff1b4444ff10186557ef7f56499e8d2ccef",
     "src/resolve/brackets.rs": "fb55d6de88c5626943ccaeba10dcc36dfb8264c41e4aaeb896bfe19529a96783",
     "src/resolve/emphasis.rs": "23ec773738719c08271a10ba5d1f395214ce1b2ec18ebe1b12aa6ba6ac0a742b",
     "src/resolve/mod.rs": "9508a2dc00c5cf61e946cf1beb3c86e7a5ae3c06cbc986881b68d9832a325533",
     "tests/limits.rs": "95983536baf2e633e53e2fedb4dfb0acc95667b0ea33bd23c35f63857910cd36",
-    "tests/syntax.rs": "bffff2e83deef9640ca103dd34e365ee62da56f4cb377b900de8114977f368b9"
+    "tests/syntax.rs": "baec4d20f669e95c26e85f2e969a097c66ed6d2013cd04498cd5f7da29a04e39"
   },
   "generated": {
     "src/folds.rs": "License: Unicode-3.0, copyright Unicode, Inc., in addition to the code terms. Release 16.0.0. Generator: tools/unicode_tables.py, Python standard library and rustfmt. Inputs, each equal to the file served under https://www.unicode.org/Public/16.0.0/ucd/ and recorded with its digest under data: CaseFolding.txt, the rows with status C or F."
