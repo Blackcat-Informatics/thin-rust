@@ -30,8 +30,8 @@ Each byte of the message belongs to exactly one event, in order. Joining
   `multipart/digest` without a Content-Type. Other `message` types are one body.
 - An entity whose Content-Type has invalid syntax is one body, because RFC 2045
   section 5.2 recommends reading it as plain text. A byte above 127 makes the
-  field invalid, also in a quoted string. `ContentType::parse` gives the caller
-  the refusal of that field.
+  field invalid, also in a quoted string or a comment, and so does a NUL without
+  a backslash. `ContentType::parse` gives the caller the refusal of that field.
 - An entity with an unrecognized Content-Transfer-Encoding is one opaque body,
   whatever its Content-Type says, as RFC 2045 section 6.4 requires.
 - Only CRLF ends a line. A CR or LF alone is content.

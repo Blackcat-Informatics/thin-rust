@@ -300,7 +300,9 @@ fn malformed_header_section_is_refused_at_its_offset() {
     );
     assert_eq!(refusal(": b\n"), MimeError::InvalidField { offset: 0 });
     assert_eq!(refusal(" b\n"), MimeError::InvalidField { offset: 0 });
-    assert_eq!(refusal("A"), MimeError::InvalidField { offset: 1 });
+    for line in ["A", "A\x7f: b\n", "A\u{e9}: b\n"] {
+        assert_eq!(refusal(line), MimeError::InvalidField { offset: 1 });
+    }
     assert_eq!(refusal("A: b"), MimeError::UnterminatedField { offset: 4 });
 }
 
@@ -321,12 +323,17 @@ fn ambiguous_structure_is_refused_at_the_field() {
         "; boundary=\"\"",
         "; boundary=\"b \"",
         "; boundary=\"b*\"",
+        "; boundary=\"b;\"",
+        "; boundary=\"b&\"",
         "; boundary=a; boundary=b",
     ] {
         let message = format!("A: b\nContent-Type: multipart/mixed{parameters}\n\n");
         assert_eq!(refusal(&message), invalid, "{parameters}");
     }
-    for kind in [kind, "Content-Type: message/rfc822\n"] {
+    for (kind, content, inner) in [
+        (kind, "--b\n\nx\n--b--", "\npart\n"),
+        ("Content-Type: message/rfc822\n", "A: b\n\nx", "\nmessage\n"),
+    ] {
         for name in ["base64", "Quoted-Printable"] {
             assert_eq!(
                 refusal(&format!("Content-Transfer-Encoding: {name}\n{kind}\n")),
@@ -334,7 +341,8 @@ fn ambiguous_structure_is_refused_at_the_field() {
             );
         }
         for name in ["7bit", "8BIT (x)", "binary"] {
-            events(&format!("Content-Transfer-Encoding: {name}\n{kind}\n"));
+            let message = format!("Content-Transfer-Encoding: {name}\n{kind}\n{content}");
+            assert!(events(&message).contains(inner), "{name}");
         }
     }
 }
@@ -362,6 +370,16 @@ fn boundary_of_an_open_multipart_cannot_be_used_again() {
             "{rest}"
         );
     }
+    // An enclosed message between the two, and the same boundary with a quoted byte.
+    let quoted = "Content-Type: multipart/mixed; boundary=\"\\b\"\n";
+    assert_eq!(
+        refusal(&format!(
+            "{kind}\n--b\nContent-Type: message/rfc822\n\n{quoted}\n"
+        )),
+        MimeError::InvalidBoundary { offset: 82 }
+    );
+    // Letter case tells two boundaries apart.
+    events(&format!("{kind}\n--b\n{}\n", kind.replace("=b", "=B")));
     // A sibling may use the boundary of a multipart that has ended.
     let part = "--o\nContent-Type: multipart/mixed; boundary=i\n\n--i\n\nx\n--i--\n";
     let outer = "Content-Type: multipart/mixed; boundary=o\n\n";
@@ -423,6 +441,8 @@ fn boundary_holds_at_most_70_characters() {
         )
     };
     assert!(events(&message(70)).ends_with("cut\n"));
+    let punctuation = "Content-Type: multipart/x; boundary=\"'()+_,-./:=? b\"\n\n";
+    assert!(events(punctuation).ends_with("cut\n"));
     assert_eq!(
         refusal(&message(71)),
         MimeError::InvalidBoundary { offset: 0 }

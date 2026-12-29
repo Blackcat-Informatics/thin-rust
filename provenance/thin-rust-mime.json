@@ -7,15 +7,15 @@
   "files": {
     "Cargo.toml.orig": "76cc976a919afc075999fe61e38e4d159b97d4d1d1d2386f8e546be5ffa9fc7c",
     "OPTIMIZATIONS.md": "a4a8dde480775785f75f51ae4cdcb8612f257b3a6bd2e428c4a5d2db60d2418e",
-    "README.md": "3a1c7933bbae040aef50e6e80cf7a88a472d95e8f148dfffc5cedc87939ed05e",
+    "README.md": "70aa82910137480fce80cbd41649198f3ecf909013335473e1049c1f7c56f449",
     "examples/thin-rust-mime-portable.rs": "f370b16f2b9586fe7b34df15643ba53aaf29a83b57fddce779ac5968f342316d",
     "raf.ttl": "1459b8adee60dfa546fb79b868f84c47e6b44f04b4631e633246efd497b3f93f",
     "src/error.rs": "8a14c1b21a0cfc761fa2ed1f61d30eccfd668cd0e862c336f3b12e2f76c513fa",
     "src/lib.rs": "018055a373ff558ca20eed95be3ee6690f12db2556412aa0a8e27cb90f365dcd",
     "src/reader.rs": "0c7c153892e35d6e20459bdd15ff82b2205a83309f80b95cb929305b03510b15",
-    "src/value.rs": "7d81619be13df7e406907ba31848d0397fead8ce92d6acb1ed55ce9466f7fc10",
-    "tests/structure.rs": "033ee6cdd3ed38c049abcbce1dd4e32456acbb1ceaa9558a7a3c27e45665ec34",
-    "tests/values.rs": "a41c4bfb136a34210daefd9637477d144b2896828a52c0ec33354ba98babca60"
+    "src/value.rs": "c06fc9f605627d806b966e61b8255f29c83b6278fc9a2ff4c393549039b1bd70",
+    "tests/structure.rs": "6bebef4f7d3c172324d6f9d4e5c251ffbf72996f7b3b9ad2d0cab54fa16d38a7",
+    "tests/values.rs": "c3581df371a202078a9fe45f5faa46c43b91dcb1bfafa8ce957c02cf092d3fc4"
   },
   "generated": {},
   "dependencies": {

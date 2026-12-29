@@ -57,6 +57,8 @@ fn malformed_type_is_refused_at_its_offset() {
         (b"text/plain;", unexpected(11)),
         (b"text/plain; a", unexpected(13)),
         (b"text/plain; a=b:c", unexpected(15)),
+        (b"text/plain; a=b?", unexpected(15)),
+        (b"text/plain; a=b\x7f", unexpected(15)),
         (b"text/plain\r\n", unexpected(10)),
         (b"a/b; c=\"\r\nx\"", unexpected(8)),
         (b"a/b (c (d)", ValueError::UnclosedComment { offset: 4 }),
@@ -81,6 +83,8 @@ fn byte_outside_the_grammar_is_refused_in_strings_and_comments() {
         (b"a/b; c=\"\\\xe9\"", 9),
         (b"a/b (\x80)", 5),
         (b"a/b; c=\"\0\"", 8),
+        (b"a/b (\0)", 5),
+        (b"a/b; c=\"\n\"", 8),
     ] {
         assert_eq!(ContentType::parse(body).unwrap_err(), unexpected(offset));
     }

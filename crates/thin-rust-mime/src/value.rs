@@ -225,7 +225,7 @@ pub struct ContentType<'a> {
 impl<'a> ContentType<'a> {
     /// Reads a field body, folds and comments included, and checks all of it.
     /// The grammar is that of US-ASCII, so a byte above 127 is refused also in a
-    /// comment or a quoted string.
+    /// comment or a quoted string. A NUL there is accepted only after a backslash.
     ///
     /// # Errors
     ///
