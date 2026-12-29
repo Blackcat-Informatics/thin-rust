@@ -67,20 +67,20 @@ using a new operation.
 | `alloc-probe` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-alloc-probe/0.1.3) | 28,108 |
 | `allocation` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
 | `args` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |
-| `base64` | 0.1.0 | `error` | — | — | — | — |
+| `base64` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-base64/0.1.0) | 19,538 |
 | `blake3` | 0.1.1 | `error`, `hex` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
 | `block` | 0.1.4 | — | — | — | [0.1.4](https://crates.io/crates/thin-rust-block/0.1.4) | 17,916 |
 | `byte-search` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-byte-search/0.1.1) | 16,551 |
 | `crc32` | 0.1.4 | — | `std`★ | yes | [0.1.4](https://crates.io/crates/thin-rust-crc32/0.1.4) | 32,544 |
-| `deflate` | 0.1.5 | `crc32`, `error` | `std`★ | yes | [0.1.5](https://crates.io/crates/thin-rust-deflate/0.1.5) | 112,210 |
-| `delimited` | 0.1.1 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-delimited/0.1.1) | 31,226 |
+| `deflate` | 0.1.6 | `crc32`, `error` | `std`★ | yes | [0.1.5](https://crates.io/crates/thin-rust-deflate/0.1.5) | 112,210 |
+| `delimited` | 0.1.2 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-delimited/0.1.1) | 31,226 |
 | `ed25519` | 0.1.2 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-ed25519/0.1.2) | 56,932 |
 | `error` | 0.1.4 | — | `std`★ | — | [0.1.4](https://crates.io/crates/thin-rust-error/0.1.4) | 40,612 |
 | `fixed-hash` | 0.1.0 | `mix` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-fixed-hash/0.1.0) | 92,589 |
 | `fnv` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-fnv/0.1.2) | 17,587 |
 | `frame` | 0.1.2 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-frame/0.1.2) | 26,204 |
 | `gcd` | 0.1.0 | — | — | — | — | — |
-| `hex` | 0.1.2 | `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-hex/0.1.2) | 42,992 |
+| `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-hex/0.1.2) | 42,992 |
 | `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
 | `json` | 0.1.0 | `byte-search`, `error`, `hex` | `std` | — | [0.1.0](https://crates.io/crates/thin-rust-json/0.1.0) | 49,526 |
 | `json-pointer` | 0.1.0 | `error` | — | — | — | — |
@@ -97,4 +97,4 @@ using a new operation.
 | `testkit` | 0.1.4 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `sha2` | — | — | [0.1.3](https://crates.io/crates/thin-rust-testkit/0.1.3) | 190,604 |
 | `time` | 0.1.0 | `error` | — | — | — | — |
 | `xxh64` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-xxh64/0.1.2) | 23,343 |
-| `zstd` | 0.1.0 | `error`, `xxh64` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-zstd/0.1.0) | 58,600 |
+| `zstd` | 0.1.1 | `error`, `xxh64` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-zstd/0.1.0) | 58,600 |
