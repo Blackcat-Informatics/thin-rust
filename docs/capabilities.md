@@ -69,7 +69,7 @@ using a new operation.
 | --- | --- | --- | --- | --- | --- | ---: |
 | `aes` | 0.1.2 | `block`, `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-aes/0.1.2) | 83,240 |
 | `alloc-probe` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-alloc-probe/0.1.3) | 28,108 |
-| `allocation` | 0.1.2 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
+| `allocation` | 0.1.2 | `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-allocation/0.1.2) | 86,431 |
 | `args` | 0.1.3 | `error` | — | — | [0.1.3](https://crates.io/crates/thin-rust-args/0.1.3) | 43,624 |
 | `base64` | 0.1.1 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-base64/0.1.1) | 19,764 |
 | `blake3` | 0.1.2 | `error`, `hex` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-blake3/0.1.2) | 74,813 |
@@ -94,7 +94,7 @@ using a new operation.
 | `mime` | 0.1.0 | `byte-search`, `error` | — | — | — | — |
 | `mime-transfer` | 0.1.0 | `base64`, `error` | — | — | — | — |
 | `mix` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-mix/0.1.2) | 20,268 |
-| `multiset` | 0.1.3 | `error`, `frame` | — | — | [0.1.2](https://crates.io/crates/thin-rust-multiset/0.1.2) | 27,711 |
+| `multiset` | 0.1.3 | `error`, `frame` | — | — | [0.1.3](https://crates.io/crates/thin-rust-multiset/0.1.3) | 28,372 |
 | `par` | 0.1.0 | `error` | — | yes | — | — |
 | `quoted-printable` | 0.1.0 | `error` | — | — | — | — |
 | `regex` | 0.1.1 | `error`, `hex` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-regex/0.1.1) | 264,203 |
