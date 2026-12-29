@@ -45,7 +45,7 @@ work.
 | `Pool::new(n)` | `n` threads that stand until the pool is dropped | For repeated or short work |
 | `Pool::builder(n).scoped().build()` | Threads started for each piece of work, in safe code alone | For rare, long work, or to compare the two |
 
-Both give the same results. A pool of zero threads is refused. Dropping a
+Both give the same results, except that a scoped broadcast can be refused. A pool of zero threads is refused. Dropping a
 pool stops its threads and waits for them.
 
 ## Items

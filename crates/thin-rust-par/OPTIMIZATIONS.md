@@ -53,6 +53,11 @@ hardware threads, an AMD Ryzen AI Max+ 395, Linux 7.3.8, and its load average
 was between 27 and 59 during the runs, because other sessions used the same
 machine. The spreads are wide, so read them before any single ratio.
 
+Build: `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on the same host, with the
+`bench` profile: `cargo bench --locked -p thin-rust-par --bench thin-rust-par-baseline`.
+That profile inherits the workspace release settings, and its debug and strip
+settings are the defaults of the workspace.
+
 ### Crate benchmark, native
 
 `benches/thin-rust-par-baseline.rs` ran twice, at eight threads. Each cell is
@@ -82,6 +87,15 @@ of the map rows are wide and overlap in places. A caller measures its own size
 before it moves work onto a pool.
 
 ### PurRDF callers, native
+
+Build: PurRDF at revision `ab0828acfe6772b35b4b2999c49739ce26f8eefe`, compiled
+with `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on the same host and with
+its `bench` profile, which inherits `opt-level = 3`, fat LTO, one codegen unit
+and symbols kept. Each run selects the form with the environment variable
+`PAR_FORM` (`seq`, `scoped` or `standing`) and sets `PAR_THREADS=8` for the
+parallel forms. The `seq` form runs one thread. The donor benchmark binaries run
+with `--bench --quick`, and the rounds alternate the forms so that each form
+runs at each position.
 
 The PurRDF benchmarks ran each call with one thread (`seq`), with the scoped
 pool and with the standing pool. Each pool has eight threads. Each cell is the
