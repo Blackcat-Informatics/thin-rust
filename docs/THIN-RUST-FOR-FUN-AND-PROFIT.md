@@ -346,6 +346,27 @@ fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-base64/OPTIMIZATIONS.md)
 
+### `thin-rust-quoted-printable`
+
+**What it is.** Quoted-printable body encoding and decoding of RFC 2045,
+section 6.7.
+
+**Why use it.** Writing and reading use caller buffers and need only `core`.
+Every refusal names a byte offset and the write it refuses.
+
+**Where it came from.** Written for thin-rust from RFC 2045.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Write a text body: call `encoded_len`, size the buffer, then `encode_to_slice`.
+- Read a text body: `decoded_len` validates and sizes the text and writes
+  nothing.
+
+**Pairs with.** `thin-rust-base64`, which the MIME layer uses for Base64 bodies.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-quoted-printable/OPTIMIZATIONS.md)
+
 ### `thin-rust-blake3`
 
 **What it is.** BLAKE3: a hash, a keyed hash, a key derivation function and

@@ -1,0 +1,18 @@
+{
+  "crate": "thin-rust-quoted-printable",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved reference is RFC 2045, section 6.7, with the errata listed for that revision on the errata service of the RFC Editor.",
+  "review": "The source is written from the specification. No other implementation of quoted-printable was read, used, translated or compared while it was written. The encoding and decoding rules, the 76-character line limit, the uppercase hexadecimal escapes and the transport padding rule are facts of RFC 2045. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "493b748f62fe67fdf01e5cce97e56fee98a5ee99160251a6352fedd0ca60cfc5",
+    "OPTIMIZATIONS.md": "47d8927d4395ab7de545752e919d4a18ecf294e52a94a7dd0be853fdb8dcbae8",
+    "README.md": "5488b74e41fa2ff3575774585e99a8278fe0c39a542e42e3067289218b505c3c",
+    "examples/thin-rust-quoted-printable-portable.rs": "5e01f4a043b332cc757883b2df084c1d76a1b2d3dff1df2bd0bd60f5667c9728",
+    "raf.ttl": "4ec850ecd1a1ceb66eb4d943b19d753d58bfe06650776d13d6fc264a718c6d3c",
+    "src/lib.rs": "d14f40b32c7185d2850530b57025a63a1810f70fe55679f37d183c9601232184",
+    "tests/codec.rs": "484ed735928a2f4cdf266165c297f11f1df41e574839b7f56b435b796c3d59fd"
+  },
+  "generated": {},
+  "dependencies": {}
+}

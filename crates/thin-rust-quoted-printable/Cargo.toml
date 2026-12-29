@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "thin-rust-quoted-printable"
+description = "RFC 2045 quoted-printable body encoding and decoding in caller buffers, with exact lengths and typed refusals at byte offsets"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["quoted-printable", "mime", "rfc2045", "no-std", "no-alloc"]
+categories = ["encoding", "no-std", "no-std::no-alloc"]
+
+[dependencies]
+
+[lints]
+workspace = true
