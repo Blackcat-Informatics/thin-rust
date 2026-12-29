@@ -13,6 +13,8 @@
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
 
+- `thin-rust-stack` 0.1.1 — Describe the provided operations in `raf.ttl` and ship an optimization entry point, and allow one level of difference in a frame-dependent test.
+
 - `thin-rust-sha1` 0.1.2 — Describe the provided operations in `raf.ttl` and state in its documentation that SHA-1 is not collision resistant.
 
 - `thin-rust-md5` 0.1.3 — Describe the provided operations in `raf.ttl` and
