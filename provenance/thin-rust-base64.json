@@ -11,7 +11,7 @@
     "README.md": "bc92e9735116455f1c39edf7aae36fbaf526453aa3a46cac00950728eb42e9d1",
     "benches/thin-rust-base64-baseline.rs": "141478a378c31eacafae9f77a8a95f1dc3df2b1dfd6193fae537b89bdc610cfa",
     "examples/thin-rust-base64-portable.rs": "02592dcb1a8c9dbd2bfb05621b160da60f9cc517e3fbbb3edb2e81b351bfd3e3",
-    "raf.ttl": "1246b1d0b96cad5cc18dab6cc47d1b03df7044d49fa494dfc9c8b851d072ec5a",
+    "raf.ttl": "2dc58135a90f64cb8f60760d984fad23175dde0a7d757b114c29a9e74d2f65aa",
     "src/decode.rs": "2320efd22fd5f86546062562ea874c1f3500a0ddea856db9ecfa82a30c67c181",
     "src/encode.rs": "7e19cde215e9d72195c4aae7f5750a13e4ed05dfc617fbb6eadd6466e2ea736c",
     "src/error.rs": "b0d31cb8680df907e3b5d8c3a9e2fbad091e85a1e233153c5ef584a86d8e335a",
