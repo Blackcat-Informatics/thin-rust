@@ -750,6 +750,42 @@ fn a_panic_in_a_chunk_or_broadcast_disposes_finished_results_safely() {
     assert_eq!(fine, vec![0, 2, 4, 6]);
 }
 
+/// Item maps keep the closure's panic when several earlier results have destructors that
+/// panic: results of the chunk that failed, and results of a chunk that finished. Each map
+/// runs outside every pool, where the chunks run in order, and on a pool.
+#[test]
+fn a_panic_in_an_item_map_disposes_every_earlier_result_safely() {
+    let fail_at = |last: usize, item: usize| {
+        if item == last {
+            std::panic::resume_unwind(Box::new("item failed"));
+        }
+        PanicsOnDrop
+    };
+    let items: Vec<usize> = (0..64).collect();
+    // Outside a pool a chunk holds 16 items: item 3 fails in the first chunk, and item 63
+    // fails after three chunks have finished.
+    for last in [3, 63] {
+        let map = || thin_rust_par::map(&items, |&item| fail_at(last, item)).len();
+        let map_init =
+            || thin_rust_par::map_init(&items, || (), |(), &item| fail_at(last, item)).len();
+        let map_mut = || {
+            let mut items = items.clone();
+            thin_rust_par::map_mut(&mut items, |item| fail_at(last, *item)).len()
+        };
+        let pool = new_pool(2).expect("the pool starts");
+        for run in [&map as &(dyn Fn() -> usize + Sync), &map_init, &map_mut] {
+            let outside = catch_unwind(AssertUnwindSafe(run));
+            let inside = pool
+                .install(|| catch_unwind(AssertUnwindSafe(run)))
+                .expect("install");
+            for outcome in [outside, inside] {
+                let payload = outcome.expect_err("an item failed");
+                assert_eq!(payload.downcast_ref::<&str>(), Some(&"item failed"));
+            }
+        }
+    }
+}
+
 /// A broadcast from inside a chunk or the second closure of a `join` is refused on every
 /// route: a pool of one worker (where the broadcast would wait for a gate its own thread
 /// holds), a `join` whose second closure runs in place or on another worker, and a plan
@@ -791,6 +827,14 @@ fn a_broadcast_inside_a_plan_is_refused_on_every_route() {
     let (first, second) = thin_rust_par::join(
         || thin_rust_par::broadcast(|index| index),
         || thin_rust_par::broadcast(|index| index),
+    );
+    assert!(first.is_ok(), "the first closure may broadcast");
+    assert!(refused(second), "the second closure never may");
+
+    // The same through a pool that the closure is not on.
+    let (first, second) = thin_rust_par::join(
+        || pool.broadcast(|index| index),
+        || pool.broadcast(|index| index),
     );
     assert!(first.is_ok(), "the first closure may broadcast");
     assert!(refused(second), "the second closure never may");

@@ -17,7 +17,7 @@ use std::sync::Mutex;
 
 use crate::claim::Claimer;
 use crate::plan::chunk_len_for_threads;
-use crate::slot::{Slots, lock};
+use crate::slot::{Batch, Slots, lock};
 use crate::{current_num_threads, run_region};
 
 /// The number of chunks `len` items make at `chunk_len` per chunk (a length of zero is read
@@ -166,7 +166,7 @@ pub fn map_chunks_init<T: Sync, S, R: Send>(
 }
 
 /// Map every item, in order. The chunk plan follows [`current_num_threads`]; the result does
-/// not depend on it.
+/// not depend on it if each value depends only on its item.
 ///
 /// # Panics
 ///
@@ -175,11 +175,12 @@ pub fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> 
     flatten(map_chunks(
         items,
         auto_chunk_len(items.len()),
-        |_, chunk| chunk.iter().map(&f).collect::<Vec<R>>(),
+        |_, chunk| Batch::collect(chunk.iter().map(&f)),
     ))
 }
 
-/// [`map`] with a per-thread state, as in [`map_chunks_init`].
+/// [`map`] with a per-thread state, as in [`map_chunks_init`]: the result is independent of
+/// the number of threads only if `f` leaves no trace of the state in its value.
 ///
 /// # Panics
 ///
@@ -193,7 +194,7 @@ pub fn map_init<T: Sync, S, R: Send>(
         items,
         auto_chunk_len(items.len()),
         init,
-        |state, _, chunk| chunk.iter().map(|item| f(state, item)).collect::<Vec<R>>(),
+        |state, _, chunk| Batch::collect(chunk.iter().map(|item| f(state, item))),
     ))
 }
 
@@ -212,7 +213,7 @@ pub fn map_mut<T: Send, R: Send>(items: &mut [T], f: impl Fn(&mut T) -> R + Sync
     for_each_index(chunks.len(), |index| {
         let taken = lock(&chunks[index]).take();
         if let Some(chunk) = taken {
-            slots.put(index, chunk.iter_mut().map(&f).collect::<Vec<R>>());
+            slots.put(index, Batch::collect(chunk.iter_mut().map(&f)));
         }
     });
     flatten(slots.into_vec())
@@ -235,10 +236,10 @@ fn auto_chunk_len(len: usize) -> usize {
     chunk_len_for_threads(len, current_num_threads(), 1)
 }
 
-fn flatten<R>(chunks: Vec<Vec<R>>) -> Vec<R> {
-    let mut out = Vec::with_capacity(chunks.iter().map(Vec::len).sum());
+fn flatten<R>(chunks: Vec<Batch<R>>) -> Vec<R> {
+    let mut out = Vec::with_capacity(chunks.iter().map(Batch::len).sum());
     for chunk in chunks {
-        out.extend(chunk);
+        out.extend(chunk.into_vec());
     }
     out
 }

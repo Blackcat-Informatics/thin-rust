@@ -26,6 +26,42 @@ pub(crate) fn finished<T>(slot: Mutex<Option<T>>) -> T {
         .expect("INVARIANT: a plan that returned without a panic ran every chunk, and each chunk stores its slot")
 }
 
+/// The results of the items of one chunk.
+///
+/// Dropping them, whether the chunk finished or its closure panicked part way, drops one
+/// value at a time through [`dispose`](crate::in_place::dispose), for the reason that
+/// [`Slots`] gives.
+pub(crate) struct Batch<R>(Vec<R>);
+
+impl<R> Batch<R> {
+    /// Collect `results`. A panic of the iterator drops the results before it as above.
+    pub(crate) fn collect(results: impl ExactSizeIterator<Item = R>) -> Self {
+        let mut batch = Self(Vec::with_capacity(results.len()));
+        // The vector counts each value that it holds when the iterator panics.
+        batch.0.extend(results);
+        batch
+    }
+
+    pub(crate) const fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// The results, in the order of the items.
+    pub(crate) fn into_vec(mut self) -> Vec<R> {
+        core::mem::take(&mut self.0)
+    }
+}
+
+impl<R> Drop for Batch<R> {
+    fn drop(&mut self) {
+        if core::mem::needs_drop::<R>() {
+            for value in core::mem::take(&mut self.0) {
+                crate::in_place::dispose(value);
+            }
+        }
+    }
+}
+
 /// One slot per chunk, each written by exactly the thread that ran that chunk.
 ///
 /// Dropping the slots drops the values stored so far under `catch_unwind`: the usual way

@@ -5,7 +5,9 @@
 //!
 //! Work borrows from the caller's frame and ends before the call returns. Each plan
 //! operation, [`join`] and the sort returns the value that one thread computes in a loop,
-//! whatever the number of threads, if the callbacks do not observe the worker or the pool.
+//! whatever the number of threads, if the value of each callback depends only on its input.
+//! A callback that observes the worker, the pool or what an earlier call left in the state
+//! of [`map_init`] or [`map_chunks_init`] gives a result that follows the scheduling.
 //!
 //! ```
 //! let pool = thin_rust_par::Pool::new(4)?;

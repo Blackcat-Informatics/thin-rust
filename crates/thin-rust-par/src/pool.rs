@@ -170,6 +170,12 @@ impl Pool {
     ///
     /// Resumes a panic that `f` raised.
     pub fn broadcast<R: Send>(&self, f: impl Fn(usize) -> R + Sync) -> Result<Vec<R>, PoolError> {
+        // A thread outside every pool can be busy too, with the second closure of a `join`
+        // or a chunk that runs in place. The worker that `install` chooses does not carry
+        // that mark, so it is read here.
+        if worker::current().is_none() && busy::is_busy() {
+            return Err(PoolError::BroadcastInsidePlan);
+        }
         self.install(|| broadcast(&f))?
     }
 }

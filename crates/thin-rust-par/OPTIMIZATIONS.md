@@ -24,8 +24,10 @@ gives the chunk length of a plan, and a plan of one chunk runs on the caller.
 - **Nested plans help themselves.** A thread that starts a plan from inside a
   worker takes part in it and waits only for chunks another thread is running.
 - **Scoped threads start for each piece of work.** The scoped pool starts a
-  thread only for a free seat in a plan, a `join` or a `broadcast`. A refused
-  thread leaves its work to the threads that exist.
+  thread for a free seat in a plan or a `join`, and one for each other worker
+  in a `broadcast`. In a plan or a `join`, a refused thread leaves its work to
+  the threads that exist. A `broadcast` returns `PoolError::Spawn` instead, and
+  its closure may already have run on some workers.
 
 ## Opt-in
 
@@ -136,12 +138,13 @@ WebAssembly where the sort is the cost.
 | `for_each_index`, `for_each`, `for_each_until` | 1 |
 | `map_chunks`, `map_chunks_init` | 2 |
 | `try_map_chunks` | 3 |
-| `broadcast` outside a pool | 2 |
+| `broadcast` | 2 |
 | `map`, `map_init` (eight chunks) | 12 |
 | `map_mut` (eight chunks) | 13 |
 | `join`, `sort_unstable_by` | 0 |
 
-These counts are asserted by `tests/allocations.rs` for the standing pool. The
+`tests/allocations.rs` asserts these counts for calls inside a standing pool of
+two threads. `Pool::install` from outside the pool allocates once more. The
 same test prints the scoped counts without asserting them.
 
 - A plan holds one result slot per chunk. A larger minimum chunk means fewer

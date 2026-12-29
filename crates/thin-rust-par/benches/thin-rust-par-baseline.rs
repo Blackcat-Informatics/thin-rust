@@ -99,11 +99,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         let words: Vec<String> = (0..length)
             .map(|x| format!("http://example.org/{:016x}", spin(x, 4)))
             .collect();
-        let work = || {
+        let sorted = || {
             let mut sorted: Vec<&str> = words.iter().map(String::as_str).collect();
             sort_unstable_by(&mut sorted, Ord::cmp);
-            sorted.first().map_or(0, |word| word.len() as u64)
+            sorted
         };
+        // The whole order is checked here, outside the timed calls.
+        let mut reference: Vec<&str> = words.iter().map(String::as_str).collect();
+        reference.sort_unstable();
+        assert_eq!(sorted(), reference, "the sort in order");
+        for pool in &pools {
+            assert_eq!(pool.install(sorted)?, reference, "the sort on {pool:?}");
+        }
+        let work = || black_box(sorted()).len() as u64;
         compare(&format!("sort, {length} texts"), &work, &pools)?;
     }
     Ok(())

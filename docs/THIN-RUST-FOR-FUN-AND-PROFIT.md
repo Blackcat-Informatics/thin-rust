@@ -1276,10 +1276,12 @@ others were not compiled or run for this guide.
 sort over borrowed data, on a pool of threads that the caller creates, sizes
 and owns.
 
-**Why use it.** A call returns the values of a plain loop in input order,
-whatever the number of threads. A panic in the work reaches the caller. The
-crate has no global pool, and outside a pool the same calls run in order, as
-they do in WebAssembly.
+**Why use it.** A call returns its values in input order. They are the values
+of a plain loop, whatever the number of threads, if each one depends only on
+its input. A value that keeps a trace of the state from `map_init` or
+`map_chunks_init` follows the scheduling. A panic in the work reaches the
+caller. The crate has no global pool, and outside a pool the same calls run in
+order, as they do in WebAssembly.
 
 **Where it came from.** The `purrdf-par` crate of PurRDF, which runs that
 workspace's parsers, evaluators and index builds. The scoped pool, which

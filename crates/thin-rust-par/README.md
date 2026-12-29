@@ -67,7 +67,9 @@ a scratch buffer. `try_map_chunks` returns a refused allocation as an error.
 
 - The result does not depend on the number of threads, the form of the pool
   or the target, if the callbacks do not observe the worker, the pool size or
-  a state shared between chunks. The comparison given to `sort_unstable_by`
+  a state shared between chunks. The state of `map_init` and
+  `map_chunks_init` is such a state: a value must not show what earlier items
+  left in it. The comparison given to `sort_unstable_by`
   must be a total order.
 - `broadcast` returns one value for each worker, so its result follows the
   size of the pool. `for_each_until` may run items after the one that breaks.
@@ -92,7 +94,8 @@ a scratch buffer. `try_map_chunks` returns a refused allocation as an error.
 | `BroadcastInsidePlan` | `broadcast` where the thread that waits cannot take part |
 
 When the system refuses a helper to a scoped pool inside a plan or a `join`,
-the work runs on the threads that exist.
+the work runs on the threads that exist. A `broadcast` returns `Spawn` in that
+case, and its closure may already have run on some workers.
 
 ## WebAssembly
 
