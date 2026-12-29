@@ -59,6 +59,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Encrypt a buffer in place and refuse it if anyone changed it | [`thin-rust-aes`](#thin-rust-aes) |
 | Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
 | Refuse input that nests too deeply before the stack overflows | [`thin-rust-stack`](#thin-rust-stack) |
+| Share a computation among threads and keep the result of a plain loop | [`thin-rust-par`](#thin-rust-par) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -1268,6 +1269,42 @@ others were not compiled or run for this guide.
 `thin-rust-args`, whose values may set the size for `on_stack`.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-stack/OPTIMIZATIONS.md)
+
+### `thin-rust-par`
+
+**What it is.** Parallel maps, chunk plans, a two-way `join` and an in-place
+sort over borrowed data, on a pool of threads that the caller creates, sizes
+and owns.
+
+**Why use it.** A call returns its values in input order. They are the values
+of a plain loop, whatever the number of threads, if each one depends only on
+its input. A value that keeps a trace of the state from `map_init` or
+`map_chunks_init` follows the scheduling. A panic in the work reaches the
+caller. The crate has no global pool, and outside a pool the same calls run in
+order, as they do in WebAssembly.
+
+**Where it came from.** The `purrdf-par` crate of PurRDF, which runs that
+workspace's parsers, evaluators and index builds. The scoped pool, which
+needs no unsafe code, was added here, and the donor's default pool was left
+out.
+
+**Alternative uses.** The portable example compiles and runs every operation.
+The uses below were not compiled or run for this guide.
+
+- Hash the files of a directory: pass the list to `map` inside
+  `Pool::install`. The caller reads the files and chooses the digest.
+- Render the tiles of an image: give `map_chunks_init` the tile list and a
+  scratch buffer for each thread.
+- Search for any one answer: return `ControlFlow::Break` from
+  `for_each_until`. The caller records the index if the choice matters.
+- Fold a tree: call `join` for the two halves and run small halves in place.
+- Reproduce a fault without threads: run the same calls outside the pool.
+
+**Pairs with.** `thin-rust-stack`, which bounds the depth of a recursion on
+the thread that runs it, and `thin-rust-alloc-probe`, whose whole-process
+window counts what the workers allocate.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-par/OPTIMIZATIONS.md)
 
 ### `thin-rust-testkit`
 

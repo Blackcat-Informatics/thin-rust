@@ -111,6 +111,7 @@
     "bytes": 27711,
     "sha256": "130911ebd1723bd64b7af8826f8941f6891ba5771bab605ce2379022551902e6"
   },
+  "thin-rust-par": null,
   "thin-rust-quoted-printable": null,
   "thin-rust-regex": {
     "version": "0.1.1",
