@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "specification": "RFC 8259 (the JSON grammar, the string escapes and the offsets of the reader); limits are the caller-set contract of the event reader",
-  "oracle": "Python 3 standard-library json, a black box run outside the workspace. Its error position is compared with the offset of a syntax refusal. Limit cases have the contract as their only oracle.. Where the oracle reports the start of a bad token instead of the first byte that cannot continue a valid prefix, the case lists that position under oracle_offsets; the offset in expect stays the contract.",
+  "specification": "RFC 8259 (the JSON grammar, the string escapes and the offsets of the reader); limits are a caller-set contract that the event reader does not implement",
+  "oracle": "Python 3 standard-library json, a black box run outside the workspace. Its error position is compared with the offset of a syntax refusal. Limit cases have the contract as their only oracle. Where the oracle reports the start of a bad token instead of the first byte that cannot continue a valid prefix, the case lists that position under oracle_offsets; the offset in expect stays the contract.",
   "cases": [
     {
       "id": "empty-object",
@@ -220,7 +220,8 @@
       "input": "tru",
       "expect": {
         "refuse": "syntax",
-        "offset": 0
+        "offset": 3,
+        "oracle_offsets": [0]
       }
     },
     {
@@ -247,7 +248,8 @@
       "input": "\"\\x\"",
       "expect": {
         "refuse": "syntax",
-        "offset": 1
+        "offset": 2,
+        "oracle_offsets": [1]
       }
     },
     {
