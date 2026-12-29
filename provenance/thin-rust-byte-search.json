@@ -14,7 +14,7 @@
     "examples/thin-rust-byte-search-portable.rs": "29d69f23f6d27f4383e758695f12197c50e541f025ee594dff7a6b85afa6ca9a",
     "skills/thin-rust-byte-search/SKILL.md": "16456aed37c15be9356d7b4ea620289dbb835d7f758b9648221d19151a9229dc",
     "src/lib.rs": "250cf4dd07c6ae913494666f5f037aae92e5685a147bae70080b3c6934da775e",
-    "tests/first_match.rs": "a590053cfff8684bc059835f90315e21649c5095f410ed3f1a962d046eb2ea5f"
+    "tests/first_match.rs": "25a972729fd793a7e3328bd39b5833cfdddda57d16392455973b0d6dd18621c5"
   },
   "generated": {},
   "dependencies": {}

@@ -61,17 +61,45 @@ fn finds_the_earliest_match_across_blocks_and_the_tail() {
     assert_eq!(find_byte2(input, 0x7f, 0x82), None);
 }
 
+/// The first offset whose byte satisfies `matches`, found by a plain scan.
+fn naive(input: &[u8], matches: impl Fn(u8) -> bool) -> Option<usize> {
+    input.iter().position(|&byte| matches(byte))
+}
+
 #[test]
-fn locates_the_first_match_at_every_offset_around_a_block() {
-    for length in [31, 32, 33, 63, 64, 65] {
+fn every_form_matches_a_byte_by_byte_search_at_each_length_and_position() {
+    let mut members = [false; 256];
+    members[0x7f] = true;
+    members[0x80] = true;
+    for length in 0..=130 {
+        // Absence: no byte is a member of any form.
+        let absent = vec![0x81; length];
+        assert_eq!(find_byte(&absent, 0x80), None, "absent {length}");
+        assert_eq!(find_byte2(&absent, 0x7f, 0x80), None, "absent {length}");
+        assert_eq!(find_byte_in(&absent, &members), None, "absent {length}");
         for at in 0..length {
-            let mut bytes = [0x81; 65];
-            let input = &mut bytes[..length];
-            input[length - 1] = 0x80;
-            input[at] = 0x80;
-            assert_eq!(find_byte(input, 0x80), Some(at), "{length}");
-            assert_eq!(find_byte2(input, 0x7f, 0x80), Some(at), "{length}");
-            assert_eq!(find_byte2_or_below(input, 0x7f, 0x80, 0), Some(at));
+            // A later member of the same input must not win over an earlier one.
+            for member in [0x7f, 0x80] {
+                let mut input = vec![0x81; length];
+                input[at] = member;
+                input[length - 1] = 0x80;
+                let is_member = |byte: u8| byte == 0x7f || byte == 0x80;
+                assert_eq!(
+                    find_byte(&input, member),
+                    naive(&input, |byte| byte == member),
+                    "one {length} {at}"
+                );
+                assert_eq!(
+                    find_byte2(&input, 0x7f, 0x80),
+                    naive(&input, is_member),
+                    "two {length} {at}"
+                );
+                assert_eq!(
+                    find_byte_in(&input, &members),
+                    naive(&input, |byte| members[usize::from(byte)]),
+                    "class {length} {at}"
+                );
+            }
         }
     }
 }
