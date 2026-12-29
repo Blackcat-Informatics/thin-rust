@@ -155,6 +155,11 @@ cargo raf-census check \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-delimited= \
   --registry-features thin-rust-hex=default,std \
+  --registry-features thin-rust-base64= \
+  --registry-features thin-rust-json-pointer= \
+  --registry-features thin-rust-quoted-printable= \
+  --registry-features thin-rust-mime-transfer= \
+  --registry-features thin-rust-time= \
   --registry-features thin-rust-blake3=default,std \
   --registry-features thin-rust-block= \
   --registry-features thin-rust-md5= \
@@ -195,6 +200,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-delimited` | `csv`, `csv-core` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-json-pointer` | `jsonptr`, `json-pointer` |
+| `thin-rust-time` | `chrono`, `jiff`, `time` |
 | `thin-rust-base64` | `base64`, `base64-simd`, `base64ct`, `data-encoding` |
 | `thin-rust-quoted-printable` | `quoted_printable` |
 | `thin-rust-mime-transfer` | `rfc2047-decoder` |

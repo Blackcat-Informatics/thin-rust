@@ -16,6 +16,7 @@ CHAPTERS = {
     "PLAN.md": "Implementation plan",
     "docs/contracts/error.md": "Borrowed error inspection",
     "docs/contracts/args.md": "Command-line parsing",
+    "docs/contracts/time.md": "Date and time text",
     "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md": "thin-rust for fun and profit",
     "docs/HOW_TO_OPTIMIZE.md": "How to optimize",
     "docs/census.md": "One copy with Census",

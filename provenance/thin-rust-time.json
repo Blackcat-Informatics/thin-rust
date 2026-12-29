@@ -1,0 +1,29 @@
+{
+  "crate": "thin-rust-time",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test, benchmark and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved references are RFC 3339, sections 4 to 5.8, with the examples of its section 5.8, and RFC 9557, section 2.2, for the meaning of the offset Z.",
+  "review": "The source is written from RFC 3339 and RFC 9557. The day numbers are derived in the source from the Gregorian leap-year rule: a count of the leap years before a year, an estimate from the mean year corrected by at most one, and a walk over the months. They do not use the published algorithms of Howard Hinnant for the same conversions, which were known to the author. The leap-year test is the rule itself, a fact of the calendar that the C routine in appendix C of RFC 3339 also states; the routine is not used. PurRDF crates/xsd/src/rfc3339.rs at tag rust-v5.1.3 is an earlier implementation of the same reference. Only the names of its public items and a few documentation lines, among them its mapping of a leap second to the Unix second before it, were read to establish scope. Its function bodies and tests were not read, and no code from them is used. The calendar functions of PurRDF crates/xsd/src/temporal.rs were not opened. The RFC examples and grammar are facts of that standard, and the expected instants in the tests were computed with the Python standard library. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "a30f54f17ad75aeb56525afba7396cb1a362375da6b39a6fa14581b1b716e84b",
+    "OPTIMIZATIONS.md": "0c9c17ac6d45ac966038b842371cc10a5a1ebbf49de7c60881dc8d5ebf2181bf",
+    "README.md": "565e73ba3a61a5ba657cc5355902f712177480db72556ae2edb9621f6a1c4e3f",
+    "raf.ttl": "afc4e7d7bc65e9b070def9426e52d7526ea190c776cbac5c8d77ee9647a64660",
+    "benches/thin-rust-time-baseline.rs": "b34878a8e39274ceb71661c2044946360ae39dc383602b32f93e180cb116766c",
+    "examples/thin-rust-time-portable.rs": "02e2c320b702dd550152de6721b3912d88e651f01dcb1fb613395b24fcc7b369",
+    "src/calendar.rs": "3ec21e237b86758bd3aec7494d7903413cfbffa061fff9bbf84b52940485da05",
+    "src/error.rs": "c1552dfd100f58cc58d296df14cfa5e3db4fe4d24236f7980b6eb29f02528b0c",
+    "src/instant.rs": "482bbb20765ec902f0c21cd91fcaee47000c4a547c73f439903ad7faf52b481a",
+    "src/lib.rs": "b3e95f9f22727a06fddf254767e844a9bba372b19653fa5d8a2e40757b509810",
+    "src/parse.rs": "9e40d466641956e09c3c58fe1c4d65326230a7e23518ce84a64dcd09eb1c7dab",
+    "tests/allocations.rs": "570f2edd9a33225f4e42205a7eb59e7c1addd20e5d726f9669bdf1a1cf2f4d6e",
+    "tests/calendar.rs": "0f02091bd1c55ad6d56f40b7161927bd07a84a2a52ddac0c250297c9aac8286b",
+    "tests/rfc3339.rs": "f475e4ba4a0f58fd85165afb9af5a86c089244d6e0f48e8bbfe15f8366710af1",
+    "tests/structured_errors.rs": "0e13576af9f4749d6c62b0d1813103dec3dbd4026d4c99298b4fbbe59f020fdf"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
+}
