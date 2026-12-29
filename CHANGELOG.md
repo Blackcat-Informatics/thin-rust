@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- `thin-rust-sha1` 0.1.2 — Describe the provided operations in `raf.ttl` and state in its documentation that SHA-1 is not collision resistant.
+
 - `thin-rust-md5` 0.1.3 — Describe the provided operations in `raf.ttl` and
   state in its documentation that MD5 is broken for security.
 

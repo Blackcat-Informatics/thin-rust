@@ -38,7 +38,7 @@ batch. The hashers keep partial blocks inline.
 
 ### Reusing one path across a batch
 
-In 0.1.1 the following times cover 16 messages and 16 caller slots. The
+The following times cover 16 messages and 16 caller slots. The
 first column of times uses a fresh `Sha1::digest` for each slot. The second
 uses one `Sha1::digest_many_into`. Each cell gives the median in nanoseconds
 with the minimum and maximum over 25 alternating pairs after five warm-ups.
@@ -57,7 +57,7 @@ The short cases separate here. The long cases overlap. Neither batch
 requests any heap bytes under `CurrentThreadWindow`.
 
 In the optimized LLVM output of `finalize_reset` the same compiler emits
-one 64-byte clear in 0.1.1 and two in 0.1.0. This counts buffer writes,
+one 64-byte clear. This counts buffer writes,
 separate from padding.
 
 ### Single digests
