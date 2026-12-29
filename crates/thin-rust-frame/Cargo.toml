@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-frame"
 description = "Length framing for hash preimages and wire encodings: two different lists of fields never give the same bytes; written to a buffer or straight into any digest"
-version = "0.1.2"
+version = "0.1.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

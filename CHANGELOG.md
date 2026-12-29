@@ -8,7 +8,26 @@
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
 
+- `thin-rust-json` 0.1.1 — Read Unicode escapes through `thin-rust-hex`, a
+  new dependency of the library. Drop the development dependency on
+  `thin-rust-testkit`.
+
+- `thin-rust-sha2` 0.1.3 and `thin-rust-sha3` 0.1.2 — Describe the provided
+  operations in `raf.ttl` and ship an optimization entry point.
+
+- `thin-rust-base64` 0.1.1 — Describe the provided operations in `raf.ttl`
+  and ship an optimization entry point.
+
+- `thin-rust-fixed-hash` 0.1.1 — Describe the hashing contract in `raf.ttl`
+  and ship an optimization entry point.
+
+- `thin-rust-frame` 0.1.3 — Describe the framing operations in `raf.ttl`, name
+  the byte-slice entry point and ship an optimization entry point.
+
 - Add `thin-rust-gcd`, the greatest common divisor of two `u128` values.
+
+- Add `thin-rust-glob`, compiled Unicode glob patterns and ordered pattern sets with
+  bounded work, allocation accounting and a caller-driven file-system walk.
 
 - Add `thin-rust-time`, RFC 3339 dates, times and offsets with a chosen
   separator and leap-second policy, one UTC spelling, and calendar days.
@@ -22,6 +41,8 @@
 - `thin-rust-testkit` 0.1.4 reads benchmark reports through
   `thin-rust-json`. Use `snapshot::json` for JSON snapshot options.
   The assertion macro works with testkit as the only development dependency.
+  The package includes a skill with patterns for chunk-boundary, generated,
+  replayed and snapshot tests.
 
 - `thin-rust-byte-search` 0.1.1 finds the first of two delimiters or a
   byte below a threshold in one pass.

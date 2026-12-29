@@ -38,6 +38,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
+| Match file paths or names against glob patterns, with a bounded work allowance | [`thin-rust-glob`](#thin-rust-glob) |
 | Name content by its hash, authenticate it under a key, or derive keys | [`thin-rust-blake3`](#thin-rust-blake3) |
 | Buffer and pad the blocks of a hash function | [`thin-rust-block`](#thin-rust-block) |
 | Read or write a format that names MD5 | [`thin-rust-md5`](#thin-rust-md5) |
@@ -400,6 +401,34 @@ were not compiled or run for this guide.
 **Pairs with.** Nothing is needed beside it.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-gcd/OPTIMIZATIONS.md)
+
+### `thin-rust-glob`
+
+**What it is.** Compiled Unicode glob patterns and ordered pattern sets. A
+pattern compiles once, matches without allocating and refuses a decision that
+exceeds a stated work allowance. A set reports every matching index.
+
+**Why use it.** It brings no dependency beyond the thin-rust allocation and
+error crates, and it builds for WebAssembly without `std`. Its syntax is
+stated completely in [SPEC.md](../crates/thin-rust-glob/SPEC.md).
+
+**Where it came from.** Moved from the glob crate of PurRDF at a reviewed
+revision, with each file's origin checked. The IRI selection and the RDF plans
+stay in PurRDF.
+
+**Alternative uses.** The portable example routes three paths with one set and
+refuses a match that exceeds its work allowance. It is compiled and run by the
+crate's gate; the other uses were not run for this guide.
+
+- Route a path to a handler by giving each handler a pattern in a
+  `CompiledGlobSet`. The caller supplies the path, a work allowance and a slice
+  with one place for each pattern to `CompiledGlobSet::match_literal`. It returns
+  every matching index in source order, and the caller picks the one it wants.
+
+**Pairs with.** `thin-rust-allocation`, when a caller wants a byte limit on the
+compiled program.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-glob/OPTIMIZATIONS.md)
 
 ### `thin-rust-base64`
 

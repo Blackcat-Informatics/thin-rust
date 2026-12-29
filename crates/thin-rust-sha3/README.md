@@ -100,3 +100,8 @@ and a compiler fence follows. `black_box` is best effort and does not bind the
 compiler. Copies that the compiler makes in registers or on the stack are out
 of reach, a digest or an output is the caller's to erase, and the crate does
 not promise that no trace of a message stays in memory.
+
+## License
+
+`MIT OR Apache-2.0 OR MulanPSL-2.0` for the crate and for the code examples
+in its documents. The three complete license texts accompany the crate.
