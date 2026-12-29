@@ -22,6 +22,10 @@ std = ["thin-rust-allocation/std", "thin-rust-error/std"]
 thin-rust-allocation.workspace = true
 thin-rust-error.workspace = true
 
+[[bench]]
+name = "thin-rust-glob-baseline"
+harness = false
+
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
 thin-rust-testkit.workspace = true

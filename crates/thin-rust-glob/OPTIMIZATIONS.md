@@ -13,8 +13,8 @@ caller-driven file-system walk.
 - A compiled pattern matches without allocating. Its tokens and ranges are
   admitted once, at compilation.
 - A set shares the leading literal run of adjacent patterns. A cached prefix
-  costs one work unit before reuse, so a shared prefix lowers the total work
-  without changing which patterns match.
+  costs one work unit, so a shared prefix of two or more tokens lowers the total
+  work without changing which patterns match.
 
 ## Opt-in
 
@@ -48,13 +48,20 @@ five segments. The workload is not the PurRDF CLI itself.
   the same consumed work, pattern and offset, in all 24000 cases.
 - The matching loops allocate nothing. The 2001 allocations and 22376 requested
   bytes counted for both come from the harness's own per-decision index copies.
-- Median time per pass over the corpus, 7 samples: donor 2.50 ms and 2.80 ms,
-  thin-rust-glob 2.48 ms and 2.42 ms on two separate runs. The spread is larger
-  than the difference, so the two are not distinguished by speed.
+- Time per pass in milliseconds, as the median with the least and the greatest of 25
+  batches in brackets, in alternating order: donor 1.98 (1.28–2.65) and thin-rust-glob
+  2.05 (1.28–3.03) in the first run, 1.42 (1.17–2.55) and 1.38 (1.16–2.45) in the
+  second. The spread is larger than the difference, so speed does not distinguish them.
 
-Recorded on AMD Ryzen AI Max+ 395, 98 GB memory, rustc 1.103.0-nightly
-(47a8f579a, 2026-12-20), Cargo 1.103.0-nightly, native release build, one
-worker thread.
+Recorded on AMD Ryzen AI Max+ 395, 98 GB memory, Linux 7.3.8, target
+`x86_64-unknown-linux-gnu` with its default features, rustc and Cargo 1.103.0-nightly
+(47a8f579a, 2026-12-20), release profile, one thread. The host was busy with other
+work. The harness holds the donor as a dependency, so it is kept outside this
+repository, and its raw batches are not published.
+
+`make bench CRATE=thin-rust-glob` measures this crate alone. On the same host, 1,000
+paths against 6 patterns took 287 µs (251–684) as single decisions and 172 µs
+(165–375) as one set, for the same 64,313 units of work.
 
 In WebAssembly both implementations give the same matches, indices and work for the
 same corpus of 24,810 path bytes. The values are the median time per pass in
@@ -68,7 +75,7 @@ milliseconds, with the least and the greatest of 25 batches in brackets, for two
 | 2,000 set decisions, second run | 2.02 (1.58–4.15) | 1.87 (1.50–2.91) |
 
 The spread is larger than the difference, so speed does not distinguish the two there
-either. The host was busy with other work. The figures are for
+either. The figures are for
 `wasm32-unknown-unknown` in the Node.js that reports `v27.0.0-alpha.0.5.0`, with the
 flags `--single-threaded --no-liftoff --no-wasm-tier-up --no-wasm-dynamic-tiering`.
 They leave out the hash that the native figures include, so do not compare the two.
@@ -81,8 +88,8 @@ graph of a minimal caller.
 | Operation | Measured allocations |
 | --- | --- |
 | `CompiledGlob::compile`, invalid syntax | 0 (validation precedes any allocation) |
-| `CompiledGlob::compile`, valid pattern under a fresh account | 2 allocations, with the admitted byte count |
-| `CompiledGlobSet::compile` for 1, 8 and 64 copies of one pattern | recorded per count; the storage is admitted before construction |
+| `CompiledGlob::compile`, valid pattern | 1 for its tokens and 1 for its ranges; an empty array takes none |
+| `CompiledGlobSet::compile` for 1, 8 and 64 copies of `**/a[bc]*` | 3 allocations each, of 136, 1,088 and 8,704 bytes |
 | `CompiledGlob::match_literal` | 0 |
 | `CompiledGlobSet::match_literal` for 1, 8 and 64 patterns | 0 |
 | `CompiledGlobSet::expand_files`, empty root | 1 allocation, 16 bytes requested, 0 retained |
@@ -90,7 +97,7 @@ graph of a minimal caller.
 | `CompiledGlobSet::expand_files`, 16 files | 30 allocations, 3,536 bytes requested, 1,024 retained |
 | `CompiledGlobSet::expand_files`, 256 files | 286 allocations, 63,056 bytes requested, 16,384 retained |
 
-The expansion figures are for one directory of nine-byte names and a set of two
+The expansion figures are for one directory of eight-byte names and a set of two
 patterns that both match every file. The account sees a peak of 2,384 bytes for 16
 files and 37,904 bytes for 256. A result allocates about once for each file, for its
 path. Dropping the result returns every byte.
@@ -105,8 +112,7 @@ path. Dropping the result returns every byte.
 
 - Sharing a literal prefix lowers work but changes the reported work figure, so
   compare work totals only between runs of the same set.
-- A set with many overlapping patterns can cost more than the sum of its
-  individual decisions when the shared prefix does not match. The work law counts
-  every source occurrence.
+- A set never costs more work than its patterns cost one by one. Without a shared
+  prefix it costs the same work, and it still returns all indices in one call.
 - Matching is not linear-time. A checkpointed greedy search can rescan suffixes,
   and the work allowance is the bound a caller relies on.

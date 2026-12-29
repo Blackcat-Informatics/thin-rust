@@ -383,7 +383,7 @@ impl<S: Admission> CompiledGlobSet<S> {
                     push_children(&mut siblings, &mut pending, memory)?;
                 }
                 EntryKind::File => {
-                    let report = match self.matches_metered(Some(&path), meter, &mut slots) {
+                    let report = match self.matches_metered(&path, meter, &mut slots) {
                         Ok(report) => report,
                         Err(cause) => {
                             return Err(Fault {

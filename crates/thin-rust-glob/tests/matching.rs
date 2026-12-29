@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![expect(
     clippy::unwrap_used,
+    clippy::panic,
     clippy::items_after_statements,
     clippy::string_slice,
     clippy::too_many_lines,
@@ -24,6 +25,8 @@ use thin_rust_glob::{
 static ALLOCATOR: thin_rust_alloc_probe::CountingAllocator =
     thin_rust_alloc_probe::CountingAllocator;
 
+/// Each expected answer follows by hand from the grammar and the matching rules in
+/// `SPEC.md`. No other matcher produced one.
 fn grammar_and_path_boundaries() {
     for (pattern, input, mode, expected) in [
         ("", "", Mode::Text, true),
@@ -293,9 +296,8 @@ fn greedy_checkpoints_agree_with_finite_denotation() {
             patterns.extend(layer.iter().cloned());
         }
         for pattern in patterns {
-            let Ok(glob) = CompiledGlob::compile(&pattern, mode) else {
-                continue;
-            };
+            let glob = CompiledGlob::compile(&pattern, mode)
+                .unwrap_or_else(|error| panic!("{mode:?} {pattern:?}: {error}"));
             for input in &inputs {
                 assert_eq!(
                     glob.match_literal(input, 100_000).unwrap().matched,
@@ -835,13 +837,33 @@ fn expansion_refuses_invalid_observations_but_not_neighbors() {
     assert_eq!(refused.path(), "file");
 }
 
+/// One compiled pattern decides and refuses without an allocation.
+fn single_decisions_allocate_nothing() {
+    let glob = CompiledGlob::compile("/a/*", Mode::Path).unwrap();
+    let window = thin_rust_alloc_probe::CurrentThreadWindow::open();
+    let mut matched = 0;
+    for _ in 0..1000 {
+        matched += usize::from(glob.match_literal("/a/猫", 1000).unwrap().matched);
+        matched += usize::from(glob.match_literal("/a/b/c", 1000).unwrap().matched);
+        assert!(glob.match_literal("/a/猫", 0).is_err());
+    }
+    let measured = window.close();
+    assert_eq!(matched, 1000);
+    assert_eq!(measured.allocations, 0);
+}
+
 /// Expansion allocates for its scratch and its results. The account sees every retained
 /// byte, and dropping the result returns them all.
 fn expansion_allocations_follow_the_files_found() {
     use thin_rust_glob::filesystem::{Entry, EntryKind::File};
     let set = CompiledGlobSet::compile(&["**/*.rs", "*.rs"], Mode::Path).unwrap();
     let mut out = std::io::stdout().lock();
-    for count in [0_usize, 1, 16, 256] {
+    for (count, allocations, admitted) in [
+        (0_usize, 1, 16),
+        (1, 6, 472),
+        (16, 30, 2384),
+        (256, 286, 37904),
+    ] {
         let names: Vec<String> = (0..count).map(|index| format!("f{index:04}.rs")).collect();
         let entries: Vec<Entry<'_>> = names
             .iter()
@@ -859,7 +881,9 @@ fn expansion_allocations_follow_the_files_found() {
             .unwrap();
         let measured = window.close();
         assert_eq!(result.files().count(), count);
+        assert_eq!(measured.allocations, allocations);
         let (live, peak) = state.get();
+        assert_eq!(peak, admitted);
         assert_eq!(usize::try_from(measured.retained_bytes).unwrap(), live);
         writeln!(
             out,
@@ -882,6 +906,7 @@ thin_rust_testkit::harness_main!(
     set_admission_refunds_and_measured_growth_keep_matching_allocation_free,
     expansion_orders_paths_and_preserves_occurrences_under_one_budget,
     expansion_allocations_follow_the_files_found,
+    single_decisions_allocate_nothing,
     expansion_refuses_a_late_source_fault_without_consuming_its_cause,
     expansion_refuses_invalid_observations_but_not_neighbors
 );

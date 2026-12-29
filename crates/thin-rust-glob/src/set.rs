@@ -156,21 +156,12 @@ impl<S: Admission> CompiledGlobSet<S> {
         max_work: u64,
         workspace: &'a mut [usize],
     ) -> Result<SetMatchReport<'a>, SetMatchError> {
-        self.matches(Some(lexical), max_work, workspace)
-    }
-
-    pub(super) fn matches<'a>(
-        &self,
-        lexical: Option<&str>,
-        max_work: u64,
-        workspace: &'a mut [usize],
-    ) -> Result<SetMatchReport<'a>, SetMatchError> {
         self.matches_metered(lexical, &mut execute::Meter::new(max_work), workspace)
     }
 
     pub(super) fn matches_metered<'a>(
         &self,
-        lexical: Option<&str>,
+        lexical: &str,
         meter: &mut execute::Meter,
         workspace: &'a mut [usize],
     ) -> Result<SetMatchReport<'a>, SetMatchError> {
@@ -185,32 +176,28 @@ impl<S: Admission> CompiledGlobSet<S> {
         let mut previous = execute::Prefix::default();
         for (index, program) in self.programs.iter().enumerate() {
             let end = program.end;
-            let result = if let Some(text) = lexical {
-                (|| {
-                    let shared = program.shared;
-                    if shared.tokens != 0 {
-                        if previous.tokens < shared.tokens {
-                            // The previous program failed before the common run
-                            // ended. No wildcard had been visited at that point.
-                            meter.tick(previous.bytes)?;
-                            return Ok(false);
-                        }
-                        meter.tick(shared.bytes)?;
+            let result = (|| {
+                let shared = program.shared;
+                if shared.tokens != 0 {
+                    if previous.tokens < shared.tokens {
+                        // The previous program failed before the common run
+                        // ended. No wildcard had been visited at that point.
+                        meter.tick(previous.bytes)?;
+                        return Ok(false);
                     }
-                    let (matched, prefix) = execute::resume_metered(
-                        &self.tokens[start..end],
-                        &self.ranges,
-                        self.mode,
-                        text,
-                        shared,
-                        meter,
-                    )?;
-                    previous = prefix;
-                    Ok(matched)
-                })()
-            } else {
-                meter.tick(0).map(|()| false)
-            }
+                    meter.tick(shared.bytes)?;
+                }
+                let (matched, prefix) = execute::resume_metered(
+                    &self.tokens[start..end],
+                    &self.ranges,
+                    self.mode,
+                    lexical,
+                    shared,
+                    meter,
+                )?;
+                previous = prefix;
+                Ok(matched)
+            })()
             .map_err(|cause| SetMatchError::Pattern { index, cause })?;
             if result {
                 workspace[matched] = index;

@@ -419,8 +419,10 @@ stay in PurRDF.
 refuses a match that exceeds its work allowance. It is compiled and run by the
 crate's gate; the other uses were not run for this guide.
 
-- Route a path to a handler by giving each handler a pattern in a set. The set
-  returns every matching index in source order; the caller picks the one it wants.
+- Route a path to a handler by giving each handler a pattern in a
+  `CompiledGlobSet`. The caller supplies the path, a work allowance and a slice
+  with one place for each pattern to `CompiledGlobSet::match_literal`. It returns
+  every matching index in source order, and the caller picks the one it wants.
 
 **Pairs with.** `thin-rust-allocation`, when a caller wants a byte limit on the
 compiled program.

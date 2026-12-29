@@ -141,9 +141,9 @@ feature set of each sealed package as the consumer enables it. A crate
 without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
 `thin-rust-blake3`, `thin-rust-sha1`, `thin-rust-sha2`, `thin-rust-crc32`,
 `thin-rust-deflate`, `thin-rust-fixed-hash`, `thin-rust-frame`,
-`thin-rust-ed25519`, `thin-rust-aes`, `thin-rust-hmac`, `thin-rust-regex` and
-`thin-rust-allocation` have the default feature `std`. A consumer that builds without
-the standard library states an empty set for them. For `thin-rust-json`,
+`thin-rust-ed25519`, `thin-rust-aes`, `thin-rust-hmac`, `thin-rust-regex`,
+`thin-rust-allocation` and `thin-rust-glob` have the default feature `std`. A consumer
+that builds without the standard library states an empty set for them. For `thin-rust-json`,
 state an empty set by default or `std` for native scoped workers.
 
 ```sh
@@ -161,7 +161,7 @@ cargo raf-census check \
   --registry-features thin-rust-mime-transfer= \
   --registry-features thin-rust-time= \
   --registry-features thin-rust-gcd= \
-  --registry-features thin-rust-glob= \
+  --registry-features thin-rust-glob=default,std \
   --registry-features thin-rust-blake3=default,std \
   --registry-features thin-rust-block= \
   --registry-features thin-rust-md5= \
