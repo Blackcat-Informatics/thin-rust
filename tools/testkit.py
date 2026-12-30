@@ -43,7 +43,7 @@ SUITES = (
 FEATURES = ("regex",)
 
 # The suites of other crates that run through the harness of the testkit.
-OTHER_SUITES = (("thin-rust-stack", "on_stack"),)
+OTHER_SUITES = (("thin-rust-cbor", "cases"), ("thin-rust-stack", "on_stack"))
 
 HARNESS = f"{CRATE}-harness-fixture"
 PRINT = f"{CRATE}-harness-print-fixture"
