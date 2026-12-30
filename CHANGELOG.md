@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- `thin-rust-base64` 0.1.2 — Write and strictly read the URL and filename safe
+  alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`
+  and `decode_url_to_slice` and their sizing functions.
+
 - `thin-rust-delimited` — Read split fields in pieces with `FragmentReader`,
   which keeps at most four bytes of input between chunks. A fallible visitor
   receives the raw spelling and the decoded text of each fragment. All readers

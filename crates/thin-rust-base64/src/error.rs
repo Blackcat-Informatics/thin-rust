@@ -21,8 +21,8 @@ use thin_rust_error::StructuredError;
 pub enum Base64Error {
     /// A length or a stream offset does not fit in `usize`.
     LengthOverflow,
-    /// A byte that is neither in the alphabet, nor `=`, nor admitted white
-    /// space.
+    /// A byte that is neither in the alphabet of the form, nor admitted white
+    /// space, nor `=` in the padded form.
     InvalidByte {
         /// The byte offset in the text.
         offset: usize,
@@ -35,7 +35,7 @@ pub enum Base64Error {
         /// The byte offset in the text.
         offset: usize,
     },
-    /// The last character of a padded group holds bits that no byte takes.
+    /// The last character of a short group holds bits that no byte takes.
     NonzeroUnusedBits {
         /// The byte offset of that character.
         offset: usize,
@@ -45,7 +45,8 @@ pub enum Base64Error {
         /// The byte offset in the text.
         offset: usize,
     },
-    /// The text ends inside a group of four.
+    /// The padded form ends inside a group of four, or the unpadded form ends
+    /// in a group of one character.
     IncompleteGroup {
         /// The length of the text.
         offset: usize,

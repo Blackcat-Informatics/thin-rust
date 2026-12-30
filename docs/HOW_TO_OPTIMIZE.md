@@ -49,7 +49,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-json`](../crates/thin-rust-json/OPTIMIZATIONS.md) | Select fields with `Reader`, partition JSON Lines, stream large strings with `FragmentReader` and drain ordered output. |
 | [`thin-rust-toml`](../crates/thin-rust-toml/OPTIMIZATIONS.md) | Take decoded text from `Located::text`, which borrows unless the source has an escape. Set every field of `ReadLimits` from your format, and bound the text of an event before a `Writer` gets it. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `HexDecoder` for arbitrary chunks, `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
-| [`thin-rust-base64`](../crates/thin-rust-base64/OPTIMIZATIONS.md) | Write into a kept buffer with `encode_to_slice`. Read text that arrives in pieces with `Base64Decoder`. |
+| [`thin-rust-base64`](../crates/thin-rust-base64/OPTIMIZATIONS.md) | Write into a kept buffer with `encode_to_slice`, or `encode_url_to_slice` for the URL-safe unpadded form. Read text that arrives in pieces with `Base64Decoder`. |
 | [`thin-rust-quoted-printable`](../crates/thin-rust-quoted-printable/OPTIMIZATIONS.md) | Size a buffer with `encoded_len` or `decoded_len`, then write with `encode_to_slice` or `decode_to_slice`. |
 | [`thin-rust-mime-transfer`](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md) | Write a body into a kept buffer with `encode_base64_body`. Read with `Foreign::Refuse` where the message rules allow it. |
 | [`thin-rust-markdown`](../crates/thin-rust-markdown/OPTIMIZATIONS.md) | Set `Limits::nodes` from the memory that a document may use. Read the source by the range of an event when the text as written is enough. |
