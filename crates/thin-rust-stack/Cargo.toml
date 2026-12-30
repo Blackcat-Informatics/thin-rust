@@ -33,6 +33,22 @@ name = "on_stack"
 harness = false
 required-features = ["std"]
 
+[[test]]
+name = "allocations"
+required-features = ["std"]
+
+[[test]]
+name = "recursion"
+required-features = ["std"]
+
+[[test]]
+name = "static_tls"
+required-features = ["std"]
+
+[[example]]
+name = "thin-rust-stack-portable"
+required-features = ["std"]
+
 [[bench]]
 name = "thin-rust-stack-baseline"
 harness = false

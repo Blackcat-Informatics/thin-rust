@@ -24,6 +24,8 @@
 //! [`MARGIN_BYTES`] remain.
 //!
 //! ```
+//! # #[cfg(feature = "std")]
+//! # {
 //! use thin_rust_stack::{MarginRefusal, check_margin, on_stack};
 //!
 //! fn height(levels: u64) -> Result<u64, MarginRefusal> {
@@ -34,7 +36,8 @@
 //! // On a stack of a stated size, a shallow recursion answers and an endless one refuses.
 //! assert_eq!(on_stack(1 << 20, || height(10))?, Ok(10));
 //! assert_eq!(on_stack(1 << 20, || height(u64::MAX))?, Err(MarginRefusal::Exhausted));
-//! # Ok::<(), thin_rust_stack::StackError>(())
+//! # }
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! The default feature `std` provides all of this: it needs the standard library, for
@@ -104,6 +107,8 @@
 //! the shadow stack runs low, and the engine then ends the call with an error.
 //!
 //! ```
+//! # #[cfg(feature = "std")]
+//! # {
 //! use thin_rust_stack::{Context, MarginRefusal, check_margin, level, replace_context};
 //!
 //! fn height(levels: u64) -> Result<u64, MarginRefusal> {
@@ -116,6 +121,7 @@
 //! assert_eq!(height(63), Ok(63));
 //! assert_eq!(height(u64::MAX), Err(MarginRefusal::Exhausted));
 //! replace_context(caller);
+//! # }
 //! ```
 //!
 //! The count protects only a recursion that opens levels. A recursion inside a level that
