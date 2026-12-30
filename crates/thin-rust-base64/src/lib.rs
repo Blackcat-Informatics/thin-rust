@@ -26,7 +26,8 @@
 //! form. In the standard form padding is required, the unused bits of a padded
 //! group are zero and nothing follows the padding; only the white space that
 //! [`Whitespace::Skip`] admits varies. [`decode_url_to_slice`] refuses `=`,
-//! `+`, `/` and white space, and nonzero unused bits in a short last group. A refusal of the text carries its byte offset, counted from the
+//! `+`, `/` and white space, and nonzero unused bits in a short last group. A refusal of the text
+//! carries its byte offset, counted from the
 //! start of the stream. [`Base64Error::OutputTooShort`] reports an offset in the
 //! output and [`Base64Error::LengthOverflow`] reports `usize::MAX`. No refusal
 //! writes anything.
