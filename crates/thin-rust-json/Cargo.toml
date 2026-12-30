@@ -19,6 +19,7 @@ categories = ["encoding", "parser-implementations", "no-std"]
 std = []
 
 [dependencies]
+thin-rust-allocation.workspace = true
 thin-rust-byte-search.workspace = true
 thin-rust-error.workspace = true
 thin-rust-hex.workspace = true
