@@ -100,11 +100,15 @@ speed beside another implementation.
   `input_bytes` and `events` bound it.
 - A reader or a writer holds its names until you drop it, and `Writer::finish` drops the
   writer. Only the names of an inline table go earlier, when it closes.
+- A repeated array of tables with two keys takes the same storage for every element. After
+  1,000 elements the names take 14 bytes, the index 4 entries and 1 branch. Before, the same
+  document took 9,005 bytes, 2,002 entries and 1,000 branches. The counts are exact, from a
+  probe of the index on x86-64. The timings are not measured for this change.
 
 ## Trade-offs
 
-- The names of earlier elements of an array of tables stay in memory until the end,
-  although no later statement can reach them.
+- The storage of an earlier element of an array of tables is reused by the next element,
+  but the vectors keep their capacity until the reader or the writer is dropped.
 - An error costs one more pass over the input before it, to count lines and characters.
 - A reader takes the input as one slice and accepts no further pieces. Hold the whole
   document in memory before you start.

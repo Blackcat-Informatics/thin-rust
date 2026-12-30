@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- `thin-rust-toml` — A repeated array of tables reuses the names and index entries of an
+  earlier element once no statement can name them. The name bytes, entries and branches
+  of a document with many elements stop growing; the limit on retained bytes counts as before.
+
 - `thin-rust-base64` 0.1.2 — Write and strictly read the URL and filename safe
   alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`
   and `decode_url_to_slice` and their sizing functions.

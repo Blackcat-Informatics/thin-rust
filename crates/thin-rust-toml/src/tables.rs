@@ -11,6 +11,7 @@
 //! by index, so that nothing walks them to release them.
 
 use crate::work::count;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /// What a name stands for.
@@ -86,6 +87,14 @@ pub(crate) struct Tables {
     names: Vec<u8>,
     entries: Vec<Entry>,
     branches: Vec<Branch>,
+    /// Slots of entries and branches that no name reaches, for reuse.
+    free_entries: Vec<usize>,
+    free_branches: Vec<usize>,
+    /// The starts of name bytes that no name reaches, by their length.
+    free_names: BTreeMap<usize, Vec<usize>>,
+    /// The inline tables that are open. Storage is reused only while none is, so
+    /// that [`Tables::close_inline`] never truncates a slot that is in use.
+    open_inline: usize,
     /// The table of the last header.
     current: usize,
     retained: u64,
@@ -98,11 +107,20 @@ impl Tables {
             names: Vec::new(),
             entries: Vec::new(),
             branches: Vec::new(),
+            free_entries: Vec::new(),
+            free_branches: Vec::new(),
+            free_names: BTreeMap::new(),
+            open_inline: 0,
             current: ROOT,
             retained: 0,
             limit,
         };
-        tables.open_inline();
+        // The root is the first entry. It never closes, so it does not count as open.
+        tables.entries.push(Entry {
+            name: (0, 0),
+            kind: EntryKind::Header,
+            children: Link::Empty,
+        });
         tables
     }
 
@@ -118,6 +136,7 @@ impl Tables {
             branches: self.branches.len(),
             names: self.names.len(),
         };
+        self.open_inline += 1;
         self.entries.push(Entry {
             name: (mark.names, mark.names),
             kind: EntryKind::Header,
@@ -129,6 +148,7 @@ impl Tables {
     /// Forget the names of an inline table. Only names inside it came after its
     /// mark, and none of them can be used again.
     pub(crate) fn close_inline(&mut self, mark: Mark) {
+        self.open_inline -= 1;
         self.entries.truncate(mark.entries);
         self.branches.truncate(mark.branches);
         self.names.truncate(mark.names);
@@ -160,7 +180,11 @@ impl Tables {
                     (false, EntryKind::Closed) => return Err(index),
                     (false, _) => {}
                     (true, EntryKind::Implicit) if !array => found.kind = EntryKind::Header,
-                    (true, EntryKind::Array) if array => found.children = Link::Empty,
+                    (true, EntryKind::Array) if array => {
+                        // The tables of the previous element can no longer be named.
+                        let old = core::mem::replace(&mut found.children, Link::Empty);
+                        self.release(old);
+                    }
                     (true, _) => return Err(index),
                 }
             }
@@ -210,9 +234,8 @@ impl Tables {
     /// Find `name` in `table`, or create it with `kind`. Give its entry and
     /// whether it is new.
     fn enter(&mut self, table: usize, name: &[u8], kind: EntryKind) -> (usize, bool) {
-        let created = self.entries.len();
         let Some(sample) = self.nearest(table, name) else {
-            self.push(name, kind);
+            let created = self.push(name, kind);
             self.entries[table].children = Link::Entry(created);
             return (created, true);
         };
@@ -226,7 +249,7 @@ impl Tables {
             (Some(a), Some(b)) => start + 1 + u64::from((a ^ b).leading_zeros()),
             _ => start,
         };
-        self.push(name, kind);
+        let created = self.push(name, kind);
         // The names below a later branch agree at the new position, so the new
         // branch belongs above that one.
         let mut parent = None;
@@ -242,12 +265,11 @@ impl Tables {
         let side = usize::from(bit(name, position));
         let mut next = [link; 2];
         next[side] = Link::Entry(created);
-        let branch = Link::Branch(self.branches.len());
-        self.branches.push(Branch {
+        let branch = Link::Branch(self.alloc_branch(Branch {
             position,
             sample: created,
             next,
-        });
+        }));
         match parent {
             Some((index, side)) => self.branches[index].next[side] = branch,
             None => self.entries[table].children = branch,
@@ -255,15 +277,94 @@ impl Tables {
         (created, true)
     }
 
-    fn push(&mut self, name: &[u8], kind: EntryKind) {
+    /// Adds an entry for `name` and gives its index.
+    fn push(&mut self, name: &[u8], kind: EntryKind) -> usize {
         count(name.len());
-        let start = self.names.len();
-        self.names.extend_from_slice(name);
-        self.entries.push(Entry {
-            name: (start, self.names.len()),
+        let name = self.store(name);
+        self.alloc_entry(Entry {
+            name,
             kind,
             children: Link::Empty,
-        });
+        })
+    }
+
+    /// Frees the entries and branches below `link`, which no name reaches any
+    /// more. Each is taken from the free lists by a later allocation.
+    fn release(&mut self, link: Link) {
+        let mut pending = alloc::vec![link];
+        while let Some(link) = pending.pop() {
+            match link {
+                Link::Empty => {}
+                Link::Entry(index) => {
+                    let entry = &self.entries[index];
+                    pending.push(entry.children);
+                    let (start, end) = entry.name;
+                    self.free_entries.push(index);
+                    if end > start {
+                        self.free_names.entry(end - start).or_default().push(start);
+                    }
+                }
+                Link::Branch(index) => {
+                    let branch = &self.branches[index];
+                    pending.extend(branch.next);
+                    self.free_branches.push(index);
+                }
+            }
+        }
+    }
+
+    /// The bounds of `name` in [`Tables::names`]. A freed run of the same length
+    /// is reused when no inline table is open.
+    fn store(&mut self, name: &[u8]) -> (usize, usize) {
+        if self.open_inline == 0
+            && let Some(starts) = self.free_names.get_mut(&name.len())
+            && let Some(start) = starts.pop()
+        {
+            if starts.is_empty() {
+                self.free_names.remove(&name.len());
+            }
+            self.names[start..start + name.len()].copy_from_slice(name);
+            return (start, start + name.len());
+        }
+        let start = self.names.len();
+        self.names.extend_from_slice(name);
+        (start, self.names.len())
+    }
+
+    /// Stores `entry` in a freed slot when no inline table is open, and otherwise
+    /// at the end. Gives the index.
+    fn alloc_entry(&mut self, entry: Entry) -> usize {
+        match self.free_entries.pop() {
+            Some(index) if self.open_inline == 0 => {
+                self.entries[index] = entry;
+                index
+            }
+            popped => {
+                if let Some(index) = popped {
+                    self.free_entries.push(index);
+                }
+                self.entries.push(entry);
+                self.entries.len() - 1
+            }
+        }
+    }
+
+    /// Stores `branch` in a freed slot when no inline table is open, and
+    /// otherwise at the end. Gives the index.
+    fn alloc_branch(&mut self, branch: Branch) -> usize {
+        match self.free_branches.pop() {
+            Some(index) if self.open_inline == 0 => {
+                self.branches[index] = branch;
+                index
+            }
+            popped => {
+                if let Some(index) = popped {
+                    self.free_branches.push(index);
+                }
+                self.branches.push(branch);
+                self.branches.len() - 1
+            }
+        }
     }
 
     /// An entry of `table` that is `name` if the table has it, and otherwise
@@ -300,5 +401,30 @@ fn bit(name: &[u8], position: u64) -> bool {
         (None, _) => false,
         (Some(_), 0) => true,
         (Some(byte), bit) => byte >> (8 - bit) & 1 == 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each element of a repeated array of tables replaces the names of the one before,
+    /// so the storage of names and index entries stops growing after the first elements.
+    #[test]
+    fn a_repeated_array_of_tables_keeps_its_storage_fixed() {
+        let mut tables = Tables::new(u64::MAX);
+        let mut sizes = Vec::new();
+        for _ in 0..200 {
+            tables.header(["items"].into_iter(), true).unwrap();
+            let table = tables.current();
+            tables.key(table, ["alpha"].into_iter()).unwrap();
+            tables.key(table, ["beta"].into_iter()).unwrap();
+            sizes.push((
+                tables.names.len(),
+                tables.entries.len(),
+                tables.branches.len(),
+            ));
+        }
+        assert!(sizes[2..].iter().all(|size| *size == sizes[2]), "{sizes:?}");
     }
 }
