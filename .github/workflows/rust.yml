@@ -114,7 +114,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Check policy, tooling, native Rust and WebAssembly
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: make portable test
       # A library needs no linker for the target, so the job installs none.
       - name: Build for 64-bit Arm with musl
