@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- `thin-rust-stack` 0.1.2 — Overwrite the stack that secret work used with `covered`
+  and `cover_stack`. The new default feature `std` holds every other item; without it
+  the crate links `core` only and has no dependency.
+
 - `thin-rust-delimited` — Read split fields in pieces with `FragmentReader`,
   which keeps at most four bytes of input between chunks. A fallible visitor
   receives the raw spelling and the decoded text of each fragment. All readers

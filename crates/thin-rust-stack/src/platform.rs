@@ -6,7 +6,7 @@
 //! thread and asks again after a failed one.
 //!
 //! [`stack_floor`] returns the lowest address the calling thread's stack may reach — the
-//! value [`super::refresh`] caches as the thread-local floor — or the [`FloorError`] that
+//! value the thread module caches as the thread-local floor — or the [`FloorError`] that
 //! says why it cannot: the target has no call here ([`FloorError::Unsupported`]), or
 //! the call failed ([`FloorError::Read`], naming the call and the code it returned). A
 //! failure is never turned into a floor: see the documentation of the crate.
@@ -286,7 +286,7 @@ pub(crate) fn stack_floor() -> Result<usize, FloorError> {
 mod tests {
     use super::stack_floor;
     use crate::stack_pointer;
-    use crate::tests::deeper;
+    use crate::thread::tests::deeper;
 
     /// A supported platform reads a floor: `Ok`, strictly below the stack pointer near
     /// the thread's entry point (so the headroom above it is positive), and nowhere near
