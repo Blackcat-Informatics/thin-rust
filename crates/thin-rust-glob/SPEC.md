@@ -13,7 +13,9 @@ syntax refusal at an original pattern byte offset. A pattern reports its first r
 left-to-right scan order. A trailing escape is reported at its backslash. An empty or
 unclosed class is reported at its opening bracket, except that a range whose upper scalar
 is missing is reported where that scalar is expected. A named class is reported at its
-inner `[:`. A reversed range is reported at its lower scalar. An unescaped brace is
+inner `[:`, wherever a member or a range's upper scalar begins. A reversed range is
+reported at the first byte of its lower scalar, which is its backslash when quoted. An
+unescaped brace is
 reported at the brace. Quote a closing bracket to include it.
 Other punctuation is literal. This language does not claim POSIX conformance.
 

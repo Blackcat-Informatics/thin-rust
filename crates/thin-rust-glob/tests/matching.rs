@@ -112,6 +112,10 @@ fn grammar_and_path_boundaries() {
         ("[a-\\", SyntaxReason::TrailingEscape, 3),
         ("[!z-a]", SyntaxReason::ReversedRange, 2),
         ("[é[:alpha:]]", SyntaxReason::NamedClass, 3),
+        // A named class is refused where a range's upper scalar begins, too.
+        ("[Z-[:alpha:]]", SyntaxReason::NamedClass, 3),
+        // A quoted lower scalar is reported at its backslash, the first byte of the scalar.
+        (r"[\z-a]", SyntaxReason::ReversedRange, 1),
     ] {
         assert!(
             matches!(CompiledGlob::compile(pattern, Mode::Text), Err(CompileError::Syntax { reason: actual, offset: at }) if actual == reason && at == offset),

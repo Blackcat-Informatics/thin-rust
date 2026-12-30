@@ -103,7 +103,7 @@ source is identical, but the other donor crates differ between the release and t
 and this document does not attribute the size difference to any one of them. The
 `purrdf-glob` 5.1.3 archive on crates.io is 55,526 bytes; the pinned donor has no archive.
 The packaged size of this crate is not recorded here, because the archive contains this
-document. Its packaged size is reported for each revision with the release check.
+document. `cargo package` reports it for each revision.
 
 The WebAssembly callers for the pinned donor and for `thin-rust-glob` return the same fold
 over 44,088 decisions: 22 patterns against 2,004 paths. Each pair is one decision. A pattern
