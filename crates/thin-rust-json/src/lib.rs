@@ -18,10 +18,12 @@ mod compare;
 mod read;
 mod stack;
 mod stream;
+mod string;
 mod write;
 pub use compare::first_difference;
-pub use read::{Reader, validate, validate_str};
+pub use read::{Located, Reader, validate, validate_str};
 pub use stream::{Fragment, FragmentReader, JsonLines, StreamReader};
+pub use string::{escape_into, unescape_into};
 pub use write::{Formatter, Writer};
 
 /// Inclusive limits. Stack storage grows with depth. No limit depends on

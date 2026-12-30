@@ -157,6 +157,7 @@ cargo raf-census check \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-base64= \
   --registry-features thin-rust-json-pointer= \
+  --registry-features thin-rust-cbor= \
   --registry-features thin-rust-quoted-printable= \
   --registry-features thin-rust-mime-transfer= \
   --registry-features thin-rust-time= \
@@ -182,6 +183,7 @@ cargo raf-census check \
   --registry-features thin-rust-regex=default,std \
   --registry-features thin-rust-allocation=default,std \
   --registry-features thin-rust-stack= \
+  --registry-features thin-rust-par= \
   --registry-features thin-rust-testkit=
 ```
 
@@ -192,7 +194,8 @@ it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
 
 Deny the packages that do the same job in `deny.toml`. The table lists
 the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
-`thin-rust-frame`, `thin-rust-multiset` and `thin-rust-allocation`.
+`thin-rust-frame`, `thin-rust-multiset`, `thin-rust-allocation` and
+`thin-rust-cbor`.
 `thin-rust-testkit` and its packages concern development dependencies alone.
 
 | thin-rust crate | Denied packages |
@@ -227,6 +230,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-hmac` | `fastpbkdf2`, `hmac`, `hmac-sha256`, `pbkdf2` |
 | `thin-rust-regex` | `fancy-regex`, `onig`, `pcre2`, `regex`, `regex-automata`, `regex-lite`, `regex-syntax` |
 | `thin-rust-stack` | `psm`, `recursive`, `stacker` |
+| `thin-rust-par` | `rayon`, `rayon-core`, `scoped_threadpool`, `threadpool` |
 | `thin-rust-testkit` | `criterion`, `divan`, `expect-test`, `goldenfile`, `insta`, `libtest-mimic`, `proptest`, `quickcheck`, `tempfile`, `wasm-bindgen-test` |
 
 ### Ban local alternatives

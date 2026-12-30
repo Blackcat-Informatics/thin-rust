@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-par> raf:provider "thin-rust-par" ;
+    raf:summary "Review thin-rust-par for structured parallel work on a pool that the caller owns" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-par" ;
+    raf:entryPoint "thin_rust_par::Pool" ;
+    raf:caveat "Create and enter a pool: outside every pool the work runs in order. There is no global pool, work-stealing iterator or detached task." ;
+    raf:package "rayon", "rayon-core", "scoped_threadpool", "threadpool" .

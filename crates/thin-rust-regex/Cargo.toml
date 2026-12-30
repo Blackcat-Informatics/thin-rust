@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-regex"
 description = "Unicode regular expressions with linear-time search, ordered captures, replacement, work limits and a resolved syntax tree"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license = "(MIT OR Apache-2.0 OR MulanPSL-2.0) AND Unicode-3.0"
@@ -24,7 +24,6 @@ thin-rust-hex.workspace = true
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
-thin-rust-testkit.workspace = true
 
 [[bench]]
 name = "thin-rust-regex-baseline"

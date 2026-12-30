@@ -19,6 +19,7 @@ measure a caller on each target.
 | [`blake3`](../crates/thin-rust-blake3/README.md) | Hash records without heap storage. Use a direct reader for long output or spend one extra block on buffered short reads. The caller supplies workers. | [Costs](../crates/thin-rust-blake3/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-blake3/examples/thin-rust-blake3-portable.rs) |
 | [`block`](../crates/thin-rust-block/README.md) | Keep one partial block and a count inline. Feed borrowed fragments through `absorb_parts` and use its wrapping byte count for a length trailer. | [Costs](../crates/thin-rust-block/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-block/examples/thin-rust-block-portable.rs) |
 | [`byte-search`](../crates/thin-rust-byte-search/README.md) | Borrow a byte slice to find the first delimiter or member of a reusable byte class. Uses constant working space and allocates nothing. | [Costs](../crates/thin-rust-byte-search/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-byte-search/examples/thin-rust-byte-search-portable.rs) |
+| [`cbor`](../crates/thin-rust-cbor/README.md) | Borrow every string from the input. Without maps, storage grows with nesting alone. Map keys take storage under a bound that the caller sets. No nesting grows the call stack, and a declared length reserves nothing. | [Costs](../crates/thin-rust-cbor/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-cbor/examples/thin-rust-cbor-portable.rs) |
 | [`crc32`](../crates/thin-rust-crc32/README.md) | Update one register across fragments without allocation. Combine independent checksums with the exact suffix length. Reuse a 512-byte `Crc32Combiner` for equal-length parts. | [Costs](../crates/thin-rust-crc32/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-crc32/examples/thin-rust-crc32-portable.rs) |
 | [`deflate`](../crates/thin-rust-deflate/README.md) | Bound expansion and reuse the decoder window. Pass borrowed output to a fallible sink. Use a gzip index for seeks and a chunk encoder for parallel writes. | [Costs](../crates/thin-rust-deflate/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-deflate/examples/thin-rust-deflate-portable.rs) |
 | [`delimited`](../crates/thin-rust-delimited/README.md) | Read CSV or TSV with caller storage and explicit limits. Size a whole field before writing or stream its pieces to a fallible sink. | [Costs](../crates/thin-rust-delimited/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-delimited/examples/thin-rust-delimited-portable.rs) |
@@ -40,6 +41,7 @@ measure a caller on each target.
 | [`mix`](../crates/thin-rust-mix/README.md) | Partition one reproducible stream by draw number. Fill caller slices from an eight-byte state without allocation. | [Costs](../crates/thin-rust-mix/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-mix/examples/thin-rust-mix-portable.rs) |
 | [`multiset`](../crates/thin-rust-multiset/README.md) | Keep the sum and population in 48 bytes. Check the preimage length before emitting it. A fallible sink can stop after any accepted prefix. | [Costs](../crates/thin-rust-multiset/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-multiset/examples/thin-rust-multiset-portable.rs) |
 | [`org`](../crates/thin-rust-org/README.md) | The reader holds one record for each event and, while it reads, one for each open heading level and each end line of a block up to the next heading. It copies no text and contains no unsafe code. The caller limits the length, the events, the heading level and the task words. | [Costs](../crates/thin-rust-org/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-org/examples/thin-rust-org-portable.rs) |
+| [`par`](../crates/thin-rust-par/README.md) | Create one `Pool` for a process and enter it around each phase, not each call. Keep work that is short beside the caller's own loop. `chunk_len_for_threads` gives the chunk length of a plan, and a plan of one chunk runs on the caller. | [Costs](../crates/thin-rust-par/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-par/examples/thin-rust-par-portable.rs) |
 | [`quoted-printable`](../crates/thin-rust-quoted-printable/README.md) | Every operation takes caller slices. The crate allocates nothing, keeps no state between calls and contains no unsafe code. | [Costs](../crates/thin-rust-quoted-printable/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-quoted-printable/examples/thin-rust-quoted-printable-portable.rs) |
 | [`regex`](../crates/thin-rust-regex/README.md) | Compile once and reuse capture locations. Bound search work across matches and limit replacement bytes. On refusal the destination retains its original length. | [Costs](../crates/thin-rust-regex/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-regex/examples/thin-rust-regex-portable.rs) |
 | [`sha1`](../crates/thin-rust-sha1/README.md) | Check legacy digests with `digest_many_into`. Supply the destination for the batch. The hashers keep partial blocks inline. | [Costs](../crates/thin-rust-sha1/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-sha1/examples/thin-rust-sha1-portable.rs) |
@@ -67,42 +69,44 @@ using a new operation.
 
 | Crate | Workspace | Dependencies | Features | Native kernel | Release | Archive bytes |
 | --- | --- | --- | --- | --- | --- | ---: |
-| `aes` | 0.1.2 | `block`, `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-aes/0.1.1) | 81,076 |
+| `aes` | 0.1.2 | `block`, `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-aes/0.1.2) | 83,240 |
 | `alloc-probe` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-alloc-probe/0.1.3) | 28,108 |
-| `allocation` | 0.1.1 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-allocation/0.1.1) | 85,779 |
-| `args` | 0.1.3 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-args/0.1.2) | 41,867 |
-| `base64` | 0.1.1 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-base64/0.1.0) | 19,538 |
-| `blake3` | 0.1.2 | `error`, `hex` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-blake3/0.1.1) | 73,809 |
+| `allocation` | 0.1.2 | `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-allocation/0.1.2) | 86,431 |
+| `args` | 0.1.3 | `error` | — | — | [0.1.3](https://crates.io/crates/thin-rust-args/0.1.3) | 43,624 |
+| `base64` | 0.1.1 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-base64/0.1.1) | 19,764 |
+| `blake3` | 0.1.2 | `error`, `hex` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-blake3/0.1.2) | 74,813 |
 | `block` | 0.1.4 | — | — | — | [0.1.4](https://crates.io/crates/thin-rust-block/0.1.4) | 17,916 |
 | `byte-search` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-byte-search/0.1.1) | 16,551 |
+| `cbor` | 0.1.0 | `error` | — | — | — | — |
 | `crc32` | 0.1.4 | — | `std`★ | yes | [0.1.4](https://crates.io/crates/thin-rust-crc32/0.1.4) | 32,544 |
 | `deflate` | 0.1.6 | `crc32`, `error` | `std`★ | yes | [0.1.6](https://crates.io/crates/thin-rust-deflate/0.1.6) | 112,364 |
 | `delimited` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |
-| `ed25519` | 0.1.2 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-ed25519/0.1.2) | 56,932 |
+| `ed25519` | 0.1.3 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.3](https://crates.io/crates/thin-rust-ed25519/0.1.3) | 57,669 |
 | `error` | 0.1.4 | — | `std`★ | — | [0.1.4](https://crates.io/crates/thin-rust-error/0.1.4) | 40,612 |
-| `fixed-hash` | 0.1.1 | `mix` | `std`★ | yes | [0.1.0](https://crates.io/crates/thin-rust-fixed-hash/0.1.0) | 92,589 |
+| `fixed-hash` | 0.1.1 | `mix` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-fixed-hash/0.1.1) | 93,448 |
 | `fnv` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-fnv/0.1.2) | 17,587 |
-| `frame` | 0.1.3 | — | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-frame/0.1.2) | 26,204 |
+| `frame` | 0.1.3 | — | `std`★ | — | [0.1.3](https://crates.io/crates/thin-rust-frame/0.1.3) | 26,812 |
 | `gcd` | 0.1.0 | — | — | — | — | — |
 | `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | — | — |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
 | `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
-| `json` | 0.1.1 | `byte-search`, `error`, `hex` | `std` | — | [0.1.0](https://crates.io/crates/thin-rust-json/0.1.0) | 49,526 |
+| `json` | 0.1.1 | `byte-search`, `error`, `hex` | `std` | — | [0.1.1](https://crates.io/crates/thin-rust-json/0.1.1) | 49,212 |
 | `json-pointer` | 0.1.0 | `error` | — | — | — | — |
 | `markdown` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
-| `md5` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-md5/0.1.2) | 21,479 |
+| `md5` | 0.1.3 | `block` | — | — | [0.1.3](https://crates.io/crates/thin-rust-md5/0.1.3) | 22,083 |
 | `mime` | 0.1.0 | `byte-search`, `error` | — | — | — | — |
 | `mime-transfer` | 0.1.0 | `base64`, `error` | — | — | — | — |
 | `mix` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-mix/0.1.2) | 20,268 |
-| `multiset` | 0.1.2 | `error`, `frame` | — | — | [0.1.2](https://crates.io/crates/thin-rust-multiset/0.1.2) | 27,711 |
+| `multiset` | 0.1.3 | `error`, `frame` | — | — | [0.1.3](https://crates.io/crates/thin-rust-multiset/0.1.3) | 28,372 |
 | `org` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
+| `par` | 0.1.0 | `error` | — | yes | — | — |
 | `quoted-printable` | 0.1.0 | `error` | — | — | — | — |
-| `regex` | 0.1.1 | `error`, `hex` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-regex/0.1.1) | 264,203 |
-| `sha1` | 0.1.1 | `block` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-sha1/0.1.1) | 27,172 |
-| `sha2` | 0.1.3 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha2/0.1.2) | 52,273 |
-| `sha3` | 0.1.2 | `block` | — | — | [0.1.1](https://crates.io/crates/thin-rust-sha3/0.1.1) | 37,343 |
-| `stack` | 0.1.0 | `error` | — | yes | [0.1.0](https://crates.io/crates/thin-rust-stack/0.1.0) | 53,012 |
-| `testkit` | 0.1.4 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `sha2` | — | — | [0.1.3](https://crates.io/crates/thin-rust-testkit/0.1.3) | 190,604 |
+| `regex` | 0.1.2 | `error`, `hex` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-regex/0.1.1) | 264,203 |
+| `sha1` | 0.1.2 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha1/0.1.2) | 28,331 |
+| `sha2` | 0.1.3 | `block` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-sha2/0.1.3) | 53,270 |
+| `sha3` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-sha3/0.1.2) | 38,055 |
+| `stack` | 0.1.1 | `error` | — | yes | [0.1.1](https://crates.io/crates/thin-rust-stack/0.1.1) | 53,800 |
+| `testkit` | 0.1.4 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `regex`, `sha2` | `regex` | — | [0.1.4](https://crates.io/crates/thin-rust-testkit/0.1.4) | 191,916 |
 | `time` | 0.1.0 | `error` | — | — | — | — |
 | `xxh64` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-xxh64/0.1.2) | 23,343 |
 | `zstd` | 0.1.1 | `error`, `xxh64` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-zstd/0.1.1) | 58,749 |

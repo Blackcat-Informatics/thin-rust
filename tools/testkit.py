@@ -34,12 +34,16 @@ SUITES = (
     "rng",
     "scalars",
     "seeds",
+    "string",
     "text",
     "vectors",
 )
 
+# The features that a suite above needs.
+FEATURES = ("regex",)
+
 # The suites of other crates that run through the harness of the testkit.
-OTHER_SUITES = (("thin-rust-stack", "on_stack"),)
+OTHER_SUITES = (("thin-rust-cbor", "cases"), ("thin-rust-stack", "on_stack"))
 
 HARNESS = f"{CRATE}-harness-fixture"
 PRINT = f"{CRATE}-harness-print-fixture"
@@ -295,7 +299,7 @@ def node(*args):
     return run.returncode, run.stdout.decode()
 
 
-def build(crate, suites):
+def build(crate, suites, features=()):
     """Build the fixtures and the suites of a crate, and give the module of each by name.
 
     Cargo builds the binaries of a crate with its test targets. The option for
@@ -305,6 +309,8 @@ def build(crate, suites):
     command += ["--target", TARGET, "--message-format", "json-render-diagnostics"]
     for suite in suites:
         command += ["--test", suite]
+    for feature in features:
+        command += ["--features", feature]
     built = subprocess.run(command, stdout=subprocess.PIPE, check=True)
     modules = {}
     for line in built.stdout.splitlines():
@@ -315,7 +321,7 @@ def build(crate, suites):
 
 
 def main():
-    modules = build(CRATE, SUITES)
+    modules = build(CRATE, SUITES, FEATURES)
     with tempfile.TemporaryDirectory() as root:
         silent = Path(root) / "silent.wasm"
         silent.write_bytes(NO_MODULE)

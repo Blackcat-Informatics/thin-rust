@@ -1,17 +1,17 @@
 {
   "crate": "thin-rust-sha1",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
-  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Whole file: crates/hash/src/sha1.rs. Parts: the SHA-1 kernel and its detection from crates/hash/src/arch/x86_64.rs and crates/hash/src/arch/aarch64.rs; Sha1Backend from crates/hash/src/backend.rs; the ALL, selected, is_available, all_available and name items of the Backend trait from crates/hash/src/dispatch.rs; the behavior of default_from_new from crates/hash/src/impls.rs; the SHA-1 cases of crates/hash/tests/known_answers.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs, src/portable.rs, src/hasher.rs, src/backend.rs, src/kernel.rs and tests/paths.rs hold the moved source and keep the three code licenses. tests/known_answers.rs, tests/allocations.rs, benches/thin-rust-sha1-baseline.rs, examples/thin-rust-sha1-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
+  "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision ab0828acfe6772b35b4b2999c49739ce26f8eefe. Whole file: crates/hash/src/sha1.rs. Parts: the SHA-1 kernel and its detection from crates/hash/src/arch/x86_64.rs and crates/hash/src/arch/aarch64.rs; Sha1Backend from crates/hash/src/backend.rs; the ALL, selected, is_available, all_available and name items of the Backend trait from crates/hash/src/dispatch.rs; the behavior of default_from_new from crates/hash/src/impls.rs; the SHA-1 cases of crates/hash/tests/known_answers.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs, src/portable.rs, src/hasher.rs, src/backend.rs, src/kernel.rs and tests/paths.rs hold the moved source and keep the three code licenses. tests/known_answers.rs, tests/allocations.rs, benches/thin-rust-sha1-baseline.rs, examples/thin-rust-sha1-portable.rs, Cargo.toml, README.md, OPTIMIZATION.md, OPTIMIZATIONS.md and raf.ttl are new; README.md, OPTIMIZATION.md and OPTIMIZATIONS.md are offered under CC-BY-4.0. raf.ttl is written for this repository and cites no outside source.",
   "review": "Origin review at the donor revision, for each file named: sha1.rs, arch/x86_64.rs, arch/aarch64.rs, arch/mod.rs, backend.rs, dispatch.rs, impls.rs and tests/known_answers.rs carry the copyright notice and the license choice; a search of each for porting markers and other copyright notices finds none; the revision history of each shows one author. The donor's license notice and inventory name no other origin for these paths. The donor provenance record names FIPS 180-4 for SHA-1 and the Rust core::arch reference for the meaning of the x86 and Arm instructions as consulted, and states that no third-party implementation was consulted for the initial implementations; nothing named there was copied. The constants in src/portable.rs are facts of FIPS 180-4 sections 4.2.1 and 5.3.1. The source holds no table derived from external data. The donor's recorded answers of an outside package (sha1_differential_vectors.txt) are not moved. The expected values of tests/known_answers.rs are facts published by NIST: the example values for SHA-1, the long-message example of FIPS 180-2 with change notice 1, and the byte-oriented vectors of the Cryptographic Algorithm Validation Program from shabytetestvectors.zip with the SHA-256 929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8. Changes after the move. Copyright lines drop the contact address, and paths and documentation name this crate. The crate is no_std with the default feature std, which gates the run-time detection alone. src/hasher.rs: the block buffer is that of thin-rust-block; the hasher no longer stores the name of its path; the object-safe Digest trait is left out, and finalize_reset and reset are inherent items; with_backend, digest_with_backend, OUTPUT_LEN and BLOCK_LEN are items of the hasher; Debug shows the name alone. src/backend.rs: the items of the donor's trait become inherent items, the enum is non-exhaustive, selected falls back to the portable path in place of a panic, and the donor's environment variable is left out. src/kernel.rs: each kernel is a safe function behind one detected call; blocks and state are loaded and stored through integers in place of pointers, which removes every other unsafe block; the Arm path is built for little-endian targets alone. src/portable.rs: unchanged rounds. helpers-ledger.ttl records Sha1Backend::all_available and Crc32Backend::all_available as distinct: one inherent line on unrelated types in independent crates. The checked path selection, ordered batches, reuse of cleared block storage and their boundary cases are original work here.",
   "files": {
-    "raf.ttl": "ff9b5c0c0b51204ad7e501d7521db47dd4f351ce738ee967920fc0e3bedfa99c",
-    "Cargo.toml.orig": "925ad37b418b02ecf4732a782bed31e675fd3c83193efe195f57a6fcef37d04d",
+    "Cargo.toml.orig": "82439e8e20718e6cd17de529dff1455917d92aa20549ac71055f448bb9bfb8ed",
     "OPTIMIZATION.md": "48014ac00cede2551170d4b19d4c6bd29cc2d1459b63729d94fe16d8828a7a56",
-    "OPTIMIZATIONS.md": "d953515b286d07346f8ecb14383a063d018c4f8e01b68b8d5bd89c7361f9f0e3",
-    "README.md": "16e7ecf9470375d08f664ad75b9344bb53a0840fc3d63b5b6b57640063f27e8f",
+    "OPTIMIZATIONS.md": "6398742a916c160a0dae4a16038eaebc5a03a19c138481e94d9127c909ccde35",
+    "README.md": "7ae600cd8481144e033e7309bcbbed61c4b61974f262ed0e17a32d543393b731",
     "benches/thin-rust-sha1-baseline.rs": "cf6b91852ea3612b1e467683b57ae67d6e6e52875c023c32b898118793bda835",
     "examples/thin-rust-sha1-portable.rs": "29ae448ca7c2ab17cb31203a0c857f7bec57a383ffff863001766481c85cf8d8",
+    "raf.ttl": "f244c15093a6e595c50210a449ca1edc9131d899caa284b34c673d498327e364",
     "src/backend.rs": "8d3faa1f52cf600b249cfa88df977ced3d6b7a638ec6da8b25322b89b4f3a195",
     "src/hasher.rs": "e3d43dd4dd421df7d15b97c9c279e25f0e73cd8ddcfc932578380363a3865024",
     "src/kernel.rs": "00c0a3342c0886d96f1e35aeaf25752742a80e74e0d43791997cccfc7b47f513",
@@ -23,13 +23,15 @@
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
-    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
-    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
-    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
-    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
-    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
-    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
-    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-json": "97c41d48822cfd78286f77a613f499cb5e6a68c79b09796d5b925272d23c4de1",
+    "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
+    "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
+    "thin-rust-testkit": "b33bf83084fd99e923ee4b6e7beb6c0aab29b27eefbcd66d5b18713698806f68"
   }
 }

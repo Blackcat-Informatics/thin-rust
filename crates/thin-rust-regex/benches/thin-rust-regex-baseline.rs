@@ -7,7 +7,9 @@
 //! need no program, `one-pass` writes its groups in one walk, `bits` holds its
 //! states in one word for a Boolean search, and `ordered` takes the general
 //! machine. The text has 4,096 bytes and its match at the end. Each answer is
-//! checked before it is timed.
+//! checked before it is timed. A line gives the median time of a call and the
+//! median absolute deviation across 25 batches. An argument selects the
+//! benchmarks whose name contains it.
 
 #![forbid(unsafe_code)]
 #![expect(
@@ -15,14 +17,55 @@
     reason = "a benchmark stops when one of its fixed patterns is refused"
 )]
 
-use std::time::Duration;
+use std::hint::black_box;
+use std::io::{self, Write as _};
+use std::time::{Duration, Instant};
 
 use thin_rust_regex::{CaptureLocations, Match, MatchLimits, Regex};
-use thin_rust_testkit::bench::{
-    Bench, BenchmarkId, Throughput, bench_group, bench_main, black_box,
-};
 
 const BYTES: usize = 4096;
+const BATCHES: usize = 25;
+/// The least time of a batch, far above the resolution of the clock.
+const BATCH: Duration = Duration::from_millis(8);
+
+/// Times one routine for each name that the filters of the command line admit.
+struct Bench {
+    filters: Vec<String>,
+    way: &'static str,
+}
+
+impl Bench {
+    fn time<R>(&self, operation: &str, mut routine: impl FnMut() -> R) {
+        let name = format!("regex/{operation}/{}", self.way);
+        if !self.filters.is_empty() && !self.filters.iter().any(|part| name.contains(part)) {
+            return;
+        }
+        let mut batch = |calls: u32| {
+            let start = Instant::now();
+            for _ in 0..calls {
+                black_box(routine());
+            }
+            start.elapsed()
+        };
+        let mut calls = 1;
+        while batch(calls) < BATCH {
+            calls *= 2;
+        }
+        let mut times = [(); BATCHES].map(|()| batch(calls).as_secs_f64() * 1e9 / f64::from(calls));
+        let middle = median(&mut times);
+        let deviation = median(&mut times.map(|time| (time - middle).abs()));
+        writeln!(
+            io::stdout(),
+            "{name}: {middle:.1} ns ± {deviation:.1}, {calls} calls in a batch"
+        )
+        .expect("the report is written");
+    }
+}
+
+fn median(times: &mut [f64; BATCHES]) -> f64 {
+    times.sort_by(f64::total_cmp);
+    times[BATCHES / 2]
+}
 
 fn checked_buffers(regex: &Regex, text: &str) -> (CaptureLocations, String) {
     let pattern = regex.as_str();
@@ -67,11 +110,13 @@ fn checked_buffers(regex: &Regex, text: &str) -> (CaptureLocations, String) {
     (slots, out)
 }
 
-fn operations(c: &mut Bench) {
-    let mut group = c.benchmark_group("regex");
-    group.sample_size(25);
-    group.warm_up_time(Duration::from_millis(100));
-    group.measurement_time(Duration::from_millis(200));
+fn main() {
+    // Cargo adds the option `--bench`.
+    let filters = std::env::args()
+        .skip(1)
+        .filter(|argument| !argument.starts_with("--"))
+        .collect();
+    let mut bench = Bench { filters, way: "" };
     for (way, pattern, filler, end) in [
         ("literal", "needle", "an item ", "needle"),
         ("runs", "^[a-z]+$", "abcdefgh", "z"),
@@ -84,65 +129,48 @@ fn operations(c: &mut Bench) {
         text.push_str(end);
         let regex = Regex::new(pattern).expect("every measured pattern compiles");
         let (mut slots, mut out) = checked_buffers(&regex, &text);
-        group.throughput(Throughput::Elements(1));
-        group.bench_function(BenchmarkId::new("compile", way), |b| {
-            b.iter(|| Regex::new(black_box(pattern)));
+        bench.way = way;
+        bench.time("compile", || Regex::new(black_box(pattern)));
+        bench.time("is_match", || regex.is_match(black_box(&text)));
+        bench.time("captures_read", || {
+            regex
+                .captures_read(&mut slots, black_box(&text))
+                .map(Match::end)
         });
-        group.throughput(Throughput::Bytes(BYTES as u64));
-        group.bench_function(BenchmarkId::new("is_match", way), |b| {
-            b.iter(|| regex.is_match(black_box(&text)));
+        bench.time("replace_all", || {
+            regex.replace_all(black_box(&text), "-").len()
         });
-        group.bench_function(BenchmarkId::new("captures_read", way), |b| {
-            b.iter(|| {
-                regex
-                    .captures_read(&mut slots, black_box(&text))
-                    .map(Match::end)
-            });
+        bench.time("try_find", || {
+            regex.try_find(black_box(&text), &mut MatchLimits::default())
         });
-        group.bench_function(BenchmarkId::new("replace_all", way), |b| {
-            b.iter(|| regex.replace_all(black_box(&text), "-").len());
+        bench.time("try_find_iter", || {
+            regex
+                .try_find_iter(black_box(&text), &mut MatchLimits::default())
+                .map(|m| m.map(|_| 1))
+                .sum::<Result<usize, _>>()
         });
-        group.bench_function(BenchmarkId::new("try_find", way), |b| {
-            b.iter(|| regex.try_find(black_box(&text), &mut MatchLimits::default()));
+        bench.time("try_captures_read", || {
+            regex
+                .try_captures_read(&mut slots, black_box(&text), &mut MatchLimits::default())
+                .map(|m| m.map(Match::end))
         });
-        group.bench_function(BenchmarkId::new("try_find_iter", way), |b| {
-            b.iter(|| {
-                regex
-                    .try_find_iter(black_box(&text), &mut MatchLimits::default())
-                    .map(|m| m.map(|_| 1))
-                    .sum::<Result<usize, _>>()
-            });
+        bench.time("try_captures_iter", || {
+            regex
+                .try_captures_iter(black_box(&text), &mut MatchLimits::default())
+                .map(|m| m.map(|_| 1))
+                .sum::<Result<usize, _>>()
         });
-        group.bench_function(BenchmarkId::new("try_captures_read", way), |b| {
-            b.iter(|| {
-                regex.try_captures_read(&mut slots, black_box(&text), &mut MatchLimits::default())
-            });
-        });
-        group.bench_function(BenchmarkId::new("try_captures_iter", way), |b| {
-            b.iter(|| {
-                regex
-                    .try_captures_iter(black_box(&text), &mut MatchLimits::default())
-                    .map(|m| m.map(|_| 1))
-                    .sum::<Result<usize, _>>()
-            });
-        });
-        group.bench_function(BenchmarkId::new("try_replace_all_into", way), |b| {
-            b.iter(|| {
-                out.clear();
-                regex
-                    .try_replace_all_into(
-                        black_box(&text),
-                        "-",
-                        &mut out,
-                        BYTES,
-                        &mut MatchLimits::default(),
-                    )
-                    .map(|()| out.len())
-            });
+        bench.time("try_replace_all_into", || {
+            out.clear();
+            regex
+                .try_replace_all_into(
+                    black_box(&text),
+                    "-",
+                    &mut out,
+                    BYTES,
+                    &mut MatchLimits::default(),
+                )
+                .map(|()| out.len())
         });
     }
-    group.finish();
 }
-
-bench_group!(benches, operations);
-bench_main!(benches);

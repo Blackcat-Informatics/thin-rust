@@ -9,6 +9,38 @@
   documents, under limits that the caller sets. It refuses the drawer and directive
   names that depend on character sets held for origin review.
 
+- Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
+  reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
+
+- `thin-rust-json` — Decode and encode the body of a JSON string with
+  `unescape_into` and `escape_into`, with the byte offset of each refusal.
+
+- `thin-rust-testkit` — Generate strings that match a regular expression with
+  `prop::string`, under the new feature `regex`, which is off by default.
+
+- `thin-rust-regex` 0.1.2 — Describe the provided operations in `raf.ttl`, ship a
+  search skill with its examples checked as tests, and ship an optimization
+  entry point; drop the development dependency on `thin-rust-testkit`.
+
+- Add `thin-rust-par`, parallel work over borrowed data on a pool that the
+  caller owns, with ordered results and an in-order path in WebAssembly.
+
+- `thin-rust-multiset` 0.1.3 — Describe the provided operations in `raf.ttl`
+  and ship an optimization entry point.
+
+- `thin-rust-allocation` 0.1.2 — Describe the provided operations in `raf.ttl`
+  and ship an optimization entry point.
+
+- `thin-rust-stack` 0.1.1 — Describe the provided operations in `raf.ttl` and ship an optimization entry point, and allow one level of difference in a frame-dependent test.
+
+- `thin-rust-sha1` 0.1.2 — Describe the provided operations in `raf.ttl` and state in its documentation that SHA-1 is not collision resistant.
+
+- `thin-rust-md5` 0.1.3 — Describe the provided operations in `raf.ttl` and
+  state in its documentation that MD5 is broken for security.
+
+- `thin-rust-ed25519` 0.1.3 — Describe the provided operations in `raf.ttl`
+  and state the resource costs of verification in `OPTIMIZATIONS.md`.
+
 - `thin-rust-blake3` 0.1.2 — Format the Debug output of a digest through
   `thin-rust-hex` 0.1.3, which the library now requires at that version.
   Describe the provided operations in `raf.ttl` and ship an optimization

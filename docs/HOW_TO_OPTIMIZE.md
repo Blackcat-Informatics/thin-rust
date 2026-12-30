@@ -52,6 +52,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-org`](../crates/thin-rust-org/OPTIMIZATIONS.md) | Set `Limits::occurrences` from the memory that a document may use. Give only the task words that the documents use. |
 | [`thin-rust-mime`](../crates/thin-rust-mime/OPTIMIZATIONS.md) | Lend one `Open` slice to `Reader` for every message. Stop the iterator after the part that is wanted. |
 | [`thin-rust-json-pointer`](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) | Validate a pointer with `validate` and read its tokens with `Tokens`. Decode each token into a buffer you keep with `decode_token_to_slice`. |
+| [`thin-rust-cbor`](../crates/thin-rust-cbor/OPTIMIZATIONS.md) | Read events with `Reader` without copying strings. Send map keys in ascending order and append to a kept buffer with `encode_into`. |
 | [`thin-rust-time`](../crates/thin-rust-time/OPTIMIZATIONS.md) | Reuse one buffer of `Instant::MAX_TEXT_LEN` bytes for each write. Compare `Instant` values rather than texts. |
 | [`thin-rust-gcd`](../crates/thin-rust-gcd/OPTIMIZATIONS.md) | Call `gcd` in a `const` item for values known at compile time. |
 | [`thin-rust-glob`](../crates/thin-rust-glob/OPTIMIZATIONS.md) | Compile each pattern once and reuse it. Match a `CompiledGlobSet` once per candidate, with a workspace you keep. |
@@ -75,4 +76,5 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-hmac`](../crates/thin-rust-hmac/OPTIMIZATIONS.md) | Keep one `Hmac` for all messages under a key and end each with `finalize_reset`. Ask `pbkdf2` for no more than 32 bytes. |
 | [`thin-rust-regex`](../crates/thin-rust-regex/OPTIMIZATIONS.md) | Compile a pattern once and share it. Ask for `is_match` or `find` where groups do not matter, and reuse `CaptureLocations` where they do. Share `MatchLimits` across bounded searches and replacements. |
 | [`thin-rust-stack`](../crates/thin-rust-stack/OPTIMIZATIONS.md) | Call `check_margin` once for each level of a recursion. Run one `on_stack` around a whole pass that needs more stack than the thread has. |
+| [`thin-rust-par`](../crates/thin-rust-par/OPTIMIZATIONS.md) | Create one `Pool` and run whole phases inside `install`. Set a minimum chunk with `chunk_len_for_threads`, and call short work directly, outside the pool. |
 | [`thin-rust-testkit`](../crates/thin-rust-testkit/OPTIMIZATIONS.md) | Compare resident snapshots without allocation. Reuse input with `run_text` and `run_bytes`. Try every two-part split with `check_splits`. Read sequentially with `VerifiedVectors`. Index with `into_compact` for shared field storage or `into_indexed` for a vector per row. Reuse output with `render_into`, `write_hex` and `write_hex_dump`. |

@@ -19,7 +19,7 @@ version = "0.1.3"
 
 [[package]]
 name = "thin-rust-allocation"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -66,6 +66,16 @@ name = "thin-rust-byte-search"
 version = "0.1.1"
 
 [[package]]
+name = "thin-rust-cbor"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-error",
+ "thin-rust-hex",
+ "thin-rust-json",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-crc32"
 version = "0.1.4"
 dependencies = [
@@ -91,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-ed25519"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -198,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-md5"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -232,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-multiset"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -253,6 +263,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-par"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-quoted-printable"
 version = "0.1.0"
 dependencies = [
@@ -262,17 +281,16 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-regex"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
  "thin-rust-hex",
- "thin-rust-testkit",
 ]
 
 [[package]]
 name = "thin-rust-sha1"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-block",
@@ -300,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-stack"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -318,6 +336,7 @@ dependencies = [
  "thin-rust-hex",
  "thin-rust-json",
  "thin-rust-mix",
+ "thin-rust-regex",
  "thin-rust-sha2",
 ]
 

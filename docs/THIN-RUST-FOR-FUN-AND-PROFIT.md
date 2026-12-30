@@ -38,6 +38,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Read the structure of a Markdown document, with the source of each part | [`thin-rust-markdown`](#thin-rust-markdown) |
 | Read the structure of an Org document, with the source of each part | [`thin-rust-org`](#thin-rust-org) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
+| Read CBOR strictly, or write the one deterministic encoding of a value | [`thin-rust-cbor`](#thin-rust-cbor) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
 | Match file paths or names against glob patterns, with a bounded work allowance | [`thin-rust-glob`](#thin-rust-glob) |
@@ -60,6 +61,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Encrypt a buffer in place and refuse it if anyone changed it | [`thin-rust-aes`](#thin-rust-aes) |
 | Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
 | Refuse input that nests too deeply before the stack overflows | [`thin-rust-stack`](#thin-rust-stack) |
+| Share a computation among threads and keep the result of a plain loop | [`thin-rust-par`](#thin-rust-par) |
 | Test a crate, natively and on WebAssembly, without an outside package | [`thin-rust-testkit`](#thin-rust-testkit) |
 
 ## Crates
@@ -353,6 +355,33 @@ were not compiled or run for this guide.
 of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md)
+
+### `thin-rust-cbor`
+
+**What it is.** CBOR as RFC 8949 defines it, one data item as a sequence of
+events: a reader, a writer and the deterministic encoding of section 4.2.1.
+
+**Why use it.** The reader borrows every string and refuses repeated keys by
+value, also where their encodings differ. The writer sorts and reduces events
+in any order to one encoding. Each refusal names its cause and byte offset.
+
+**Where it came from.** Written for thin-rust from RFC 8949 and a contract of
+its behavior.
+
+**Alternative uses.** The first is the crate's portable example. The others
+were not compiled or run for this guide.
+
+- Give a record a stable digest: write its events with
+  `Profile::Deterministic` and hash the bytes.
+- Forward an item that another program must judge: read it with
+  `Profile::Structural` and take the verdict from `Reader::validity`.
+- Repeat a stored encoding byte for byte: pass the width of each `Located`
+  event to `Writer::event_as`.
+
+**Pairs with.** `thin-rust-error`, whose visitor reads the code and the offset
+of a refusal, and `thin-rust-sha2` for a digest of the encoding.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-cbor/OPTIMIZATIONS.md)
 
 ### `thin-rust-time`
 
@@ -1299,6 +1328,42 @@ others were not compiled or run for this guide.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-stack/OPTIMIZATIONS.md)
 
+### `thin-rust-par`
+
+**What it is.** Parallel maps, chunk plans, a two-way `join` and an in-place
+sort over borrowed data, on a pool of threads that the caller creates, sizes
+and owns.
+
+**Why use it.** A call returns its values in input order. They are the values
+of a plain loop, whatever the number of threads, if each one depends only on
+its input. A value that keeps a trace of the state from `map_init` or
+`map_chunks_init` follows the scheduling. A panic in the work reaches the
+caller. The crate has no global pool, and outside a pool the same calls run in
+order, as they do in WebAssembly.
+
+**Where it came from.** The `purrdf-par` crate of PurRDF, which runs that
+workspace's parsers, evaluators and index builds. The scoped pool, which
+needs no unsafe code, was added here, and the donor's default pool was left
+out.
+
+**Alternative uses.** The portable example compiles and runs every operation.
+The uses below were not compiled or run for this guide.
+
+- Hash the files of a directory: pass the list to `map` inside
+  `Pool::install`. The caller reads the files and chooses the digest.
+- Render the tiles of an image: give `map_chunks_init` the tile list and a
+  scratch buffer for each thread.
+- Search for any one answer: return `ControlFlow::Break` from
+  `for_each_until`. The caller records the index if the choice matters.
+- Fold a tree: call `join` for the two halves and run small halves in place.
+- Reproduce a fault without threads: run the same calls outside the pool.
+
+**Pairs with.** `thin-rust-stack`, which bounds the depth of a recursion on
+the thread that runs it, and `thin-rust-alloc-probe`, whose whole-process
+window counts what the workers allocate.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-par/OPTIMIZATIONS.md)
+
 ### `thin-rust-testkit`
 
 **What it is.** The test support of a crate in one development dependency:
@@ -1325,6 +1390,8 @@ example. The others were not compiled or run for this guide.
   `thin_rust_testkit::snapshot::json` to `assert_json_snapshot!`.
 - Exercise a parser on each generated case with `Runner::run_text` and
   `prop::text::utf8`. Choose lengths in bytes.
+- Feed a form validator only well-formed codes: enable the feature `regex` and
+  draw them from `prop::string::regex("[A-Z]{3}-[0-9]{4}")`.
 - Inspect a large file with `VerifiedVectors::parse` and iterate borrowed
   records. Use `into_compact` for random access through a shared field
   table or `into_indexed` for a slice of records with separate vectors.

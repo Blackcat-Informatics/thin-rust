@@ -6,8 +6,8 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <> raf:schema "raf-providers-1" .
 
 <#thin-rust-md5> raf:provider "thin-rust-md5" ;
-    raf:summary "Review thin-rust-md5 for MD5" ;
+    raf:summary "Compute MD5 digests of slices or message parts, for formats and protocols that name MD5 and not for security" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-md5" ;
     raf:entryPoint "thin_rust_md5::Md5" ;
-    raf:caveat "Check digest interfaces and preserve the caller's existing format." ;
+    raf:caveat "MD5 is broken for security. Use it only where a format or protocol requires it, and keep the caller's existing format." ;
     raf:package "md5", "md-5", "md5-asm" .
