@@ -95,18 +95,18 @@ WebAssembly. Other work was running, so overlapping ranges carry no conclusion.
 
 | Target and input | Chunk | `StreamReader` | `FragmentReader` |
 | --- | ---: | ---: | ---: |
-| Native short rows | 64 | 5.11 (2.98 to 6.66) | 5.33 (3.16 to 7.59) |
-| Native short rows | 65,536 | 4.85 (3.04 to 6.97) | 4.81 (2.97 to 8.21) |
-| Native long quoted | 64 | 1.51 (1.04 to 2.77) | 2.45 (1.61 to 3.98) |
-| Native long quoted | 65,536 | 0.28 (0.22 to 0.48) | 0.20 (0.15 to 0.38) |
-| Native long bare | 64 | 2.16 (1.50 to 3.01) | 3.21 (1.77 to 4.45) |
-| Native long bare | 65,536 | 0.61 (0.30 to 0.77) | 0.50 (0.25 to 0.56) |
-| WebAssembly short rows | 64 | 7.21 (4.49 to 11.38) | 8.46 (4.56 to 13.15) |
-| WebAssembly short rows | 65,536 | 6.02 (4.67 to 12.54) | 5.90 (4.83 to 12.28) |
-| WebAssembly long quoted | 64 | 2.56 (2.12 to 5.69) | 3.27 (2.54 to 11.07) |
-| WebAssembly long quoted | 65,536 | 0.90 (0.61 to 1.82) | 0.81 (0.52 to 2.28) |
-| WebAssembly long bare | 64 | 3.52 (2.45 to 7.33) | 3.86 (3.01 to 7.12) |
-| WebAssembly long bare | 65,536 | 2.21 (1.26 to 5.30) | 1.91 (1.19 to 2.92) |
+| Native short rows | 64 | 5.81 (3.95 to 7.77) | 7.52 (4.06 to 12.92) |
+| Native short rows | 65,536 | 5.16 (3.78 to 9.63) | 5.85 (3.71 to 9.68) |
+| Native long quoted | 64 | 2.25 (1.39 to 3.60) | 3.21 (1.94 to 7.05) |
+| Native long quoted | 65,536 | 0.34 (0.28 to 0.62) | 0.24 (0.19 to 0.31) |
+| Native long bare | 64 | 2.67 (1.55 to 6.42) | 3.60 (2.10 to 8.49) |
+| Native long bare | 65,536 | 0.70 (0.55 to 3.03) | 0.57 (0.44 to 1.05) |
+| WebAssembly short rows | 64 | 7.06 (4.86 to 29.86) | 8.00 (4.63 to 123.76) |
+| WebAssembly short rows | 65,536 | 8.94 (6.12 to 42.92) | 9.40 (6.06 to 47.87) |
+| WebAssembly long quoted | 64 | 4.18 (1.92 to 33.42) | 5.42 (2.69 to 30.68) |
+| WebAssembly long quoted | 65,536 | 1.11 (0.72 to 4.95) | 1.03 (0.79 to 1.75) |
+| WebAssembly long bare | 64 | 4.62 (2.50 to 20.57) | 6.54 (3.60 to 17.26) |
+| WebAssembly long bare | 65,536 | 2.40 (1.71 to 7.05) | 2.23 (1.57 to 9.73) |
 
 Fragments save storage. They save little time, and 64-byte chunks cost more
 visits than the copy they avoid. Use `StreamReader` when a whole field fits.
@@ -145,20 +145,26 @@ The reader therefore checks 32 bytes with the table and then calls
 `thin-rust-byte-search`. A quoted field uses `find_byte`. A bare field uses
 `find_byte2_or_below`, which also stops at other bytes up to CR, such as a tab.
 The reader checks each candidate with the table and starts over with 32 single
-bytes, so text with many tabs gains little. Two builds of `Reader` alternate
-over the inputs above. Values are milliseconds as in the previous table.
+bytes, so text with many tabs gains little. The check of the first 32 bytes is
+inline and the block search is a separate function. A search behind one call
+makes short rows 6 to 20 percent slower at the median.
+
+Two builds of `Reader` alternate over the inputs above. Values are
+milliseconds as in the previous table.
 
 | Target and input | Table only | Table, then blocks |
 | --- | ---: | ---: |
-| Native short rows | 2.51 (2.02 to 4.59) | 3.05 (1.85 to 5.28) |
-| Native long quoted | 1.85 (1.52 to 2.75) | 0.19 (0.15 to 0.33) |
-| Native long bare | 2.19 (0.97 to 3.03) | 0.49 (0.24 to 0.57) |
-| WebAssembly short rows | 6.20 (3.84 to 15.35) | 5.98 (4.46 to 15.21) |
-| WebAssembly long quoted | 2.13 (1.36 to 4.47) | 0.80 (0.51 to 2.23) |
-| WebAssembly long bare | 2.16 (1.47 to 4.40) | 1.94 (1.23 to 2.76) |
+| Native short rows | 4.29 (2.14 to 5.92) | 4.10 (1.92 to 6.74) |
+| Native long quoted | 2.46 (1.56 to 2.73) | 0.23 (0.19 to 0.30) |
+| Native long bare | 2.22 (1.56 to 2.90) | 0.57 (0.44 to 1.55) |
+| WebAssembly short rows | 8.01 (5.02 to 30.64) | 8.22 (4.83 to 37.11) |
+| WebAssembly long quoted | 2.57 (1.71 to 7.62) | 0.95 (0.68 to 2.73) |
+| WebAssembly long bare | 3.85 (2.13 to 19.47) | 2.11 (1.42 to 6.02) |
 
-Long quoted fields gain most. Short rows show no difference above the noise,
-and neither do long bare fields on WebAssembly.
+Long quoted fields gain most, and long bare fields gain on both targets.
+Short rows show no difference above the noise. A second run alternates the
+previous readers and these in one native binary on short fields, with chunks of
+4,096 bytes. Neither `Reader` nor `StreamReader` is slower at the median.
 
 ### Native baseline
 

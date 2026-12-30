@@ -110,10 +110,10 @@ impl<E: core::error::Error + 'static> core::error::Error for VisitError<E> {
 /// reader keeps at most four bytes of input between calls, whatever the
 /// length of a field. Use [`StreamReader`](crate::StreamReader) for whole fields.
 ///
-/// A fragment ends at the end of a chunk, after a doubled quote or at the end
-/// of a field. A split character, an undecided quote and a lone null marker
-/// wait for the next chunk. The number and size of the fragments therefore
-/// depend on the chunks. The joined fields do not.
+/// A fragment ends at the end of a chunk, after a doubled quote, at the end of
+/// a field or after bytes held from the previous chunk. A split character, an
+/// undecided quote and a lone null marker are held. The number and size of the
+/// fragments therefore depend on the chunks. The joined fields do not.
 ///
 /// Fragments are provisional until [`Self::finish`] succeeds. A field can
 /// fail after some of its fragments were delivered.
@@ -143,7 +143,7 @@ impl FragmentReader {
     /// The refusals of [`StreamReader::feed`](crate::StreamReader::feed)
     /// except [`Kind::Space`], with the same kinds and offsets. A grammar or
     /// limit refusal in a field precedes its invalid UTF-8, so delivery stops
-    /// at an invalid byte and the refusal follows at the end of the field.
+    /// before the fragment that holds an invalid byte, and the refusal follows at the end of the field.
     ///
     /// The first error ends delivery and persists for all later calls. After
     /// an error of the visitor, later calls report [`Kind::Cancelled`] at the

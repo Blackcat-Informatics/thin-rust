@@ -253,10 +253,11 @@ const PREFIX: usize = 32;
 
 #[inline]
 fn find_quote(text: &[u8], quote: u8) -> Option<usize> {
-    let (head, tail) = text.split_at(text.len().min(PREFIX));
-    head.iter()
-        .position(|&b| b == quote)
-        .or_else(|| find_byte(tail, quote).map(|n| head.len() + n))
+    let head = &text[..text.len().min(PREFIX)];
+    match head.iter().position(|&b| b == quote) {
+        None if text.len() > PREFIX => find_byte(&text[PREFIX..], quote).map(|n| PREFIX + n),
+        found => found,
+    }
 }
 
 impl Records {
@@ -278,18 +279,30 @@ impl Records {
         })
     }
 
-    /// Find the first control byte of a bare field. The block search also
-    /// stops at other bytes up to CR, so each candidate goes back to the table.
+    /// Find the first control byte of a bare field. Most fields end in the
+    /// prefix, which stays inline.
     #[inline]
     fn find_control(&self, text: &[u8]) -> Option<usize> {
-        let mut at = 0;
+        let head = &text[..text.len().min(PREFIX)];
+        match head.iter().position(|&b| self.controls[usize::from(b)]) {
+            None if text.len() > PREFIX => self.find_far_control(text),
+            found => found,
+        }
+    }
+
+    /// Search past the prefix. The block search also stops at other bytes up
+    /// to CR, so each candidate goes back to the table.
+    #[inline(never)]
+    fn find_far_control(&self, text: &[u8]) -> Option<usize> {
+        let d = self.dialect;
+        let mut at = PREFIX;
         loop {
-            let (head, tail) = text[at..].split_at((text.len() - at).min(PREFIX));
+            at += find_byte2_or_below(&text[at..], d.delimiter, d.quote, b'\r' + 1)?;
+            let head = &text[at..text.len().min(at + PREFIX)];
             if let Some(n) = head.iter().position(|&b| self.controls[usize::from(b)]) {
                 return Some(at + n);
             }
-            let d = self.dialect;
-            at += head.len() + find_byte2_or_below(tail, d.delimiter, d.quote, b'\r' + 1)?;
+            at += head.len();
         }
     }
 

@@ -105,8 +105,9 @@ borrows until the visitor returns. `is_first` marks the start of a field and
 the start of the stream. A null arrives as one fragment with `is_null`, so
 it stays distinct from empty text.
 
-A fragment ends at a chunk boundary, after a doubled quote or at the end of
-the field, so its size depends on the chunks. The joined fields, the first
+A fragment ends at a chunk boundary, after a doubled quote, at the end of the
+field or after bytes held from the previous chunk, so its size depends on the
+chunks. The joined fields, the first
 refusal and its offset match those of `Reader`. A field can still fail after
 some of its fragments arrive. Commit nothing until `finish` succeeds.
 Delivery ends at the first failure, including one from the visitor.

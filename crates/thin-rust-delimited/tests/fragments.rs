@@ -193,64 +193,80 @@ fn marks_limits_and_long_characters_match_at_every_pair_of_splits() {
     }
 }
 
+/// Read `input` in chunks of `size` with one refusal, by the visitor at fragment
+/// `refuse` or by a stop at poll `refuse`. Returns false once nothing was left
+/// to refuse.
+fn refused(
+    d: Dialect,
+    input: &[u8],
+    size: usize,
+    by_stop: bool,
+    refuse: usize,
+) -> Result<bool, Error> {
+    let mut reader = FragmentReader::new(d, Limits::UNBOUNDED, Width::Any)?;
+    let (mut polls, mut visits, mut start) = (0, 0, 0);
+    let mut visit = |part: thin_rust_delimited::Fragment<'_>| {
+        start = part.range().start;
+        visits += 1;
+        if !by_stop && visits == refuse + 1 {
+            Err("full")
+        } else {
+            Ok(())
+        }
+    };
+    let mut stop = || {
+        polls += 1;
+        by_stop && polls == refuse + 1
+    };
+    let failure = input
+        .chunks(size)
+        .find_map(|chunk| reader.feed_with(chunk, &mut visit, &mut stop).err());
+    let persistent = |failure, start| match failure {
+        VisitError::Visitor(error) => {
+            assert_eq!((by_stop, error), (false, "full"));
+            Error {
+                kind: Kind::Cancelled,
+                offset: start,
+            }
+        }
+        VisitError::Input(error) => {
+            assert_eq!((by_stop, error.kind), (true, Kind::Cancelled));
+            error
+        }
+    };
+    let Some(failure) = failure else {
+        // The refusal can also come from the end of input.
+        return match reader.finish_with(&mut visit, &mut stop) {
+            Ok(_) => Ok(false),
+            Err(failure) => {
+                persistent(failure, start);
+                Ok(true)
+            }
+        };
+    };
+    let expected = VisitError::Input(persistent(failure, start));
+    let again = reader.feed(b"x", |_| -> Result<(), ()> { unreachable!() });
+    assert_eq!(again, Err(expected));
+    let end = reader.finish(|_| -> Result<(), ()> { unreachable!() });
+    assert_eq!(end, Err(expected));
+    Ok(true)
+}
+
 #[test]
 fn a_failing_visitor_or_a_stop_ends_delivery() -> Result<(), Error> {
-    let input = "é,\"a\"\"b\"\r\n~,\"\",x\n".as_bytes();
+    // The last field has no ending, so it is delivered at the end of input.
+    let input = "é,\"a\"\"b\"\r\n~,\"\",x".as_bytes();
     let d = Dialect {
         null: Null::Marker(b'~'),
         ..Dialect::CSV
     };
-    // Visit with one refusal, at a fragment or at a stop request.
     for size in 1..=input.len() {
         for by_stop in [false, true] {
-            for refuse in 0.. {
-                let mut reader = FragmentReader::new(d, Limits::UNBOUNDED, Width::Any)?;
-                let (mut polls, mut visits, mut start) = (0, 0, 0);
-                let mut failure = None;
-                for chunk in input.chunks(size) {
-                    let result = reader.feed_with(
-                        chunk,
-                        |part| {
-                            start = part.range().start;
-                            visits += 1;
-                            if !by_stop && visits == refuse + 1 {
-                                Err("full")
-                            } else {
-                                Ok(())
-                            }
-                        },
-                        || {
-                            polls += 1;
-                            by_stop && polls == refuse + 1
-                        },
-                    );
-                    if result.is_err() {
-                        failure = result.err();
-                        break;
-                    }
-                }
-                let Some(failure) = failure else {
-                    assert!(refuse > 0);
-                    break;
-                };
-                let persistent = match failure {
-                    VisitError::Visitor(error) => {
-                        assert_eq!((by_stop, error), (false, "full"));
-                        Error {
-                            kind: Kind::Cancelled,
-                            offset: start,
-                        }
-                    }
-                    VisitError::Input(error) => {
-                        assert_eq!((by_stop, error.kind), (true, Kind::Cancelled));
-                        error
-                    }
-                };
-                let again = reader.feed(b"x", |_| -> Result<(), ()> { unreachable!() });
-                assert_eq!(again, Err(VisitError::Input(persistent)));
-                let end = reader.finish(|_| -> Result<(), ()> { unreachable!() });
-                assert_eq!(end, Err(VisitError::Input(persistent)));
+            let mut refuse = 0;
+            while refused(d, input, size, by_stop, refuse)? {
+                refuse += 1;
             }
+            assert!(refuse > 0);
         }
     }
     Ok(())
