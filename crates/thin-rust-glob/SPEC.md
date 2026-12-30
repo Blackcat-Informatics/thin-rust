@@ -9,7 +9,13 @@ Brackets contain scalar members and inclusive scalar ranges. Leading `!` or `^`
 negates a class. A first or final hyphen is literal. Backslash quotes exactly the
 next scalar, inside or outside a class. An empty/unclosed class, reversed range,
 trailing escape, named POSIX class or unescaped brace outside a class is a typed
-syntax refusal at an original pattern byte offset. Quote a closing bracket to include it.
+syntax refusal at an original pattern byte offset. A pattern reports its first refusal in
+left-to-right scan order. A trailing escape is reported at its backslash. An empty or
+unclosed class is reported at its opening bracket, except that a range whose upper scalar
+is missing is reported where that scalar is expected. A named class is reported at its
+inner `[:`, wherever a member or a range's upper scalar begins. A reversed range is
+reported at the first byte of its lower scalar, which is its backslash when quoted. An
+unescaped brace is reported at the brace. Quote a closing bracket to include it.
 Other punctuation is literal. This language does not claim POSIX conformance.
 
 Text mode treats slash as ordinary text and collapses consecutive stars.
@@ -45,7 +51,14 @@ charged before each token/end dispatch, each class-membership predicate attempte
 and each scalar consumed while retrying either checkpoint. A refused
 unit reports the input byte offset, consumed work and original allowance; no
 partial match decision is returned. Even an empty pattern/input needs its end
-dispatch. `u64::MAX` permits every representable work count, and the next unit
+dispatch. For a pattern of `P` scalars and an input of `N` scalars, a decision
+consumes at most `2(P + 1)(N + 1)(S + 1) + N` units. `S` is the number of slashes
+in the input in path mode and zero in text mode. A star checkpoint only advances,
+so one directory attempt makes at most `N` star retries. A directory checkpoint
+advances past one slash for each retry. An attempt costs at most two units for each
+token and one for the end, and each star retry costs one more. The final `N`
+covers the scalars that directory retries consume. A set decision consumes at most
+the sum of its patterns' bounds. `u64::MAX` permits every representable work count, and the next unit
 still refuses. Repeated decisions have identical work under identical inputs.
 
 Matching reads the input text verbatim: no case folding, normalization or

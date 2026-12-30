@@ -82,8 +82,37 @@ either. The figures are for
 flags `--single-threaded --no-liftoff --no-wasm-tier-up --no-wasm-dynamic-tiering`.
 They leave out the hashing of results that the native figures include, so do not compare the two.
 
-Not measured: compile time, artifact and package bytes, and the resolved dependency
-graph of a minimal caller.
+### Minimal caller
+
+Each minimal caller calls `compile` and `match_literal` in `Mode::Path` from one exported
+function. Its release build uses fat LTO, one code generation unit, `panic = "abort"` and
+stripped symbols. The native target is `x86_64-unknown-linux-gnu` and the WebAssembly target
+is `wasm32-unknown-unknown`, both on the toolchain recorded above. Artifact bytes are the
+built executable or module. The graph counts the normal and build dependencies that
+resolve for the target, excluding the caller and including the glob crate.
+
+| Glob crate in the caller | Native bytes | WebAssembly bytes | Native graph | WebAssembly graph |
+| --- | --- | --- | --- | --- |
+| None | 318,856 | 1,392 | 0 | 0 |
+| PurRDF `purrdf-glob`, pinned revision `ab0828a` | 341,208 | 43,707 | 12 | 11 |
+| PurRDF `purrdf-glob` 5.1.3, published on crates.io | 341,400 | 43,895 | 12 | 11 |
+| `thin-rust-glob` 0.1.0 | 340,472 | 43,737 | 3 | 3 |
+
+The published archive and the pinned donor build to different sizes. Their `purrdf-glob`
+source is identical, but the other donor crates differ between the release and the pin,
+and this document does not attribute the size difference to any one of them. The
+`purrdf-glob` 5.1.3 archive on crates.io is 55,526 bytes; the pinned donor has no archive.
+The packaged size of this crate is not recorded here, because the archive contains this
+document. `cargo package` reports it for each revision.
+
+The WebAssembly callers for the pinned donor and for `thin-rust-glob` return the same fold
+over 44,088 decisions: 22 patterns against 2,004 paths. Each pair is one decision. A pattern
+that does not compile is one refusal for each of its paths, so it adds to the count without
+a match. The comparison includes pattern refusals and work refusals. It uses its own
+callers, not the size callers above, and the published archive is not part of it.
+
+Not measured: compile time. The build time of a single build on a loaded host is not a
+measurement, so this document makes no claim about compile time.
 
 ## Minimum memory
 

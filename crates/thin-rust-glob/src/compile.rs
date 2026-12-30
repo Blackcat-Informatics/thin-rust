@@ -299,6 +299,9 @@ fn parse(source: &str, mode: Mode, out: &mut impl Output) -> Result<(), CompileE
                         && !parser.source[parser.at + 1..].starts_with(']')
                     {
                         parser.take();
+                        if parser.source[parser.at..].starts_with("[:") {
+                            return Err(Parser::error(parser.at, SyntaxReason::NamedClass));
+                        }
                         parser.scalar()?
                     } else {
                         first
