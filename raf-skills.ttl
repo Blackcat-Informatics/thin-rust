@@ -5,7 +5,7 @@ VERSION "1.2"
 PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <> raf:schema "raf-skills-1" ; raf:target ".agents/skills", ".claude/skills" .
 <#thin-rust-byte-search> raf:package "thin-rust-byte-search" ; raf:digest "900d067af7507e0e43f54dfe9c5676406e9f63103dc0122731e87bd66e1f0b98" .
-<#thin-rust-json-lines> raf:package "thin-rust-json" ; raf:digest "a195d0063ad367d5638c406d33b9007d8bbce0269839e70087203b9c7a7abb2b" .
-<#thin-rust-json-streaming> raf:package "thin-rust-json" ; raf:digest "ba279d24b9baf7f7cebd8872b1b5174f52ea138ced312698c563be2ba3221dc6" .
+<#thin-rust-json-lines> raf:package "thin-rust-json" ; raf:digest "dea9de2623744521a79d912007e847351f8604c43e491d386fe0dc05f85257ae" .
+<#thin-rust-json-streaming> raf:package "thin-rust-json" ; raf:digest "7e34f1a4958c9b9e4685997342a2f5215ef3c7f5d7a23221fae6399cb712b192" .
 <#thin-rust-regex> raf:package "thin-rust-regex" ; raf:digest "92c266f9febe1cbb26dd035cc6e141a5460923b7e705643420889fbf620d3504" .
 <#thin-rust-testkit> raf:package "thin-rust-testkit" ; raf:digest "f787396381df306fd4bbed97a3c3fc5d1c6c6ce591755dac4977dbf3ffd35b52" .
