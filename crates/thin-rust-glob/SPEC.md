@@ -15,8 +15,7 @@ unclosed class is reported at its opening bracket, except that a range whose upp
 is missing is reported where that scalar is expected. A named class is reported at its
 inner `[:`, wherever a member or a range's upper scalar begins. A reversed range is
 reported at the first byte of its lower scalar, which is its backslash when quoted. An
-unescaped brace is
-reported at the brace. Quote a closing bracket to include it.
+unescaped brace is reported at the brace. Quote a closing bracket to include it.
 Other punctuation is literal. This language does not claim POSIX conformance.
 
 Text mode treats slash as ordinary text and collapses consecutive stars.
