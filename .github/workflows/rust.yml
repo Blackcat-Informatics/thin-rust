@@ -114,7 +114,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Check policy, tooling, native Rust and WebAssembly
-        timeout-minutes: 12
+        timeout-minutes: 8
         run: make portable test CARGO_TIMINGS=--timings
       - name: Upload the build timing reports
         if: always()
