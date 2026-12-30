@@ -8,12 +8,12 @@
 - Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
   reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
 
-- `thin-rust-json` — Decode and encode the body of a JSON string with
+- `thin-rust-json` 0.1.2 — Decode and encode the body of a JSON string with
   `unescape_into` and `escape_into`, with the byte offset of each refusal.
   Decode into a caller's `thin-rust-allocation` account with
   `unescape_into_with_memory` and `unescape_with_memory`, and write pieces to a
-  fallible sink with `escape_pieces`. This adds a dependency on
-  `thin-rust-allocation`.
+  fallible sink with `escape_pieces`. Read the byte range of each event with
+  `Reader::next_located`. This adds a dependency on `thin-rust-allocation`.
 
 - `thin-rust-testkit` — Generate strings that match a regular expression with
   `prop::string`, under the new feature `regex`, which is off by default.
