@@ -98,7 +98,7 @@ For larger strings use `FragmentReader`. It lends decoded text, carrying
 at most 12 bytes across a split scalar or escape pair. Set `max_string`
 for each encoded key or string including quotes and `max_token` for
 everything else. Only depth and split non-string tokens need heap storage.
-The fragment reader leaves `Limits::work` unused. A 512 KiB string plus an
+The fragment reader and `next_raw_located` leave `Limits::work` unused. A 512 KiB string plus an
 escaped tab in 1 KiB chunks uses zero reader heap capacity with that limit
 set to zero.
 

@@ -122,6 +122,51 @@ pub fn encode_token_to_slice(name: &str, output: &mut [u8]) -> Result<usize, Poi
     Ok(needed)
 }
 
+/// Writes `name` as a reference token to `emit` in pieces, with `~` as `~0`
+/// and `/` as `~1`. The pieces concatenate to the token that
+/// [`encode_token_to_slice`] writes. A piece is never empty, and nothing
+/// precedes the token.
+///
+/// The first refusal of `emit` stops the writer and is returned unchanged, so
+/// the caller keeps its own error type.
+///
+/// # Errors
+///
+/// Returns the first error that `emit` returns.
+pub fn encode_token_pieces<E>(
+    name: &str,
+    mut emit: impl FnMut(&str) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut start = 0;
+    for (at, byte) in name.bytes().enumerate() {
+        let escape = match byte {
+            b'~' => "~0",
+            b'/' => "~1",
+            _ => continue,
+        };
+        if at > start {
+            emit(span(name, start, at))?;
+        }
+        emit(escape)?;
+        start = at + 1;
+    }
+    if name.len() > start {
+        emit(span(name, start, name.len()))?;
+    }
+    Ok(())
+}
+
+/// The text from `from` to `to`. Both ends lie on a character boundary:
+/// each is zero, the end of `name`, or one past an ASCII `~` or `/`.
+#[expect(
+    clippy::expect_used,
+    reason = "INVARIANT: the ends of a token piece lie on character boundaries"
+)]
+fn span(name: &str, from: usize, to: usize) -> &str {
+    name.get(from..to)
+        .expect("INVARIANT: the ends of a token piece lie on character boundaries")
+}
+
 /// The number of bytes that [`decode_token_to_slice`] writes for `token`.
 ///
 /// Offsets in a refusal count from the start of `token`.

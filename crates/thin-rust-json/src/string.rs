@@ -23,17 +23,21 @@ use crate::{Error, Kind};
 
 /// A refusal of an accounted decode: the body is malformed, or the caller's
 /// account refused storage for a piece.
+///
+/// Offsets count from the start of the body, except from
+/// [`RawText::decode_with_memory`](crate::RawText::decode_with_memory), where
+/// they count from the start of the document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AccountedError {
-    /// The body is malformed. The error carries the byte offset within the body.
+    /// The body is malformed. The error carries the byte offset of the fault.
     Json(Error),
     /// The account or the allocator refused storage for the piece of the body
     /// that starts at `offset`.
     Storage {
         /// The typed refusal of the account.
         error: StorageError,
-        /// Byte offset within the body at which the refused piece starts.
+        /// Byte offset at which the refused piece starts.
         offset: usize,
     },
 }
@@ -41,6 +45,23 @@ pub enum AccountedError {
 impl From<Error> for AccountedError {
     fn from(error: Error) -> Self {
         Self::Json(error)
+    }
+}
+
+impl AccountedError {
+    // Moves an offset that counts from a body to one that counts from the
+    // start of the source, where the body begins at `by`.
+    pub(super) const fn shifted(self, by: usize) -> Self {
+        match self {
+            Self::Json(Error { kind, offset }) => Self::Json(Error {
+                kind,
+                offset: offset + by,
+            }),
+            Self::Storage { error, offset } => Self::Storage {
+                error,
+                offset: offset + by,
+            },
+        }
     }
 }
 
