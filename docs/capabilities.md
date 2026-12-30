@@ -117,7 +117,7 @@ using a new operation.
 | `sha2` | 0.1.3 | `block` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-sha2/0.1.3) | 53,270 |
 | `sha3` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-sha3/0.1.2) | 38,055 |
 | `stack` | 0.1.1 | `error` | — | yes | [0.1.1](https://crates.io/crates/thin-rust-stack/0.1.1) | 53,800 |
-| `testkit` | 0.1.5 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `regex`, `sha2` | `regex` | — | [0.1.4](https://crates.io/crates/thin-rust-testkit/0.1.4) | 191,916 |
+| `testkit` | 0.1.6 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `regex`, `sha2` | `regex` | — | [0.1.4](https://crates.io/crates/thin-rust-testkit/0.1.4) | 191,916 |
 | `time` | 0.1.0 | `error` | — | — | — | — |
 | `toml` | 0.1.0 | `byte-search`, `error`, `time` | — | — | — | — |
 | `xxh64` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-xxh64/0.1.2) | 23,343 |
