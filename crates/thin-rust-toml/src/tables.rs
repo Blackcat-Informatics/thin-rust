@@ -101,9 +101,9 @@ pub(crate) struct Tables {
     limit: u64,
 }
 
-impl Tables {
-    pub(crate) fn new(limit: u64) -> Self {
-        let mut tables = Self {
+impl Default for Tables {
+    fn default() -> Self {
+        Self {
             names: Vec::new(),
             entries: Vec::new(),
             branches: Vec::new(),
@@ -113,15 +113,58 @@ impl Tables {
             open_inline: 0,
             current: ROOT,
             retained: 0,
-            limit,
-        };
+            limit: 0,
+        }
+    }
+}
+
+impl Tables {
+    /// Forgets every name and sets the limit, and keeps the capacity of the vectors
+    /// for the next document.
+    pub(crate) fn reset(&mut self, limit: u64) {
+        self.names.clear();
+        self.entries.clear();
+        self.branches.clear();
+        self.free_entries.clear();
+        self.free_branches.clear();
+        self.free_names.clear();
+        self.open_inline = 0;
+        self.current = ROOT;
+        self.retained = 0;
+        self.limit = limit;
         // The root is the first entry. It never closes, so it does not count as open.
-        tables.entries.push(Entry {
+        self.entries.push(Entry {
             name: (0, 0),
             kind: EntryKind::Header,
             children: Link::Empty,
         });
-        tables
+    }
+
+    /// The bytes that the vectors hold in capacity, whether or not they are in use.
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        let free_names: usize = self
+            .free_names
+            .values()
+            .map(|starts| starts.capacity() * core::mem::size_of::<usize>())
+            .sum();
+        self.names.capacity()
+            + self.entries.capacity() * core::mem::size_of::<Entry>()
+            + self.branches.capacity() * core::mem::size_of::<Branch>()
+            + (self.free_entries.capacity() + self.free_branches.capacity())
+                * core::mem::size_of::<usize>()
+            + free_names
+    }
+
+    /// Gives back the capacity that no name in use needs.
+    pub(crate) fn release_capacity(&mut self) {
+        self.names.shrink_to_fit();
+        self.entries.shrink_to_fit();
+        self.branches.shrink_to_fit();
+        self.free_entries.clear();
+        self.free_entries.shrink_to_fit();
+        self.free_branches.clear();
+        self.free_branches.shrink_to_fit();
+        self.free_names.clear();
     }
 
     /// The table of the last header, or the root before the first one.
@@ -412,7 +455,8 @@ mod tests {
     /// so the storage of names and index entries stops growing after the first elements.
     #[test]
     fn a_repeated_array_of_tables_keeps_its_storage_fixed() {
-        let mut tables = Tables::new(u64::MAX);
+        let mut tables = Tables::default();
+        tables.reset(u64::MAX);
         let mut sizes = Vec::new();
         for _ in 0..200 {
             tables.header(["items"].into_iter(), true).unwrap();

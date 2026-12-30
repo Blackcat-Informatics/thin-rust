@@ -61,6 +61,42 @@ pub struct Writer<'o> {
     failure: Option<WriteError>,
 }
 
+/// Storage that a writer uses for its names and open containers. A writer that takes
+/// it with [`Writer::new_in`] and gives it back with [`Writer::finish_into`] reuses
+/// that storage for the next document.
+#[derive(Debug, Default)]
+pub struct WriteScratch {
+    open: Vec<Container>,
+    tables: Tables,
+    names: String,
+    name_ends: Vec<usize>,
+}
+
+impl WriteScratch {
+    /// Empty storage. The first document that uses it allocates.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The bytes of capacity that the storage holds, whether in use or not.
+    #[must_use]
+    pub fn capacity_bytes(&self) -> usize {
+        self.tables.capacity_bytes()
+            + self.open.capacity() * core::mem::size_of::<Container>()
+            + self.names.capacity()
+            + self.name_ends.capacity() * core::mem::size_of::<usize>()
+    }
+
+    /// Gives back the capacity that the next document may not need.
+    pub fn release_capacity(&mut self) {
+        self.tables.release_capacity();
+        self.open = Vec::new();
+        self.names = String::new();
+        self.name_ends = Vec::new();
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     /// Between statements.
@@ -96,14 +132,29 @@ impl<'o> Writer<'o> {
     /// Append one document to `out` under `limits`.
     #[must_use]
     pub fn new(out: &'o mut String, limits: WriteLimits) -> Self {
+        Self::new_in(out, limits, WriteScratch::new())
+    }
+
+    /// Append one document to `out` under `limits`, in the storage of `scratch`.
+    /// The names of an earlier document in it are forgotten.
+    #[must_use]
+    pub fn new_in(out: &'o mut String, limits: WriteLimits, scratch: WriteScratch) -> Self {
+        let mut tables = scratch.tables;
+        tables.reset(limits.retained_bytes);
+        let mut open = scratch.open;
+        open.clear();
+        let mut names = scratch.names;
+        names.clear();
+        let mut name_ends = scratch.name_ends;
+        name_ends.clear();
         Self {
             out,
             limits,
             state: State::Statement,
-            open: Vec::new(),
-            tables: Tables::new(limits.retained_bytes),
-            names: String::new(),
-            name_ends: Vec::new(),
+            open,
+            tables,
+            names,
+            name_ends,
             events: 0,
             written: 0,
             failure: None,
@@ -148,14 +199,36 @@ impl<'o> Writer<'o> {
     /// The refusal of an earlier event, or [`Kind::Incomplete`] inside a
     /// statement.
     pub fn finish(self) -> Result<(), WriteError> {
-        match (self.failure, self.state) {
+        self.finish_into().0
+    }
+
+    /// Like [`finish`](Self::finish), and also gives back the storage of this writer
+    /// for the next document. The storage comes back whether or not the document
+    /// is complete.
+    pub fn finish_into(self) -> (Result<(), WriteError>, WriteScratch) {
+        let result = match (self.failure, self.state) {
             (Some(failure), _) => Err(failure),
             (None, State::Statement) => Ok(()),
             (None, _) => Err(WriteError {
                 kind: Kind::Incomplete,
                 index: self.events,
             }),
-        }
+        };
+        let mut open = self.open;
+        open.clear();
+        let mut name_ends = self.name_ends;
+        name_ends.clear();
+        let mut names = self.names;
+        names.clear();
+        (
+            result,
+            WriteScratch {
+                open,
+                tables: self.tables,
+                names,
+                name_ends,
+            },
+        )
     }
 
     fn accept(&mut self, event: Event<'_>) -> Result<(), Kind> {

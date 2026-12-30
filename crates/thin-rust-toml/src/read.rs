@@ -172,6 +172,35 @@ fn admit(
     Ok(())
 }
 
+/// Storage that a reader uses for its names and open containers. A reader that takes
+/// it with [`Reader::new_in`] and gives it back with [`Reader::into_scratch`] reuses
+/// that storage for the next document, so repeated reads allocate less.
+#[derive(Debug, Default)]
+pub struct ReadScratch {
+    open: Vec<Container>,
+    tables: Tables,
+}
+
+impl ReadScratch {
+    /// Empty storage. The first document that uses it allocates.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The bytes of capacity that the storage holds, whether in use or not.
+    #[must_use]
+    pub fn capacity_bytes(&self) -> usize {
+        self.tables.capacity_bytes() + self.open.capacity() * core::mem::size_of::<Container>()
+    }
+
+    /// Gives back the capacity that the next document may not need.
+    pub fn release_capacity(&mut self) {
+        self.tables.release_capacity();
+        self.open = Vec::new();
+    }
+}
+
 impl<'a> Reader<'a> {
     /// Read `input` under `limits`.
     ///
@@ -182,6 +211,17 @@ impl<'a> Reader<'a> {
     /// character when it reaches it.
     #[must_use]
     pub fn new(input: &'a [u8], limits: ReadLimits) -> Self {
+        Self::new_in(input, limits, ReadScratch::new())
+    }
+
+    /// Read `input` under `limits`, in the storage of `scratch`. The names of an
+    /// earlier document in it are forgotten.
+    #[must_use]
+    pub fn new_in(input: &'a [u8], limits: ReadLimits, scratch: ReadScratch) -> Self {
+        let mut tables = scratch.tables;
+        tables.reset(limits.retained_bytes);
+        let mut open = scratch.open;
+        open.clear();
         let failure = excess(limits.input_bytes, input.len()).map(|offset| ReadError {
             kind: Kind::Limit {
                 limit: Limit::InputBytes,
@@ -201,13 +241,25 @@ impl<'a> Reader<'a> {
             limits,
             at: 0,
             state: State::Statement,
-            open: Vec::new(),
-            tables: Tables::new(limits.retained_bytes),
+            open,
+            tables,
             events: 0,
             segments: Vec::new(),
             returned: 0,
             header_end: None,
             failure,
+        }
+    }
+
+    /// Gives back the storage of this reader for the next document, and drops
+    /// the reader.
+    #[must_use]
+    pub fn into_scratch(self) -> ReadScratch {
+        let mut open = self.open;
+        open.clear();
+        ReadScratch {
+            open,
+            tables: self.tables,
         }
     }
 
