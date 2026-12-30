@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-stack"
 description = "How much stack the running thread has left, a typed refusal before a deep recursion overflows it, a computation on a stack of a stated size, and a budget counted in levels"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,8 +14,13 @@ readme = "README.md"
 keywords = ["stack", "recursion", "overflow", "thread", "wasm"]
 categories = ["memory-management", "wasm"]
 
+[features]
+default = ["std"]
+# The floor, walk scopes, reserves, levels and threads. Without it: the stack cover.
+std = ["dep:thin-rust-error"]
+
 [dependencies]
-thin-rust-error = { workspace = true, features = ["std"] }
+thin-rust-error = { workspace = true, features = ["std"], optional = true }
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true
@@ -26,10 +31,28 @@ thin-rust-testkit.workspace = true
 [[test]]
 name = "on_stack"
 harness = false
+required-features = ["std"]
+
+[[test]]
+name = "allocations"
+required-features = ["std"]
+
+[[test]]
+name = "recursion"
+required-features = ["std"]
+
+[[test]]
+name = "static_tls"
+required-features = ["std"]
+
+[[example]]
+name = "thin-rust-stack-portable"
+required-features = ["std"]
 
 [[bench]]
 name = "thin-rust-stack-baseline"
 harness = false
+required-features = ["std"]
 
 [lints]
 workspace = true
