@@ -655,6 +655,7 @@ impl<'a> Encoder<'a> {
         staging: &mut Vec<u8>,
         mut sink: impl FnMut(&[u8]) -> Result<(), E>,
     ) -> Result<(), SinkError<E>> {
+        staging.clear();
         if self.finished || self.failed {
             return Err(SinkError::Codec(ErrorKind::State.at(self.frame)));
         }

@@ -135,6 +135,23 @@ fn delivered_bytes_equal_the_vector_output() -> Result<(), Failure> {
 #[derive(Debug, PartialEq, Eq)]
 struct Full;
 
+#[test]
+fn staging_is_empty_after_every_return_and_a_flush_can_be_refused() -> Result<(), Failure> {
+    let mut encoder = Encoder::new(EncoderOptions::default())?;
+    let accept = |_: &[u8]| Ok::<(), Full>(());
+    let mut staging = b"stale".to_vec();
+    assert_eq!(encoder.write_to(&[], &mut staging, accept), Ok(()));
+    assert_eq!(staging, [] as [u8; 0]);
+    assert_eq!(encoder.write_to(b"text", &mut staging, accept), Ok(()));
+    let refused = encoder.flush_frame_to(&mut staging, |_| Err(Full));
+    assert_eq!(refused, Err(SinkError::Sink(Full)));
+    staging.extend_from_slice(b"stale");
+    let stopped = encoder.write_to(b"more", &mut staging, accept);
+    assert!(matches!(stopped, Err(SinkError::Codec(e)) if e.kind == ErrorKind::State));
+    assert_eq!(staging, [] as [u8; 0]);
+    Ok(())
+}
+
 /// Encode `input` into a sink with room for `room` bytes. Returns the result,
 /// the accepted bytes and the number of calls after the refusal.
 fn limited(

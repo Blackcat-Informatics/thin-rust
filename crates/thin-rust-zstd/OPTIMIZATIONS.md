@@ -180,9 +180,11 @@ encoder. Each path writes every output byte to its vector, then copies it to the
 
 Times are median milliseconds with the range across 31 batches of one call,
 rotating the order of the paths. Native Rust and Node.js 27.0.0-alpha.0.5.0
-run on logical CPU 6 of the Ryzen host with the same compiler as above.
+run on logical CPU 6 of the Ryzen host, built with rustc 1.103.0-nightly
+(47a8f579a).
 Other work was running on the host, so differences within the ranges carry
-no conclusion.
+no conclusion. `make bench CRATE=thin-rust-zstd` repeats the native comparison
+of the reserved vector with the sink on the same two inputs.
 
 | Path | Logs, native | Random, native | Logs, WebAssembly | Random, WebAssembly |
 | --- | ---: | ---: | ---: | ---: |
