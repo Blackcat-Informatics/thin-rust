@@ -65,6 +65,29 @@ fn grammar_and_path_boundaries() {
         ("**/a*/**/b?", "z/ax/y/b猫", Mode::Path, true),
         ("**/a*/**/b?", "z/ax/y/b", Mode::Path, false),
         ("a***b", "a/b", Mode::Text, true),
+        ("*", "", Mode::Text, true),
+        ("?", "", Mode::Text, false),
+        ("[a]", "", Mode::Text, false),
+        // An escape quotes one scalar, so it also ends a run of stars.
+        (r"\*", "a", Mode::Text, false),
+        (r"\**", "*/a", Mode::Path, false),
+        (r"\/", "/", Mode::Text, true),
+        (r"[a\-z]", "-", Mode::Text, true),
+        (r"[a\-z]", "b", Mode::Text, false),
+        (r"[Z-\]]", "\\", Mode::Text, true),
+        // A hyphen is literal first after a negation and last in a class.
+        ("[!-a]", "-", Mode::Text, false),
+        ("[!a-]", "-", Mode::Text, false),
+        // Only a leading `!` or `^` negates.
+        ("[a^!]", "^", Mode::Text, true),
+        ("[a^!]", "b", Mode::Text, false),
+        ("[[]", "[", Mode::Text, true),
+        ("]", "]", Mode::Text, true),
+        // A backslash in the input is no separator, a dot is no special name and
+        // a percent escape is not decoded.
+        ("a*b", r"a\b", Mode::Path, true),
+        ("*", ".a", Mode::Path, true),
+        ("a/b", "a%2Fb", Mode::Path, false),
     ] {
         let glob = CompiledGlob::compile(pattern, mode).unwrap();
         assert_eq!(
@@ -82,6 +105,13 @@ fn grammar_and_path_boundaries() {
         ("[z-a]", SyntaxReason::ReversedRange, 1),
         ("[[:alpha:]]", SyntaxReason::NamedClass, 1),
         ("a{b,c}", SyntaxReason::BraceAlternative, 1),
+        ("é}", SyntaxReason::BraceAlternative, 2),
+        ("[^]", SyntaxReason::EmptyClass, 0),
+        ("[", SyntaxReason::UnclosedClass, 0),
+        ("é[a\\", SyntaxReason::TrailingEscape, 4),
+        ("[a-\\", SyntaxReason::TrailingEscape, 3),
+        ("[!z-a]", SyntaxReason::ReversedRange, 2),
+        ("[é[:alpha:]]", SyntaxReason::NamedClass, 3),
     ] {
         assert!(
             matches!(CompiledGlob::compile(pattern, Mode::Text), Err(CompileError::Syntax { reason: actual, offset: at }) if actual == reason && at == offset),
@@ -211,14 +241,26 @@ fn deterministic_work_refuses_at_the_exact_boundary() {
             matches!(glob.match_literal(input, report.work - 1), Err(MatchError::WorkExceeded { consumed, limit, .. }) if consumed == report.work - 1 && limit == consumed)
         );
     }
+    // An empty pattern and input still dispatch the end once.
+    let empty = CompiledGlob::compile("", Mode::Text).unwrap();
+    assert_eq!(empty.match_literal("", 1).unwrap().work, 1);
+    assert_eq!(
+        empty.match_literal("", 0),
+        Err(MatchError::WorkExceeded {
+            consumed: 0,
+            limit: 0,
+            offset: 0
+        })
+    );
     let glob = CompiledGlob::compile("*aaaaaaaaab", Mode::Text).unwrap();
-    let mut previous = 0;
     for count in [32, 64, 128, 256] {
         let input = "a".repeat(count);
         let report = glob.match_literal(&input, u64::MAX).unwrap();
         assert!(!report.matched);
-        assert!(report.work > previous);
-        previous = report.work;
+        // Counted by hand from the work law: one unit for the star, one for each of
+        // `count` retries, ten for each attempt with nine or more scalars left and
+        // `left + 1` for each of the nine shorter ones: 1 + n + 10(n - 8) + 45.
+        assert_eq!(report.work, 11 * u64::try_from(count).unwrap() - 34);
         assert!(matches!(
             glob.match_literal(&input, 100),
             Err(MatchError::WorkExceeded {
@@ -227,6 +269,39 @@ fn deterministic_work_refuses_at_the_exact_boundary() {
                 ..
             })
         ));
+    }
+}
+
+/// The bound that `SPEC.md` states for one decision, from the pattern and input alone.
+fn work_bound(pattern: &str, input: &str, mode: Mode) -> u64 {
+    let slashes = match mode {
+        Mode::Text => 0,
+        Mode::Path => input.matches('/').count(),
+    };
+    let scalars = input.chars().count();
+    u64::try_from(2 * (pattern.chars().count() + 1) * (scalars + 1) * (slashes + 1) + scalars)
+        .unwrap()
+}
+
+/// Patterns that force the most rescanning stay within the stated bound.
+fn pathological_patterns_stay_within_the_stated_bound() {
+    let stars = "*a".repeat(16) + "*b";
+    let classes = "*".to_owned() + &"[ab]".repeat(16) + "c";
+    let directories = "**/".repeat(8) + "b";
+    let mixed = "**/*a*a/".repeat(4) + "b";
+    let flat = "a".repeat(512);
+    let nested = "aaaaaaaa/".repeat(64) + "a";
+    for pattern in [&stars, &classes, &directories, &mixed] {
+        for mode in [Mode::Text, Mode::Path] {
+            let glob = CompiledGlob::compile(pattern, mode).unwrap();
+            for input in [&flat, &nested] {
+                let bound = work_bound(pattern, input, mode);
+                // An allowance of the bound always gives a decision. No input holds
+                // the final `b` or `c`, so the decision is a refusal to match.
+                let report = glob.match_literal(input, bound).unwrap();
+                assert!(!report.matched, "{mode:?} {pattern:?}");
+            }
+        }
     }
 }
 
@@ -299,8 +374,9 @@ fn greedy_checkpoints_agree_with_finite_denotation() {
             let glob = CompiledGlob::compile(&pattern, mode)
                 .unwrap_or_else(|error| panic!("{mode:?} {pattern:?}: {error}"));
             for input in &inputs {
+                let bound = work_bound(&pattern, input, mode);
                 assert_eq!(
-                    glob.match_literal(input, 100_000).unwrap().matched,
+                    glob.match_literal(input, bound).unwrap().matched,
                     denotes(&pattern, input, mode == Mode::Path, true),
                     "{mode:?} {pattern:?} {input:?}"
                 );
@@ -903,6 +979,7 @@ thin_rust_testkit::harness_main!(
     grammar_and_path_boundaries,
     compiled_storage_is_admitted_retained_and_refunded,
     deterministic_work_refuses_at_the_exact_boundary,
+    pathological_patterns_stay_within_the_stated_bound,
     greedy_checkpoints_agree_with_finite_denotation,
     ordered_sets_agree_with_individual_patterns,
     set_refusals_preserve_pattern_index_original_cause_and_exact_limits,

@@ -45,7 +45,14 @@ charged before each token/end dispatch, each class-membership predicate attempte
 and each scalar consumed while retrying either checkpoint. A refused
 unit reports the input byte offset, consumed work and original allowance; no
 partial match decision is returned. Even an empty pattern/input needs its end
-dispatch. `u64::MAX` permits every representable work count, and the next unit
+dispatch. For a pattern of `P` scalars and an input of `N` scalars, a decision
+consumes at most `2(P + 1)(N + 1)(S + 1) + N` units. `S` is the number of slashes
+in the input in path mode and zero in text mode. A star checkpoint only advances,
+so one directory attempt makes at most `N` star retries. A directory checkpoint
+advances past one slash for each retry. An attempt costs at most two units for each
+token and one for the end, and each star retry costs one more. The final `N`
+covers the scalars that directory retries consume. A set decision consumes at most
+the sum of its patterns' bounds. `u64::MAX` permits every representable work count, and the next unit
 still refuses. Repeated decisions have identical work under identical inputs.
 
 Matching reads the input text verbatim: no case folding, normalization or
