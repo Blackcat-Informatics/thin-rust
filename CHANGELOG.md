@@ -43,6 +43,10 @@
 - `thin-rust-testkit` — Generate strings that match a regular expression with
   `prop::string`, under the new feature `regex`, which is off by default.
 
+- `thin-rust-testkit` 0.1.6 — Correct the origin record: 0.1.5's record misstated
+  `src/prop/string.rs` as not moved, and that file is moved in part from PurRDF.
+  The package contents differ from 0.1.5 only in the version.
+
 - `thin-rust-testkit` 0.1.5 — `any::<String>()` now excludes control characters, so
   seeded output of that strategy changes for a caller that generates text with it.
 
