@@ -3,25 +3,28 @@
   "version": "0.1.2",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "The field grammar in src/read.rs and src/write.rs comes from token and append in crates/isotrip-columnar/src/delimited.rs of Isotrip (https://github.com/Blackcat-Informatics/isotrip) at revision 79a7dffcd3e100f328057aa15587f5b85f3fd714, SHA-256 5fa5b44bf0dba6886441324ead787192a481ca1893be49a8cd9acea64ee7e05e. Blackcat Informatics Inc. holds the copyright and offers the source under MIT OR Apache-2.0 OR MulanPSL-2.0. The line interface in src/lines.rs adapts the separator-inclusive ranges, leading mark check and four line forms of crates/isotrip-octets/src/operation/framing.rs in the same repository at cccd3898a19893e6712eeff025f43a61979a6724, SHA-256 3f2d4daaaa6a266c59ae281389ad379bf09f8fa8639685ffe9af0fe9b89acd2c. The iterator also reports the ending slice. All three source files keep the notice and license choice. The field scan, quote decision and doubling use caller buffers, bounds and stream positions. Typed cell interpretation and date rendering stay in Isotrip. The rest of the library, tests, example, benchmark, manifest and documents are original. The documents are available under CC-BY-4.0.",
-  "review": "Each donor file carries the first-party copyright notice and the three code licenses. Its history through the named revision has one author. The notices, license inventory, provenance records and source show no outside implementation, port or data table for either file. RFC 4180 section 2 defines the base grammar. The library adds selectable ASCII controls, UTF-8, null spelling, line ending policy, treatment of a leading mark, per-field quoting, byte ranges, width checks, cancellation and typed errors. PurRDF supplies an external comparison through its public CSV interface only. No source or test body comes from that comparison. The incremental reader and fallible prepared writer are original additions. The two readers share the grammar, byte counts, cancellation checks and field validation. Tests compare the resulting fields and refusals across chunk boundaries.",
+  "review": "Each donor file carries the first-party copyright notice and the three code licenses. Its history through the named revision has one author. The notices, license inventory, provenance records and source show no outside implementation, port or data table for either file. RFC 4180 section 2 defines the base grammar. The library adds selectable ASCII controls, UTF-8, null spelling, line ending policy, treatment of a leading mark, per-field quoting, byte ranges, width checks, cancellation and typed errors. PurRDF supplies an external comparison through its public CSV interface only. No source or test body comes from that comparison. The incremental reader and fallible prepared writer are original additions. The fragment reader is an original addition. The three readers share the grammar, byte counts and cancellation checks. Tests compare the resulting fields and refusals across chunk boundaries.",
   "files": {
-    "raf.ttl": "6d9506ffbefb1da39c82ae4455b6982199d51cabbf1b8ef6984eaf6e7e339fc4",
-    "Cargo.toml.orig": "ad2028dad3c9d0a21aff0beeda4829e3212b553bc36fb0e8c3976da4d8b79fd3",
-    "OPTIMIZATION.md": "35af20420783df6198f92bead7dd04abd67c3656cda1a153b0244f06175aa6c1",
-    "OPTIMIZATIONS.md": "c85a775451f29bdf498cd447ef8cf4889817835a4f07dd63d856a25bc6f9b882",
-    "README.md": "faa3eb229efd2be2d295070f1e3b156f864759485c0ac8fa4d3936fec8229a76",
+    "Cargo.toml.orig": "c5fa37bbe24cba52b331c3eae03baa11be39199e495d53105f258cff4e7ec5ab",
+    "OPTIMIZATION.md": "6703e4ff0f154ae74b3b1e621d777a5302658227053ee8a06ba51183257c1505",
+    "OPTIMIZATIONS.md": "ac16097925d97708751676ea788a0b7ea0221c239fb63660e89b3db939f7c738",
+    "README.md": "d318d3aa6f4d61a287eb02396b5501b12d4c10b8c01950f664001e9f24871aba",
     "benches/thin-rust-delimited-baseline.rs": "4cfea054da81ca5244bbe9620a91663944fb48773fff1fe79d796d50b910d84c",
     "examples/thin-rust-delimited-portable.rs": "34fdc6a44306f5183aa763ae0e2332e90905aad52b8d77b4d428b4e46b661e5a",
-    "src/lib.rs": "8d0cab312a977a0a2fbe64a747cd13f4e96d9d3c22250ca7409d92e56c887c1f",
+    "raf.ttl": "be048de3e5825e3cbdc3672cadefa2bf101fc87247ec5ea447d62e06e9f1169d",
+    "src/fragment.rs": "0c1cec9c0b76ca985ea63e6b0cc96d939025e59f1249900eff23425c002de7fe",
+    "src/lib.rs": "f38fe2b0c72899435e84875af47cb5242017382a25a6d5c0aac68febcfeb2634",
     "src/lines.rs": "19893df3278af6b943bde3599201c4f054ffe615d2ea033f90626abf7e6f901f",
-    "src/read.rs": "350b7c097be9a0d4319cbf11779b9ed3fdfa77919f225209257200481f8fd9ef",
+    "src/read.rs": "c20c7edc3735f8b4f2cc83e4d4de90733d1127fdb4f451bdee04410d0f84d163",
     "src/write.rs": "86a2d6a7692201d49d3d5fa2934c852bc6222400850e10eff863b77216a086cc",
-    "tests/allocations.rs": "0cf792cee8b63047fab24c361684a589fb746a39483457964ae625ed937ec958",
-    "tests/contract.rs": "f74e6bc5c3266255a14dbd7033275c231f95345e43fda977c21d9b17f1d32e71"
+    "tests/allocations.rs": "893aeaf8858fbe99659219388216a0a5a573c08b3359c0ada1177e26ac974cff",
+    "tests/contract.rs": "6d6ca8677fb34568fe933c3113b8e84088582c179b6b33e83096bb0a2d600848",
+    "tests/fragments.rs": "dea5625dfa7b8439c88cd229764bcf34fa6db9d24cf1c41887fa01dd2aa3a677"
   },
   "generated": {},
   "dependencies": {
     "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
     "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
   }
 }

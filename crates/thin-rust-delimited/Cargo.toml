@@ -15,6 +15,7 @@ keywords = ["csv", "tsv", "delimited", "no-std", "parser"]
 categories = ["encoding", "parser-implementations", "no-std::no-alloc"]
 
 [dependencies]
+thin-rust-byte-search.workspace = true
 thin-rust-error.workspace = true
 
 [dev-dependencies]

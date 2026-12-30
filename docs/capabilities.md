@@ -91,7 +91,7 @@ using a new operation.
 | `cddl-rust` | 0.1.0 | `cddl` | — | — | — | — |
 | `crc32` | 0.1.4 | — | `std`★ | yes | [0.1.4](https://crates.io/crates/thin-rust-crc32/0.1.4) | 32,544 |
 | `deflate` | 0.1.6 | `crc32`, `error` | `std`★ | yes | [0.1.6](https://crates.io/crates/thin-rust-deflate/0.1.6) | 112,364 |
-| `delimited` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |
+| `delimited` | 0.1.2 | `byte-search`, `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |
 | `ed25519` | 0.1.3 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.3](https://crates.io/crates/thin-rust-ed25519/0.1.3) | 57,669 |
 | `error` | 0.1.4 | — | `std`★ | — | [0.1.4](https://crates.io/crates/thin-rust-error/0.1.4) | 40,612 |
 | `fixed-hash` | 0.1.1 | `mix` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-fixed-hash/0.1.1) | 93,448 |

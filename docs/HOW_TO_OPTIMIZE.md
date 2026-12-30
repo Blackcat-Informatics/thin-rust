@@ -45,7 +45,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. Keep the structured value beside a bounded message with `render_into`. |
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Use `parse_spec` once or keep a prepared workspace for repeated borrowed parses. |
 | [`thin-rust-byte-search`](../crates/thin-rust-byte-search/OPTIMIZATIONS.md) | Search for two delimiters and an optional control range together. Reuse a table for a custom byte class. |
-| [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader` and size the next write with `Writer::prepare`. |
+| [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader`, take long fields in pieces with `FragmentReader` and size the next write with `Writer::prepare`. |
 | [`thin-rust-json`](../crates/thin-rust-json/OPTIMIZATIONS.md) | Select fields with `Reader`, partition JSON Lines, stream large strings with `FragmentReader` and drain ordered output. |
 | [`thin-rust-toml`](../crates/thin-rust-toml/OPTIMIZATIONS.md) | Take decoded text from `Located::text`, which borrows unless the source has an escape. Set every field of `ReadLimits` from your format, and bound the text of an event before a `Writer` gets it. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `HexDecoder` for arbitrary chunks, `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |

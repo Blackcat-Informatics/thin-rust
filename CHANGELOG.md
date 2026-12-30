@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- `thin-rust-delimited` — Read split fields in pieces with `FragmentReader`,
+  which keeps at most four bytes of input between chunks. A fallible visitor
+  receives the raw spelling and the decoded text of each fragment. All readers
+  search long fields in blocks of 32 bytes.
+
 - `thin-rust-json` 0.1.3 — Read string bodies as written with
   `Reader::next_raw_located`, and decode each once on a caller's account with
   `RawText::decode_with_memory`, with offsets from the start of the document.
