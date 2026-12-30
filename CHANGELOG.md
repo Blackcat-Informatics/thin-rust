@@ -9,6 +9,10 @@
   alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`
   and `decode_url_to_slice` and their sizing functions.
 
+- `thin-rust-hmac` 0.1.1 — Overwrite the stack of each call with `covered` of
+  `thin-rust-stack`, which is a new dependency. The items and the results are
+  unchanged.
+
 - `thin-rust-stack` 0.1.2 — Overwrite the stack that secret work used with `covered`
   and `cover_stack`. The new default feature `std` holds every other item; without it
   the crate links `core` only and has no dependency.
@@ -180,6 +184,12 @@
 
 - Overwrite the working stack after each operation on a secret in
   `thin-rust-ed25519` 0.1.2.
+
+- `thin-rust-ecdsa` 0.1.0 — Sign and verify with ECDSA and SHA-256 over P-256 and
+  secp256k1, with deterministic nonces by RFC 6979, signatures of 64 bytes and
+  compressed public keys. `verify` refuses the upper half of `s` and `verify_any_s`
+  accepts it. Signing takes time independent of the key.
+  `VerifyingKey::coordinates` gives both coordinates of a public key.
 - `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in
   parts, and derive a key from a password with PBKDF2-HMAC-SHA-256. The crate is
   written from FIPS 198-1 and RFC 8018. Each call overwrites its working state and

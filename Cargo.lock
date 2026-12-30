@@ -141,6 +141,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-ecdsa"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-hex",
+ "thin-rust-hmac",
+ "thin-rust-sha2",
+ "thin-rust-stack",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-ed25519"
 version = "0.1.3"
 dependencies = [
@@ -210,12 +223,13 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-hmac"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
  "thin-rust-hex",
  "thin-rust-sha2",
+ "thin-rust-stack",
  "thin-rust-testkit",
 ]
 

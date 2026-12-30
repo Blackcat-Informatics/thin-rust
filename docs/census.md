@@ -141,7 +141,7 @@ feature set of each sealed package as the consumer enables it. A crate
 without features takes an empty set. `thin-rust-error`, `thin-rust-hex`,
 `thin-rust-blake3`, `thin-rust-sha1`, `thin-rust-sha2`, `thin-rust-crc32`,
 `thin-rust-deflate`, `thin-rust-fixed-hash`, `thin-rust-frame`,
-`thin-rust-ed25519`, `thin-rust-aes`, `thin-rust-hmac`, `thin-rust-regex`,
+`thin-rust-ed25519`, `thin-rust-aes`, `thin-rust-hmac`, `thin-rust-ecdsa`, `thin-rust-regex`,
 `thin-rust-allocation` and `thin-rust-glob` have the default feature `std`. A consumer
 that builds without the standard library states an empty set for them. For `thin-rust-json`,
 state an empty set by default or `std` for native scoped workers.
@@ -181,6 +181,7 @@ cargo raf-census check \
   --registry-features thin-rust-ed25519=default,std \
   --registry-features thin-rust-aes=default,std \
   --registry-features thin-rust-hmac=default,std \
+  --registry-features thin-rust-ecdsa=default,std \
   --registry-features thin-rust-regex=default,std \
   --registry-features thin-rust-allocation=default,std \
   --registry-features thin-rust-stack= \
@@ -230,6 +231,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-ed25519` | `curve25519-dalek`, `ed25519`, `ed25519-compact`, `ed25519-dalek`, `ed25519-zebra`, `x25519-dalek` |
 | `thin-rust-aes` | `aes`, `aes-gcm`, `aes-gcm-siv`, `aes-soft`, `aesni`, `cbc`, `ghash`, `polyval` |
 | `thin-rust-hmac` | `fastpbkdf2`, `hmac`, `hmac-sha256`, `pbkdf2` |
+| `thin-rust-ecdsa` | `ecdsa`, `k256`, `libsecp256k1`, `p256`, `rfc6979`, `secp256k1`, `secp256k1-sys` |
 | `thin-rust-regex` | `fancy-regex`, `onig`, `pcre2`, `regex`, `regex-automata`, `regex-lite`, `regex-syntax` |
 | `thin-rust-stack` | `psm`, `recursive`, `stacker` |
 | `thin-rust-par` | `rayon`, `rayon-core`, `scoped_threadpool`, `threadpool` |

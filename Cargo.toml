@@ -30,9 +30,11 @@ thin-rust-fnv = { path = "crates/thin-rust-fnv", version = "0.1.0" }
 thin-rust-frame = { path = "crates/thin-rust-frame", version = "0.1.2", default-features = false }
 thin-rust-hex = { path = "crates/thin-rust-hex", version = "0.1.3", default-features = false }
 thin-rust-json = { path = "crates/thin-rust-json", version = "0.1.0", default-features = false }
+thin-rust-hmac = { path = "crates/thin-rust-hmac", version = "0.1.0", default-features = false }
 thin-rust-mix = { path = "crates/thin-rust-mix", version = "0.1.0" }
 thin-rust-regex = { path = "crates/thin-rust-regex", version = "0.1.0", default-features = false }
 thin-rust-sha2 = { path = "crates/thin-rust-sha2", version = "0.1.0", default-features = false }
+thin-rust-stack = { path = "crates/thin-rust-stack", version = "0.1.2", default-features = false }
 thin-rust-testkit = { path = "crates/thin-rust-testkit", version = "0.1.0" }
 thin-rust-time = { path = "crates/thin-rust-time", version = "0.1.0" }
 

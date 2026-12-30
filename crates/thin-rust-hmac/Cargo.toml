@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-hmac"
 description = "HMAC-SHA-256 (FIPS 198-1) and PBKDF2-HMAC-SHA-256 (RFC 8018): one-shot and in parts, no allocation, no unsafe code, keys and working state overwritten after use"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -22,6 +22,7 @@ std = ["thin-rust-sha2/std"]
 
 [dependencies]
 thin-rust-error.workspace = true
+thin-rust-stack.workspace = true
 # From 0.1.2 on `finalize_reset` writes the digest straight into the slice it is given.
 thin-rust-sha2 = { version = "0.1.2", path = "../thin-rust-sha2", default-features = false }
 

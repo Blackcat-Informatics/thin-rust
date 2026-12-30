@@ -15,8 +15,9 @@ HMAC-SHA-256 (FIPS 198-1) and PBKDF2-HMAC-SHA-256 (RFC 8018, section 5.2).
 number and refuses only zero. Take the highest count that the slowest device can bear,
 or the one that a format states.
 
-It depends on `thin-rust-sha2` for the hash and on `thin-rust-error` for the inspection
-of its refusals. It builds for WebAssembly.
+It depends on `thin-rust-sha2` for the hash, on `thin-rust-stack` to overwrite the stack
+of each call and on `thin-rust-error` for the inspection of its refusals. It builds for
+WebAssembly.
 
 ```toml
 [dependencies]

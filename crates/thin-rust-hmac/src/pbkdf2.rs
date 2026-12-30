@@ -9,7 +9,7 @@ use thin_rust_error::StructuredError;
 
 use crate::TAG_LEN;
 use crate::hmac::Keyed;
-use crate::secret::{Secret, covered};
+use crate::secret::{COVERED, Secret};
 
 /// The longest output of [`pbkdf2`] in bytes: 2³² − 1 blocks of 32 bytes, the limit of
 /// RFC 8018. No slice on a target with 32-bit addresses is longer.
@@ -105,7 +105,7 @@ pub fn pbkdf2(
     out: &mut [u8],
 ) -> Result<(), Pbkdf2Error> {
     check(iterations, out.len())?;
-    covered(|| derive(password, salt, iterations, out));
+    thin_rust_stack::covered::<COVERED>(|| derive(password, salt, iterations, out));
     Ok(())
 }
 
