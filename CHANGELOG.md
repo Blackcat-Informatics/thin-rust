@@ -21,8 +21,16 @@
   and refuses an undecided spelling with its offset. It needs `alloc` and no
   standard library, and contains no unsafe code.
 
-- Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
-  reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
+- Add `thin-rust-cbor-core` for CBOR in fixed storage and `thin-rust-cbor`
+  for reusable growable storage. Both expose borrowed events, deterministic
+  encoding, bulk integer operations and streaming sequences. NaN keys
+  compare by sign and extended significand under RFC 8949 erratum 8589.
+  For records that ignore the sign, use
+  `with_nan_policy(NaNKeyPolicy::IgnoreSign)` on the reader and writer.
+
+- Add `thin-rust-cbor-typed` and `thin-rust-cbor-derive` for checked
+  borrowed records. Use `thin-rust-cddl` to validate a bounded subset of
+  CDDL and `thin-rust-cddl-rust` to generate flat required records.
 
 - `thin-rust-json` 0.1.2 — Decode and encode the body of a JSON string with
   `unescape_into` and `escape_into`, with the byte offset of each refusal.

@@ -40,6 +40,11 @@
     "sha256": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1"
   },
   "thin-rust-cbor": null,
+  "thin-rust-cbor-core": null,
+  "thin-rust-cbor-derive": null,
+  "thin-rust-cbor-typed": null,
+  "thin-rust-cddl": null,
+  "thin-rust-cddl-rust": null,
   "thin-rust-crc32": {
     "version": "0.1.4",
     "bytes": 32544,

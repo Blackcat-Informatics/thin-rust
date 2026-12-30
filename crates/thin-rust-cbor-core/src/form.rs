@@ -8,7 +8,7 @@
 //! byte for its head until its length is known. The caller supplies events in
 //! a valid order.
 
-use alloc::{collections::TryReserveError, vec::Vec};
+use crate::{Kind, Storage, storage::Buffer};
 use core::mem;
 
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Append bytes, reporting a refusal by the allocator.
-pub(crate) fn append(out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), TryReserveError> {
+pub(crate) fn append(out: &mut impl Buffer<u8>, bytes: &[u8]) -> Result<(), Kind> {
     out.try_reserve(bytes.len())?;
     out.extend_from_slice(bytes);
     Ok(())
@@ -28,21 +28,14 @@ pub(crate) fn append(out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), TryReserveEr
 /// allocator is asked once for both.
 #[inline]
 pub(crate) fn append_item(
-    out: &mut Vec<u8>,
+    out: &mut impl Buffer<u8>,
     head: Head,
     content: &[u8],
-) -> Result<(), TryReserveError> {
+) -> Result<(), Kind> {
     let len = head.len();
     out.try_reserve(len + content.len())?;
-    let start = out.len();
     let (first, last) = head.bytes();
-    if out.capacity() - start >= first.len() {
-        // A copy of fixed length needs no call.
-        out.extend_from_slice(&first);
-        out.truncate(start + len);
-    } else {
-        out.extend_from_slice(&first[..len.min(first.len())]);
-    }
+    out.extend_from_slice(&first[..len.min(first.len())]);
     if len > first.len() {
         out.push(last);
     }
@@ -54,7 +47,7 @@ pub(crate) fn append_item(
 
 /// Append one element, reporting a refusal by the allocator.
 #[inline]
-pub(crate) fn push<T>(items: &mut Vec<T>, item: T) -> Result<(), TryReserveError> {
+pub(crate) fn push<T: Copy>(items: &mut impl Buffer<T>, item: T) -> Result<(), Kind> {
     items.try_reserve(1)?;
     items.push(item);
     Ok(())
@@ -62,7 +55,7 @@ pub(crate) fn push<T>(items: &mut Vec<T>, item: T) -> Result<(), TryReserveError
 
 /// The content of tag 2 or 3 so far, without leading zeros. It enters the
 /// output once it exceeds the eight bytes that `value` holds.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Big {
     major: u8,
     digits: u64,
@@ -112,8 +105,9 @@ enum Piece {
 }
 
 /// An open array or map.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Open {
+    run: Run,
     start: usize,
     /// First of its pairs.
     pairs: usize,
@@ -122,7 +116,7 @@ struct Open {
 }
 
 /// A pair of an open map. It ends where the next one or the map ends.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Pair {
     start: usize,
     key_end: usize,
@@ -130,23 +124,23 @@ struct Pair {
 
 /// A pair by its place among the pairs of its map, and the bytes of its key
 /// that decide most comparisons.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Rank {
     lead: u64,
     at: usize,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Form {
+pub(crate) struct Form<S: Storage> {
     piece: Piece,
-    open: Vec<Open>,
-    pairs: Vec<Pair>,
-    ranks: Vec<Rank>,
-    spare_ranks: Vec<Rank>,
-    spare_bytes: Vec<u8>,
+    open: S::Frames<Open, 3>,
+    pairs: S::Keys<Pair, 4>,
+    ranks: S::Keys<Rank, 0>,
+    spare_ranks: S::Keys<Rank, 0>,
+    spare_bytes: S::Bytes,
 }
 
-impl Form {
+impl<S: Storage> Form<S> {
     /// Bytes by which the event lengthens the encoding, with every open item
     /// closed as it stands. Growth of the head of an enclosing array or map is
     /// not part of it.
@@ -178,13 +172,13 @@ impl Form {
     /// are known to be in order.
     pub(crate) fn push(
         &mut self,
-        out: &mut Vec<u8>,
+        out: &mut impl Buffer<u8>,
         event: &Event<'_>,
         top: Option<Frame>,
         chunk: bool,
         encoded: Option<(Head, &[u8])>,
         ascending: bool,
-    ) -> Result<(), TryReserveError> {
+    ) -> Result<(), Kind> {
         match (event, self.piece) {
             (Event::Bytes(bytes), Piece::Big(big)) => {
                 self.extend_big(out, big, bytes)?;
@@ -247,8 +241,9 @@ impl Form {
     }
 
     /// State where an array or a map begins and where its key in progress does.
-    pub(crate) fn open(&mut self, start: usize, key: usize) -> Result<(), TryReserveError> {
+    pub(crate) fn open(&mut self, start: usize, key: usize) -> Result<(), Kind> {
         let open = Open {
+            run: Run::default(),
             start,
             pairs: self.pairs.len(),
             key,
@@ -264,7 +259,7 @@ impl Form {
     }
 
     /// State where the key that was begun last ends.
-    pub(crate) fn end_key(&mut self, at: usize) -> Result<(), TryReserveError> {
+    pub(crate) fn end_key(&mut self, at: usize) -> Result<(), Kind> {
         let Some(open) = self.open.last() else {
             return Ok(());
         };
@@ -274,20 +269,24 @@ impl Form {
 
     /// State where a whole key of the innermost map stands.
     #[inline]
-    pub(crate) fn whole_key(
-        &mut self,
-        start: usize,
-        key_end: usize,
-    ) -> Result<(), TryReserveError> {
+    pub(crate) fn whole_key(&mut self, start: usize, key_end: usize) -> Result<(), Kind> {
+        if let Some(open) = self.open.last_mut()
+            && self.pairs.len() == open.pairs
+        {
+            if open.run.accept(start, key_end) {
+                return Ok(());
+            }
+            open.run.pairs(&mut self.pairs)?;
+        }
         push(&mut self.pairs, Pair { start, key_end })
     }
 
     fn extend_big(
         &mut self,
-        out: &mut Vec<u8>,
+        out: &mut impl Buffer<u8>,
         mut big: Big,
         bytes: &[u8],
-    ) -> Result<(), TryReserveError> {
+    ) -> Result<(), Kind> {
         let (held, held_value) = (big.digits, big.value);
         let digits = big.add(bytes);
         if big.digits > 8 {
@@ -304,7 +303,7 @@ impl Form {
         Ok(())
     }
 
-    fn close_string(&mut self, out: &mut Vec<u8>) -> Result<(), TryReserveError> {
+    fn close_string(&mut self, out: &mut impl Buffer<u8>) -> Result<(), Kind> {
         match mem::take(&mut self.piece) {
             Piece::None => Ok(()),
             Piece::Plain { major, start, len } => patch(out, start, major, len),
@@ -317,14 +316,15 @@ impl Form {
 
     fn close(
         &mut self,
-        out: &mut Vec<u8>,
-        open: Open,
+        out: &mut impl Buffer<u8>,
+        mut open: Open,
         frame: Frame,
         ascending: bool,
-    ) -> Result<(), TryReserveError> {
+    ) -> Result<(), Kind> {
         let map = frame.shape == Shape::Map;
         if map {
             if !ascending {
+                open.run.pairs(&mut self.pairs)?;
                 self.sort(out, open.pairs)?;
             }
             self.pairs.truncate(open.pairs);
@@ -336,7 +336,7 @@ impl Form {
     }
 
     /// Order the pairs from `first` on, which end the output, by their keys.
-    fn sort(&mut self, out: &mut [u8], first: usize) -> Result<(), TryReserveError> {
+    fn sort(&mut self, out: &mut [u8], first: usize) -> Result<(), Kind> {
         let pairs = &self.pairs[first..];
         let key = |at: usize| &out[pairs[at].start..pairs[at].key_end];
         if (1..pairs.len()).all(|at| key(at - 1) <= key(at)) {
@@ -353,10 +353,12 @@ impl Form {
         let shared = shared.len();
         self.ranks.clear();
         self.ranks.try_reserve(pairs.len())?;
-        self.ranks.extend((0..pairs.len()).map(|at| Rank {
-            lead: lead(&key(at)[shared..]),
-            at,
-        }));
+        for at in 0..pairs.len() {
+            self.ranks.push(Rank {
+                lead: lead(&key(at)[shared..]),
+                at,
+            });
+        }
         self.ranks.sort_unstable_by_key(|rank| rank.lead);
         for equal in self.ranks.chunk_by_mut(|a, b| a.lead == b.lead) {
             if equal.len() > 1 {
@@ -369,7 +371,7 @@ impl Form {
         let sorted = &mut self.spare_bytes;
         sorted.clear();
         sorted.try_reserve(out.len() - base)?;
-        for rank in &self.ranks {
+        for rank in self.ranks.iter() {
             let end = pairs.get(rank.at + 1).map_or(out.len(), |next| next.start);
             sorted.extend_from_slice(&out[pairs[rank.at].start..end]);
         }
@@ -407,7 +409,7 @@ fn content<'a>(event: &Event<'a>) -> &'a [u8] {
 }
 
 /// Replace the byte held at `at` by the head for the content that follows it.
-fn patch(out: &mut Vec<u8>, at: usize, major: u8, argument: u64) -> Result<(), TryReserveError> {
+fn patch(out: &mut impl Buffer<u8>, at: usize, major: u8, argument: u64) -> Result<(), Kind> {
     let head = Head::new(major, argument);
     let (from, more) = (out.len(), head.len() - 1);
     if more > 0 {
@@ -429,9 +431,9 @@ fn patch(out: &mut Vec<u8>, at: usize, major: u8, argument: u64) -> Result<(), T
 /// prefixes and keys of unequal length cannot raise that.
 fn merge_sort<T: Copy>(
     items: &mut [T],
-    spare: &mut Vec<T>,
+    spare: &mut impl Buffer<T>,
     ordered: impl Fn(&T, &T) -> bool,
-) -> Result<(), TryReserveError> {
+) -> Result<(), Kind> {
     spare.clear();
     spare.try_reserve(items.len())?;
     let mut width = 1;
@@ -455,4 +457,86 @@ fn merge_sort<T: Copy>(
         width *= 2;
     }
     Ok(())
+}
+
+impl<S: Storage> Form<S> {
+    pub(crate) fn prepare(&mut self, w: crate::Workspace) -> Result<(), Kind> {
+        self.open.try_reserve(w.depth)?;
+        self.pairs.try_reserve(w.keys)?;
+        self.ranks.try_reserve(w.keys)?;
+        self.spare_ranks.try_reserve(w.keys)?;
+        self.spare_bytes.try_reserve(w.sorting)
+    }
+    pub(crate) fn reset(&mut self) {
+        self.piece = Piece::None;
+        self.open.clear();
+        self.pairs.clear();
+        self.ranks.clear();
+        self.spare_ranks.clear();
+        self.spare_bytes.clear();
+    }
+    pub(crate) fn bytes(&self) -> usize {
+        self.open.heap_bytes()
+            + self.pairs.heap_bytes()
+            + self.ranks.heap_bytes()
+            + self.spare_ranks.heap_bytes()
+            + self.spare_bytes.heap_bytes()
+    }
+}
+
+/// Equal-width keys at a constant spacing need only four words. Recreate
+/// their exact ranges if a later pair needs an index or a sort.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Run {
+    start: usize,
+    width: usize,
+    stride: usize,
+    count: usize,
+}
+impl Run {
+    pub(crate) fn previous(self) -> Option<(usize, usize)> {
+        let at = self.count.checked_sub(1)?;
+        let start = self.start + at * self.stride;
+        Some((start, start + self.width))
+    }
+    pub(crate) fn accept(&mut self, start: usize, end: usize) -> bool {
+        let width = end - start;
+        if self.count == 0 {
+            self.start = start;
+            self.width = width;
+        } else {
+            if width != self.width {
+                return false;
+            }
+            let Some(distance) = start.checked_sub(self.start) else {
+                return false;
+            };
+            if self.count == 1 {
+                self.stride = distance;
+            } else if self.stride.checked_mul(self.count) != Some(distance) {
+                return false;
+            }
+        }
+        self.count += 1;
+        true
+    }
+    pub(crate) fn expand<T: Copy>(
+        &mut self,
+        items: &mut impl Buffer<T>,
+        make: impl Fn(usize, usize) -> T,
+    ) -> Result<(), Kind> {
+        if self.count == 0 {
+            return Ok(());
+        }
+        items.try_reserve(self.count)?;
+        for index in 0..self.count {
+            let start = self.start + index * self.stride;
+            items.push(make(start, start + self.width));
+        }
+        self.count = 0;
+        Ok(())
+    }
+    fn pairs(&mut self, items: &mut impl Buffer<Pair>) -> Result<(), Kind> {
+        self.expand(items, |start, key_end| Pair { start, key_end })
+    }
 }

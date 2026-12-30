@@ -19,6 +19,7 @@ CHAPTERS = {
     "docs/contracts/time.md": "Date and time text",
     "docs/THIN-RUST-FOR-FUN-AND-PROFIT.md": "thin-rust for fun and profit",
     "docs/HOW_TO_OPTIMIZE.md": "How to optimize",
+    "docs/GENERAL_OPTIMIZATIONS_AND_STRUCTURE.md": "General optimizations and crate structure",
     "docs/census.md": "One copy with Census",
     "docs/measurements.md": "Performance baselines",
     "docs/compatibility.md": "Compatibility",

@@ -69,10 +69,50 @@ version = "0.1.1"
 name = "thin-rust-cbor"
 version = "0.1.0"
 dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-cbor-core",
  "thin-rust-error",
  "thin-rust-hex",
  "thin-rust-json",
  "thin-rust-testkit",
+]
+
+[[package]]
+name = "thin-rust-cbor-core"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-error",
+]
+
+[[package]]
+name = "thin-rust-cbor-derive"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-cbor-typed",
+]
+
+[[package]]
+name = "thin-rust-cbor-typed"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-cbor-core",
+]
+
+[[package]]
+name = "thin-rust-cddl"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-cbor-core",
+]
+
+[[package]]
+name = "thin-rust-cddl-rust"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-cbor-core",
+ "thin-rust-cbor-derive",
+ "thin-rust-cbor-typed",
+ "thin-rust-cddl",
 ]
 
 [[package]]

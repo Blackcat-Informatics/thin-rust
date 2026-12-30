@@ -20,6 +20,11 @@ measure a caller on each target.
 | [`block`](../crates/thin-rust-block/README.md) | Keep one partial block and a count inline. Feed borrowed fragments through `absorb_parts` and use its wrapping byte count for a length trailer. | [Costs](../crates/thin-rust-block/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-block/examples/thin-rust-block-portable.rs) |
 | [`byte-search`](../crates/thin-rust-byte-search/README.md) | Borrow a byte slice to find the first delimiter or member of a reusable byte class. Uses constant working space and allocates nothing. | [Costs](../crates/thin-rust-byte-search/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-byte-search/examples/thin-rust-byte-search-portable.rs) |
 | [`cbor`](../crates/thin-rust-cbor/README.md) | Borrow every string from the input. Without maps, storage grows with nesting alone. Map keys take storage under a bound that the caller sets. No nesting grows the call stack, and a declared length reserves nothing. | [Costs](../crates/thin-rust-cbor/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-cbor/examples/thin-rust-cbor-portable.rs) |
+| [`cbor-core`](../crates/thin-rust-cbor-core/README.md) | `Fixed<D, K, B, H>` holds arrays inline for each stack and scratch store. Size depth, key records, bytes and hash slots separately. `Kind::Workspace` reports exhausted scratch. `Kind::Output` reports a short destination. | [Costs](../crates/thin-rust-cbor-core/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-cbor-core/examples/thin-rust-cbor-core-portable.rs) |
+| [`cbor-derive`](../crates/thin-rust-cbor-derive/README.md) | Expansion runs in the Rust compiler. Generated methods use the caller's wire storage and one local per field. No syntax library or runtime dependency is linked by the macro crate. | [Costs](../crates/thin-rust-cbor-derive/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-cbor-derive/examples/thin-rust-cbor-derive-portable.rs) |
+| [`cbor-typed`](../crates/thin-rust-cbor-typed/README.md) | The typed layer uses no allocator. Definite text and byte strings borrow the input. The default helpers inherit the fixed wire storage bounds. | [Costs](../crates/thin-rust-cbor-typed/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-cbor-typed/examples/thin-rust-cbor-typed-portable.rs) |
+| [`cddl`](../crates/thin-rust-cddl/README.md) | The schema borrows names and literals and owns bounded expression and field vectors. Limits cap source bytes and total nodes. Paths have at most 32 nodes and each container has at most 64 fields. | [Costs](../crates/thin-rust-cddl/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-cddl/examples/thin-rust-cddl-portable.rs) |
+| [`cddl-rust`](../crates/thin-rust-cddl-rust/README.md) | The build tool borrows a compiled schema and writes source to a caller-owned formatter. The model borrows text and byte fields from its encoded input. | [Costs](../crates/thin-rust-cddl-rust/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-cddl-rust/examples/thin-rust-cddl-rust-portable.rs) |
 | [`crc32`](../crates/thin-rust-crc32/README.md) | Update one register across fragments without allocation. Combine independent checksums with the exact suffix length. Reuse a 512-byte `Crc32Combiner` for equal-length parts. | [Costs](../crates/thin-rust-crc32/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-crc32/examples/thin-rust-crc32-portable.rs) |
 | [`deflate`](../crates/thin-rust-deflate/README.md) | Bound expansion and reuse the decoder window. Pass borrowed output to a fallible sink. Use a gzip index for seeks and a chunk encoder for parallel writes. | [Costs](../crates/thin-rust-deflate/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-deflate/examples/thin-rust-deflate-portable.rs) |
 | [`delimited`](../crates/thin-rust-delimited/README.md) | Read CSV or TSV with caller storage and explicit limits. Size a whole field before writing or stream its pieces to a fallible sink. | [Costs](../crates/thin-rust-delimited/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-delimited/examples/thin-rust-delimited-portable.rs) |
@@ -78,7 +83,12 @@ using a new operation.
 | `blake3` | 0.1.2 | `error`, `hex` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-blake3/0.1.2) | 74,813 |
 | `block` | 0.1.4 | — | — | — | [0.1.4](https://crates.io/crates/thin-rust-block/0.1.4) | 17,916 |
 | `byte-search` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-byte-search/0.1.1) | 16,551 |
-| `cbor` | 0.1.0 | `error` | — | — | — | — |
+| `cbor` | 0.1.0 | `cbor-core` | — | — | — | — |
+| `cbor-core` | 0.1.0 | `error` | — | — | — | — |
+| `cbor-derive` | 0.1.0 | — | — | — | — | — |
+| `cbor-typed` | 0.1.0 | `cbor-core` | — | — | — | — |
+| `cddl` | 0.1.0 | `cbor-core` | — | — | — | — |
+| `cddl-rust` | 0.1.0 | `cddl` | — | — | — | — |
 | `crc32` | 0.1.4 | — | `std`★ | yes | [0.1.4](https://crates.io/crates/thin-rust-crc32/0.1.4) | 32,544 |
 | `deflate` | 0.1.6 | `crc32`, `error` | `std`★ | yes | [0.1.6](https://crates.io/crates/thin-rust-deflate/0.1.6) | 112,364 |
 | `delimited` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |

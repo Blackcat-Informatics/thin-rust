@@ -1,0 +1,20 @@
+{
+  "crate": "thin-rust-cddl",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust from the CBOR wire contract and RFC 8949. Blackcat Informatics Inc. offers code under MIT OR Apache-2.0 OR MulanPSL-2.0 and documentation under CC-BY-4.0. The schema grammar follows a bounded subset of RFC 8610 with RFC 9682 corrections.",
+  "review": "The implementation uses Rust toolchain libraries and thin-rust providers. Examples and boundary checks are original. The signature and contribution terms in CONTRIBUTING.md govern the license offer.",
+  "files": {
+    "Cargo.toml.orig": "e339227ccf5200f6250684ab9791aa029e04779b60f20235893a88280163b39a",
+    "OPTIMIZATIONS.md": "33065a71c39770e6d6054ba7792050560dfb7366e6f16678ce134d4766f3a714",
+    "README.md": "07f4c900fa2414a77a197af25594d4dce7adf0123d2c361364d2959d6a9cdce5",
+    "examples/thin-rust-cddl-portable.rs": "8255b635bbcfffdf0f4903907d615c58968dbcb4f439f73d44adf775b2547ace",
+    "raf.ttl": "c86bc2cdcd1719d3cb359913f992811a3bf535dd28b85b1ccf3ec2a38ffe1f67",
+    "src/lib.rs": "7d2fba8622e43ad4a54d667704d37dbed82e621a302a01776306a4500613d0e0",
+    "src/parse.rs": "f7f0d5e1d7a92e034e3a2490ece05f87c4f5c3fa06f9171bb84595fa5ee2afd5"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
+}

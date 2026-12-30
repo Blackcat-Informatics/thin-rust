@@ -1,0 +1,27 @@
+{
+  "crate": "thin-rust-cbor-core",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "The wire grammar, float conversion, map index and deterministic form come from thin-rust-cbor in this repository at revision df32051. Its provenance record describes the RFC 8949 inputs and original source review. Storage policies, streaming and bulk operations are original work for thin-rust under the same license offer.",
+  "review": "The implementation uses Rust toolchain libraries and thin-rust providers. Examples and boundary checks are original. The signature and contribution terms in CONTRIBUTING.md govern the license offer.",
+  "files": {
+    "Cargo.toml.orig": "f7d417212441b485988f70e24159fd682f3d677922f92d8f9de2f0d6c2325223",
+    "OPTIMIZATIONS.md": "0cad4950ecdc48edc4e0ceae13d31beca9ab8fd8cb55681ccf57182fc4983391",
+    "README.md": "7f5249ec0eb4408c9350d95ed784292b7300f8e3cd82d6764d82468243615349",
+    "examples/thin-rust-cbor-core-portable.rs": "40125e266f7d286481da0570bb4878bfc61336dc42f6ec282fb6ce5ea859924c",
+    "raf.ttl": "cc05e55063a68f5011ad570914cb86b9c3f25eadaf51e4b4a8f8f712bc3bae22",
+    "src/float.rs": "ae099c6fb2f3a2bdee7bfb8a6b6e57cd52a53f1e22ac8ab8f0cf337d51cfb57b",
+    "src/form.rs": "fca57942d3083728c251ca32c492c3ac7fc30f4d53f0367d487566ae08598481",
+    "src/fragment.rs": "793ab179f2f4d1b278a680924fa815066c73f8fa40de28846393330f6486bf43",
+    "src/head.rs": "41d326811a5e47558afc2cc507da6be81fec69e78baaec43503471bf342541a3",
+    "src/lib.rs": "ee828d1db724158546cf6614fa0d915a8f57b464552a30bcbce9b5d3b9ce6de8",
+    "src/read.rs": "256b657d5f1e58015fd07d85e28880c6f4d8a66e3869f4abc712e1f269ba1a54",
+    "src/storage.rs": "008c24abd60d3b81409d5193b5e6d318ca8925c8ee40fa5f1a685b93d01d80d2",
+    "src/track.rs": "3ba624d7e3550fbeb9ffecaed1d909715d97073faba192f0ee2d25ccd7e3c23b",
+    "src/write.rs": "3599617d7c28969eee4a33df92c18a1e625a92e6a5fba3a60cd6a5cb0f3edebd"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
+}
