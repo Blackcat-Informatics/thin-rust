@@ -479,6 +479,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 [[package]]
 name = "thin-rust-a"
 version = "0.1.0"
+
+[[package]]
+name = "thin-rust-a-fuzz"
+version = "0.0.0"
+dependencies = [
+ "libfuzzer-sys",
+ "thin-rust-a",
+]
 """
 
 
@@ -529,6 +537,31 @@ class FuzzCrates(unittest.TestCase):
     def test_a_fuzz_crate_commits_its_lock_file(self):
         self.lock.unlink()
         with self.assertRaisesRegex(SystemExit, "commits its Cargo.lock"):
+            self.run_check()
+
+    def test_a_target_table_and_an_alias_name_their_package(self):
+        text = self.manifest.read_text()
+        self.manifest.write_text(
+            text + '\n[target."cfg(unix)".dependencies]\nserde = "1"\n'
+        )
+        with self.assertRaisesRegex(SystemExit, "serde is an outside package"):
+            self.run_check()
+        self.manifest.write_text(
+            text.replace('libfuzzer-sys = "0.4"\n', 'cc = { package = "serde", version = "1" }\n')
+        )
+        with self.assertRaisesRegex(SystemExit, "serde is an outside package"):
+            self.run_check()
+
+    def test_a_lock_file_that_does_not_list_the_manifest_is_refused(self):
+        self.manifest.write_text(self.manifest.read_text().replace(
+            'libfuzzer-sys = "0.4"\n', 'libfuzzer-sys = "0.4"\nthin-rust-b = { path = "../../thin-rust-b" }\n'
+        ))
+        with self.assertRaisesRegex(SystemExit, "does not resolve"):
+            self.run_check()
+
+    def test_a_patch_table_is_refused(self):
+        self.manifest.write_text(self.manifest.read_text() + '\n[patch.crates-io]\nserde = { path = "/opt/serde" }\n')
+        with self.assertRaisesRegex(SystemExit, "no \\[patch\\] or \\[replace\\] table"):
             self.run_check()
 
     def test_only_a_crate_fuzz_folder_is_a_fuzz_manifest(self):

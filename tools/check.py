@@ -445,21 +445,53 @@ def check_fuzz_crates(paths):
             "workspace" in data,
             f"{path}: a fuzz crate has its own workspace table, so it joins no workspace",
         )
-        for table in ("dependencies", "dev-dependencies", "build-dependencies"):
-            for name, spec in data.get(table, {}).items():
-                local = isinstance(spec, dict) and "path" in spec
-                require(
-                    local or name in FUZZ_APPROVED,
-                    f"{path}: {name} is an outside package that FUZZ_APPROVED does not name",
-                )
+        require(
+            "patch" not in data and "replace" not in data,
+            f"{path}: a fuzz crate takes no [patch] or [replace] table",
+        )
+        declared = set()
+        for spec_path, spec in fuzz_dependency_specs(data):
+            name = spec.get("package", spec_path[-1]) if isinstance(spec, dict) else spec_path[-1]
+            declared.add(name)
+            local = isinstance(spec, dict) and "path" in spec
+            require(
+                local or name in FUZZ_APPROVED,
+                f"{path}: {name} is an outside package that FUZZ_APPROVED does not name",
+            )
         lock = Path(path).with_name("Cargo.lock")
         require(lock.is_file(), f"{path}: a fuzz crate commits its Cargo.lock")
-        for package in tomllib.loads(lock.read_text(encoding="utf-8")).get("package", []):
+        lock_data = tomllib.loads(lock.read_text(encoding="utf-8"))
+        roots = [
+            package
+            for package in lock_data.get("package", [])
+            if package["name"] == data["package"]["name"] and "source" not in package
+        ]
+        require(len(roots) == 1, f"{lock}: lists its fuzz crate once, without a source")
+        listed = {entry.split()[0] for entry in roots[0].get("dependencies", [])}
+        require(
+            listed == declared,
+            f"{lock}: does not resolve {path}; its direct dependencies differ from the"
+            " manifest, so refresh the lock file",
+        )
+        for package in lock_data.get("package", []):
             require(
                 "source" not in package or package["name"] in FUZZ_APPROVED,
                 f"{lock}: outside package {package['name']} {package['version']}"
                 " that FUZZ_APPROVED does not name",
             )
+
+
+def fuzz_dependency_specs(data):
+    """Yield (table path, spec) for every dependency of a fuzz manifest, in the
+    normal, development and build tables, at the top level and under [target].
+    """
+    for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+        for name, spec in data.get(kind, {}).items():
+            yield (kind, name), spec
+    for target, body in data.get("target", {}).items():
+        for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, spec in body.get(kind, {}).items():
+                yield (target, kind, name), spec
 
 
 def check_outside_edges(packages, folders):
