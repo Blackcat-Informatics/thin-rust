@@ -498,6 +498,41 @@ fn doubled_quote_straddles_a_scan_boundary() -> Result<(), Error> {
 }
 
 #[test]
+fn a_control_is_found_at_every_offset_past_near_misses() -> Result<(), Error> {
+    // Tabs and other low bytes are text here, though a block search stops at them.
+    let filler = b"a\t\x0bb\0\x0cc";
+    for len in 0..=100 {
+        let text: Vec<u8> = (0..len).map(|i| filler[i * i % filler.len()]).collect();
+        for (open, close) in [
+            ("", ","),
+            ("", "\n"),
+            ("", "\r\n"),
+            ("\"", "\","),
+            ("\"", "\"\n"),
+        ] {
+            let mut input = open.as_bytes().to_vec();
+            input.extend(&text);
+            input.extend(close.as_bytes());
+            input.extend([b'z'; 40]);
+            let mut reader = Reader::new(&input, Dialect::CSV, Limits::UNBOUNDED, Width::Any)?;
+            let field = reader.next_field()?.expect("a first field");
+            let value = field.decode(&mut [])?.expect("text");
+            assert_eq!(value.as_bytes(), text, "{len} {close:?}");
+            let rest = reader.next_field()?.expect("a second field");
+            assert_eq!((rest.raw().len(), rest.end()), (40, End::Eof));
+        }
+        let mut input = text;
+        input.extend(b"\"x");
+        let mut reader = Reader::new(&input, Dialect::CSV, Limits::UNBOUNDED, Width::Any)?;
+        // Alone at the start, the quote opens a field that never closes.
+        let offset = if len == 0 { 2 } else { len };
+        let kind = Kind::Quote;
+        assert_eq!(reader.next_field().err(), Some(Error { kind, offset }));
+    }
+    Ok(())
+}
+
+#[test]
 fn cancellation_inside_a_long_field_precedes_destination_changes() -> Result<(), Error> {
     let text = "x".repeat(65_537);
     let mut reader = Reader::new(text.as_bytes(), Dialect::CSV, Limits::UNBOUNDED, Width::Any)?;

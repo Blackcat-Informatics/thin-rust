@@ -5,7 +5,8 @@
 
 Read and write UTF-8 CSV and TSV in caller storage. Preserve field spelling
 and record endings, or split plain lines without interpreting any quotes.
-The library needs only `core` and `thin-rust-error`. It allocates nothing,
+The library needs only `core`, `thin-rust-byte-search` and `thin-rust-error`.
+It allocates nothing,
 uses safe Rust and has no Cargo features.
 
 ```toml
@@ -64,6 +65,52 @@ assert_eq!((fields, summary.records, summary.width), (4, 2, Some(2)));
 delimiter. Wait for its result before committing the fields. `feed_with`
 and `finish_with` accept a cancellation check. Byte offsets count from
 the start of the stream, including any stripped mark.
+
+## Read fields in pieces
+
+A field can be longer than the storage a caller wants to give it. Use
+`FragmentReader` to receive each field in pieces. It needs no buffer, since
+it keeps at most four bytes of input between calls. The visitor can fail,
+and its error comes back unchanged in `VisitError::Visitor`.
+
+```rust
+use thin_rust_delimited::{Dialect, FragmentReader, Limits, VisitError, Width};
+
+#[derive(Debug, PartialEq)]
+struct Full;
+
+let mut reader = FragmentReader::new(Dialect::CSV, Limits::UNBOUNDED, Width::First)?;
+let (mut raw, mut text, mut fields) = (String::new(), String::new(), 0);
+let mut visit = |part: thin_rust_delimited::Fragment<'_>| {
+    if raw.len() + part.raw().len() > 64 {
+        return Err(Full);
+    }
+    raw.push_str(part.raw());
+    text.push_str(part.text());
+    fields += usize::from(part.end().is_some());
+    Ok(())
+};
+for chunk in b"\"a\"\"b\",c\n".chunks(3) {
+    reader.feed(chunk, &mut visit)?;
+}
+let summary = reader.finish(&mut visit)?;
+assert_eq!((raw.as_str(), text.as_str()), ("\"a\"\"b\"c", "a\"bc"));
+assert_eq!((fields, summary.records), (2, 1));
+# Ok::<(), VisitError<Full>>(())
+```
+
+Join `raw` to recover the spelling or `text` to recover the value. A fragment
+borrows until the visitor returns. `is_first` marks the start of a field and
+`end` is present in its last fragment, which can be empty. `range` counts from
+the start of the stream. A null arrives as one fragment with `is_null`, so
+it stays distinct from empty text.
+
+A fragment ends at a chunk boundary, after a doubled quote, at the end of the
+field or after bytes held from the previous chunk, so its size depends on the
+chunks. The joined fields, the first
+refusal and its offset match those of `Reader`. A field can still fail after
+some of its fragments arrive. Commit nothing until `finish` succeeds.
+Delivery ends at the first failure, including one from the visitor.
 
 ## Choose a grammar
 

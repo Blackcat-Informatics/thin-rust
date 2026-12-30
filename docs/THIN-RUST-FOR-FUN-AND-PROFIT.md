@@ -253,8 +253,9 @@ grammar and limits.
 different things in a table. Each field gives its original spelling,
 byte range, decoded value and following separator. The writer can
 reproduce those choices and refuse an ambiguous spelling. `StreamReader`
-joins a split field in caller storage, and `Prepared::try_emit` sends the
-pieces of a field to a fallible destination.
+joins a split field in caller storage. `FragmentReader` lends a field of any
+length in pieces from fixed storage, and `Prepared::try_emit` sends the pieces
+of a field to a fallible destination.
 
 **Where it came from.** The field scanner and quoting rules come from
 `isotrip-columnar`. The line ranges, mark check and line classification

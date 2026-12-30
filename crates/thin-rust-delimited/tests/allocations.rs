@@ -7,7 +7,9 @@
 
 use std::hint::black_box;
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
-use thin_rust_delimited::{Dialect, End, Error, Limits, Quote, Reader, Width, Writer, lines};
+use thin_rust_delimited::{
+    Dialect, End, Error, FragmentReader, Limits, Quote, Reader, VisitError, Width, Writer, lines,
+};
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
@@ -49,5 +51,40 @@ fn replay_uses_only_caller_storage() -> Result<(), Error> {
     assert_eq!(&out[..at], input.as_bytes());
     assert!(refused.is_err());
     assert_eq!(bytes, input.len());
+    Ok(())
+}
+
+#[test]
+fn a_long_split_field_needs_only_the_reader() -> Result<(), VisitError<()>> {
+    // Four million bytes of characters and doubled quotes in chunks of 1 to 7 bytes.
+    let unit = "plain é 😀 \"\"".as_bytes();
+    let copies = 4_000_000 / unit.len();
+    assert!(size_of::<FragmentReader>() <= 512);
+    let window = CurrentThreadWindow::open();
+    let mut reader = FragmentReader::new(Dialect::CSV, Limits::UNBOUNDED, Width::First)?;
+    let (mut raw, mut text, mut longest) = (0, 0, 0);
+    let mut visit = |part: thin_rust_delimited::Fragment<'_>| {
+        raw += part.raw().len();
+        text += part.text().len();
+        longest = longest.max(part.raw().len());
+        Ok(())
+    };
+    reader.feed(b"\"", &mut visit)?;
+    let mut at = 0;
+    let mut size = 1;
+    while at < copies * unit.len() {
+        let from = at % unit.len();
+        let chunk = &unit[from..unit.len().min(from + size)];
+        reader.feed(chunk, &mut visit)?;
+        at += chunk.len();
+        size = size % 7 + 1;
+    }
+    reader.feed(b"\"", &mut visit)?;
+    let summary = reader.finish(&mut visit)?;
+    assert_eq!(window.close(), Measurement::default());
+    assert_eq!((summary.records, summary.width), (1, Some(1)));
+    assert_eq!(raw, copies * unit.len() + 2);
+    assert_eq!(text, copies * (unit.len() - 1));
+    assert!(longest <= 7);
     Ok(())
 }
