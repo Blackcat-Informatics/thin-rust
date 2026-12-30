@@ -171,6 +171,13 @@ assert_eq!(unescape_into(r"a\u12", &mut text).map_err(|e| e.offset), Err(5));
 The refusal offset is a byte offset within the body. It equals the body
 length when an escape is cut short.
 
+A caller that charges storage to its own account uses
+`unescape_into_with_memory` or `unescape_with_memory` with a
+`thin_rust_allocation::Memory`. Each piece is admitted before the buffer grows,
+and a body without an escape is returned borrowed. A caller that writes into a
+sink with its own error type uses `escape_pieces`, which returns the first
+refusal of the sink unchanged.
+
 ## Representations
 
 The reader implements the grammar in RFC 8259. It rejects a leading byte

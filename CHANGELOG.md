@@ -10,6 +10,10 @@
 
 - `thin-rust-json` — Decode and encode the body of a JSON string with
   `unescape_into` and `escape_into`, with the byte offset of each refusal.
+  Decode into a caller's `thin-rust-allocation` account with
+  `unescape_into_with_memory` and `unescape_with_memory`, and write pieces to a
+  fallible sink with `escape_pieces`. This adds a dependency on
+  `thin-rust-allocation`.
 
 - `thin-rust-testkit` — Generate strings that match a regular expression with
   `prop::string`, under the new feature `regex`, which is off by default.

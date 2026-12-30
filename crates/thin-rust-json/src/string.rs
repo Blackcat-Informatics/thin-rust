@@ -4,14 +4,77 @@
 //! The body of a JSON string, without a document around it.
 //!
 //! [`unescape_into`] reads the characters between the quotation marks of a
-//! string and writes the text they stand for. [`escape_into`] writes the text
-//! that goes between the quotation marks of a string. Both use the escape rules
-//! of RFC 8259 section 7, and both write into a buffer that the caller owns.
+//! string and writes the text they stand for. [`escape_pieces`] writes the text
+//! that goes between the quotation marks of a string, one piece at a time, to a
+//! sink that may refuse. [`escape_into`] is that writer with a buffer the caller
+//! owns. The accounted forms admit each piece on a caller's
+//! [`thin_rust_allocation::Memory`] before the buffer grows. Every form follows
+//! the escape rules of RFC 8259 section 7 through one decoder and one encoder.
 
+use alloc::borrow::Cow;
 use alloc::string::String;
+use core::fmt;
+
+use thin_rust_allocation::{Admission, Memory, StorageError};
+use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 use crate::read::{escape, plain_len};
 use crate::{Error, Kind};
+
+/// A refusal of an accounted decode: the body is malformed, or the caller's
+/// account refused storage for a piece.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AccountedError {
+    /// The body is malformed. The error carries the byte offset within the body.
+    Json(Error),
+    /// The account or the allocator refused the piece that ends at `offset`,
+    /// a byte offset within the body.
+    Storage {
+        /// The typed refusal of the account.
+        error: StorageError,
+        /// Byte offset within the body at which the refused piece ends.
+        offset: usize,
+    },
+}
+
+impl From<Error> for AccountedError {
+    fn from(error: Error) -> Self {
+        Self::Json(error)
+    }
+}
+
+impl fmt::Display for AccountedError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Json(error) => error.fmt(f),
+            Self::Storage { error, offset } => {
+                write!(f, "JSON storage at byte {offset}: {error}")
+            }
+        }
+    }
+}
+
+impl core::error::Error for AccountedError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Json(error) => Some(error),
+            Self::Storage { error, .. } => Some(error),
+        }
+    }
+}
+
+impl StructuredError for AccountedError {
+    fn visit<'a>(&'a self, visitor: &mut dyn ErrorVisitor<'a>) {
+        match self {
+            Self::Json(error) => error.visit(visitor),
+            Self::Storage { offset, .. } => {
+                visitor.variant("json-storage");
+                visitor.value(Some("offset"), ErrorValue::ByteCount(*offset as u128));
+            }
+        }
+    }
+}
 
 /// Appends the text of a JSON string body to `out`.
 ///
@@ -27,23 +90,78 @@ use crate::{Error, Kind};
 /// may complete it. The same offset also marks a complete escape at the end of
 /// `body` that is invalid, such as a lone surrogate, so the offset alone does
 /// not prove truncation. A lone surrogate, an unknown escape and a
-/// non-hexadecimal digit in `\u` are refused the same way. Returns [`Kind::Allocation`] when `out` cannot grow.
-/// A refusal leaves `out` as it was.
+/// non-hexadecimal digit in `\u` are refused the same way. Returns
+/// [`Kind::Allocation`] when `out` cannot grow. A refusal leaves `out` as it was.
 pub fn unescape_into(body: &str, out: &mut String) -> Result<(), Error> {
     let start = out.len();
-    let result = unescape_body(body, out);
+    let result = decode_pieces(body, |part, offset| push(out, part, offset));
     if result.is_err() {
         out.truncate(start);
     }
     result
 }
 
-fn unescape_body(body: &str, out: &mut String) -> Result<(), Error> {
+/// Appends the text of a JSON string body to `out`, admitting each piece on
+/// `memory` before the buffer grows.
+///
+/// It decodes the same bodies as [`unescape_into`] and refuses the same ones,
+/// with the same byte offsets. A refused admission reports
+/// [`AccountedError::Storage`] at the body offset where the refused piece ends.
+/// A refusal leaves `out` as it was. The capacity that a refused growth has
+/// already reserved stays admitted until `out` is released.
+///
+/// A nonempty `out` must already be admitted by `memory`, as
+/// [`Memory::push_str`] requires.
+///
+/// # Errors
+///
+/// Returns [`AccountedError::Json`] for a malformed body, and
+/// [`AccountedError::Storage`] for a refused admission or allocation.
+pub fn unescape_into_with_memory<S: Admission + ?Sized>(
+    body: &str,
+    out: &mut String,
+    memory: &mut Memory<'_, S>,
+) -> Result<(), AccountedError> {
+    let start = out.len();
+    let result = decode_pieces(body, |part, offset| admit(memory, out, part, offset));
+    if result.is_err() {
+        out.truncate(start);
+    }
+    result
+}
+
+/// Returns the text of a JSON string body, borrowed when it has no escape.
+///
+/// A body without a backslash, a quotation mark or a control character admits
+/// nothing and returns [`Cow::Borrowed`]. Any other body is decoded as
+/// [`unescape_into_with_memory`] decodes it into a new string.
+///
+/// # Errors
+///
+/// Returns the same refusals as [`unescape_into_with_memory`].
+pub fn unescape_with_memory<'a, S: Admission + ?Sized>(
+    body: &'a str,
+    memory: &mut Memory<'_, S>,
+) -> Result<Cow<'a, str>, AccountedError> {
+    if plain_len(body.as_bytes()) == body.len() {
+        return Ok(Cow::Borrowed(body));
+    }
+    let mut owned = String::new();
+    unescape_into_with_memory(body, &mut owned, memory)?;
+    Ok(Cow::Owned(owned))
+}
+
+/// Decodes `body` and gives each decoded piece to `emit` with the body offset
+/// where that piece ends. This is the one decoder of every form above.
+fn decode_pieces<E: From<Error>>(
+    body: &str,
+    mut emit: impl FnMut(&str, usize) -> Result<(), E>,
+) -> Result<(), E> {
     let bytes = body.as_bytes();
     let mut at = 0;
     while at < bytes.len() {
         let plain = at + plain_len(&bytes[at..]);
-        push(out, run(body, at, plain)?, plain)?;
+        emit(run(body, at, plain)?, plain)?;
         at = plain;
         if at == bytes.len() {
             break;
@@ -52,12 +170,45 @@ fn unescape_body(body: &str, out: &mut String) -> Result<(), Error> {
             return Err(Error {
                 kind: Kind::Syntax,
                 offset: at,
-            });
+            }
+            .into());
         }
         at += 1;
         let ch = escape(bytes, &mut at)?;
         let mut buffer = [0; 4];
-        push(out, ch.encode_utf8(&mut buffer), at)?;
+        emit(ch.encode_utf8(&mut buffer), at)?;
+    }
+    Ok(())
+}
+
+/// Writes the body of a JSON string that encodes `text` to `emit`, one piece at
+/// a time, without the quotation marks.
+///
+/// The pieces concatenate to the same body that [`crate::Writer`] writes for a
+/// string: the short escapes `\"`, `\\`, `\n`, `\r`, `\t`, `\b` and `\f`, a
+/// lowercase `\u00xx` for every other control character below U+0020, and
+/// every other character as it is. A piece is never empty.
+///
+/// The first refusal of `emit` stops the writer, and that refusal is returned
+/// unchanged. The caller keeps its own error type.
+///
+/// # Errors
+///
+/// Returns the first error that `emit` returns.
+pub fn escape_pieces<E>(text: &str, mut emit: impl FnMut(&str) -> Result<(), E>) -> Result<(), E> {
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        let plain = at + plain_len(&bytes[at..]);
+        if plain > at {
+            emit(span(text, at, plain))?;
+        }
+        at = plain;
+        let Some(&byte) = bytes.get(at) else {
+            break;
+        };
+        emit(escape_byte(byte))?;
+        at += 1;
     }
     Ok(())
 }
@@ -65,10 +216,8 @@ fn unescape_body(body: &str, out: &mut String) -> Result<(), Error> {
 /// Appends the body of a JSON string that encodes `text` to `out`, without the
 /// quotation marks.
 ///
-/// The output is the same as the body that [`crate::Writer`] writes for a
-/// string: the short escapes `\"`, `\\`, `\n`, `\r`, `\t`, `\b` and `\f`, a
-/// lowercase `\u00xx` for every other control character below U+0020, and
-/// every other character as it is.
+/// This is [`escape_pieces`] with a buffer the caller owns; the spelling is
+/// the same.
 ///
 /// # Errors
 ///
@@ -77,64 +226,62 @@ fn unescape_body(body: &str, out: &mut String) -> Result<(), Error> {
 /// it was.
 pub fn escape_into(text: &str, out: &mut String) -> Result<(), Error> {
     let start = out.len();
-    let result = escape_body(text, out, start);
+    let result = escape_pieces(text, |piece| {
+        let offset = out.len() - start;
+        push(out, piece, offset)
+    });
     if result.is_err() {
         out.truncate(start);
     }
     result
 }
 
-fn escape_body(text: &str, out: &mut String, start: usize) -> Result<(), Error> {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let bytes = text.as_bytes();
-    let mut at = 0;
-    while at < bytes.len() {
-        let plain = at + plain_len(&bytes[at..]);
-        push(out, run(text, at, plain)?, out.len() - start)?;
-        at = plain;
-        if at == bytes.len() {
-            break;
-        }
-        let byte = bytes[at];
-        let short = match byte {
-            b'"' => "\\\"",
-            b'\\' => "\\\\",
-            b'\n' => "\\n",
-            b'\r' => "\\r",
-            b'\t' => "\\t",
-            8 => "\\b",
-            12 => "\\f",
-            _ => "",
-        };
-        if short.is_empty() {
-            let code = [
-                b'\\',
-                b'u',
-                b'0',
-                b'0',
-                HEX[usize::from(byte >> 4)],
-                HEX[usize::from(byte & 0xf)],
-            ];
-            let written = core::str::from_utf8(&code).map_err(|_utf8| Error {
-                kind: Kind::Utf8,
-                offset: out.len() - start,
-            })?;
-            push(out, written, out.len() - start)?;
-        } else {
-            push(out, short, out.len() - start)?;
-        }
-        at += 1;
+/// The spelling of one byte that [`escape_pieces`] finds between two plain runs:
+/// a quotation mark, a backslash or a control character below U+0020.
+fn escape_byte(byte: u8) -> &'static str {
+    match byte {
+        b'"' => "\\\"",
+        b'\\' => "\\\\",
+        b'\n' => "\\n",
+        b'\r' => "\\r",
+        b'\t' => "\\t",
+        8 => "\\b",
+        12 => "\\f",
+        // `plain_len` stops only at the bytes below U+0020, `"` and `\\`,
+        // so every other byte that reaches this arm is a control character.
+        control => CONTROL_ESCAPES[usize::from(control)],
     }
-    Ok(())
 }
 
-/// The text from `from` to `to`. Both ends lie on a character boundary, since
-/// the bytes that end a run are ASCII.
+/// The `\u00xx` spelling of every control character, indexed by its byte. The
+/// short forms have entries too, and `escape_byte` never reads them.
+const CONTROL_ESCAPES: [&str; 32] = [
+    "\\u0000", "\\u0001", "\\u0002", "\\u0003", "\\u0004", "\\u0005", "\\u0006", "\\u0007",
+    "\\u0008", "\\u0009", "\\u000a", "\\u000b", "\\u000c", "\\u000d", "\\u000e", "\\u000f",
+    "\\u0010", "\\u0011", "\\u0012", "\\u0013", "\\u0014", "\\u0015", "\\u0016", "\\u0017",
+    "\\u0018", "\\u0019", "\\u001a", "\\u001b", "\\u001c", "\\u001d", "\\u001e", "\\u001f",
+];
+
+/// The text from `from` to `to` of a decoded body. A body offset that
+/// `plain_len` reports lies on a character boundary, since the byte that ends
+/// a run is ASCII.
 fn run(text: &str, from: usize, to: usize) -> Result<&str, Error> {
     text.get(from..to).ok_or(Error {
         kind: Kind::Syntax,
         offset: from,
     })
+}
+
+/// The text from `from` to `to` of an encoded body. Both ends are the bytes
+/// that `plain_len` reports or the bytes after them, which are ASCII or the end
+/// of `text`, so both lie on a character boundary.
+#[expect(
+    clippy::expect_used,
+    reason = "INVARIANT: the ends of a plain run are ASCII bytes or the end of the text"
+)]
+fn span(text: &str, from: usize, to: usize) -> &str {
+    text.get(from..to)
+        .expect("INVARIANT: the ends of a plain run lie on character boundaries")
 }
 
 /// Appends `part` to `out`, reserving its room first. `offset` locates a
@@ -146,4 +293,17 @@ fn push(out: &mut String, part: &str, offset: usize) -> Result<(), Error> {
     })?;
     out.push_str(part);
     Ok(())
+}
+
+/// Appends `part` to `out` through the caller's account, which admits the
+/// growth before it happens. `offset` locates a refused piece in the body.
+fn admit<S: Admission + ?Sized>(
+    memory: &mut Memory<'_, S>,
+    out: &mut String,
+    part: &str,
+    offset: usize,
+) -> Result<(), AccountedError> {
+    memory
+        .push_str(out, part)
+        .map_err(|error: StorageError| AccountedError::Storage { error, offset })
 }
