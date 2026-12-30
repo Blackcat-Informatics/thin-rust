@@ -5,7 +5,9 @@
 #![forbid(unsafe_code)]
 use std::io::Write as _;
 use std::{hint::black_box, time::Instant};
-use thin_rust_zstd::{Backend, DecodeLimits, Decoder, Encoder, EncoderOptions, compress_bound};
+use thin_rust_zstd::{
+    Backend, DecodeLimits, Decoder, Encoder, EncoderOptions, SinkError, compress_bound,
+};
 
 fn batches(
     mut work: impl FnMut() -> Result<(), thin_rust_zstd::Error>,
@@ -23,7 +25,86 @@ fn batches(
     samples.sort_unstable();
     Ok((samples[7], samples[0], samples[14]))
 }
+/// Send 8 MiB of log records or pseudo-random bytes to a host that copies each
+/// piece, from a vector reserved for the whole stream or through a sink.
+fn delivery() -> Result<(), Box<dyn std::error::Error>> {
+    const LEN: usize = 8 << 20;
+    let opts = EncoderOptions::default();
+    let mut enc = Encoder::new(opts)?;
+    enc.prepare()?;
+    let mut whole = Vec::with_capacity(compress_bound(LEN, opts).ok_or("bound")?);
+    let mut staging = Vec::with_capacity(compress_bound(128 * 1024, opts).ok_or("bound")?);
+    let mut host = vec![0; 1 << 16];
+    for name in ["logs", "random"] {
+        let mut input = Vec::with_capacity(LEN + 200);
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        for i in 0u32.. {
+            if input.len() >= LEN {
+                break;
+            }
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            if name == "logs" {
+                writeln!(
+                    input,
+                    "row {i} records from <https://example.org/namespace/{}> value \"{}\"",
+                    i % 31,
+                    seed >> 44
+                )?;
+            } else {
+                input.extend_from_slice(&seed.to_le_bytes());
+            }
+        }
+        input.truncate(LEN);
+        let mut take = |bytes: &[u8]| {
+            for part in bytes.chunks(host.len()) {
+                host[..part.len()].copy_from_slice(part);
+                black_box(&host);
+            }
+            Ok::<(), thin_rust_zstd::Error>(())
+        };
+        let vector = batches(
+            || {
+                enc.reset();
+                whole.clear();
+                enc.write(black_box(&input), &mut whole)?;
+                enc.finish(&mut whole)?;
+                take(&whole)
+            },
+            1,
+        )?;
+        let mut sent = 0;
+        let mut sink = |bytes: &[u8]| {
+            sent += bytes.len();
+            take(bytes)
+        };
+        let flat = |error| match error {
+            SinkError::Codec(error) | SinkError::Sink(error) => error,
+        };
+        let streamed = batches(
+            || {
+                enc.reset();
+                enc.write_to(black_box(&input), &mut staging, &mut sink)
+                    .map_err(flat)?;
+                enc.finish_to(&mut staging, &mut sink).map_err(flat)
+            },
+            1,
+        )?;
+        // One warm-up and 15 batches.
+        assert_eq!(sent, 16 * whole.len());
+        writeln!(
+            std::io::stdout().lock(),
+            "deliver {name} {LEN} to {} bytes, vector of {} bytes {vector:?} ns, sink staging {} bytes {streamed:?} ns",
+            whole.len(),
+            whole.capacity(),
+            staging.capacity()
+        )?;
+    }
+    Ok(())
+}
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    delivery()?;
     let row = b"host,measurement,sequence,temperature,source,unit\n";
     let mut mixed = Vec::new();
     for i in 0..1600 {

@@ -51,6 +51,34 @@ length is unknown. Chunk boundaries do not change the result. Use
 The `std` writer flushes a pending frame on `flush`. Finish it explicitly
 to catch errors. Discard the stream on a failed write.
 
+To forward a long stream without holding its output, use `write_to`,
+`flush_frame_to` and `finish_to`. Each passes one encoded block at a time to
+a fallible sink. The bytes match those of `write`, `flush_frame` and `finish`.
+
+```rust
+use thin_rust_zstd::{compress_bound, Encoder, EncoderOptions, SinkError};
+#[derive(Debug, PartialEq)]
+struct Full;
+let options = EncoderOptions::default();
+let mut encoder = Encoder::new(options)?;
+let mut staging = Vec::with_capacity(compress_bound(128 * 1024, options).unwrap());
+let mut sent = 0;
+let mut send = |bytes: &[u8]| {
+    sent += bytes.len();
+    if sent > 1_000_000 { Err(Full) } else { Ok(()) }
+};
+let result = encoder
+    .write_to(&[7; 300_000], &mut staging, &mut send)
+    .and_then(|()| encoder.finish_to(&mut staging, &mut send));
+assert_eq!(result, Ok::<(), SinkError<Full>>(()));
+# Ok::<(), thin_rust_zstd::Error>(())
+```
+
+`SinkError::Sink` returns the error of the sink unchanged and
+`SinkError::Codec` reports the encoder. After either, the encoder refuses
+every write, flush and finish until `reset`. The receiver discards what it
+has accepted, since the sink cannot take back a delivered block.
+
 `Profile::StableV1` freezes the encoding of a given input, level, window,
 frame boundaries, dictionary and checksum setting. `Profile::Optimized`
 is deterministic within a release. Neither promises the bytes of another
