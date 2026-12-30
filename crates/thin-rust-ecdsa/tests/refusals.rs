@@ -9,20 +9,15 @@
 use thin_rust_ecdsa::{KeyError, VerifyError, p256, secp256k1};
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
+mod support;
+use support::hex;
+
 /// The order, the order halved, the prime, and an `x` that no point has.
 struct Numbers {
     n: [u8; 32],
     half: [u8; 32],
     p: [u8; 32],
     off_curve: u8,
-}
-
-fn number(text: &str) -> [u8; 32] {
-    let mut bytes = [0; 32];
-    match thin_rust_hex::decode_to_slice(text, &mut bytes) {
-        Ok(32) => bytes,
-        other => panic!("expected 32 hex bytes, got {other:?}"),
-    }
 }
 
 fn add(mut value: [u8; 32], amount: i16) -> [u8; 32] {
@@ -226,9 +221,9 @@ cases!(
     of_p256,
     p256,
     Numbers {
-        n: number("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"),
-        half: number("7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8"),
-        p: number("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff"),
+        n: hex("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"),
+        half: hex("7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8"),
+        p: hex("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff"),
         off_curve: 1,
     }
 );
@@ -237,9 +232,9 @@ cases!(
     of_secp256k1,
     secp256k1,
     Numbers {
-        n: number("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"),
-        half: number("7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0"),
-        p: number("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f"),
+        n: hex("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"),
+        half: hex("7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0"),
+        p: hex("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f"),
         off_curve: 5,
     }
 );

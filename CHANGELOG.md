@@ -162,8 +162,8 @@
 - `thin-rust-ecdsa` 0.1.0 — Sign and verify with ECDSA and SHA-256 over P-256 and
   secp256k1, with deterministic nonces by RFC 6979, signatures of 64 bytes and
   compressed public keys. `verify` refuses the upper half of `s` and `verify_any_s`
-  accepts it. Signing can take more than one attempt and has no constant-time
-  guarantee.
+  accepts it. Signing takes time independent of the key.
+  `VerifyingKey::coordinates` gives both coordinates of a public key.
 - `thin-rust-hmac` 0.1.0 — Authenticate a message with HMAC-SHA-256, at once or in
   parts, and derive a key from a password with PBKDF2-HMAC-SHA-256. The crate is
   written from FIPS 198-1 and RFC 8018. Each call overwrites its working state and

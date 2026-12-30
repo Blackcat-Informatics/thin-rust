@@ -43,30 +43,19 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_ecdsa::{VerifyError, p256, secp256k1};
-use thin_rust_hex::decode_to_slice;
+use thin_rust_hex::decode;
 
-fn bytes(text: &str) -> Vec<u8> {
-    let mut out = vec![0; text.len() / 2];
-    assert_eq!(decode_to_slice(text, &mut out), Ok(out.len()));
-    out
-}
-
-fn hex<const N: usize>(text: &str) -> [u8; N] {
-    let mut out = [0; N];
-    match decode_to_slice(text, &mut out) {
-        Ok(written) if written == N => out,
-        other => panic!("expected {N} bytes, got {other:?}"),
-    }
-}
+mod support;
+use support::hex;
 
 /// Each case of `SigVer`: the message, the key, the signature and whether it
 /// passes. The values of `s` lie in both halves.
 #[test]
 fn the_verification_vectors_of_cavp_hold() {
     for (number, (message, public, signature, passes)) in (1..).zip(SIG_VER) {
-        let public = p256::VerifyingKey::from_bytes(&bytes(public)).unwrap();
+        let public = p256::VerifyingKey::from_bytes(&decode(public).unwrap()).unwrap();
         let signature = p256::Signature::from_bytes(&hex(signature));
-        let result = public.verify_any_s(&bytes(message), &signature);
+        let result = public.verify_any_s(&decode(message).unwrap(), &signature);
         assert_eq!(result.is_ok(), passes, "case {number}");
     }
 }
@@ -77,11 +66,14 @@ fn the_verification_vectors_of_cavp_hold() {
 fn the_signature_vectors_of_cavp_hold() {
     for (private, public, message, signature) in SIG_GEN {
         let key = p256::SigningKey::from_bytes(&hex(private)).unwrap();
-        assert_eq!(key.verifying_key().to_bytes()[..], bytes(public)[..]);
+        assert_eq!(
+            key.verifying_key().to_bytes()[..],
+            decode(public).unwrap()[..]
+        );
         let signature = p256::Signature::from_bytes(&hex(signature));
         let result = key
             .verifying_key()
-            .verify_any_s(&bytes(message), &signature);
+            .verify_any_s(&decode(message).unwrap(), &signature);
         assert_eq!(result, Ok(()));
     }
 }
@@ -103,16 +95,19 @@ fn the_fixtures_of_the_at_protocol_hold_for_p256() {
             Err(VerifyError::HighS),
         ),
     ] {
-        let public = p256::VerifyingKey::from_bytes(&bytes(public)).unwrap();
+        let public = p256::VerifyingKey::from_bytes(&decode(public).unwrap()).unwrap();
         let signature = p256::Signature::from_bytes(&hex(signature));
-        let message = bytes(message);
+        let message = decode(message).unwrap();
         assert_eq!(public.verify(&message, &signature), expected);
         // A signature with a high `s` is good where either value may be.
         assert_eq!(public.verify_any_s(&message, &signature), Ok(()));
     }
     for (private, public) in KEYS_P256 {
         let key = p256::SigningKey::from_bytes(&hex(private)).unwrap();
-        assert_eq!(key.verifying_key().to_bytes()[..], bytes(public)[..]);
+        assert_eq!(
+            key.verifying_key().to_bytes()[..],
+            decode(public).unwrap()[..]
+        );
     }
 }
 
@@ -133,16 +128,19 @@ fn the_fixtures_of_the_at_protocol_hold_for_secp256k1() {
             Err(VerifyError::HighS),
         ),
     ] {
-        let public = secp256k1::VerifyingKey::from_bytes(&bytes(public)).unwrap();
+        let public = secp256k1::VerifyingKey::from_bytes(&decode(public).unwrap()).unwrap();
         let signature = secp256k1::Signature::from_bytes(&hex(signature));
-        let message = bytes(message);
+        let message = decode(message).unwrap();
         assert_eq!(public.verify(&message, &signature), expected);
         // A signature with a high `s` is good where either value may be.
         assert_eq!(public.verify_any_s(&message, &signature), Ok(()));
     }
     for (private, public) in KEYS_SECP256K1 {
         let key = secp256k1::SigningKey::from_bytes(&hex(private)).unwrap();
-        assert_eq!(key.verifying_key().to_bytes()[..], bytes(public)[..]);
+        assert_eq!(
+            key.verifying_key().to_bytes()[..],
+            decode(public).unwrap()[..]
+        );
     }
 }
 

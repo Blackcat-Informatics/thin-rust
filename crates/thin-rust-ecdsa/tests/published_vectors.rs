@@ -13,13 +13,9 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_ecdsa::{p256, secp256k1};
-use thin_rust_hex::decode_to_slice;
 
-fn hex<const N: usize>(text: &str) -> [u8; N] {
-    let mut bytes = [0; N];
-    assert_eq!(decode_to_slice(text, &mut bytes), Ok(N));
-    bytes
-}
+mod support;
+use support::hex;
 
 /// The key pair of the section, and its two signatures with SHA-256. Both
 /// values of `s` of the RFC are accepted by `verify_any_s`, and the signer gives
@@ -73,6 +69,37 @@ fn the_values_of_openssl_for_secp256k1_hold() {
         assert_eq!(key.sign(message.as_bytes()), signature);
         let public = secp256k1::VerifyingKey::from_bytes(&public).unwrap();
         assert_eq!(public.verify(message.as_bytes(), &signature), Ok(()));
+    }
+}
+
+/// The point `U` of RFC 6979, appendix A.2.5, and the base point of SEC 2,
+/// section 2.4.1, whose multiple by `n − 1` has the other `y`.
+#[test]
+fn the_coordinates_of_published_points_hold() {
+    let x = hex("60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6");
+    let y = hex("7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299");
+    let private = hex("C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721");
+    let derived = p256::SigningKey::from_bytes(&private)
+        .unwrap()
+        .verifying_key();
+    assert_eq!(derived.coordinates(), (x, y));
+    let parsed = p256::VerifyingKey::from_bytes(&derived.to_bytes()).unwrap();
+    assert_eq!(parsed.coordinates(), (x, y));
+
+    let x = "79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798";
+    for (prefix, y) in [
+        (
+            "02",
+            "483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8",
+        ),
+        (
+            "03",
+            "B7C52588D95C3B9AA25B0403F1EEF75702E84BB7597AABE663B82F6F04EF2777",
+        ),
+    ] {
+        let public =
+            secp256k1::VerifyingKey::from_bytes(&hex::<33>(&format!("{prefix}{x}"))).unwrap();
+        assert_eq!(public.coordinates(), (hex(x), hex(y)));
     }
 }
 

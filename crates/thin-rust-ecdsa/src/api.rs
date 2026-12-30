@@ -140,6 +140,13 @@ macro_rules! curve_types {
                 ecdsa::compress::<$curve>(&self.0)
             }
 
+            /// The coordinates `x` and `y`, most significant byte first, as a
+            /// JSON Web Key and the uncompressed form of SEC 1 hold them.
+            #[must_use]
+            pub fn coordinates(&self) -> ([u8; 32], [u8; 32]) {
+                ecdsa::coordinates::<$curve>(&self.0)
+            }
+
             /// Accepts a signature of the SHA-256 digest of `message` whose `s`
             /// is at most half the order, as the AT Protocol requires.
             ///

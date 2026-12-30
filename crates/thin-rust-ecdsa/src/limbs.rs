@@ -119,6 +119,12 @@ pub(crate) const fn is_zero(a: &Limbs) -> Limb {
     zero_bit(all)
 }
 
+/// One if `0 < value < bound` and zero otherwise.
+#[inline]
+pub(crate) const fn in_range(value: &Limbs, bound: &Limbs) -> Limb {
+    below(value, bound) & (is_zero(value) ^ 1)
+}
+
 /// Half of `a`, rounded down.
 pub(crate) const fn half(a: &Limbs) -> Limbs {
     let mut out = ZERO;

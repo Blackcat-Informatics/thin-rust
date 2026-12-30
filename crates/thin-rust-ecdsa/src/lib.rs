@@ -48,10 +48,28 @@
 //!
 //! # Secrets
 //!
-//! Signing uses the first suitable nonce from RFC 6979. The number of
-//! attempts depends on the signing key and digest. Signing therefore has
-//! no constant-time guarantee. Verification takes variable time on public
-//! inputs.
+//! Signing and the derivation of a public key run in time that does not depend
+//! on the key. No branch and no address follows from the key, the nonce or a
+//! value made from them:
+//!
+//! - The scalar arithmetic reads each row of its table whole, chooses by mask,
+//!   uses addition formulas without exceptional cases and inverts by a fixed
+//!   power.
+//! - The nonce of RFC 6979 is chosen by mask from a fixed number of candidates,
+//!   all of which every signature derives. How many of them are out of range
+//!   does not show.
+//!
+//! Three outcomes show in the time, and none tells of a key in use. Making a key
+//! shows whether its bytes are a valid key. A signature takes a second round if
+//! no candidate serves, with a chance below `2^−127`, or if `r` or `s` is zero,
+//! with a chance near `2^−255`. The nonces of the first round are then
+//! discarded.
+//!
+//! The claim is about the source and holds as far as the compiler keeps it and
+//! the processor multiplies whole words in constant time, which some small
+//! processors and a WebAssembly engine do not promise. It does not cover power
+//! use, radiation or induced faults. The length of a message shows, and
+//! verification takes variable time on inputs that are public.
 //!
 //! Dropping a signing key overwrites its scalar in place. After a call
 //! that uses the scalar, the crate writes zeros to 16 KiB of stack space

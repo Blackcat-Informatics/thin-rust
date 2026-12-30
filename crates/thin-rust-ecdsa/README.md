@@ -72,15 +72,26 @@ does.
 | `VerifyError::HighS` | `s` is above `(n − 1)/2`, under `verify` and `verify_digest` | `ecdsa-high-s` |
 | `VerifyError::Mismatch` | The signature is not one of this key on this message | `ecdsa-mismatch` |
 
+`VerifyingKey::coordinates` gives `x` and `y` in 32 bytes each, most significant first, as
+a JSON Web Key and the uncompressed form of SEC 1 hold them.
+
 The crate reads no DER, no PEM, no JSON Web Key and no uncompressed point. A caller with
 the two coordinates of a key forms the compressed bytes from `x` and the parity of `y`,
 and compares `y` itself where it must hold that `y` lies on the curve.
 
 ## Time and secrets
 
-Signing uses the first suitable nonce from RFC 6979. The number of attempts
-depends on the key and digest, so signing has no constant-time guarantee.
-Verification takes variable time on public inputs.
+Signing and the derivation of a public key run in time that does not depend on the
+key. The scalar arithmetic reads its tables whole and chooses by mask. Every signature
+derives the same number of RFC 6979 nonce candidates and chooses the first valid one by
+mask. A second round runs only if none is valid or `r` or `s` is zero, with a chance
+below `2^−127`.
+
+The claim covers the source. It needs a compiler that keeps the masks and a processor
+that multiplies in constant time, which some small processors and a WebAssembly engine
+do not promise. Power use, radiation and induced faults are outside it. Making a key
+shows whether its bytes are valid, and verification takes variable time on public inputs.
+[OPTIMIZATIONS](OPTIMIZATIONS.md#timing-check) describes the check.
 
 Dropping a `SigningKey` overwrites its scalar in place. Calls that use the
 scalar also write zeros to 16 KiB of stack space, or 64 KiB with debug

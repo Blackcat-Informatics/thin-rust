@@ -21,16 +21,11 @@ use crate::nonce::Candidates;
 use crate::point::{Affine, curve_side};
 use crate::variable_time::mul_double;
 
-/// One if `0 < value < n` and zero otherwise.
-fn in_range<C: Curve>(value: &Limbs) -> Limb {
-    limbs::below(value, &<C::Order as Modulus>::M) & (limbs::is_zero(value) ^ 1)
-}
-
 /// Writes the scalar of `bytes` to `scalar` and says whether it is a key.
 #[inline(never)]
 pub(crate) fn scalar_of<C: Curve>(bytes: &[u8; 32], scalar: &mut Limbs) -> Limb {
     *scalar = limbs::from_bytes(bytes);
-    in_range::<C>(scalar)
+    limbs::in_range(scalar, &<C::Order as Modulus>::M)
 }
 
 /// The scalar of the lesser of `k` and `n − k`, both multiples of which have the
@@ -56,19 +51,20 @@ pub(crate) fn public_point<C: Curve>(d: &Limbs, out: &mut Affine<C>) {
 /// Writes `r ‖ s` of `digest` under `d`, with the lower of the two values of
 /// `s`.
 ///
-/// The loop ends at the first candidate of RFC 6979 that lies between 1 and
-/// `n − 1` and gives neither `r` nor `s` of zero. Its time shows how many were
-/// refused, each of which is then discarded. A candidate is refused with a
-/// chance below `2^−31` for P-256 and `2^−127` for secp256k1, and `r` or `s` is
-/// zero with a chance near `2^−255`.
+/// The nonce is the first candidate of RFC 6979 that lies between 1 and `n − 1`
+/// and gives neither `r` nor `s` of zero. [`Candidates::choose`] derives a fixed
+/// number of candidates, so the time does not show how many are out of range. A
+/// second round runs only where none of them serves or `r` or `s` is zero, with a
+/// chance below `2^−127`. Its time shows that this happened, and the nonces it
+/// refused are never used.
 #[inline(never)]
 pub(crate) fn sign<C: Curve>(d: &Limbs, digest: &[u8; 32], signature: &mut [u8; 64]) {
     let n = <C::Order as Modulus>::M;
     let e = Element::<C::Order>::new(&limbs::from_bytes(digest));
     let mut candidates = Candidates::new(&limbs::to_bytes(d), &limbs::to_bytes(&e.value()));
     loop {
-        let k = limbs::from_bytes(candidates.take());
-        if in_range::<C>(&k) == 0 {
+        let (k, found) = candidates.choose(&n);
+        if found == 0 {
             candidates.refuse();
             continue;
         }
@@ -97,10 +93,11 @@ fn parts<C: Curve>(signature: &[u8; 64]) -> Result<(Limbs, Limbs), VerifyError> 
     let (halves, _) = signature.as_chunks::<32>();
     let r = limbs::from_bytes(&halves[0]);
     let s = limbs::from_bytes(&halves[1]);
-    if in_range::<C>(&r) == 0 {
+    let n = <C::Order as Modulus>::M;
+    if limbs::in_range(&r, &n) == 0 {
         return Err(VerifyError::ROutOfRange);
     }
-    if in_range::<C>(&s) == 0 {
+    if limbs::in_range(&s, &n) == 0 {
         return Err(VerifyError::SOutOfRange);
     }
     Ok((r, s))
@@ -168,6 +165,14 @@ pub(crate) fn decompress<C: Curve>(bytes: &[u8]) -> Result<Affine<C>, KeyError> 
         x,
         y: if other { y.neg() } else { y },
     })
+}
+
+/// `x` and `y`, most significant byte first.
+pub(crate) fn coordinates<C: Curve>(point: &Affine<C>) -> ([u8; 32], [u8; 32]) {
+    (
+        limbs::to_bytes(&point.x.value()),
+        limbs::to_bytes(&point.y.value()),
+    )
 }
 
 /// SEC 1, section 2.3.3, for the compressed form.
