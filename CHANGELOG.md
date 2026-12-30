@@ -14,7 +14,9 @@
 - `thin-rust-testkit` — Generate strings that match a regular expression with
   `prop::string`, under the new feature `regex`, which is off by default.
 
-- `thin-rust-regex` — Drop the development dependency on `thin-rust-testkit`.
+- `thin-rust-regex` 0.1.2 — Describe the provided operations in `raf.ttl`, ship a
+  search skill with its examples checked as tests, and ship an optimization
+  entry point; drop the development dependency on `thin-rust-testkit`.
 
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.
