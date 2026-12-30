@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Add `thin-rust-org` 0.1.0, a reader for Org documents. `parse` returns events
+  that cover every byte of the source once, under limits that the caller sets,
+  and refuses an undecided spelling with its offset. It needs `alloc` and no
+  standard library, and contains no unsafe code.
+
 - Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
   reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
 
