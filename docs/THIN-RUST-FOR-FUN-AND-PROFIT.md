@@ -544,11 +544,12 @@ compiled program.
 
 ### `thin-rust-base64`
 
-**What it is.** Strict base64 with the standard alphabet and padding of
-RFC 4648, section 4.
+**What it is.** Strict base64 in two forms of RFC 4648: the standard alphabet
+with padding of section 4, and the URL-safe alphabet of section 5 without
+padding.
 
 **Why use it.** Writing and reading use buffers that the caller owns and need
-only `core`. A reader takes text in pieces, and every refusal names a byte
+only `core`. A reader takes standard text in pieces, and every refusal names a byte
 offset and writes nothing.
 
 **Where it came from.** Written for thin-rust from RFC 4648.
@@ -561,6 +562,8 @@ were not compiled or run for this guide.
   `Whitespace::Refuse`. Either choice refuses unused bits.
 - Check an upload before storing it: `decoded_len` validates and sizes the
   text and writes nothing.
+- Build a JSON Web Signature or a JSON Web Key thumbprint: write each part with
+  `encode_url_to_slice`.
 
 **Pairs with.** `thin-rust-error`, whose visitor reads the code and the
 fields of a refusal.

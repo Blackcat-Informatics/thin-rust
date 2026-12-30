@@ -9,7 +9,10 @@ use std::hint::black_box;
 use std::io::{self, Write as _};
 use std::time::Instant;
 
-use thin_rust_base64::{Base64Decoder, Whitespace, decode_to_slice, encode_to_slice, encoded_len};
+use thin_rust_base64::{
+    Base64Decoder, Whitespace, decode_to_slice, decode_url_to_slice, encode_to_slice,
+    encode_url_to_slice, encoded_len,
+};
 
 fn elapsed(calls: u32, work: &mut impl FnMut()) -> f64 {
     let start = Instant::now();
@@ -63,6 +66,22 @@ fn main() -> io::Result<()> {
         })?;
         measure(&mut out, "decode", len, || {
             let read = decode_to_slice(black_box(&text), Whitespace::Refuse, &mut back);
+            assert!(black_box(read).is_ok());
+        })?;
+        let mut url = vec![0; size];
+        let Ok(url_len) = encode_url_to_slice(&bytes, &mut url) else {
+            unreachable!("the padded size holds the unpadded text")
+        };
+        url.truncate(url_len);
+        assert_eq!(decode_url_to_slice(&url, &mut back), Ok(len));
+        assert_eq!(back, bytes);
+        let mut written_url = url.clone();
+        measure(&mut out, "encode-url", len, || {
+            let wrote = encode_url_to_slice(black_box(&bytes), &mut written_url);
+            assert!(black_box(wrote).is_ok());
+        })?;
+        measure(&mut out, "decode-url", len, || {
+            let read = decode_url_to_slice(black_box(&url), &mut back);
             assert!(black_box(read).is_ok());
         })?;
         measure(&mut out, "pieces-of-4096", len, || {

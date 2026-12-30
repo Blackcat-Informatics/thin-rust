@@ -15,8 +15,9 @@ pub enum Whitespace {
     Skip,
 }
 
-/// The six bits of an alphabet byte; 64 for every other byte.
-const VALUES: [u8; 256] = {
+/// The six bits of each byte of an alphabet that ends in `high`; 64 for every
+/// other byte.
+const fn values(high: [u8; 2]) -> [u8; 256] {
     let mut values = [64; 256];
     let mut value = 0;
     while value < 64 {
@@ -24,14 +25,20 @@ const VALUES: [u8; 256] = {
             0..=25 => b'A' + value,
             26..=51 => b'a' + (value - 26),
             52..=61 => b'0' + (value - 52),
-            62 => b'+',
-            _ => b'/',
+            62 => high[0],
+            _ => high[1],
         };
         values[digit as usize] = value;
         value += 1;
     }
     values
-};
+}
+
+/// The alphabet of RFC 4648 section 4.
+const STANDARD: [u8; 256] = values(*b"+/");
+
+/// The alphabet of section 5.
+const URL_SAFE: [u8; 256] = values(*b"-_");
 
 /// The bytes that one complete group of four characters stands for.
 struct Group {
@@ -39,8 +46,10 @@ struct Group {
     len: usize,
 }
 
+/// The open state of one read. `URL` selects the form: the standard alphabet
+/// with required padding, or the URL and filename safe alphabet without it.
 #[derive(Clone, Copy, Debug)]
-struct State {
+struct State<const URL: bool> {
     whitespace: Whitespace,
     /// Bytes of text consumed so far.
     offset: usize,
@@ -55,7 +64,9 @@ struct State {
     closed: bool,
 }
 
-impl State {
+impl<const URL: bool> State<URL> {
+    const VALUES: &'static [u8; 256] = if URL { &URL_SAFE } else { &STANDARD };
+
     const fn new(whitespace: Whitespace) -> Self {
         Self {
             whitespace,
@@ -72,7 +83,7 @@ impl State {
     fn step(&mut self, byte: u8) -> Result<Option<Group>, Base64Error> {
         let offset = self.offset;
         self.offset = offset.checked_add(1).ok_or(Base64Error::LengthOverflow)?;
-        let value = VALUES[usize::from(byte)];
+        let value = Self::VALUES[usize::from(byte)];
         if value < 64 {
             if self.closed {
                 return Err(Base64Error::TrailingData { offset });
@@ -85,21 +96,15 @@ impl State {
             self.last_symbol = offset;
             return Ok((self.symbols == 4).then(|| self.take()));
         }
-        if byte == b'=' {
+        if !URL && byte == b'=' {
             if self.closed {
                 return Err(Base64Error::TrailingData { offset });
             }
             // One byte is two characters and two `=`; two bytes are three and one.
-            let unused = match self.symbols {
-                2 => 0b1111,
-                3 => 0b11,
-                _ => return Err(Base64Error::MisplacedPadding { offset }),
-            };
-            if self.bits & unused != 0 {
-                return Err(Base64Error::NonzeroUnusedBits {
-                    offset: self.last_symbol,
-                });
+            if self.symbols < 2 {
+                return Err(Base64Error::MisplacedPadding { offset });
             }
+            self.unused_bits_are_zero()?;
             self.padding += 1;
             return Ok((self.symbols + self.padding == 4).then(|| {
                 self.closed = true;
@@ -110,6 +115,20 @@ impl State {
             return Ok(None);
         }
         Err(Base64Error::InvalidByte { offset, byte })
+    }
+
+    /// Checks that the open group, which holds two or three characters, has
+    /// no bit set that no byte takes.
+    #[inline]
+    fn unused_bits_are_zero(&self) -> Result<(), Base64Error> {
+        let unused = if self.symbols == 2 { 0b1111 } else { 0b11 };
+        if self.bits & unused == 0 {
+            Ok(())
+        } else {
+            Err(Base64Error::NonzeroUnusedBits {
+                offset: self.last_symbol,
+            })
+        }
     }
 
     /// Closes the open group, which holds two, three or four characters.
@@ -126,13 +145,20 @@ impl State {
         }
     }
 
-    fn finish(&self) -> Result<(), Base64Error> {
-        if self.symbols == 0 {
-            Ok(())
-        } else {
-            Err(Base64Error::IncompleteGroup {
+    /// Ends the text. The URL form may end in a group of two or three
+    /// characters, which this closes and returns; the standard form may not
+    /// end inside a group.
+    #[inline]
+    fn finish(&mut self) -> Result<Option<Group>, Base64Error> {
+        match self.symbols {
+            0 => Ok(None),
+            2 | 3 if URL => {
+                self.unused_bits_are_zero()?;
+                Ok(Some(self.take()))
+            }
+            _ => Err(Base64Error::IncompleteGroup {
                 offset: self.offset,
-            })
+            }),
         }
     }
 
@@ -145,7 +171,7 @@ impl State {
             if self.symbols == 0 && !self.closed {
                 let mut whole = 0;
                 for &[a, b, c, d] in text.as_chunks::<4>().0 {
-                    let [a, b, c, d] = [a, b, c, d].map(|byte| VALUES[usize::from(byte)]);
+                    let [a, b, c, d] = [a, b, c, d].map(|byte| Self::VALUES[usize::from(byte)]);
                     if (a | b | c | d) >= 64 {
                         break;
                     }
@@ -170,6 +196,25 @@ impl State {
         }
     }
 
+    /// Reads `text` as a whole text and returns the number of bytes it
+    /// stands for.
+    #[inline]
+    fn whole_len(mut self, text: &[u8]) -> Result<usize, Base64Error> {
+        let len = self.count(text)?;
+        Ok(len + self.finish()?.map_or(0, |group| group.len))
+    }
+
+    /// Writes the bytes of `text`, a whole text, into `output`, which
+    /// `whole_len` has sized.
+    #[inline]
+    fn write_whole(mut self, text: &[u8], output: &mut [u8]) -> Result<(), Base64Error> {
+        let at = self.write(text, output)?;
+        if let Some(group) = self.finish()? {
+            output[at..at + group.len].copy_from_slice(&group.bytes[..group.len]);
+        }
+        Ok(())
+    }
+
     /// Reads all of `text` and returns the number of bytes it completes.
     fn count(&mut self, text: &[u8]) -> Result<usize, Base64Error> {
         let mut len = 0;
@@ -177,13 +222,15 @@ impl State {
         Ok(len)
     }
 
-    /// Writes what `text` completes into `output`, which `count` has sized.
-    fn write(&mut self, text: &[u8], output: &mut [u8]) -> Result<(), Base64Error> {
+    /// Writes what `text` completes into `output`, which `count` has sized,
+    /// and returns its length.
+    fn write(&mut self, text: &[u8], output: &mut [u8]) -> Result<usize, Base64Error> {
         let mut at = 0;
         self.read(text, |bytes| {
             output[at..at + bytes.len()].copy_from_slice(bytes);
             at += bytes.len();
-        })
+        })?;
+        Ok(at)
     }
 }
 
@@ -203,7 +250,7 @@ impl State {
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Base64Decoder {
-    state: State,
+    state: State<false>,
 }
 
 impl Base64Decoder {
@@ -242,7 +289,9 @@ impl Base64Decoder {
     ///
     /// [`Base64Error::IncompleteGroup`] when the last group is open.
     pub fn finish(&self) -> Result<(), Base64Error> {
-        self.state.finish()
+        // The standard form closes no group at the end, so a copy is checked.
+        let mut state = self.state;
+        state.finish().map(|_| ())
     }
 }
 
@@ -252,10 +301,7 @@ impl Base64Decoder {
 ///
 /// Every [`Base64Error`] that describes the text.
 pub fn decoded_len(text: &[u8], whitespace: Whitespace) -> Result<usize, Base64Error> {
-    let mut state = State::new(whitespace);
-    let len = state.count(text)?;
-    state.finish()?;
-    Ok(len)
+    State::<false>::new(whitespace).whole_len(text)
 }
 
 /// Decodes a whole text to the front of `output` and returns the number of
@@ -276,6 +322,53 @@ pub fn decode_to_slice(
     if needed > available {
         return Err(Base64Error::OutputTooShort { needed, available });
     }
-    State::new(whitespace).write(text, output)?;
+    State::<false>::new(whitespace).write_whole(text, output)?;
+    Ok(needed)
+}
+
+/// The number of bytes that `text`, unpadded and in the URL and filename safe
+/// alphabet of RFC 4648 section 5, stands for, after checking all of it.
+///
+/// # Errors
+///
+/// Every [`Base64Error`] that describes such a text.
+pub fn decoded_url_len(text: &[u8]) -> Result<usize, Base64Error> {
+    State::<true>::new(Whitespace::Refuse).whole_len(text)
+}
+
+/// Decodes a whole unpadded text in the URL and filename safe alphabet of
+/// RFC 4648 section 5 to the front of `output` and returns the number of bytes
+/// written.
+///
+/// Each byte string has one accepted spelling: `=`, `+`, `/` and white space
+/// are refused, and the unused bits of a last group of two or three characters
+/// are zero.
+///
+/// ```
+/// use thin_rust_base64::{Base64Error, decode_url_to_slice};
+///
+/// let mut bytes = [0; 2];
+/// assert_eq!(decode_url_to_slice(b"-_8", &mut bytes), Ok(2));
+/// assert_eq!(bytes, [0xfb, 0xff]);
+/// assert_eq!(
+///     decode_url_to_slice(b"-_8=", &mut bytes),
+///     Err(Base64Error::InvalidByte { offset: 3, byte: b'=' })
+/// );
+/// ```
+///
+/// # Errors
+///
+/// [`Base64Error::InvalidByte`] for a byte outside the alphabet,
+/// [`Base64Error::IncompleteGroup`] for a last group of one character,
+/// [`Base64Error::NonzeroUnusedBits`], [`Base64Error::LengthOverflow`] and
+/// [`Base64Error::OutputTooShort`]. The text is checked before the size of
+/// `output`, and a refusal writes nothing.
+pub fn decode_url_to_slice(text: &[u8], output: &mut [u8]) -> Result<usize, Base64Error> {
+    let needed = decoded_url_len(text)?;
+    let available = output.len();
+    if needed > available {
+        return Err(Base64Error::OutputTooShort { needed, available });
+    }
+    State::<true>::new(Whitespace::Refuse).write_whole(text, output)?;
     Ok(needed)
 }
