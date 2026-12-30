@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 use super::stack::Stack;
+use super::string::{AccountedError, unescape_with_memory};
 use super::{Error, Event, Kind, Limits, Options};
 use alloc::{borrow::Cow, string::String};
 use core::ops::Range;
+use thin_rust_allocation::{Admission, Memory};
 
 /// Validate one complete encoded document and borrow its original text.
 /// Input, depth and decoded escape limits apply. No output is produced.
@@ -32,6 +34,8 @@ pub(super) enum Decode<'s, 'slot> {
     Slot(&'slot mut String),
     Reuse(&'s mut String),
     Skip,
+    /// Check each escape's spelling and borrow the body as written.
+    Raw,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -130,6 +134,86 @@ pub struct Located<'a> {
     pub end: usize,
 }
 
+/// The body of a string token between its quotation marks, as written.
+///
+/// Its escapes are checked for spelling and not decoded. A body with no escape
+/// is verified text borrowed from the source. Any other body is decoded only
+/// by [`Self::decode_with_memory`], which charges the caller's account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RawText<'a> {
+    body: &'a str,
+    start: usize,
+}
+
+impl<'a> RawText<'a> {
+    /// The body as written, with its escapes undecoded.
+    #[must_use]
+    pub const fn as_written(&self) -> &'a str {
+        self.body
+    }
+
+    /// The byte offset in the source of the body's first byte, which follows
+    /// the opening quotation mark.
+    #[must_use]
+    pub const fn start(&self) -> usize {
+        self.start
+    }
+
+    /// The body as verified text when it has no escape, else `None`.
+    #[must_use]
+    pub fn plain(&self) -> Option<&'a str> {
+        (plain_len(self.body.as_bytes()) == self.body.len()).then_some(self.body)
+    }
+
+    /// Decodes the body as [`crate::unescape_with_memory`] does, admitting
+    /// storage on `memory` before the text grows.
+    ///
+    /// # Errors
+    ///
+    /// Returns the refusals of [`crate::unescape_with_memory`]. Each offset
+    /// counts from the start of the source, not of the body.
+    pub fn decode_with_memory<S: Admission + ?Sized>(
+        &self,
+        memory: &mut Memory<'_, S>,
+    ) -> Result<Cow<'a, str>, AccountedError> {
+        unescape_with_memory(self.body, memory).map_err(|error| error.shifted(self.start))
+    }
+}
+
+/// One token whose string bodies are kept as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RawEvent<'a> {
+    /// Begin a sequence of key and value pairs.
+    BeginObject,
+    /// End an object.
+    EndObject,
+    /// Property name, as written.
+    Key(RawText<'a>),
+    /// Begin a sequence of values.
+    BeginArray,
+    /// End an array.
+    EndArray,
+    /// Text value, as written.
+    String(RawText<'a>),
+    /// A complete JSON number, with its original spelling.
+    Number(&'a str),
+    /// A boolean literal.
+    Bool(bool),
+    /// The null literal.
+    Null,
+}
+
+/// One raw event with the byte range of its token in the input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawLocated<'a> {
+    /// The event, with its string bodies as written.
+    pub event: RawEvent<'a>,
+    /// Zero-based offset of the token's first byte.
+    pub start: usize,
+    /// Zero-based offset one past the token's last byte.
+    pub end: usize,
+}
+
 /// Pull events from one document. Read through the final `Ok(None)` to
 /// detect trailing data. Discard the reader after a failure.
 #[derive(Debug)]
@@ -218,6 +302,46 @@ impl<'a> Reader<'a> {
         Ok(Some(Located {
             event,
             start: self.start,
+            end: self.at,
+        }))
+    }
+
+    /// Read the next event with the byte range of its token, keeping each
+    /// string body as written.
+    ///
+    /// A string body is checked for escape spelling and grammar, as
+    /// [`Self::next_located`] checks it. A surrogate escape is not paired here,
+    /// so a lone one is accepted as written and refused only by
+    /// [`RawText::decode_with_memory`].
+    ///
+    /// The input and depth limits apply. Nothing is decoded, so
+    /// [`Limits::work`] is unused: the account passed to
+    /// [`RawText::decode_with_memory`] alone bounds the decoded text.
+    ///
+    /// # Errors
+    ///
+    /// Return [`Kind::Syntax`] for malformed input other than an unpaired
+    /// surrogate escape, [`Kind::Depth`] beyond the depth limit, and
+    /// [`Kind::Allocation`] when the nesting stack cannot grow.
+    pub fn next_raw_located(&mut self) -> Result<Option<RawLocated<'a>>, Error> {
+        let Some(event) = self.step(Decode::Raw)? else {
+            return Ok(None);
+        };
+        let start = self.start;
+        let event = match event {
+            Event::BeginObject => RawEvent::BeginObject,
+            Event::EndObject => RawEvent::EndObject,
+            Event::Key(body) => RawEvent::Key(raw_text(&body, start)),
+            Event::BeginArray => RawEvent::BeginArray,
+            Event::EndArray => RawEvent::EndArray,
+            Event::String(body) => RawEvent::String(raw_text(&body, start)),
+            Event::Number(text) => RawEvent::Number(text),
+            Event::Bool(value) => RawEvent::Bool(value),
+            Event::Null => RawEvent::Null,
+        };
+        Ok(Some(RawLocated {
+            event,
+            start,
             end: self.at,
         }))
     }
@@ -471,6 +595,18 @@ fn syntax(offset: usize) -> Error {
     }
 }
 
+// The raw mode borrows every string body from the source. `quote` is the
+// offset of the opening quotation mark, so the body begins one byte later.
+fn raw_text<'a>(body: &Cow<'a, str>, quote: usize) -> RawText<'a> {
+    let Cow::Borrowed(text) = body else {
+        unreachable!("INVARIANT: the raw mode borrows every string body from the source")
+    };
+    RawText {
+        body: text,
+        start: quote + 1,
+    }
+}
+
 // The caller has already identified an opening quote.
 #[inline]
 pub(super) fn string<'s>(
@@ -487,7 +623,45 @@ pub(super) fn string<'s>(
         *at += 1;
         return Ok((Cow::Borrowed(part), true));
     }
+    if matches!(decode, Decode::Raw) {
+        return raw_string(source, at, body).map(|part| (part, false));
+    }
     escaped_string(source, at, body, decode, work)
+}
+
+// Checks the spelling of every escape and borrows the body as written. A
+// surrogate escape is not paired here: the decoder refuses an unpaired one.
+fn raw_string<'s>(source: &'s str, at: &mut usize, body: usize) -> Result<Cow<'s, str>, Error> {
+    loop {
+        match source.as_bytes().get(*at).copied() {
+            Some(b'"') => {
+                let part = source.get(body..*at).ok_or_else(|| syntax(*at))?;
+                *at += 1;
+                return Ok(Cow::Borrowed(part));
+            }
+            Some(b'\\') => {
+                *at += 1;
+                escape_spelling(source.as_bytes(), at)?;
+                *at += plain_len(&source.as_bytes()[*at..]);
+            }
+            _ => return Err(syntax(*at)),
+        }
+    }
+}
+
+// Start immediately after the backslash. Accepts the same spellings and
+// reports the same offsets as `escape`, without decoding the character.
+fn escape_spelling(bytes: &[u8], at: &mut usize) -> Result<(), Error> {
+    let byte = *bytes.get(*at).ok_or_else(|| syntax(*at))?;
+    *at += 1;
+    match byte {
+        b'"' | b'/' | b'\\' | b'n' | b'r' | b't' | b'b' | b'f' => Ok(()),
+        b'u' => {
+            quad(bytes, at)?;
+            Ok(())
+        }
+        _ => Err(syntax(*at - 1)),
+    }
 }
 
 fn escaped_string<'s>(
@@ -532,7 +706,8 @@ fn escaped_string<'s>(
             Decode::Own => Some(&mut owned),
             Decode::Slot(slot) => Some(&mut **slot),
             Decode::Reuse(scratch) => Some(&mut **scratch),
-            Decode::Skip => None,
+            // `string` sends a raw body to `raw_string`, so no raw body reaches here.
+            Decode::Skip | Decode::Raw => None,
         };
         if let Some(out) = target {
             if start == body {
@@ -556,7 +731,7 @@ fn escaped_string<'s>(
                     Decode::Own => Cow::Owned(owned),
                     Decode::Slot(slot) => Cow::Owned(core::mem::take(slot)),
                     Decode::Reuse(scratch) => Cow::Borrowed(scratch.as_str()),
-                    Decode::Skip => Cow::Borrowed(part),
+                    Decode::Skip | Decode::Raw => Cow::Borrowed(part),
                 },
                 false,
             ));
@@ -566,22 +741,24 @@ fn escaped_string<'s>(
     }
 }
 
+// Reads the four hexadecimal digits of a `\u` escape.
+fn quad(bytes: &[u8], at: &mut usize) -> Result<u32, Error> {
+    let mut code = 0;
+    for _ in 0..4 {
+        let digit = bytes
+            .get(*at)
+            .copied()
+            .and_then(thin_rust_hex::nibble)
+            .ok_or_else(|| syntax(*at))?;
+        *at += 1;
+        code = code * 16 + u32::from(digit);
+    }
+    Ok(code)
+}
+
 // Start immediately after the backslash. An error at bytes.len() means
 // more input may complete this escape.
 pub(super) fn escape(bytes: &[u8], at: &mut usize) -> Result<char, Error> {
-    fn quad(bytes: &[u8], at: &mut usize) -> Result<u32, Error> {
-        let mut code = 0;
-        for _ in 0..4 {
-            let digit = bytes
-                .get(*at)
-                .copied()
-                .and_then(thin_rust_hex::nibble)
-                .ok_or_else(|| syntax(*at))?;
-            *at += 1;
-            code = code * 16 + u32::from(digit);
-        }
-        Ok(code)
-    }
     let byte = *bytes.get(*at).ok_or_else(|| syntax(*at))?;
     *at += 1;
     match byte {

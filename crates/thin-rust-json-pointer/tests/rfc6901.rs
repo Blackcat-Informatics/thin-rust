@@ -7,7 +7,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_json_pointer::{
-    PointerError, Tokens, decode_token_to_slice, encode_token_to_slice, validate,
+    PointerError, Tokens, decode_token_to_slice, encode_token_pieces, encode_token_to_slice,
+    validate,
 };
 
 /// RFC 6901 section 5: each pointer with the names it refers to.
@@ -110,4 +111,41 @@ fn a_refused_token_writes_nothing() {
         })
     );
     assert_eq!(out, [0xaa; 8]);
+}
+
+#[test]
+fn token_pieces_write_the_same_escapes_as_the_slice_writer() {
+    for name in [
+        "",
+        "plain",
+        "a/b",
+        "~",
+        "/~",
+        "a~1b/c~0",
+        "e\u{e9}/\u{1f600}~",
+    ] {
+        let mut expected = vec![0; name.len() * 2];
+        let written = encode_token_to_slice(name, &mut expected).expect("fits");
+        let mut pieces = String::new();
+        encode_token_pieces::<core::convert::Infallible>(name, |piece| {
+            assert!(!piece.is_empty(), "{name:?} writes no empty piece");
+            pieces.push_str(piece);
+            Ok(())
+        })
+        .expect("an infallible sink");
+        assert_eq!(pieces.as_bytes(), &expected[..written], "{name:?}");
+    }
+}
+
+#[test]
+fn a_refusing_sink_stops_the_writer_and_keeps_its_error() {
+    #[derive(Debug, PartialEq)]
+    struct Full(usize);
+    let mut calls = 0;
+    let result = encode_token_pieces("a/b/c", |_piece| {
+        calls += 1;
+        if calls == 2 { Err(Full(calls)) } else { Ok(()) }
+    });
+    assert_eq!(result, Err(Full(2)));
+    assert_eq!(calls, 2, "no piece follows the refusal");
 }

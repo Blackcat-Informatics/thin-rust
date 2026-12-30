@@ -5,13 +5,38 @@
 
 ## Unreleased
 
-- `thin-rust-json` — Decode and encode the body of a JSON string with
+- `thin-rust-json` 0.1.3 — Read string bodies as written with
+  `Reader::next_raw_located`, and decode each once on a caller's account with
+  `RawText::decode_with_memory`, with offsets from the start of the document.
+
+- `thin-rust-json-pointer` — Write a reference token to a fallible sink with
+  `encode_token_pieces`.
+
+- Add `thin-rust-toml`, TOML 1.1 as events that borrow from the input and carry their
+  byte ranges, and a writer that gives such events one layout. The caller sets the
+  limits of both.
+
+- Add `thin-rust-org` 0.1.0, a reader for Org documents. `parse` returns events
+  that cover every byte of the source once, under limits that the caller sets,
+  and refuses an undecided spelling with its offset. It needs `alloc` and no
+  standard library, and contains no unsafe code.
+
+- Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
+  reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
+
+- `thin-rust-json` 0.1.2 — Decode and encode the body of a JSON string with
   `unescape_into` and `escape_into`, with the byte offset of each refusal.
+  Decode into a caller's `thin-rust-allocation` account with
+  `unescape_into_with_memory` and `unescape_with_memory`, and write pieces to a
+  fallible sink with `escape_pieces`. Read the byte range of each event with
+  `Reader::next_located`. This adds a dependency on `thin-rust-allocation`.
 
 - `thin-rust-testkit` — Generate strings that match a regular expression with
   `prop::string`, under the new feature `regex`, which is off by default.
 
-- `thin-rust-regex` — Drop the development dependency on `thin-rust-testkit`.
+- `thin-rust-regex` 0.1.2 — Describe the provided operations in `raf.ttl`, ship a
+  search skill with its examples checked as tests, and ship an optimization
+  entry point; drop the development dependency on `thin-rust-testkit`.
 
 - Add `thin-rust-par`, parallel work over borrowed data on a pool that the
   caller owns, with ordered results and an in-order path in WebAssembly.

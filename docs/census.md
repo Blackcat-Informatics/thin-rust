@@ -111,9 +111,9 @@ See the [discovery contract](https://github.com/Blackcat-Informatics/rust-agenti
 for source selection and installation.
 
 On a trusted Linux checkout, review [the skill policy](../raf-skills.ttl)
-and run `make skills` after setup or a tool update. This installs only the
-built-in discovery skill in the two configured directories. Reload the
-skill inventory. No dependency skill is approved for installation.
+and run `make skills` after setup or a tool update. This installs the
+built-in discovery skill and each dependency skill that the policy approves
+by digest in the two configured directories. Reload the skill inventory.
 The commit hook and CI never sync skills.
 
 ## In a consumer
@@ -152,11 +152,13 @@ cargo raf-census check \
   --registry-features thin-rust-error=default,std \
   --registry-features thin-rust-byte-search= \
   --registry-features thin-rust-json= \
+  --registry-features thin-rust-toml= \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-delimited= \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-base64= \
   --registry-features thin-rust-json-pointer= \
+  --registry-features thin-rust-cbor= \
   --registry-features thin-rust-quoted-printable= \
   --registry-features thin-rust-mime-transfer= \
   --registry-features thin-rust-time= \
@@ -193,7 +195,8 @@ it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
 
 Deny the packages that do the same job in `deny.toml`. The table lists
 the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
-`thin-rust-frame`, `thin-rust-multiset` and `thin-rust-allocation`.
+`thin-rust-frame`, `thin-rust-multiset`, `thin-rust-allocation` and
+`thin-rust-cbor`.
 `thin-rust-testkit` and its packages concern development dependencies alone.
 
 | thin-rust crate | Denied packages |
@@ -201,6 +204,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-error` | `anyhow`, `eyre`, `miette`, `snafu`, `thiserror` |
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
 | `thin-rust-delimited` | `csv`, `csv-core` |
+| `thin-rust-toml` | `toml` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-json-pointer` | `jsonptr`, `json-pointer` |
 | `thin-rust-time` | `chrono`, `jiff`, `time` |
@@ -208,6 +212,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-quoted-printable` | `quoted_printable` |
 | `thin-rust-mime-transfer` | `rfc2047-decoder` |
 | `thin-rust-markdown` | `comrak`, `markdown`, `markdown-it`, `pulldown-cmark` |
+| `thin-rust-org` | `orgize` |
 | `thin-rust-gcd` | `gcd`, `num-integer` |
 | `thin-rust-glob` | `glob`, `globset`, `wax` |
 | `thin-rust-mime` | `mail-parser`, `mailparse` |

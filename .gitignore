@@ -10,8 +10,10 @@
 /.agents/skills/thin-rust-byte-search/
 /.agents/skills/thin-rust-json-lines/
 /.agents/skills/thin-rust-json-streaming/
+/.agents/skills/thin-rust-regex/
 /.agents/skills/thin-rust-testkit/
 /.claude/skills/thin-rust-byte-search/
 /.claude/skills/thin-rust-json-lines/
 /.claude/skills/thin-rust-json-streaming/
+/.claude/skills/thin-rust-regex/
 /.claude/skills/thin-rust-testkit/

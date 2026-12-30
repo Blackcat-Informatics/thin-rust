@@ -25,7 +25,8 @@ when you only need validation. To inspect events in one pass, start with
 `Reader::new` or `Reader::text`. Use `next_event_into` with a reusable
 string for decoded escapes. Use `next_event` when an escaped event must
 outlive the scratch buffer. `next_located` returns each event with the byte
-range of its token, and a number keeps its spelling. `span` gives the source range of the last
+range of its token, and a number keeps its spelling.
+`next_raw_located` also keeps each [string body](#string-bodies) as written. `span` gives the source range of the last
 event. `skip_value` validates and borrows a complete subtree, including its
 original escape and number spellings. Call `finish` to validate the rest.
 
@@ -171,11 +172,42 @@ assert_eq!(unescape_into(r"a\u12", &mut text).map_err(|e| e.offset), Err(5));
 The refusal offset is a byte offset within the body. It equals the body
 length when an escape is cut short.
 
+A caller that charges storage to its own account uses
+`unescape_into_with_memory` or `unescape_with_memory` with a
+`thin_rust_allocation::Memory`. Each piece is admitted before the buffer grows.
+`unescape_with_memory` returns a body without an escape borrowed and admits
+nothing. A caller that writes into a
+sink with its own error type uses `escape_pieces`, which returns the first
+refusal of the sink unchanged.
+
+`Reader::next_raw_located` reads a document and keeps each string body as
+written, after checking the spelling of its escapes. A surrogate escape without
+its pair passes this reader and stays undecoded until
+`RawText::decode_with_memory` refuses it. That call decodes a body once, on the
+caller's account, and reports offsets from the start of the document. The
+input and depth limits apply to this reader. It decodes nothing, so
+`Limits::work` is unused and the account alone bounds the decoded text.
+
+```rust
+use thin_rust_json::{Limits, RawEvent, Reader};
+
+let mut reader = Reader::text(r#"["\ud800"]"#, Limits::default())?;
+reader.next_raw_located()?;
+let Some(RawEvent::String(body)) = reader.next_raw_located()?.map(|found| found.event) else {
+    unreachable!("the document holds one string")
+};
+assert_eq!(body.as_written(), r"\ud800");
+assert_eq!(body.plain(), None);
+assert_eq!(body.start(), 2);
+# Ok::<(), thin_rust_json::Error>(())
+```
+
 ## Representations
 
 The reader implements the grammar in RFC 8259. It rejects a leading byte
 order mark, unpaired UTF-16 surrogates, trailing data and non-JSON number
-forms. Read through `Ok(None)` to validate the whole document. Discard a
+forms. `next_raw_located` alone passes an unpaired surrogate, undecoded.
+Read through `Ok(None)` to validate the whole document. Discard a
 reader or writer after any error. A writer requires `finish` to check for
 unfinished containers. `format_into` restores the destination on error.
 
@@ -211,7 +243,8 @@ difference limited to wire spelling points to the root.
 
 ## Resources and errors
 
-By default the library uses `core`, `alloc`, `thin-rust-byte-search`, `thin-rust-error` and `thin-rust-hex`.
+By default the library uses `core`, `alloc`, `thin-rust-allocation`,
+`thin-rust-byte-search`, `thin-rust-error` and `thin-rust-hex`.
 Set `Limits` for each encoded input, the output, nesting depth and working storage.
 Generated events have no input document size. The output and depth limits
 still apply. See [storage costs](OPTIMIZATIONS.md) for the working limits.
@@ -220,6 +253,9 @@ Each error reports its cause and zero-based byte offset. The structured
 error code starts with `json-` and ends with `syntax`, `utf8`, `duplicate`,
 `exact`, `input`, `token`, `fragment`, `output`, `allocation`, `worker`, `depth` or `work`
 according to the corresponding `Kind`. Its only field is `offset`, a byte count.
+The accounted string operations add the code `json-storage`, whose fields are
+`offset`, where the refused piece of the body starts, and `cause`, the refusal
+of the account.
 
 ## Guidance for callers
 
