@@ -398,6 +398,69 @@ def check_requirements(packages, declared):
 # approved by name. An approval covers one package and none of its dependencies.
 APPROVED = frozenset()
 
+# The outside packages that a fuzz crate may use, and nothing else: libfuzzer-sys
+# and every package its lock file resolves for it. A fuzz crate lives at
+# crates/<name>/fuzz, sets publish = false and joins no workspace, so no member,
+# library or published crate reaches these packages.
+FUZZ_APPROVED = frozenset(
+    {
+        "arbitrary",
+        "cc",
+        "cfg-if",
+        "find-msvc-tools",
+        "getrandom",
+        "jobserver",
+        "libc",
+        "libfuzzer-sys",
+        "r-efi",
+        "shlex",
+    }
+)
+
+
+def is_fuzz_manifest(path):
+    """Return whether a manifest is a fuzz crate's, at crates/<name>/fuzz/Cargo.toml."""
+    parts = Path(path).parts
+    return (
+        len(parts) == 4
+        and parts[0] == "crates"
+        and parts[2] == "fuzz"
+        and parts[3] == "Cargo.toml"
+    )
+
+
+def check_fuzz_crates(paths):
+    """Refuse a fuzz crate that is published, joins a workspace or uses a package
+    that FUZZ_APPROVED does not name, in its manifest or in its lock file.
+    """
+    for path in paths:
+        if not is_fuzz_manifest(path):
+            continue
+        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        require(
+            data.get("package", {}).get("publish") is False,
+            f"{path}: a fuzz crate sets publish = false",
+        )
+        require(
+            "workspace" in data,
+            f"{path}: a fuzz crate has its own workspace table, so it joins no workspace",
+        )
+        for table in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, spec in data.get(table, {}).items():
+                local = isinstance(spec, dict) and "path" in spec
+                require(
+                    local or name in FUZZ_APPROVED,
+                    f"{path}: {name} is an outside package that FUZZ_APPROVED does not name",
+                )
+        lock = Path(path).with_name("Cargo.lock")
+        require(lock.is_file(), f"{path}: a fuzz crate commits its Cargo.lock")
+        for package in tomllib.loads(lock.read_text(encoding="utf-8")).get("package", []):
+            require(
+                "source" not in package or package["name"] in FUZZ_APPROVED,
+                f"{lock}: outside package {package['name']} {package['version']}"
+                " that FUZZ_APPROVED does not name",
+            )
+
 
 def check_outside_edges(packages, folders):
     """Refuse an outside package in every declared dependency of every crate.
@@ -439,13 +502,16 @@ def check_lock(packages, lock):
 
 
 def check_manifests(paths):
-    """Refuse a manifest that the workspace checks would not read."""
+    """Refuse a manifest that the workspace checks would not read: only the root,
+    a crate's own manifest and a fuzz crate's manifest, which check_fuzz_crates reads.
+    """
     for path in paths:
         parts = path.parts
         require(
             path.name != "Cargo.toml"
             or len(parts) == 1
-            or (len(parts) == 3 and parts[0] == "crates"),
+            or (len(parts) == 3 and parts[0] == "crates")
+            or is_fuzz_manifest(path),
             f"{path}: a manifest belongs in the repository root or in a crate under crates/",
         )
 
@@ -599,6 +665,8 @@ def workspace():
     folders = {Path(p["manifest_path"]).parent for p in packages.values()}
     check_outside_edges(packages, folders)
     for file in Path("crates").rglob("Cargo.toml"):
+        if is_fuzz_manifest(file):
+            continue
         require(file.resolve().parent in folders, f"{file}: missing workspace member")
     for name, pkg in packages.items():
         path = Path(pkg["manifest_path"])
@@ -641,6 +709,7 @@ def workspace():
     files = git_files("ls-files", "--cached", "--others", "--exclude-standard")
     files = [path for path in files if path.is_file()]
     check_manifests(files)
+    check_fuzz_crates(files)
     check_imports(files)
     return packages
 

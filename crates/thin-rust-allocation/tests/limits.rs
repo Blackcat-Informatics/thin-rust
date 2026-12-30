@@ -140,6 +140,10 @@ fn a_refused_growth_leaves_the_original_unchanged() -> Result<(), StorageError> 
 /// A request that no address space holds is a typed refusal, not a stop.
 #[test]
 #[cfg(target_pointer_width = "64")]
+#[cfg_attr(
+    miri,
+    ignore = "Miri aborts an allocation it cannot satisfy instead of returning a refusal"
+)]
 fn shared_buffers_of_an_impossible_size_are_refused_and_refunded() {
     let mut resident = Resident;
     let mut memory = Memory::new(&mut resident);

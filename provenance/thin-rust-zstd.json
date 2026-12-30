@@ -26,7 +26,12 @@
     "src/pack/select/tests.rs": "d22104261566309f02732c921e13d0497538aa916fe9881299918124661c0e1e",
     "tests/allocations.rs": "22e3055a3c949acf371cb36e100c1e993f125f198bf5e3d5032da47229c5e858",
     "tests/sink.rs": "46d630bc515287da27a0f51339fa4d95c93fbc372f9396e93ce9c9d2f748185a",
-    "tests/wire.rs": "09964285f25afa2a81b6372ba9ae41d5541315d194ada332b6cd9b6f1d77fc11"
+    "tests/wire.rs": "09964285f25afa2a81b6372ba9ae41d5541315d194ada332b6cd9b6f1d77fc11",
+    "tests/fuzz_corpus.rs": "6062de5c25d5a1b4f8a6487f75ed34322afd97fbcf05c59db02a83a9d884ac4c",
+    "fuzz/.gitignore": "533b55ec3986a64e6ca71f4128c2a9d1a8eaee8549b283ae87daab496dd01985",
+    "fuzz/Cargo.lock": "a768eb51f2858d282dd9bed8cd5a325b5532434cc6605dbc90df64c1737bb87a",
+    "fuzz/Cargo.toml": "520509ecf859256550841e732ce9b49d6255264a30a366b95d21d9244bbe3265",
+    "fuzz/fuzz_targets/decode.rs": "4e576fd6facc92713234f7078cdd1b409cab8b63dac6f0758f2f710229ffa7de"
   },
   "generated": {},
   "dependencies": {

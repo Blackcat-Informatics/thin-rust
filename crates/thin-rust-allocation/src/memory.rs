@@ -1143,6 +1143,10 @@ mod resumed_memory_regressions {
 
     #[test]
     #[cfg(target_pointer_width = "64")]
+    #[cfg_attr(
+        miri,
+        ignore = "Miri aborts an allocation it cannot satisfy instead of returning a refusal"
+    )]
     fn failed_array_allocation_refunds_only_the_replacement_layout() {
         let mut grant = OriginalGrant {
             limit: usize::MAX,
