@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "thin-rust-toml"
+description = "TOML 1.1 reader and writer that work with borrowed events, write a fixed layout and take each limit from the caller"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["toml", "parser", "writer", "events", "no-std"]
+categories = ["encoding", "parser-implementations", "no-std"]
+
+[dependencies]
+thin-rust-byte-search.workspace = true
+thin-rust-error.workspace = true
+thin-rust-time.workspace = true
+
+[dev-dependencies]
+thin-rust-testkit.workspace = true
+
+[lints]
+workspace = true

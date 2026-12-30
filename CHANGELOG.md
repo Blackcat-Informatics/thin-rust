@@ -12,6 +12,10 @@
 - `thin-rust-json-pointer` — Write a reference token to a fallible sink with
   `encode_token_pieces`.
 
+- Add `thin-rust-toml`, TOML 1.1 as events that borrow from the input and carry their
+  byte ranges, and a writer that gives such events one layout. The caller sets the
+  limits of both.
+
 - Add `thin-rust-org` 0.1.0, a reader for Org documents. `parse` returns events
   that cover every byte of the source once, under limits that the caller sets,
   and refuses an undecided spelling with its offset. It needs `alloc` and no
