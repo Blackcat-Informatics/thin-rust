@@ -140,7 +140,8 @@ pub fn unescape_into_with_memory<S: Admission + ?Sized>(
 /// # Errors
 ///
 /// Returns the same refusals as [`unescape_into_with_memory`]. A refusal
-/// destroys the new string and releases what it admitted.
+/// destroys the new string and asks its account to release what it admitted;
+/// an account that refuses the release keeps that admission.
 pub fn unescape_with_memory<'a, S: Admission + ?Sized>(
     body: &'a str,
     memory: &mut Memory<'_, S>,

@@ -173,8 +173,9 @@ length when an escape is cut short.
 
 A caller that charges storage to its own account uses
 `unescape_into_with_memory` or `unescape_with_memory` with a
-`thin_rust_allocation::Memory`. Each piece is admitted before the buffer grows,
-and a body without an escape is returned borrowed. A caller that writes into a
+`thin_rust_allocation::Memory`. Each piece is admitted before the buffer grows.
+`unescape_with_memory` returns a body without an escape borrowed and admits
+nothing. A caller that writes into a
 sink with its own error type uses `escape_pieces`, which returns the first
 refusal of the sink unchanged.
 
