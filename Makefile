@@ -3,6 +3,9 @@
 
 .PHONY: build examples check precommit documents policy workspace portable test tooling census census-shrink clippy wasm book-source book bench
 
+# Extra cargo flags for the build and test recipes, such as --timings for a report.
+CARGO_TIMINGS ?=
+
 build:
 	cargo build --release --locked --workspace
 
@@ -64,21 +67,21 @@ census-shrink:
 	python3 -B tools/census.py --shrink
 
 clippy:
-	cargo clippy --locked --workspace --all-targets -- -D warnings
-	cargo clippy --locked -p thin-rust-testkit --features regex --all-targets -- -D warnings
+	cargo clippy --locked --workspace --all-targets $(CARGO_TIMINGS) -- -D warnings
+	cargo clippy --locked -p thin-rust-testkit --features regex --all-targets $(CARGO_TIMINGS) -- -D warnings
 
 examples:
 	RUSTFLAGS='-D warnings' python3 -B tools/compose.py
 
 wasm: examples
-	RUSTFLAGS='-D warnings' cargo check --locked --workspace --lib --release --target wasm32-unknown-unknown
+	RUSTFLAGS='-D warnings' cargo check --locked --workspace --lib --release --target wasm32-unknown-unknown $(CARGO_TIMINGS)
 	RUSTFLAGS='-D warnings' python3 -B tools/portable.py
 	RUSTFLAGS='-D warnings' python3 -B tools/testkit.py
 
 test:
-	RUSTFLAGS='-D warnings' cargo test --locked --workspace --release
-	RUSTFLAGS='-D warnings --cfg thin_rust_allocation_base' cargo test --locked --release -p thin-rust-allocation
-	RUSTFLAGS='-D warnings' cargo test --locked --release -p thin-rust-testkit --features regex
+	RUSTFLAGS='-D warnings' cargo test --locked --workspace --release $(CARGO_TIMINGS)
+	RUSTFLAGS='-D warnings --cfg thin_rust_allocation_base' cargo test --locked --release -p thin-rust-allocation $(CARGO_TIMINGS)
+	RUSTFLAGS='-D warnings' cargo test --locked --release -p thin-rust-testkit --features regex $(CARGO_TIMINGS)
 else
 census clippy wasm test: policy
 	@echo "$@ — no Rust packages declared. Repository checks only."
