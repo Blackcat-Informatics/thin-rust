@@ -10,7 +10,8 @@
   `RawText::decode_with_memory`, with offsets from the start of the document.
 
 - `thin-rust-json-pointer` — Write a reference token to a fallible sink with
-  `encode_token_pieces`.
+  `encode_token_pieces`, and a whole pointer from its names with
+  `encode_pointer_pieces`.
 
 - Add `thin-rust-toml`, TOML 1.1 as events that borrow from the input and carry their
   byte ranges, and a writer that gives such events one layout. The caller sets the

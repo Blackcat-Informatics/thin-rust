@@ -31,8 +31,8 @@ mod token;
 
 pub use error::PointerError;
 pub use token::{
-    Tokens, decode_token_to_slice, decoded_len, encode_token_pieces, encode_token_to_slice,
-    encoded_token_len, validate,
+    Tokens, decode_token_to_slice, decoded_len, encode_pointer_pieces, encode_token_pieces,
+    encode_token_to_slice, encoded_token_len, validate,
 };
 
 /// Compiles the examples of the README as documentation tests.
