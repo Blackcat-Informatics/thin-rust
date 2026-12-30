@@ -7,9 +7,9 @@
   "files": {
     "Cargo.toml.orig": "c5fa37bbe24cba52b331c3eae03baa11be39199e495d53105f258cff4e7ec5ab",
     "OPTIMIZATION.md": "6703e4ff0f154ae74b3b1e621d777a5302658227053ee8a06ba51183257c1505",
-    "OPTIMIZATIONS.md": "5c943af5f196828188d7c0398e4ee1d2e5aeacc176039e0e45c01faf745c4210",
+    "OPTIMIZATIONS.md": "d15af13e01736e26077d5ba685e52515022c9fce61d4c4f8d6cd2a334bb88a3e",
     "README.md": "10a1ba4c846f7979e640f76359e74b939a52bcbe11c97a9f13691985c8596435",
-    "benches/thin-rust-delimited-baseline.rs": "44690f1172ed0142c297631ff005057949c24370ecdf58af4982730c3483bfaa",
+    "benches/thin-rust-delimited-baseline.rs": "9cfac4df22635c7d3969c7d27587ecfe6dcbfbcf730744d3124b7b122e098f62",
     "examples/thin-rust-delimited-portable.rs": "34fdc6a44306f5183aa763ae0e2332e90905aad52b8d77b4d428b4e46b661e5a",
     "raf.ttl": "be048de3e5825e3cbdc3672cadefa2bf101fc87247ec5ea447d62e06e9f1169d",
     "src/fragment.rs": "37231cc93408c70b854b8ed257a2d89e7de75c4070353d52d68a9e6668f5f520",

@@ -89,6 +89,7 @@ fn compare() -> Result<(), VisitError<Error>> {
                 }
             }
             for (path, times) in ["slice", "stream", "fragments"].iter().zip(&mut samples) {
+                println!("{name}, chunks of {chunk}, {path} samples: {times:?}");
                 times.sort_unstable();
                 println!(
                     "{name}, chunks of {chunk}, {path}: median {} ns, range {} to {} ns",
