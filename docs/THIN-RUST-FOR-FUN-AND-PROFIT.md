@@ -36,6 +36,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Write or read a Base64 message body or an encoded word in a header | [`thin-rust-mime-transfer`](#thin-rust-mime-transfer) |
 | List the parts and header fields of a MIME message | [`thin-rust-mime`](#thin-rust-mime) |
 | Read the structure of a Markdown document, with the source of each part | [`thin-rust-markdown`](#thin-rust-markdown) |
+| Read the structure of an Org document, with the source of each part | [`thin-rust-org`](#thin-rust-org) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
 | Read CBOR strictly, or write the one deterministic encoding of a value | [`thin-rust-cbor`](#thin-rust-cbor) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
@@ -561,6 +562,57 @@ compiled or run for this guide.
 `thin-rust-error`, which reads the fields of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-markdown/OPTIMIZATIONS.md)
+
+### `thin-rust-org`
+
+**What it is.** A reader for the syntax of Org documents. `parse` takes the source,
+your task words and a `Limits` value. It returns a list of `Event` values. Each event
+has a byte range and an `EventKind`. The ranges cover every byte of the source once, in
+order. The crate needs `alloc` but no standard library. It forbids unsafe code and
+supports `wasm32-unknown-unknown`. It reads syntax only. It writes no Org, evaluates
+nothing and checks no calendar.
+
+**Why use it.** You can point each result back to the exact bytes of your source. The
+events hold ranges and copy no text. You set every limit: source length, event count,
+heading depth, and the number and length of task words. There are no defaults. The work
+grows linearly with an accepted source. A refusal is an `OrgError` with an offset, and
+no events come with it. The reader does not guess at spellings that its profile leaves
+open. For example, it refuses a `++1w` repeater, a `[x]` checkbox and a closed
+`:NOTES:` drawer. It also refuses every named block except `comment` and `src`, so a
+`#+begin_quote` line stops the read. Check the
+[refused forms](../crates/thin-rust-org/README.md#refused-forms) against your documents
+before you adopt it.
+
+**Where it came from.** Written for thin-rust from its own profile of the Org syntax.
+The [accepted forms](../crates/thin-rust-org/README.md#accepted-forms) are listed with
+what stands behind each spelling.
+
+**Alternative uses.** The crate's rustdoc example compiles the first use below. Its
+portable example compiles the second and third. The others were not compiled.
+
+- Outline a document. Use `parse` and `EventKind::Heading` with `level`, `title` and
+  `parent`. `parent` is a position in the event list.
+- Collect link targets. Use `EventKind::Link` and slice the source with `path`. Links
+  that start with `attachment:` arrive as `EventKind::AttachmentLink` instead.
+- Gate files on the profile. Call `parse` under your `Limits` and report
+  `OrgError::UndecidedSpelling` by its `offset`. Other variants cover other refusals.
+- List open checkboxes. Match `EventKind::Checkbox(Checkbox::Unchecked)` and take the
+  position from `Event::range`.
+- Gather dates for an agenda. Match `EventKind::Planning` with its `PlanningKeyword`,
+  then `EventKind::Timestamp` with `active`, `time` and `repeater`. The date is the ten
+  bytes after the opening bracket. Only the first keyword of a planning line has a
+  `Planning` event.
+
+**Pairs with.** `thin-rust-error`, because `OrgError` implements its `StructuredError`
+trait. You can read a stable code that starts with `org.` and typed fields without
+parsing a message. `thin-rust-regex`, because the reader already depends on it for the
+Unicode categories of tag characters. You can also use it to search a title or another
+range that an event gives you. A search with its `try_find` takes `MatchLimits`, so
+you can bound that step too.
+
+**Performance page.** See
+[OPTIMIZATIONS.md](../crates/thin-rust-org/OPTIMIZATIONS.md) for memory use, the work
+bound and the trade-offs.
 
 ### `thin-rust-mime`
 

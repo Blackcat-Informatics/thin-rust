@@ -113,6 +113,7 @@
     "sha256": "62be6d09e7c6ab73f2783e131712d5891e09affa7d37077293f124f794568993"
   },
   "thin-rust-par": null,
+  "thin-rust-org": null,
   "thin-rust-quoted-printable": null,
   "thin-rust-regex": {
     "version": "0.1.2",

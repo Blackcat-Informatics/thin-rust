@@ -210,6 +210,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-quoted-printable` | `quoted_printable` |
 | `thin-rust-mime-transfer` | `rfc2047-decoder` |
 | `thin-rust-markdown` | `comrak`, `markdown`, `markdown-it`, `pulldown-cmark` |
+| `thin-rust-org` | `orgize` |
 | `thin-rust-gcd` | `gcd`, `num-integer` |
 | `thin-rust-glob` | `glob`, `globset`, `wax` |
 | `thin-rust-mime` | `mail-parser`, `mailparse` |

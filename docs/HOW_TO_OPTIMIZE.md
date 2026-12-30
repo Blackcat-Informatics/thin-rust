@@ -49,6 +49,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-quoted-printable`](../crates/thin-rust-quoted-printable/OPTIMIZATIONS.md) | Size a buffer with `encoded_len` or `decoded_len`, then write with `encode_to_slice` or `decode_to_slice`. |
 | [`thin-rust-mime-transfer`](../crates/thin-rust-mime-transfer/OPTIMIZATIONS.md) | Write a body into a kept buffer with `encode_base64_body`. Read with `Foreign::Refuse` where the message rules allow it. |
 | [`thin-rust-markdown`](../crates/thin-rust-markdown/OPTIMIZATIONS.md) | Set `Limits::nodes` from the memory that a document may use. Read the source by the range of an event when the text as written is enough. |
+| [`thin-rust-org`](../crates/thin-rust-org/OPTIMIZATIONS.md) | Slice the source by the range of an event instead of copying it. Events fill at most 72 bytes times `Limits::occurrences` on a 64-bit target, so a lower limit lowers that memory. |
 | [`thin-rust-mime`](../crates/thin-rust-mime/OPTIMIZATIONS.md) | Lend one `Open` slice to `Reader` for every message. Stop the iterator after the part that is wanted. |
 | [`thin-rust-json-pointer`](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) | Validate a pointer with `validate` and read its tokens with `Tokens`. Decode each token into a buffer you keep with `decode_token_to_slice`. |
 | [`thin-rust-cbor`](../crates/thin-rust-cbor/OPTIMIZATIONS.md) | Read events with `Reader` without copying strings. Send map keys in ascending order and append to a kept buffer with `encode_into`. |
