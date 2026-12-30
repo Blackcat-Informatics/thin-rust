@@ -116,9 +116,9 @@
   "thin-rust-org": null,
   "thin-rust-quoted-printable": null,
   "thin-rust-regex": {
-    "version": "0.1.1",
-    "bytes": 264203,
-    "sha256": "84f5cb3edcca41280215b157c135c24a9d731790b4c702966993a67cb960316a"
+    "version": "0.1.2",
+    "bytes": 267230,
+    "sha256": "a1cc058aaaeaf561002fe491ad0caa8ecf0ddbc04321c5c0af557dda709ffbd6"
   },
   "thin-rust-sha1": {
     "version": "0.1.2",

@@ -101,7 +101,7 @@ using a new operation.
 | `org` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
 | `par` | 0.1.0 | `error` | — | yes | — | — |
 | `quoted-printable` | 0.1.0 | `error` | — | — | — | — |
-| `regex` | 0.1.2 | `error`, `hex` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-regex/0.1.1) | 264,203 |
+| `regex` | 0.1.2 | `error`, `hex` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-regex/0.1.2) | 267,230 |
 | `sha1` | 0.1.2 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha1/0.1.2) | 28,331 |
 | `sha2` | 0.1.3 | `block` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-sha2/0.1.3) | 53,270 |
 | `sha3` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-sha3/0.1.2) | 38,055 |
