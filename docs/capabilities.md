@@ -80,7 +80,7 @@ using a new operation.
 | `alloc-probe` | 0.1.3 | — | — | — | [0.1.3](https://crates.io/crates/thin-rust-alloc-probe/0.1.3) | 28,108 |
 | `allocation` | 0.1.2 | `error` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-allocation/0.1.2) | 86,431 |
 | `args` | 0.1.3 | `error` | — | — | [0.1.3](https://crates.io/crates/thin-rust-args/0.1.3) | 43,624 |
-| `base64` | 0.1.1 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-base64/0.1.1) | 19,764 |
+| `base64` | 0.1.2 | `error` | — | — | [0.1.1](https://crates.io/crates/thin-rust-base64/0.1.1) | 19,764 |
 | `blake3` | 0.1.2 | `error`, `hex` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-blake3/0.1.2) | 74,813 |
 | `block` | 0.1.4 | — | — | — | [0.1.4](https://crates.io/crates/thin-rust-block/0.1.4) | 17,916 |
 | `byte-search` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-byte-search/0.1.1) | 16,551 |

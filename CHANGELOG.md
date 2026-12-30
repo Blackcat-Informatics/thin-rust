@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- `thin-rust-base64` 0.1.2 — Write and strictly read the URL and filename safe
+  alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`
+  and `decode_url_to_slice` and their sizing functions.
+
 - `thin-rust-stack` 0.1.2 — Overwrite the stack that secret work used with `covered`
   and `cover_stack`. The new default feature `std` holds every other item; without it
   the crate links `core` only and has no dependency.

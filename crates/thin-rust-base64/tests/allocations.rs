@@ -8,7 +8,10 @@
 use std::hint::black_box;
 
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
-use thin_rust_base64::{Base64Decoder, Base64Error, Whitespace, decode_to_slice, encode_to_slice};
+use thin_rust_base64::{
+    Base64Decoder, Base64Error, Whitespace, decode_to_slice, decode_url_to_slice, encode_to_slice,
+    encode_url_to_slice,
+};
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
@@ -23,6 +26,10 @@ fn caller_buffer_paths_and_refusals_allocate_nothing() {
         decode_to_slice(&text, Whitespace::Refuse, &mut back),
         Ok(300)
     );
+    assert_eq!(encode_url_to_slice(black_box(&bytes), &mut text), Ok(400));
+    assert_eq!(decode_url_to_slice(&text, &mut back), Ok(300));
+    assert!(black_box(decode_url_to_slice(b"=", &mut back)).is_err());
+    assert_eq!(encode_to_slice(black_box(&bytes), &mut text), Ok(400));
     let mut reader = Base64Decoder::new(Whitespace::Skip);
     assert_eq!(reader.feed(&text, &mut back), Ok(300));
     assert_eq!(reader.finish(), Ok(()));

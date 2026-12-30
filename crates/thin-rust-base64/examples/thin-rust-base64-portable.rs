@@ -6,7 +6,10 @@
 
 #![forbid(unsafe_code)]
 
-use thin_rust_base64::{Base64Decoder, Base64Error, Whitespace, decode_to_slice, encode_to_slice};
+use thin_rust_base64::{
+    Base64Decoder, Base64Error, Whitespace, decode_to_slice, decode_url_to_slice, encode_to_slice,
+    encode_url_to_slice,
+};
 
 fn main() {
     let mut text = [0; 8];
@@ -19,6 +22,11 @@ fn main() {
         Ok(5)
     );
     assert_eq!(&bytes, b"fooba");
+
+    let mut url = [0; 7];
+    assert_eq!(encode_url_to_slice(b"fooba", &mut url), Ok(7));
+    assert_eq!(&url, b"Zm9vYmE");
+    assert_eq!(decode_url_to_slice(&url, &mut bytes), Ok(5));
 
     let mut reader = Base64Decoder::new(Whitespace::Skip);
     let mut pieces = [0; 3];
