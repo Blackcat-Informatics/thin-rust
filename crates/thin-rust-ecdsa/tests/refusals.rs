@@ -272,26 +272,25 @@ impl<'error> ErrorVisitor<'error> for Seen {
         let (kind, number) = match value {
             ErrorValue::Unsigned(number) => ("unsigned", number),
             ErrorValue::ByteCount(number) => ("byte count", number),
-            _ => panic!("every field is a number"),
+            _ => unreachable!("every field is a number"),
         };
-        self.fields
-            .push((name.expect("every field has a name"), kind, number));
+        self.fields.push((name.unwrap_or_default(), kind, number));
     }
 
     fn begin_list(&mut self, _: Option<&'static str>, _: usize) {
-        panic!("no refusal holds a list");
+        unreachable!("no refusal holds a list");
     }
 
     fn end_list(&mut self) {
-        panic!("no refusal holds a list");
+        unreachable!("no refusal holds a list");
     }
 
     fn begin_record(&mut self, _: Option<&'static str>, _: &'static str) {
-        panic!("no refusal holds a record");
+        unreachable!("no refusal holds a record");
     }
 
     fn end_record(&mut self) {
-        panic!("no refusal holds a record");
+        unreachable!("no refusal holds a record");
     }
 }
 

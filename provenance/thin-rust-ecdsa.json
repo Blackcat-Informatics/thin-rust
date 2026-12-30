@@ -29,7 +29,7 @@
     "src/variable_time.rs": "4e7006710be9b8dda305939abf4e05cab248aa71d1081fffb4e9c8b913b8bd65",
     "tests/allocations.rs": "040945e225188614b703242bac3625124e63034bc7c571d6c85f0a8ee0654f98",
     "tests/published_vectors.rs": "387823a08884d330ba2eb1f0011665c099f206169bf72b8afc3276dea046df8e",
-    "tests/refusals.rs": "97be1d8f59d94622562bac55ddc37354ab3840e820ca92696cfda9428c2e690c",
+    "tests/refusals.rs": "bba4bb54130bdd9fa68626086aab4742cc611666a4b76319f9ad2dfbf1380a79",
     "tests/support/mod.rs": "53936d1e2dca21c49bce65ef25ef7520ae0e5a2ccb6ddf0ed64f3ffc52b0b428"
   },
   "unshipped": {
