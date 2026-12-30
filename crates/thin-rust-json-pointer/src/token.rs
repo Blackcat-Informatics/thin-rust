@@ -156,6 +156,28 @@ pub fn encode_token_pieces<E>(
     Ok(())
 }
 
+/// Writes the pointer for `names` to `emit` in pieces: each name is a `/`
+/// followed by its reference token, as [`encode_token_pieces`] writes it.
+/// No names write the empty pointer, which refers to the whole document.
+/// The pieces concatenate to the pointer that [`encode_token_to_slice`]
+/// writes for each name in turn.
+///
+/// The first refusal of `emit` stops the writer and is returned unchanged.
+///
+/// # Errors
+///
+/// Returns the first error that `emit` returns.
+pub fn encode_pointer_pieces<'a, E>(
+    names: impl IntoIterator<Item = &'a str>,
+    mut emit: impl FnMut(&str) -> Result<(), E>,
+) -> Result<(), E> {
+    for name in names {
+        emit("/")?;
+        encode_token_pieces(name, &mut emit)?;
+    }
+    Ok(())
+}
+
 /// The text from `from` to `to`. Both ends lie on a character boundary:
 /// each is zero, the end of `name`, or one past an ASCII `~` or `/`.
 #[expect(
