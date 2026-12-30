@@ -5,6 +5,7 @@
 
 use crate::{Dialect, End, Error, Kind, Limits, MARK, Mark, Width};
 use core::ops::Range;
+use thin_rust_byte_search::{find_byte, find_byte2_or_below};
 
 /// Counts for all records consumed successfully.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -223,29 +224,41 @@ impl<'a> Reader<'a> {
 
 /// State shared by the slice and chunk readers, with absolute stream positions.
 #[derive(Debug)]
-struct Records {
-    dialect: Dialect,
+pub(crate) struct Records {
+    pub(crate) dialect: Dialect,
     controls: [bool; 256],
     limits: Limits,
     width: Width,
-    at: usize,
+    pub(crate) at: usize,
     record: usize,
     count: usize,
-    summary: Summary,
+    pub(crate) summary: Summary,
 }
 
 /// Progress within one field. A final quote or CR needs another byte or EOF.
 #[derive(Debug, Default)]
-struct Scan {
-    len: usize,
-    quoted: bool,
-    pairs: usize,
+pub(crate) struct Scan {
+    pub(crate) len: usize,
+    pub(crate) quoted: bool,
+    pub(crate) pairs: usize,
     pending_quote: bool,
     pending_cr: bool,
     poll: usize,
 }
 
 const POLL: usize = 32 * 1024;
+
+/// Bytes examined one at a time before a block search. Most fields end here.
+const PREFIX: usize = 32;
+
+#[inline]
+fn find_quote(text: &[u8], quote: u8) -> Option<usize> {
+    let head = &text[..text.len().min(PREFIX)];
+    match head.iter().position(|&b| b == quote) {
+        None if text.len() > PREFIX => find_byte(&text[PREFIX..], quote).map(|n| PREFIX + n),
+        found => found,
+    }
+}
 
 impl Records {
     fn new(dialect: Dialect, limits: Limits, width: Width) -> Result<Self, Error> {
@@ -266,6 +279,33 @@ impl Records {
         })
     }
 
+    /// Find the first control byte of a bare field. Most fields end in the
+    /// prefix, which stays inline.
+    #[inline]
+    fn find_control(&self, text: &[u8]) -> Option<usize> {
+        let head = &text[..text.len().min(PREFIX)];
+        match head.iter().position(|&b| self.controls[usize::from(b)]) {
+            None if text.len() > PREFIX => self.find_far_control(text),
+            found => found,
+        }
+    }
+
+    /// Search past the prefix. The block search also stops at other bytes up
+    /// to CR, so each candidate goes back to the table.
+    #[inline(never)]
+    fn find_far_control(&self, text: &[u8]) -> Option<usize> {
+        let d = self.dialect;
+        let mut at = PREFIX;
+        loop {
+            at += find_byte2_or_below(&text[at..], d.delimiter, d.quote, b'\r' + 1)?;
+            let head = &text[at..text.len().min(at + PREFIX)];
+            if let Some(n) = head.iter().position(|&b| self.controls[usize::from(b)]) {
+                return Some(at + n);
+            }
+            at += head.len();
+        }
+    }
+
     fn mark(&mut self) -> Result<(), Error> {
         match self.dialect.mark {
             Mark::Reject => return Err(Error::at(Kind::Mark, 0)),
@@ -283,16 +323,9 @@ impl Records {
         let start = self.at;
         let at = start + bytes.len();
         let d = self.dialect;
-        if end == End::Delimiter && at - self.record == self.limits.record_bytes {
-            return Err(Error::at(Kind::RecordBytes, at));
-        }
-        if !d.endings.allows(end) {
-            return Err(Error::at(Kind::Ending, at));
-        }
+        self.settle(end, at)?;
         let raw = core::str::from_utf8(bytes)
             .map_err(|e| Error::at(Kind::Utf8, start + e.valid_up_to()))?;
-        self.at = at + d.suffix(end).len();
-        self.count += 1;
         self.complete(end, at)?;
         Ok(Field {
             raw,
@@ -305,8 +338,23 @@ impl Records {
         })
     }
 
+    /// Check the separator after a spelling that ends at `at`.
     #[inline]
-    fn complete(&mut self, end: End, at: usize) -> Result<(), Error> {
+    pub(crate) fn settle(&self, end: End, at: usize) -> Result<(), Error> {
+        if end == End::Delimiter && at - self.record == self.limits.record_bytes {
+            return Err(Error::at(Kind::RecordBytes, at));
+        }
+        if !self.dialect.endings.allows(end) {
+            return Err(Error::at(Kind::Ending, at));
+        }
+        Ok(())
+    }
+
+    /// Count a field that ends at `at` and advance past its separator.
+    #[inline]
+    pub(crate) fn complete(&mut self, end: End, at: usize) -> Result<(), Error> {
+        self.at = at + self.dialect.suffix(end).len();
+        self.count += 1;
         let expected = match self.width {
             Width::Any => None,
             Width::First => self.summary.width,
@@ -424,12 +472,12 @@ impl Records {
             let cut = scan.poll.min(last);
             let rest = &input[scan.len - base..cut - base];
             if scan.quoted {
-                if let Some(n) = rest.iter().position(|&b| b == d.quote) {
+                if let Some(n) = find_quote(rest, d.quote) {
                     scan.len += n + 1;
                     scan.pending_quote = true;
                     continue;
                 }
-            } else if let Some(n) = rest.iter().position(|&b| self.controls[usize::from(b)]) {
+            } else if let Some(n) = self.find_control(rest) {
                 scan.len += n;
                 break;
             }
@@ -455,6 +503,79 @@ impl Records {
     }
 }
 
+/// Position within a chunked input, shared by the two chunk readers.
+#[derive(Debug)]
+pub(crate) struct Chunks {
+    pub(crate) records: Records,
+    scan: Scan,
+    mark: Option<usize>,
+}
+
+impl Chunks {
+    pub(crate) fn new(dialect: Dialect, limits: Limits, width: Width) -> Result<Self, Error> {
+        Ok(Self {
+            records: Records::new(dialect, limits, width)?,
+            scan: Scan::default(),
+            mark: (dialect.mark != Mark::Keep).then_some(0),
+        })
+    }
+
+    /// Scan a chunk. Pass each newly read run of a field to `part`, with the
+    /// progress before the run and the end of the field if known. At an end,
+    /// `part` calls [`Records::complete`].
+    pub(crate) fn accept<E: From<Error>>(
+        &mut self,
+        mut input: &[u8],
+        eof: bool,
+        stop: &mut impl FnMut() -> bool,
+        part: &mut impl FnMut(&mut Records, &Scan, &[u8], Option<End>) -> Result<(), E>,
+    ) -> Result<(), E> {
+        // Keep a possible leading mark separately. On a mismatch the prefix
+        // belongs to the first field and has no ASCII control byte.
+        if let Some(n) = self.mark.take() {
+            let remaining = &MARK[n..];
+            if input.starts_with(remaining) {
+                self.records.mark()?;
+                input = &input[remaining.len()..];
+            } else if !eof && remaining.starts_with(input) {
+                self.mark = Some(n + input.len());
+                return Ok(());
+            } else if n > 0 {
+                self.consume(&MARK[..n], false, stop, part)?;
+            }
+        }
+        self.consume(input, eof, stop, part)
+    }
+
+    fn consume<E: From<Error>>(
+        &mut self,
+        mut input: &[u8],
+        eof: bool,
+        stop: &mut impl FnMut() -> bool,
+        part: &mut impl FnMut(&mut Records, &Scan, &[u8], Option<End>) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let mut offset = self.records.at + self.scan.len + usize::from(self.scan.pending_cr);
+        if offset.checked_add(input.len()).is_none() {
+            return Err(Error::at(Kind::InputBytes, usize::MAX).into());
+        }
+        while !input.is_empty()
+            || (eof && (self.scan.len > 0 || self.scan.pending_cr || self.records.count > 0))
+        {
+            let saved = self.scan.len;
+            let end = self.records.scan(&mut self.scan, input, eof, stop)?;
+            let run = &input[..self.scan.len - saved];
+            part(&mut self.records, &self.scan, run, end)?;
+            if end.is_none() {
+                break;
+            }
+            self.scan = Scan::default();
+            input = &input[self.records.at - offset..];
+            offset = self.records.at;
+        }
+        Ok(())
+    }
+}
+
 /// Read an input in arbitrary chunks. A field borrows the chunk if its
 /// spelling and ending are complete there. Otherwise the reader keeps the
 /// spelling in caller storage until the next chunk or the end of input.
@@ -462,10 +583,8 @@ impl Records {
 /// Treat all fields as provisional until [`Self::finish`] succeeds.
 #[derive(Debug)]
 pub struct StreamReader<'a> {
-    records: Records,
-    scan: Scan,
+    chunks: Chunks,
     scratch: &'a mut [u8],
-    mark: Option<usize>,
     failure: Option<Error>,
 }
 
@@ -484,10 +603,8 @@ impl<'a> StreamReader<'a> {
         scratch: &'a mut [u8],
     ) -> Result<Self, Error> {
         Ok(Self {
-            records: Records::new(dialect, limits, width)?,
-            scan: Scan::default(),
+            chunks: Chunks::new(dialect, limits, width)?,
             scratch,
-            mark: (dialect.mark != Mark::Keep).then_some(0),
             failure: None,
         })
     }
@@ -546,70 +663,35 @@ impl<'a> StreamReader<'a> {
             return Err(error);
         }
         self.accept(&[], true, &mut visit, &mut stop)?;
-        Ok(self.records.summary)
+        Ok(self.chunks.records.summary)
     }
 
     fn accept(
         &mut self,
-        mut input: &[u8],
+        input: &[u8],
         eof: bool,
         visit: &mut impl FnMut(Field<'_>),
         stop: &mut impl FnMut() -> bool,
     ) -> Result<(), Error> {
-        // Keep a possible leading mark separately. On a mismatch the prefix
-        // belongs to the first field and has no ASCII control byte.
-        if let Some(n) = self.mark.take() {
-            let remaining = &MARK[n..];
-            if input.starts_with(remaining) {
-                self.records.mark()?;
-                input = &input[remaining.len()..];
-            } else if !eof && remaining.starts_with(input) {
-                self.mark = Some(n + input.len());
-                return Ok(());
-            } else if n > 0 {
-                self.consume(&MARK[..n], false, visit, stop)?;
-            }
-        }
-        self.consume(input, eof, visit, stop)
-    }
-
-    fn consume(
-        &mut self,
-        mut input: &[u8],
-        eof: bool,
-        visit: &mut impl FnMut(Field<'_>),
-        stop: &mut impl FnMut() -> bool,
-    ) -> Result<(), Error> {
-        let mut offset = self.records.at + self.scan.len + usize::from(self.scan.pending_cr);
-        if offset.checked_add(input.len()).is_none() {
-            return Err(Error::at(Kind::InputBytes, usize::MAX));
-        }
-        while !input.is_empty()
-            || (eof && (self.scan.len > 0 || self.scan.pending_cr || self.records.count > 0))
-        {
-            let saved = self.scan.len;
-            let end = self.records.scan(&mut self.scan, input, eof, stop)?;
-            let needed = self.scan.len;
-            let bytes = &input[..needed - saved];
-            let raw = if saved == 0 && end.is_some() {
-                bytes
-            } else {
-                let space = self.scratch.len();
-                let dst = self
-                    .scratch
-                    .get_mut(..needed)
-                    .ok_or_else(|| Error::at(Kind::Space { needed }, self.records.at + space))?;
-                dst[saved..].copy_from_slice(bytes);
-                dst
-            };
-            let Some(end) = end else {
-                break;
-            };
-            visit(self.records.field(raw, &self.scan, end)?);
-            self.scan = Scan::default();
-            input = &input[self.records.at - offset..];
-            offset = self.records.at;
-        }
-        Ok(())
+        let scratch = &mut *self.scratch;
+        self.chunks
+            .accept(input, eof, stop, &mut |records, scan, run, end| {
+                let needed = scan.len;
+                let saved = needed - run.len();
+                let raw = if saved == 0 && end.is_some() {
+                    run
+                } else {
+                    let space = scratch.len();
+                    let dst = scratch
+                        .get_mut(..needed)
+                        .ok_or_else(|| Error::at(Kind::Space { needed }, records.at + space))?;
+                    dst[saved..].copy_from_slice(run);
+                    dst
+                };
+                if let Some(end) = end {
+                    visit(records.field(raw, scan, end)?);
+                }
+                Ok(())
+            })
     }
 }

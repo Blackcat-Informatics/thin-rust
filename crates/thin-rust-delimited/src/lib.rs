@@ -8,10 +8,12 @@
 #![forbid(unsafe_code)]
 #![no_std]
 
+mod fragment;
 mod lines;
 mod read;
 mod write;
 
+pub use fragment::{Fragment, FragmentReader, VisitError};
 pub use lines::{Line, LineForm, Lines, leading_mark, line_form, lines};
 pub use read::{Field, Reader, StreamReader, Summary};
 pub use write::{Prepared, Quote, Writer};
