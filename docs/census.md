@@ -157,6 +157,7 @@ cargo raf-census check \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-base64= \
   --registry-features thin-rust-json-pointer= \
+  --registry-features thin-rust-cbor= \
   --registry-features thin-rust-quoted-printable= \
   --registry-features thin-rust-mime-transfer= \
   --registry-features thin-rust-time= \
@@ -193,7 +194,8 @@ it with the checksum in `Cargo.lock`. Run `cargo fetch --locked` first.
 
 Deny the packages that do the same job in `deny.toml`. The table lists
 the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
-`thin-rust-frame`, `thin-rust-multiset` and `thin-rust-allocation`.
+`thin-rust-frame`, `thin-rust-multiset`, `thin-rust-allocation` and
+`thin-rust-cbor`.
 `thin-rust-testkit` and its packages concern development dependencies alone.
 
 | thin-rust crate | Denied packages |

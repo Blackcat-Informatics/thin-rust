@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
+  reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
+
 - `thin-rust-json` — Decode and encode the body of a JSON string with
   `unescape_into` and `escape_into`, with the byte offset of each refusal.
 
