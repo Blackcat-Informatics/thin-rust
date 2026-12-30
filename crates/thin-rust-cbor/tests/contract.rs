@@ -616,8 +616,8 @@ fn small(random: &mut SplitMix64) -> Item {
     }
 }
 
-/// Floats of each preferred width that all differ as keys. Three of them have
-/// a sign that a comparison of keys ignores.
+/// Distinct keys at each preferred width, including negative zero and
+/// NaNs with different extended significands.
 const FLOATS: [u64; 9] = [
     0x3ff8_0000_0000_0000,
     0x3ff1_9999_9999_999a,

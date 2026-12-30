@@ -13,6 +13,10 @@ repository = "https://github.com/Blackcat-Informatics/thin-rust"
 publish = ["crates-io"]
 
 [workspace.dependencies]
+thin-rust-cbor-derive = { path = "crates/thin-rust-cbor-derive", version = "0.1.0" }
+thin-rust-cddl = { path = "crates/thin-rust-cddl", version = "0.1.0" }
+thin-rust-cbor-typed = { path = "crates/thin-rust-cbor-typed", version = "0.1.0" }
+thin-rust-cbor-core = { path = "crates/thin-rust-cbor-core", version = "0.1.0" }
 thin-rust-xxh64 = { path = "crates/thin-rust-xxh64", version = "0.1.0" }
 thin-rust-alloc-probe = { path = "crates/thin-rust-alloc-probe", version = "0.1.0" }
 thin-rust-allocation = { path = "crates/thin-rust-allocation", version = "0.1.1", default-features = false }

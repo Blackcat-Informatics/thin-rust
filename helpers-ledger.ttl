@@ -1,11 +1,12 @@
 VERSION "1.2"
-BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/ded9e2a8c9179ab236e264c7009c37dca16542865bd81f12a3d3a8e49b1bcdb9>
+BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/168876e123201c7a0e672740fb22785716d6181458e1512b727a3ce5b913bf6f>
 <> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Ledger> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/0> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/1> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/2> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/3> .
 <> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/4> .
+<> <https://blackcatinformatics.ca/raf/report/1#distinct> <#distinct/5> .
 <> <https://blackcatinformatics.ca/raf/report/1#normalForm> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#reportForm> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <> <https://blackcatinformatics.ca/raf/report/1#root> "." .
@@ -44,3 +45,10 @@ BASE <https://blackcatinformatics.ca/.well-known/genid/raf-report/ded9e2a8c9179a
 <#distinct/4> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_org::scan::counter::tick" .
 <#distinct/4> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_toml::work::counted::count" .
 <#distinct/4> <https://blackcatinformatics.ca/raf/report/1#reason> "One line that adds to a private count of the current thread, compiled only in the unit tests of each of two independent crates. The counts are unrelated, and a shared home would be a public item of the test kit for that line." .
+<#distinct/5> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://blackcatinformatics.ca/raf/report/1#Distinct> .
+<#distinct/5> <https://blackcatinformatics.ca/raf/report/1#anchor> <urn:raf:code:thin_rust_cbor::storage::List::deref> .
+<#distinct/5> <https://blackcatinformatics.ca/raf/report/1#criterion> "borrow" .
+<#distinct/5> <https://blackcatinformatics.ca/raf/report/1#kind> "body" .
+<#distinct/5> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_cbor::storage::List::deref" .
+<#distinct/5> <https://blackcatinformatics.ca/raf/report/1#memberSymbol> "thin_rust_cbor::storage::List::deref_mut" .
+<#distinct/5> <https://blackcatinformatics.ca/raf/report/1#reason> "Deref and DerefMut borrow the same inline or heap slice. Each trait requires a different borrow and one safe accessor cannot return both." .

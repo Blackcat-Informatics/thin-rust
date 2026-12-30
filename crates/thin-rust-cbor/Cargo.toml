@@ -15,9 +15,11 @@ keywords = ["cbor", "rfc8949", "parser", "deterministic", "no-std"]
 categories = ["encoding", "parser-implementations", "no-std"]
 
 [dependencies]
-thin-rust-error.workspace = true
+thin-rust-cbor-core.workspace = true
 
 [dev-dependencies]
+thin-rust-error.workspace = true
+thin-rust-alloc-probe.workspace = true
 thin-rust-hex.workspace = true
 thin-rust-json.workspace = true
 thin-rust-testkit.workspace = true

@@ -39,6 +39,11 @@ error protocol in a firmware log, the same digest in a build script.
 | Read the structure of a Markdown document, with the source of each part | [`thin-rust-markdown`](#thin-rust-markdown) |
 | Read the structure of an Org document, with the source of each part | [`thin-rust-org`](#thin-rust-org) |
 | Read or write a JSON Pointer path to one value in a document | [`thin-rust-json-pointer`](#thin-rust-json-pointer) |
+| Validate CBOR in fixed storage | [`thin-rust-cbor-core`](#thin-rust-cbor-core) |
+| Borrow checked CBOR fields | [`thin-rust-cbor-typed`](#thin-rust-cbor-typed) |
+| Derive codecs with explicit wire labels | [`thin-rust-cbor-derive`](#thin-rust-cbor-derive) |
+| Validate records against compiled CDDL | [`thin-rust-cddl`](#thin-rust-cddl) |
+| Generate a typed Rust record from CDDL | [`thin-rust-cddl-rust`](#thin-rust-cddl-rust) |
 | Read CBOR strictly, or write the one deterministic encoding of a value | [`thin-rust-cbor`](#thin-rust-cbor) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
@@ -413,6 +418,51 @@ were not compiled or run for this guide.
 of a refusal, and `thin-rust-sha2` for a digest of the encoding.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-cbor/OPTIMIZATIONS.md)
+
+### `thin-rust-cbor-core`
+
+Validate CBOR in fixed storage. Use `Reader::<Fixed>::new` and `Writer::<Fixed>::new` for complete items. `Sequence` validates RFC 8742 records split across reads. `Fragments` streams one definite or chunked byte or text string with a nine-byte head buffer and four bytes of Unicode carry.
+
+Fixed arrays occupy space even on scalar input. Large limits can exceed a small stack. A split record can require a larger byte store than the same record delivered whole.
+
+Run the [portable example](../crates/thin-rust-cbor-core/examples/thin-rust-cbor-core-portable.rs).
+See [OPTIMIZATIONS](../crates/thin-rust-cbor-core/OPTIMIZATIONS.md) for storage bounds.
+
+### `thin-rust-cbor-typed`
+
+Borrow checked CBOR fields. `from_slice` and `to_slice` use the default `Fixed` storage. Implement `Decode` and `Encode` to work with any wire storage. Decode a tagged RFC 8746 byte string with `TypedArray` and read one element with `bits`.
+
+Borrowed strings require definite lengths. Fixed array decoding requires a definite element count and a default element value. Raw numeric bits retain NaN payloads.
+
+Run the [portable example](../crates/thin-rust-cbor-typed/examples/thin-rust-cbor-typed-portable.rs).
+See [OPTIMIZATIONS](../crates/thin-rust-cbor-typed/OPTIMIZATIONS.md) for storage bounds.
+
+### `thin-rust-cbor-derive`
+
+Derive codecs with explicit wire labels. Add `#[derive(Encode, Decode)]` and select `#[cbor(array)]` for named fields in declaration order, `#[cbor(map)]` for named fields with integer labels or `#[cbor(index)]` for a unit enum. Mark each map field or variant with `#[cbor(1)]` using its own unsigned decimal label. Use the package name `thin_rust_cbor_typed` in the consuming crate.
+
+Arrays and maps have definite lengths and require every declared field. The derive refuses generic parameters other than one lifetime. Changing an array field position changes its meaning.
+
+Run the [portable example](../crates/thin-rust-cbor-derive/examples/thin-rust-cbor-derive-portable.rs).
+See [OPTIMIZATIONS](../crates/thin-rust-cbor-derive/OPTIMIZATIONS.md) for storage bounds.
+
+### `thin-rust-cddl`
+
+Validate records against compiled CDDL. Compile once with `Schema::compile`. Call `Schema::validate` with a rule name and wire storage for each record. The supported subset of RFC 8610 with RFC 9682 grammar corrections uses definitions in dependency order, decimal integers, inclusive ranges, literal unescaped text, `uint`, `nint`, `int`, `bool`, `true`, `false`, `nil`, `null`, `float`, `tstr` and `bstr`. Apply `.size` to strings or unsigned integers. Use the number sign followed by `6.n(type)` for tags and `/` for alternatives with disjoint initial event classes.
+
+The subset excludes recursive rules, computed keys, indefinite containers and overlapping choices. Wire integers are native CBOR major types zero and one. The validator treats tags as explicit schema nodes.
+
+Run the [portable example](../crates/thin-rust-cddl/examples/thin-rust-cddl-portable.rs).
+See [OPTIMIZATIONS](../crates/thin-rust-cddl/OPTIMIZATIONS.md) for storage bounds.
+
+### `thin-rust-cddl-rust`
+
+Generate a typed Rust record from CDDL. Pass a compiled schema, root rule, ASCII model name and `core::fmt::Write` destination to `generate`. Compile the emitted model with `thin-rust-cbor-typed` and `thin-rust-cbor-derive`. The application needs no schema parser.
+
+Optional, nested, tagged and choice fields and exact string sizes require schema validation. Generation refuses them with `Error::Unsupported`. The generator checks the model name before emission.
+
+Run the [portable example](../crates/thin-rust-cddl-rust/examples/thin-rust-cddl-rust-portable.rs).
+See [OPTIMIZATIONS](../crates/thin-rust-cddl-rust/OPTIMIZATIONS.md) for storage bounds.
 
 ### `thin-rust-time`
 

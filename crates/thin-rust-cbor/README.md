@@ -7,7 +7,7 @@ Read and write CBOR as [RFC 8949](https://www.rfc-editor.org/rfc/rfc8949)
 defines it, one data item as a sequence of events. Strings borrow from the
 input. A refusal names its cause and a byte offset.
 
-The only dependency is `thin-rust-error`. The crate needs `alloc` and no
+The wire engine lives in `thin-rust-cbor-core`. This adapter needs `alloc` and no
 standard library, holds no unsafe code and builds for
 `wasm32-unknown-unknown`.
 
@@ -53,7 +53,10 @@ A valid item has no two equal keys in one map, and tags 2 and 3 hold byte
 strings. Keys are compared by value. Head widths, chunks and indefinite
 lengths do not count, `-0.0` equals `0.0`, and a number under tag 2 or 3
 equals the integer of the same value. The content of every other tag is
-the caller's to check.
+the caller's to check. NaNs compare by sign and extended significand under
+[verified erratum 8589](https://www.rfc-editor.org/errata/eid8589). Use
+`with_nan_policy(NaNKeyPolicy::IgnoreSign)` on both reader and writer when
+processing older records that compare only the significand.
 
 ## What it reads and writes
 
@@ -70,6 +73,25 @@ the caller's to check.
 
 Treat the events of a reader as unconfirmed until it returns `Ok(None)` or
 `finish` succeeds. A refused write restores the caller's buffer.
+
+## Reuse and streaming
+
+- Select a definite text key with `Reader::field`. The call validates the
+  suffix before returning the borrowed `Item`. Replay it with `Writer::item`.
+- Pass `Workspace` bounds to `Decoder::prepare` and `Encoder::prepare`.
+  Reserve the destination separately. Both retain scratch across calls
+  including refusals. Inspect heap capacity with `workspace_bytes` and
+  free it with `release`.
+- Feed arbitrary transport chunks to `Sequence` for RFC 8742 records.
+  Check `finish` at EOF. Split records use a retained staging buffer.
+  Use `Fragments` for a single large string without retaining the body.
+- Use `Writer::direct` for definite events in deterministic key order.
+  The scratch destination holds keys of open maps. Use `forward` for
+  provisional forwarding of an existing encoding. A sink error stops
+  publication immediately and can leave a visible prefix.
+- Use `transcode_into` to preserve widths or normalize a complete item.
+  Use `staged` to withhold all bytes until validation succeeds. The host
+  controls the atomicity of its sink.
 
 ## Bounds
 

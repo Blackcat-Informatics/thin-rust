@@ -22,7 +22,7 @@
 //!
 //! Keys are compared by value at any depth. The width of a head, chunks and
 //! definite or indefinite length do not count. `-0.0` equals `0.0`, and two
-//! NaNs are equal when their significands are. Tags 2 and 3 compare as numbers
+//! NaNs are equal when their signs and extended significands agree. Tags 2 and 3 compare as numbers
 //! with each other and with integers. An integer never equals a float, and
 //! another tagged item never equals its content.
 //!
@@ -44,246 +44,117 @@
 #![no_std]
 
 extern crate alloc;
+use alloc::vec::Vec;
+mod storage;
+pub use storage::Grow;
+pub use thin_rust_cbor_core::{
+    Error, Event, Float, Fragment, Fragments, Item, Kind, Limits, Located, NaNKeyPolicy, Options,
+    Profile, Status, StreamError, Width, Workspace,
+};
+/// Incremental sequence reader with retained storage for split items.
+pub type Sequence = thin_rust_cbor_core::Sequence<Grow>;
+/// Reusable validation scratch.
+pub type Decoder = thin_rust_cbor_core::Decoder<Grow>;
+/// Reusable encoding scratch.
+pub type Encoder = thin_rust_cbor_core::Encoder<Grow>;
 
-use core::fmt;
-use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
+/// Borrow one item and grow scratch as needed.
+pub type Reader<'a> = thin_rust_cbor_core::Reader<'a, Grow>;
+/// Append one item with rollback on refusal.
+pub type Writer<'a> = thin_rust_cbor_core::Writer<'a, Grow>;
 
-mod float;
-mod form;
-mod head;
-mod read;
-mod track;
-mod write;
-pub use float::Float;
-pub use read::{Reader, validate};
-pub use write::{Writer, encode, encode_into};
-
-/// Compiles the examples of the README as documentation tests.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeExamples;
 
-/// One step of a data item.
+/// Check that an input is exactly one item of the profile.
 ///
-/// The enum is exhaustive: RFC 8949 defines no further kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event<'a> {
-    /// An unsigned integer.
-    Unsigned(u64),
-    /// A negative integer. The argument `n` stands for the value `-1 - n`.
-    Negative(u64),
-    /// A whole byte string, or one chunk of an indefinite one.
-    Bytes(&'a [u8]),
-    /// A whole text string, or one chunk of an indefinite one.
-    Text(&'a str),
-    /// Open a byte string of indefinite length.
-    BeginBytes,
-    /// Open a text string of indefinite length.
-    BeginText,
-    /// Open an array with its number of items, or of indefinite length.
-    BeginArray(Option<u64>),
-    /// Open a map with its number of pairs, or of indefinite length.
-    BeginMap(Option<u64>),
-    /// Close the innermost open string, array or map.
-    End,
-    /// A tag number that applies to the item that follows.
-    Tag(u64),
-    /// False or true.
-    Bool(bool),
-    /// Null.
-    Null,
-    /// Undefined.
-    Undefined,
-    /// A simple value without an event of its own: 0 to 19 and 32 to 255.
-    Simple(u8),
-    /// A floating-point value of any width.
-    Float(Float),
+/// # Errors
+/// Return the first refusal. In the structural profile, return the verdict on
+/// an item that is well-formed and not valid.
+pub fn validate(input: &[u8], options: Options) -> Result<(), Error> {
+    Reader::new(input, options)?.finish()
 }
 
-/// The argument size of a head.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Width {
-    /// The shortest that holds the value. From a reader, a head without an
-    /// argument.
-    #[default]
-    Preferred,
-    /// In the initial byte.
-    Immediate,
-    /// In one following byte.
-    One,
-    /// In two following bytes. A half-precision float.
-    Two,
-    /// In four following bytes. A single-precision float.
-    Four,
-    /// In eight following bytes. A double-precision float.
-    Eight,
-}
-
-/// An event with its place in the input.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Located<'a> {
-    /// The event.
-    pub event: Event<'a>,
-    /// First byte of the head, or of the break.
-    pub start: usize,
-    /// One past the last byte. A definite string includes its content. The end
-    /// of a definite array or map has an empty range.
-    pub end: usize,
-    /// The argument size that the head used.
-    pub width: Width,
-}
-
-/// Which encodings to accept or to write.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Profile {
-    /// Read any valid encoding. Write shortest heads, and keep lengths, order
-    /// and chunks as given.
-    #[default]
-    General,
-    /// Pass every well-formed item with UTF-8 text, repeated keys and wrong
-    /// content of tags 2 and 3 included. A separate verdict states validity.
-    Structural,
-    /// Read and write only the encoding of RFC 8949 section 4.2.1, with
-    /// numbers under tags 2 and 3 in their shortest form.
-    Deterministic,
-}
-
-/// Inclusive limits. No limit depends on the size of the call stack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    /// Bytes of one encoded input.
-    pub input: usize,
-    /// Bytes appended by one writer.
-    pub output: usize,
-    /// Arrays, maps and tags that are open together.
-    pub depth: usize,
-    /// Storage for the keys of the open maps: 16 bytes for each key and the
-    /// length of its deterministic encoding.
-    pub work: usize,
-}
-
-impl Limits {
-    const DEFAULT: Self = Self {
-        input: 8 << 20,
-        output: 16 << 20,
-        depth: 128,
-        work: 16 << 20,
-    };
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
-/// The encoding and the resources of one operation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    /// Encodings to accept or to write.
-    pub profile: Profile,
-    /// Resource ceilings.
-    pub limits: Limits,
-}
-
-/// Cause of a refusal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Kind {
-    /// The input ends before the item is complete.
-    Truncated,
-    /// Bytes follow the item.
-    Trailing,
-    /// Reserved additional information.
-    Additional,
-    /// A simple value below 32 in two bytes, or 20 to 31 in
-    /// [`Event::Simple`].
-    Simple,
-    /// Something other than a definite string of the same type inside an
-    /// indefinite string.
-    Chunk,
-    /// A break where an item is required.
-    Break,
-    /// Text that is not UTF-8.
-    Utf8,
-    /// Tag 2 or 3 over something other than a byte string.
-    TagContent,
-    /// Two equal keys in one map.
-    Duplicate,
-    /// Deterministic profile: a head that is not the shortest.
-    NonShortest,
-    /// Deterministic profile: a float that a shorter width preserves.
-    FloatWidth,
-    /// Deterministic profile: an indefinite length.
-    Indefinite,
-    /// Deterministic profile: a key that sorts before an earlier one.
-    KeyOrder,
-    /// Deterministic profile: a number under tag 2 or 3 with a leading zero
-    /// byte or in eight bytes or fewer.
-    Bignum,
-    /// Writer: an event that cannot stand here, or an unfinished item.
-    Order,
-    /// Writer: a width that the event or the profile does not admit.
-    Width,
-    /// More input than [`Limits::input`].
-    Input,
-    /// More output than [`Limits::output`].
-    Output,
-    /// More nesting than [`Limits::depth`].
-    Depth,
-    /// More key storage than [`Limits::work`].
-    Work,
-    /// The allocator refused memory.
-    Allocation,
-}
-
-/// A refusal and its place.
+/// Encode the events of one item.
 ///
-/// A reader offset is a position in the input. A writer offset is the position
-/// that the refused event or key has in the encoding of the events in the order
-/// and widths given, also where the writer reorders them. For
-/// [`Kind::Input`] and [`Kind::Output`] it is the bound.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Error {
-    /// Reason for the refusal.
-    pub kind: Kind,
-    /// Zero-based byte position.
-    pub offset: usize,
+/// # Errors
+/// Return the first refusal of [`Writer`].
+pub fn encode(events: &[Event<'_>], options: Options) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    encode_into(events, options, &mut out)?;
+    Ok(out)
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "CBOR at byte {}: {:?}", self.offset, self.kind)
+/// Append the encoding of the events of one item. A refusal restores `out`.
+///
+/// # Errors
+/// Return the first refusal of [`Writer`].
+pub fn encode_into(events: &[Event<'_>], options: Options, out: &mut Vec<u8>) -> Result<(), Error> {
+    let mut writer = Writer::new(out, options);
+    for event in events {
+        writer.event(event)?;
     }
+    writer.finish()
 }
 
-impl core::error::Error for Error {}
+/// Transcode one complete item without collecting events. General output
+/// preserves widths. Deterministic output normalizes all events.
+///
+/// # Errors
+/// Restore the original destination length on any reader or writer refusal.
+pub fn transcode_into(
+    input: &[u8],
+    read: Options,
+    write: Options,
+    out: &mut Vec<u8>,
+) -> Result<(), Error> {
+    Decoder::default()
+        .transcode(input, read, &mut Encoder::default(), write, out)
+        .map(|_| ())
+}
 
-impl StructuredError for Error {
-    fn visit<'a>(&'a self, visitor: &mut dyn ErrorVisitor<'a>) {
-        visitor.variant(match self.kind {
-            Kind::Truncated => "cbor-truncated",
-            Kind::Trailing => "cbor-trailing",
-            Kind::Additional => "cbor-additional",
-            Kind::Simple => "cbor-simple",
-            Kind::Chunk => "cbor-chunk",
-            Kind::Break => "cbor-break",
-            Kind::Utf8 => "cbor-utf8",
-            Kind::TagContent => "cbor-tag-content",
-            Kind::Duplicate => "cbor-duplicate",
-            Kind::NonShortest => "cbor-non-shortest",
-            Kind::FloatWidth => "cbor-float-width",
-            Kind::Indefinite => "cbor-indefinite",
-            Kind::KeyOrder => "cbor-key-order",
-            Kind::Bignum => "cbor-bignum",
-            Kind::Order => "cbor-order",
-            Kind::Width => "cbor-width",
-            Kind::Input => "cbor-input",
-            Kind::Output => "cbor-output",
-            Kind::Depth => "cbor-depth",
-            Kind::Work => "cbor-work",
-            Kind::Allocation => "cbor-allocation",
-        });
-        visitor.value(Some("offset"), ErrorValue::ByteCount(self.offset as u128));
+pub use thin_rust_cbor_core::SendError;
+
+/// Forward one encoded item in borrowed pieces as it passes the reader.
+/// Use the deterministic profile for already sorted, definite records.
+/// Each write is provisional until this call succeeds.
+///
+/// # Errors
+/// Stop at the first reader refusal, output bound or sink failure.
+pub fn forward<E>(
+    input: &[u8],
+    options: Options,
+    mut send: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<(), SendError<E>> {
+    let mut reader = Reader::new(input, options).map_err(SendError::Wire)?;
+    while let Some(part) = reader.next_located().map_err(SendError::Wire)? {
+        if part.end > options.limits.output {
+            return Err(SendError::Wire(Error {
+                kind: Kind::Output,
+                offset: options.limits.output,
+            }));
+        }
+        if part.end > part.start {
+            send(&input[part.start..part.end]).map_err(SendError::Sink)?;
+        }
     }
+    reader.finish().map_err(SendError::Wire)
+}
+
+/// Transcode and validate an entire item before making a single sink call.
+/// The caller retains the scratch capacity. The sink controls atomic publication.
+///
+/// # Errors
+/// On a wire refusal the sink receives no bytes. Return any sink failure.
+pub fn staged<E>(
+    input: &[u8],
+    read: Options,
+    write: Options,
+    scratch: &mut Vec<u8>,
+    send: impl FnOnce(&[u8]) -> Result<(), E>,
+) -> Result<(), SendError<E>> {
+    scratch.clear();
+    transcode_into(input, read, write, scratch).map_err(SendError::Wire)?;
+    send(scratch).map_err(SendError::Sink)
 }
