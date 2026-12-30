@@ -91,6 +91,7 @@ process medians, with the range of all batches. A process takes 15 batches in
 rotating order after a warmup. The machine and compiler are those of the native
 baseline below, pinned to logical CPU 6, with Node.js 27.0.0-alpha.0.5.0 for
 WebAssembly. Other work was running, so overlapping ranges carry no conclusion.
+`make bench CRATE=thin-rust-delimited` repeats the native comparison.
 
 | Target and input | Chunk | `StreamReader` | `FragmentReader` |
 | --- | ---: | ---: | ---: |
