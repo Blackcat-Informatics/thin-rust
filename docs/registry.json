@@ -89,9 +89,9 @@
   },
   "thin-rust-hmac": null,
   "thin-rust-json": {
-    "version": "0.1.1",
-    "bytes": 49212,
-    "sha256": "97c41d48822cfd78286f77a613f499cb5e6a68c79b09796d5b925272d23c4de1"
+    "version": "0.1.2",
+    "bytes": 57192,
+    "sha256": "f50ec798666ece0c0ab88176896d7478b1fd1e2ffe6d5a8f9f85097ca207de3e"
   },
   "thin-rust-json-pointer": null,
   "thin-rust-markdown": null,
