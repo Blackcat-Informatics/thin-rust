@@ -69,12 +69,24 @@ fn prepared_streams_and_inspection_do_not_grow() -> Result<(), Box<dyn std::erro
     assert_eq!(plain, data);
     assert_eq!(window.close().allocations, 0);
     let mut streamed = Vec::with_capacity(packed.capacity());
+    let mut staging = Vec::with_capacity(compress_bound(16384, options).ok_or("overflow")?);
     let window = CurrentThreadWindow::open();
     encoder.reset();
     for piece in data.chunks(257) {
         encoder.write(piece, &mut streamed)?;
     }
     encoder.finish(&mut streamed)?;
+    assert_eq!(streamed, packed);
+    encoder.reset();
+    streamed.clear();
+    let mut deliver = |bytes: &[u8]| {
+        streamed.extend_from_slice(bytes);
+        Ok::<(), thin_rust_zstd::Error>(())
+    };
+    for piece in data.chunks(257) {
+        encoder.write_to(piece, &mut staging, &mut deliver)?;
+    }
+    encoder.finish_to(&mut staging, &mut deliver)?;
     assert_eq!(streamed, packed);
     decoder.reset();
     let progress = decoder.feed(&packed, &mut plain)?;

@@ -9,6 +9,11 @@
   and `cover_stack`. The new default feature `std` holds every other item; without it
   the crate links `core` only and has no dependency.
 
+- `thin-rust-zstd` — Send encoder output to a fallible sink one block at a
+  time with `Encoder::write_to`, `flush_frame_to` and `finish_to`. The bytes
+  match the vector encoder, and `SinkError` keeps the error of the sink apart
+  from the encoder's own.
+
 - `thin-rust-json` 0.1.3 — Read string bodies as written with
   `Reader::next_raw_located`, and decode each once on a caller's account with
   `RawText::decode_with_memory`, with offsets from the start of the document.
