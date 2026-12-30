@@ -16,9 +16,18 @@ there is still stack to return it with.
 thin-rust-stack = "0.1"
 ```
 
-The crate requires the standard library, for state kept per thread and for threads. Its
-only dependency is `thin-rust-error`. It has no feature, reads no environment variable and
-builds for `wasm32-unknown-unknown`.
+The default feature `std` provides the checks, scopes, budgets and threads below. They need
+the standard library, for state kept per thread and for threads, and depend on
+`thin-rust-error` alone. The crate reads no environment variable and builds for
+`wasm32-unknown-unknown`.
+
+Without default features the crate links `core` only, has no dependency and provides the
+stack cover:
+
+```toml
+[dependencies]
+thin-rust-stack = { version = "0.1.2", default-features = false }
+```
 
 ## Use
 
@@ -53,6 +62,25 @@ assert_eq!(counted, Ok(2));
   depth that does not ask.
 - `replace_floor` and `replace_context` serve a host that switches stacks itself, such as
   one that suspends a job on a region of its own.
+
+## Covering the stack of secret work
+
+`covered::<N>` runs a closure and then writes zeros over the `N` bytes of stack below its
+caller, where the frames of the closure were. `cover_stack::<N>` writes the zeros alone, for
+a caller that arranges the depth itself, such as a drop guard. Both work without `std`.
+
+The store is best effort. The compiler controls the layout of the stack and can keep copies
+in registers or in the frame of the caller. The caller chooses `N` for the stack its work
+uses and leaves that much stack free.
+
+```rust
+let mut sum = 0_u32;
+thin_rust_stack::covered::<4096>(|| {
+    let secret = [3_u32; 4];
+    sum = secret.iter().sum();
+});
+assert_eq!(sum, 12);
+```
 
 ## A stack of a stated size
 

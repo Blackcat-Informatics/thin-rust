@@ -45,7 +45,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. Keep the structured value beside a bounded message with `render_into`. |
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Use `parse_spec` once or keep a prepared workspace for repeated borrowed parses. |
 | [`thin-rust-byte-search`](../crates/thin-rust-byte-search/OPTIMIZATIONS.md) | Search for two delimiters and an optional control range together. Reuse a table for a custom byte class. |
-| [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader` and size the next write with `Writer::prepare`. |
+| [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader`, take long fields in pieces with `FragmentReader` and size the next write with `Writer::prepare`. |
 | [`thin-rust-json`](../crates/thin-rust-json/OPTIMIZATIONS.md) | Select fields with `Reader`, partition JSON Lines, stream large strings with `FragmentReader` and drain ordered output. |
 | [`thin-rust-toml`](../crates/thin-rust-toml/OPTIMIZATIONS.md) | Take decoded text from `Located::text`, which borrows unless the source has an escape. Set every field of `ReadLimits` from your format, and bound the text of an event before a `Writer` gets it. |
 | [`thin-rust-hex`](../crates/thin-rust-hex/OPTIMIZATIONS.md) | Use `HexDecoder` for arbitrary chunks, `decoded_bytes` for a checked iterator, `decode_to_slice` for separate output or `decode_in_place` for disposable input. |
@@ -72,7 +72,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-sha2`](../crates/thin-rust-sha2/OPTIMIZATIONS.md) | Hash whole messages with `digest_many` or reuse `Sha256Batch` for short multipart input. |
 | [`thin-rust-sha3`](../crates/thin-rust-sha3/OPTIMIZATIONS.md) | Use `digest` for a whole message. Reuse storage with `finalize_reset` or `finalize_into_reset`. Keep a SHAKE reader for successive requests. |
 | [`thin-rust-crc32`](../crates/thin-rust-crc32/OPTIMIZATIONS.md) | Pass a message that you hold whole to one call of `Crc32::checksum`. Use `Crc32Combiner` for repeated joins of equal-length suffixes. |
-| [`thin-rust-zstd`](../crates/thin-rust-zstd/OPTIMIZATIONS.md) | Reuse prepared encoders, decoders and dictionaries. Inspect frame sizes before allocating. |
+| [`thin-rust-zstd`](../crates/thin-rust-zstd/OPTIMIZATIONS.md) | Reuse prepared encoders, decoders and dictionaries. Forward a long stream block by block with `Encoder::write_to`. Inspect frame sizes before allocating. |
 | [`thin-rust-deflate`](../crates/thin-rust-deflate/OPTIMIZATIONS.md) | Reuse a `Deflater` with `gzip::append_member` or call `restart` after a raw stream. Use `gzip::GzipIndex` for repeated seeks or `gzip::ChunkEncoder` for parallel writes. |
 | [`thin-rust-xxh64`](../crates/thin-rust-xxh64/OPTIMIZATIONS.md) | Use `hash` for a whole slice and `hash_parts` for borrowed fragments. Use `finish_with` for a reusable prefix. |
 | [`thin-rust-fnv`](../crates/thin-rust-fnv/OPTIMIZATIONS.md) | Hash a name that the source knows with `fnv1a64` in a constant. Fold borrowed parts or independent suffixes. |

@@ -136,6 +136,7 @@ name = "thin-rust-delimited"
 version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
+ "thin-rust-byte-search",
  "thin-rust-error",
 ]
 
@@ -372,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-stack"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -381,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-testkit"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-byte-search",

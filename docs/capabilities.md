@@ -92,7 +92,7 @@ using a new operation.
 | `cddl-rust` | 0.1.0 | `cddl` | — | — | — | — |
 | `crc32` | 0.1.4 | — | `std`★ | yes | [0.1.4](https://crates.io/crates/thin-rust-crc32/0.1.4) | 32,544 |
 | `deflate` | 0.1.6 | `crc32`, `error` | `std`★ | yes | [0.1.6](https://crates.io/crates/thin-rust-deflate/0.1.6) | 112,364 |
-| `delimited` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |
+| `delimited` | 0.1.2 | `byte-search`, `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |
 | `ecdsa` | 0.1.0 | `error`, `hmac`, `sha2`, `stack` | `std`★ | — | — | — |
 | `ed25519` | 0.1.3 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.3](https://crates.io/crates/thin-rust-ed25519/0.1.3) | 57,669 |
 | `error` | 0.1.4 | — | `std`★ | — | [0.1.4](https://crates.io/crates/thin-rust-error/0.1.4) | 40,612 |
@@ -118,8 +118,8 @@ using a new operation.
 | `sha1` | 0.1.2 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha1/0.1.2) | 28,331 |
 | `sha2` | 0.1.3 | `block` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-sha2/0.1.3) | 53,270 |
 | `sha3` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-sha3/0.1.2) | 38,055 |
-| `stack` | 0.1.1 | `error` | — | yes | [0.1.1](https://crates.io/crates/thin-rust-stack/0.1.1) | 53,800 |
-| `testkit` | 0.1.5 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `regex`, `sha2` | `regex` | — | [0.1.4](https://crates.io/crates/thin-rust-testkit/0.1.4) | 191,916 |
+| `stack` | 0.1.2 | `error` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-stack/0.1.1) | 53,800 |
+| `testkit` | 0.1.6 | `byte-search`, `error`, `fnv`, `hex`, `json`, `mix`, `regex`, `sha2` | `regex` | — | [0.1.4](https://crates.io/crates/thin-rust-testkit/0.1.4) | 191,916 |
 | `time` | 0.1.0 | `error` | — | — | — | — |
 | `toml` | 0.1.0 | `byte-search`, `error`, `time` | — | — | — | — |
 | `xxh64` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-xxh64/0.1.2) | 23,343 |

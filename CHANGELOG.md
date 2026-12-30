@@ -5,6 +5,20 @@
 
 ## Unreleased
 
+- `thin-rust-stack` 0.1.2 — Overwrite the stack that secret work used with `covered`
+  and `cover_stack`. The new default feature `std` holds every other item; without it
+  the crate links `core` only and has no dependency.
+
+- `thin-rust-delimited` — Read split fields in pieces with `FragmentReader`,
+  which keeps at most four bytes of input between chunks. A fallible visitor
+  receives the raw spelling and the decoded text of each fragment. All readers
+  search long fields in blocks of 32 bytes.
+
+- `thin-rust-zstd` — Send encoder output to a fallible sink one block at a
+  time with `Encoder::write_to`, `flush_frame_to` and `finish_to`. The bytes
+  match the vector encoder, and `SinkError` keeps the error of the sink apart
+  from the encoder's own.
+
 - `thin-rust-json` 0.1.3 — Read string bodies as written with
   `Reader::next_raw_located`, and decode each once on a caller's account with
   `RawText::decode_with_memory`, with offsets from the start of the document.
@@ -42,6 +56,10 @@
 
 - `thin-rust-testkit` — Generate strings that match a regular expression with
   `prop::string`, under the new feature `regex`, which is off by default.
+
+- `thin-rust-testkit` 0.1.6 — Correct the origin record: 0.1.5's record misstated
+  `src/prop/string.rs` as not moved, and that file is moved in part from PurRDF.
+  The package contents differ from 0.1.5 only in the version.
 
 - `thin-rust-testkit` 0.1.5 — `any::<String>()` now excludes control characters, so
   seeded output of that strategy changes for a caller that generates text with it.
