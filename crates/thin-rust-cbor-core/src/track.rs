@@ -4,12 +4,12 @@
 //! What the reader and the writer share: the open arrays, maps and tags, and
 //! the keys of the open maps.
 
-use alloc::{collections::TryReserveError, vec::Vec};
+use crate::{Kind as Refusal, NaNKeyPolicy, Storage, storage::Buffer};
 use core::cmp::Ordering;
 
 use crate::{
     Error, Event, Kind,
-    form::{Form, append, common, lead, push},
+    form::{Form, Run, append, common, lead, push},
     head::shortest,
 };
 
@@ -23,8 +23,9 @@ const EFFORT: u32 = 128;
 /// Slots that count for the comparison of two unequal keys with one hash.
 const COMPARISON: u32 = 31;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Shape {
+    #[default]
     Array,
     Map,
     Tag,
@@ -33,13 +34,13 @@ pub(crate) enum Shape {
 }
 
 /// An open array, map or tag.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Frame {
     /// Items or pairs that have begun. A pair begins with its value.
     pub(crate) count: u64,
     declared: u64,
     /// Its place in the source.
-    start: usize,
+    pub(crate) start: usize,
     pub(crate) definite: bool,
     pub(crate) shape: Shape,
     /// A map has a key whose value is still to come.
@@ -47,6 +48,14 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
+    pub(crate) fn remaining(&self) -> usize {
+        if self.definite {
+            usize::try_from(self.declared - self.count).unwrap_or(usize::MAX)
+        } else {
+            usize::MAX
+        }
+    }
+
     fn new(shape: Shape, declared: Option<u64>, start: usize) -> Self {
         Self {
             count: 0,
@@ -80,7 +89,7 @@ impl Frame {
 
 /// Where one event stands: its bytes in the source of the keys, and the offset
 /// that an error names.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Place {
     pub(crate) start: usize,
     pub(crate) end: usize,
@@ -88,17 +97,22 @@ pub(crate) struct Place {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Track {
-    pub(crate) frames: Vec<Frame>,
+pub(crate) struct Track<S: Storage> {
+    pub(crate) frames: S::Frames<Frame, 4>,
     /// The major type of the indefinite string that is open.
     pub(crate) string: Option<u8>,
     /// The item is complete.
     pub(crate) done: bool,
     /// Absent where keys are not compared.
-    pub(crate) keys: Option<Keys>,
+    pub(crate) keys: Option<Keys<S>>,
 }
 
-impl Track {
+impl<S: Storage> Track<S> {
+    pub(crate) fn policy(&self) -> NaNKeyPolicy {
+        self.keys
+            .as_ref()
+            .map_or(NaNKeyPolicy::Signed, |keys| keys.policy)
+    }
     pub(crate) fn top(&self) -> Option<Frame> {
         self.frames.last().copied()
     }
@@ -122,7 +136,8 @@ impl Track {
         place: Place,
     ) -> Result<bool, Error> {
         if is_whole(event) {
-            let stands = || stands_for_itself(event, place.end - place.start);
+            let policy = self.policy();
+            let stands = || stands_for_itself(event, place.end - place.start, policy);
             match self.pass(source, place, stands) {
                 Ok(key) => return Ok(key),
                 Err(Some(error)) => return Err(error),
@@ -186,6 +201,12 @@ impl Track {
         self.keys.as_ref().is_some_and(|keys| keys.inside > 0)
     }
 
+    pub(crate) fn retaining(&self) -> bool {
+        self.keys
+            .as_ref()
+            .is_some_and(|keys| keys.inside > 0 || keys.building.is_some())
+    }
+
     /// Whether the keys of the innermost map so far stand in ascending order
     /// in the source.
     pub(crate) fn ascending(&self) -> bool {
@@ -196,8 +217,8 @@ impl Track {
     }
 
     fn advance(&mut self, source: &[u8], event: &Event<'_>, place: Place) -> Result<bool, Error> {
-        let refused = |_refusal: TryReserveError| Error {
-            kind: Kind::Allocation,
+        let refused = |kind: Refusal| Error {
+            kind,
             offset: place.offset,
         };
         let (top, chunk) = (self.top(), self.string.is_some());
@@ -296,8 +317,8 @@ impl Track {
 }
 
 /// The encoding of one key that stands for all equal keys: deterministic, with
-/// zeros and NaNs without a sign.
-#[derive(Clone, Copy, Debug)]
+/// zeros without a sign and NaNs under the selected policy.
+#[derive(Clone, Copy, Debug, Default)]
 struct Key {
     start: usize,
     end: usize,
@@ -308,8 +329,9 @@ struct Key {
 }
 
 /// How an equal key is found among keys in no order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Search {
+    #[default]
     /// One by one.
     List,
     Table,
@@ -319,7 +341,7 @@ enum Search {
 
 /// A branch of the index over the keys of a map: a binary radix tree. Keys that
 /// share the bits before `(byte, bit)` part here.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Branch {
     byte: usize,
     bit: u32,
@@ -332,9 +354,15 @@ enum Link {
     Key(usize),
 }
 
+impl Default for Link {
+    fn default() -> Self {
+        Self::Key(0)
+    }
+}
 /// The keys of one open map.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Map {
+    run: Run,
     /// First of its keys, its slots, its branches and its built bytes.
     keys: usize,
     slots: usize,
@@ -369,19 +397,21 @@ pub(crate) enum Source {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Keys {
+pub(crate) struct Keys<S: Storage> {
+    pub(crate) policy: NaNKeyPolicy,
+    disabled: bool,
     source: Source,
     limit: u64,
     charge: u64,
-    maps: Vec<Map>,
-    entries: Vec<Key>,
+    maps: S::Frames<Map, 1>,
+    entries: S::Keys<Key, 4>,
     /// The tables of the open maps, each a power of two in length. A slot is
     /// empty as zero. Otherwise it holds the hash of a key above its place in
     /// the map, counted from one, in 32 bits each.
-    slots: Vec<u64>,
-    branches: Vec<Branch>,
-    built: Vec<u8>,
-    form: Form,
+    slots: S::Slots,
+    branches: S::Keys<Branch, 0>,
+    built: S::Bytes,
+    form: Form<S>,
     /// The depth of the map whose key is being built.
     building: Option<usize>,
     /// The open keys that are not one event and are not being built. A
@@ -392,7 +422,7 @@ pub(crate) struct Keys {
     outer: (usize, usize),
 }
 
-impl Keys {
+impl<S: Storage> Keys<S> {
     pub(crate) fn new(work: usize, source: Source) -> Self {
         Self {
             source,
@@ -408,7 +438,7 @@ impl Keys {
         place: Place,
         (chunk, at_key): (bool, bool),
         frames: &[Frame],
-    ) -> Result<(), TryReserveError> {
+    ) -> Result<(), Refusal> {
         let depth = frames.len();
         if at_key {
             let at = self.maps.len() - 1;
@@ -423,17 +453,23 @@ impl Keys {
                     self.outer = (at, depth);
                 }
                 self.inside += 1;
-            } else if !stands_for_itself(event, place.end - place.start) {
+            } else if !stands_for_itself(event, place.end - place.start, self.policy) {
                 self.building = Some(depth);
             }
         }
-        if self.inside > 0 && event.is_signed() {
+        if self.inside > 0 && event.is_signed(self.policy) {
             self.build_open_key(source, place.start, frames)?;
         }
         if self.building.is_some() {
             let top = frames.last().copied();
-            self.form
-                .push(&mut self.built, &event.as_key(), top, chunk, None, false)?;
+            self.form.push(
+                &mut self.built,
+                &event.as_key(self.policy),
+                top,
+                chunk,
+                None,
+                false,
+            )?;
         }
         Ok(())
     }
@@ -446,7 +482,7 @@ impl Keys {
         source: &[u8],
         at: usize,
         frames: &[Frame],
-    ) -> Result<(), TryReserveError> {
+    ) -> Result<(), Refusal> {
         let (outer, depth) = self.outer;
         let (start, base) = (self.maps[outer].start, self.built.len());
         let moved = |place: usize| place - start + base;
@@ -473,8 +509,12 @@ impl Keys {
         Ok(())
     }
 
-    fn open_map(&mut self) -> Result<(), TryReserveError> {
+    fn open_map(&mut self) -> Result<(), Refusal> {
+        if self.disabled {
+            return Ok(());
+        }
         let map = Map {
+            run: Run::default(),
             keys: self.entries.len(),
             slots: self.slots.len(),
             branches: self.branches.len(),
@@ -540,12 +580,10 @@ impl Keys {
         if outer == depth {
             self.building = None;
         } else {
-            self.form
-                .end_key(self.built.len())
-                .map_err(|_refusal| Error {
-                    kind: Kind::Allocation,
-                    offset: place.offset,
-                })?;
+            self.form.end_key(self.built.len()).map_err(|kind| Error {
+                kind,
+                offset: place.offset,
+            })?;
         }
         map.has_built = true;
         let key = Key {
@@ -569,23 +607,40 @@ impl Keys {
         last: usize,
     ) -> Result<(), Error> {
         let refuse = |kind| Error { kind, offset };
-        let refused = |_refusal: TryReserveError| Error {
-            kind: Kind::Allocation,
-            offset: last,
-        };
+        let refused = |kind: Refusal| Error { kind, offset: last };
         let Some(map) = self.maps.last_mut() else {
             return Ok(());
         };
-        push(&mut self.entries, key).map_err(refused)?;
-        let mut index = Index {
-            source,
-            built: &self.built,
-            keys: &mut self.entries,
-            slots: &mut self.slots,
-            branches: &mut self.branches,
-        };
-        if !index.ascends(map) && index.repeats(map).map_err(refused)? {
-            return Err(refuse(Kind::Duplicate));
+        // Inside a compound key, normalization can need the contained
+        // ranges before this map closes. Keep those entries individually.
+        let previous = map.run.previous();
+        let compressed = map.keys == self.entries.len()
+            && !key.built
+            && self.inside == 0
+            && self.building.is_none()
+            && previous.is_none_or(|(start, end)| {
+                compare(&source[start..end], &source[key.start..key.end]) == Ordering::Less
+            })
+            && map.run.accept(key.start, key.end);
+        if !compressed {
+            map.run
+                .expand(&mut self.entries, |start, end| Key {
+                    start,
+                    end,
+                    ..Key::default()
+                })
+                .map_err(refused)?;
+            push(&mut self.entries, key).map_err(refused)?;
+            let mut index = Index::<S> {
+                source,
+                built: &self.built,
+                keys: &mut self.entries,
+                slots: &mut self.slots,
+                branches: &mut self.branches,
+            };
+            if !index.ascends(map) && index.repeats(map).map_err(refused)? {
+                return Err(refuse(Kind::Duplicate));
+            }
         }
         if self.source == Source::Ordered {
             // Where every key is its bytes in the source, the comparison of the
@@ -611,17 +666,17 @@ impl Keys {
 impl Event<'_> {
     /// The event that stands for all events which are equal in a key.
     #[inline]
-    pub(crate) fn as_key(&self) -> Self {
+    pub(crate) fn as_key(&self, policy: NaNKeyPolicy) -> Self {
         match *self {
-            Event::Float(value) => Event::Float(value.as_key()),
+            Event::Float(value) => Event::Float(value.as_key(policy)),
             other => other,
         }
     }
 
     /// Whether [`Self::as_key`] is another event.
     #[inline]
-    pub(crate) fn is_signed(&self) -> bool {
-        matches!(self, Event::Float(value) if value.as_key() != *value)
+    pub(crate) fn is_signed(&self, policy: NaNKeyPolicy) -> bool {
+        matches!(self, Event::Float(value) if value.as_key(policy) != *value)
     }
 }
 
@@ -642,9 +697,9 @@ pub(crate) fn is_whole(event: &Event<'_>) -> bool {
 /// Whether the `len` bytes of an event in the source are a whole key in the
 /// form of [`Key`]. A float whose sign differs from that form is built.
 #[inline]
-pub(crate) fn stands_for_itself(event: &Event<'_>, len: usize) -> bool {
+pub(crate) fn stands_for_itself(event: &Event<'_>, len: usize, policy: NaNKeyPolicy) -> bool {
     match *event {
-        _ if event.is_signed() => false,
+        _ if event.is_signed(policy) => false,
         _ if !is_whole(event) => false,
         _ => len as u64 == shortest(event),
     }
@@ -680,15 +735,15 @@ fn hash(key: &[u8]) -> u32 {
 }
 
 /// The keys of all open maps, seen by the innermost.
-struct Index<'a> {
+struct Index<'a, S: Storage> {
     source: &'a [u8],
     built: &'a [u8],
     keys: &'a mut [Key],
-    slots: &'a mut Vec<u64>,
-    branches: &'a mut Vec<Branch>,
+    slots: &'a mut S::Slots,
+    branches: &'a mut S::Keys<Branch, 0>,
 }
 
-impl<'a> Index<'a> {
+impl<'a, S: Storage> Index<'a, S> {
     #[inline]
     fn bytes(&self, at: usize) -> &'a [u8] {
         let key = self.keys[at];
@@ -712,7 +767,7 @@ impl<'a> Index<'a> {
     /// Few keys are compared one by one. A table serves the rest until keys
     /// collide in it. The tree then replaces it: a walk visits at most one
     /// branch for each bit of the new key, whatever the other keys are.
-    fn repeats(&mut self, map: &mut Map) -> Result<bool, TryReserveError> {
+    fn repeats(&mut self, map: &mut Map) -> Result<bool, Refusal> {
         let last = self.keys.len() - 1;
         if map.search == Search::List {
             if last - map.keys <= FEW {
@@ -740,7 +795,7 @@ impl<'a> Index<'a> {
 
     /// Add the last key to the table. Give whether an equal key is there
     /// already, or none where the table cannot hold the key at a bounded cost.
-    fn find(&mut self, map: &Map) -> Result<Option<bool>, TryReserveError> {
+    fn find(&mut self, map: &Map) -> Result<Option<bool>, Refusal> {
         let last = self.keys.len() - 1;
         let count = last - map.keys + 1;
         if u32::try_from(count).is_err() {
@@ -790,7 +845,7 @@ impl<'a> Index<'a> {
     }
 
     /// Add a key to the tree. Give whether an equal key is there already.
-    fn insert(&mut self, root: &mut Option<Link>, at: usize) -> Result<bool, TryReserveError> {
+    fn insert(&mut self, root: &mut Option<Link>, at: usize) -> Result<bool, Refusal> {
         let Some(first) = *root else {
             *root = Some(Link::Key(at));
             return Ok(false);
@@ -844,12 +899,74 @@ fn side(key: &[u8], byte: usize, bit: u32) -> usize {
         .map_or(0, |byte| usize::from(byte >> (7 - bit) & 1))
 }
 
+impl<S: Storage> Track<S> {
+    pub(crate) fn prepare(&mut self, w: crate::Workspace) -> Result<(), Kind> {
+        self.frames.try_reserve(w.depth)?;
+        let keys = self.keys.get_or_insert_with(Keys::default);
+        keys.maps.try_reserve(w.depth)?;
+        keys.entries.try_reserve(w.keys)?;
+        keys.slots.try_reserve(w.slots)?;
+        keys.branches.try_reserve(w.keys)?;
+        keys.built.try_reserve(w.normalized)?;
+        keys.form.prepare(w)
+    }
+    pub(crate) fn reset(&mut self) {
+        self.done = false;
+        self.string = None;
+        self.frames.clear();
+        if let Some(keys) = &mut self.keys {
+            keys.clear();
+        }
+    }
+    pub(crate) fn bytes(&self) -> usize {
+        self.frames.heap_bytes()
+            + self.keys.as_ref().map_or(0, |k| {
+                k.maps.heap_bytes()
+                    + k.entries.heap_bytes()
+                    + k.slots.heap_bytes()
+                    + k.branches.heap_bytes()
+                    + k.built.heap_bytes()
+                    + k.form.bytes()
+            })
+    }
+    pub(crate) fn exchange(&mut self, other: &mut Self) {
+        core::mem::swap(&mut self.frames, &mut other.frames);
+        if let Some(fresh) = &mut self.keys {
+            let kept = other.keys.get_or_insert_with(Keys::default);
+            core::mem::swap(fresh, kept);
+            fresh.source = kept.source;
+            fresh.limit = kept.limit;
+            fresh.policy = kept.policy;
+        }
+    }
+}
+
+impl<S: Storage> Keys<S> {
+    fn clear(&mut self) {
+        self.disabled = false;
+        self.charge = 0;
+        self.maps.clear();
+        self.entries.clear();
+        self.slots.clear();
+        self.branches.clear();
+        self.built.clear();
+        self.form.reset();
+        self.building = None;
+        self.inside = 0;
+    }
+    pub(crate) fn disable(&mut self) {
+        self.clear();
+        self.disabled = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use alloc::vec::Vec;
 
     use super::{Keys, Place, Search, Source, Track};
-    use crate::{Error, Event, Kind, Options, validate};
+    use crate::{Error, Event, Fixed, Kind, Options, Reader};
+    type TestStorage = Fixed<2, 128, 16, 256>;
 
     /// A map of indefinite length with these keys, each over null.
     fn map_of(keys: &[u16]) -> Vec<u8> {
@@ -873,7 +990,7 @@ mod tests {
             end,
             offset: start,
         };
-        let mut track = Track {
+        let mut track = Track::<TestStorage> {
             keys: Some(Keys::new(work, Source::Any)),
             ..Track::default()
         };
@@ -935,7 +1052,10 @@ mod tests {
                 };
                 assert_eq!(take(&map, full, charge), (wanted, search), "{full}");
                 // The reader, which meets no full table, agrees.
-                assert_eq!(validate(&map, Options::default()), wanted);
+                assert_eq!(
+                    Reader::<TestStorage>::new(&map, Options::default()).and_then(Reader::finish),
+                    wanted
+                );
             }
         }
     }

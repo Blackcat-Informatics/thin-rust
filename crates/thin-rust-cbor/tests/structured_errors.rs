@@ -32,6 +32,9 @@ fn every_refusal_keeps_its_code_and_its_offset() {
         (Kind::Output, "cbor-output"),
         (Kind::Depth, "cbor-depth"),
         (Kind::Work, "cbor-work"),
+        (Kind::Type, "cbor-type"),
+        (Kind::Range, "cbor-range"),
+        (Kind::Workspace, "cbor-workspace"),
         (Kind::Allocation, "cbor-allocation"),
     ];
     for (kind, code) in cases {

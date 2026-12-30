@@ -8,6 +8,9 @@ the limits and the target. Hold them fixed across runs. The
 [measurement guide](measurements.md) defines the baseline format and the
 conditions to record.
 
+See [General optimizations and crate structure](GENERAL_OPTIMIZATIONS_AND_STRUCTURE.md)
+for shared design choices and a measurement checklist.
+
 ## Choosing an operation
 
 - Prefer the operation that borrows its input and writes to a buffer the
@@ -54,6 +57,11 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-mime`](../crates/thin-rust-mime/OPTIMIZATIONS.md) | Lend one `Open` slice to `Reader` for every message. Stop the iterator after the part that is wanted. |
 | [`thin-rust-json-pointer`](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) | Validate a pointer with `validate` and read its tokens with `Tokens`. Decode each token into a buffer you keep with `decode_token_to_slice`. |
 | [`thin-rust-cbor`](../crates/thin-rust-cbor/OPTIMIZATIONS.md) | Read events with `Reader` without copying strings. Send map keys in ascending order and append to a kept buffer with `encode_into`. |
+| [`thin-rust-cbor-core`](../crates/thin-rust-cbor-core/OPTIMIZATIONS.md) | Use `Reader::<Fixed>::new` and `Writer::<Fixed>::new` for complete items. |
+| [`thin-rust-cbor-typed`](../crates/thin-rust-cbor-typed/OPTIMIZATIONS.md) | `from_slice` and `to_slice` use the default `Fixed` storage. |
+| [`thin-rust-cbor-derive`](../crates/thin-rust-cbor-derive/OPTIMIZATIONS.md) | Add `#[derive(Encode, Decode)]` and select `#[cbor(array)]` for named fields in declaration order, `#[cbor(map)]` for named fields with integer labels or `#[cbor(index)]` for a unit enum. |
+| [`thin-rust-cddl`](../crates/thin-rust-cddl/OPTIMIZATIONS.md) | Compile once with `Schema::compile`. |
+| [`thin-rust-cddl-rust`](../crates/thin-rust-cddl-rust/OPTIMIZATIONS.md) | Pass a compiled schema, root rule, ASCII model name and `core::fmt::Write` destination to `generate`. |
 | [`thin-rust-time`](../crates/thin-rust-time/OPTIMIZATIONS.md) | Reuse one buffer of `Instant::MAX_TEXT_LEN` bytes for each write. Compare `Instant` values rather than texts. |
 | [`thin-rust-gcd`](../crates/thin-rust-gcd/OPTIMIZATIONS.md) | Call `gcd` in a `const` item for values known at compile time. |
 | [`thin-rust-glob`](../crates/thin-rust-glob/OPTIMIZATIONS.md) | Compile each pattern once and reuse it. Match a `CompiledGlobSet` once per candidate, with a workspace you keep. |

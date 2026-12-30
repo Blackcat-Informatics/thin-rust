@@ -65,11 +65,11 @@ impl Float {
     }
 
     /// The one representative of the values that are equal as map keys: zero
-    /// without a sign, and each NaN significand without a sign.
-    pub(crate) const fn as_key(self) -> Self {
+    /// without a sign, with optional legacy NaN equivalence.
+    pub(crate) fn as_key(self, policy: crate::NaNKeyPolicy) -> Self {
         let magnitude = self.0 & !SIGN;
         let infinity = SPECIAL << FRACTION;
-        if magnitude == 0 || magnitude > infinity {
+        if magnitude == 0 || (policy == crate::NaNKeyPolicy::IgnoreSign && magnitude > infinity) {
             Self(magnitude)
         } else {
             self

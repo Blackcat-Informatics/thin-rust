@@ -1,0 +1,19 @@
+{
+  "crate": "thin-rust-cbor-derive",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust from the CBOR wire contract and RFC 8949. Blackcat Informatics Inc. offers code under MIT OR Apache-2.0 OR MulanPSL-2.0 and documentation under CC-BY-4.0.",
+  "review": "The implementation uses Rust toolchain libraries and thin-rust providers. Examples and boundary checks are original. The signature and contribution terms in CONTRIBUTING.md govern the license offer.",
+  "files": {
+    "Cargo.toml.orig": "f1641fff47d537e53d5ffea465603c77e1147b2df439a03f83f4c01c163ef224",
+    "OPTIMIZATIONS.md": "a3e9417c53de8e9359c1a3162a218ae64065bcf12c66cee8a588ce837aaa0b23",
+    "README.md": "aae0f95a659d82d5a56489f8f13b4c8926949b4b75cedf4cb41e382ee0f2ebb7",
+    "examples/thin-rust-cbor-derive-portable.rs": "c3f926a13cb65ce9b525515f6e83309a3f4453eb817c1ed905cb075c86fff911",
+    "raf.ttl": "6eed51b30c924f89656530521c0ada9b08d68e3b214570d3e27088b21839a233",
+    "src/lib.rs": "c325f1304cd5eb0a33cab4883ff9fb33af876e32ea2145921197deff9339b87c"
+  },
+  "generated": {},
+  "dependencies": {
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+  }
+}
