@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_json_pointer::{
-    PointerError, Tokens, decode_token_to_slice, encode_token_pieces, encode_token_to_slice,
-    validate,
+    PointerError, Tokens, decode_token_to_slice, encode_pointer_pieces, encode_token_pieces,
+    encode_token_to_slice, validate,
 };
 
 /// RFC 6901 section 5: each pointer with the names it refers to.
@@ -47,12 +47,14 @@ fn the_rfc_examples_read_to_their_names_and_write_back() {
         assert_eq!(read, names, "{pointer:?}");
 
         let mut rebuilt = String::new();
-        for name in &read {
-            rebuilt.push('/');
-            let mut out = [0; 16];
-            let written = encode_token_to_slice(name, &mut out).expect("fits");
-            rebuilt.push_str(core::str::from_utf8(&out[..written]).expect("ASCII escapes"));
-        }
+        encode_pointer_pieces::<core::convert::Infallible>(
+            read.iter().map(String::as_str),
+            |piece| {
+                rebuilt.push_str(piece);
+                Ok(())
+            },
+        )
+        .expect("an infallible sink");
         assert_eq!(rebuilt, pointer, "{pointer:?} writes back");
     }
 }
