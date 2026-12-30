@@ -30,6 +30,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Find the first delimiter or member of a byte class | [`thin-rust-byte-search`](#thin-rust-byte-search) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
+| Read a TOML file with the place of every key and value, or write one | [`thin-rust-toml`](#thin-rust-toml) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
 | Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
@@ -293,6 +294,36 @@ Drain a `Writer` to bound ordered output. Sorting holds open objects.
 expectation or a file.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json/OPTIMIZATIONS.md)
+
+### `thin-rust-toml`
+
+**What it is.** A reader that turns a TOML 1.1 document into events, and a writer
+that turns events into a document with one fixed layout. Two helpers spell plain
+text as a string or a key.
+
+**Why use it.** A program that reports on a configuration file needs to say where
+each key and value stands, and a value tree has lost that. Here each event has a
+byte range, and each fault a line and a column. Keys that are defined twice are
+found without a tree of the caller. Numbers and dates keep their spelling.
+
+**Where it came from.** Written for thin-rust from the TOML 1.1 specification and
+its grammar, with the dates of RFC 3339.
+
+**Alternative uses.** The first was compiled and run as the crate's portable
+example. The others were not compiled or run for this guide.
+
+- Give all configuration files of a project the same spacing: send each event of a
+  `Reader` to a `Writer`. Comments stay, and blank lines go.
+- Change one value in place: find its `Scalar`, and replace the bytes of its range
+  in the original text. All other bytes stay as they were.
+- Check a file before a deployment: read to the end and print the place of the error.
+
+**Pairs with.** `thin-rust-time`, to turn the source text of a date or of a
+date-time with an offset into a value. It refuses three forms that this reader
+accepts: a time without seconds, a fraction of more than nine digits, and a
+second of 60 at any time other than 23:59:60 UTC.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-toml/OPTIMIZATIONS.md)
 
 ### `thin-rust-hex`
 
