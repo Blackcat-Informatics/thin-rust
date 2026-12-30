@@ -39,6 +39,7 @@ assert_eq!(validate("a/b"), Err(PointerError::MissingSlash { offset: 0 }));
 | Check a pointer | `validate` |
 | Read the tokens of a pointer | `Tokens` |
 | Size and write a token | `encoded_token_len`, `encode_token_to_slice` |
+| Write a token to a sink | `encode_token_pieces` |
 | Size and read a token | `decoded_len`, `decode_token_to_slice` |
 
 A token is still escaped when `Tokens` yields it: decode it with
@@ -46,3 +47,19 @@ A token is still escaped when `Tokens` yields it: decode it with
 count from the start of that token. The empty pointer has no tokens, and `/`
 has one empty token. Escapes are read from left to right, so `~01` reads as
 `~1`.
+
+`encode_token_pieces` writes the same token as `encode_token_to_slice`, in
+pieces, to a sink that may refuse. The first refusal stops the writer and is
+returned unchanged.
+
+```rust
+use thin_rust_json_pointer::encode_token_pieces;
+
+let mut path = String::from("/");
+encode_token_pieces::<core::convert::Infallible>("a/b", |piece| {
+    path.push_str(piece);
+    Ok(())
+})?;
+assert_eq!(path, "/a~1b");
+# Ok::<(), core::convert::Infallible>(())
+```

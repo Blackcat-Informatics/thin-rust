@@ -179,6 +179,26 @@ nothing. A caller that writes into a
 sink with its own error type uses `escape_pieces`, which returns the first
 refusal of the sink unchanged.
 
+`Reader::next_raw_located` reads a document and keeps each string body as
+written, after checking the spelling of its escapes. A surrogate escape without
+its pair passes this reader and stays undecoded until
+`RawText::decode_with_memory` refuses it. That call decodes a body once, on the
+caller's account, and reports offsets from the start of the document.
+
+```rust
+use thin_rust_json::{Limits, RawEvent, Reader};
+
+let mut reader = Reader::text(r#"["\ud800"]"#, Limits::default())?;
+reader.next_raw_located()?;
+let Some(RawEvent::String(body)) = reader.next_raw_located()?.map(|found| found.event) else {
+    unreachable!("the document holds one string")
+};
+assert_eq!(body.as_written(), r"\ud800");
+assert_eq!(body.plain(), None);
+assert_eq!(body.start(), 2);
+# Ok::<(), thin_rust_json::Error>(())
+```
+
 ## Representations
 
 The reader implements the grammar in RFC 8259. It rejects a leading byte

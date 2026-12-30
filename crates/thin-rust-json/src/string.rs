@@ -44,6 +44,23 @@ impl From<Error> for AccountedError {
     }
 }
 
+impl AccountedError {
+    // Moves an offset that counts from a body to one that counts from the
+    // start of the source, where the body begins at `by`.
+    pub(super) const fn shifted(self, by: usize) -> Self {
+        match self {
+            Self::Json(Error { kind, offset }) => Self::Json(Error {
+                kind,
+                offset: offset + by,
+            }),
+            Self::Storage { error, offset } => Self::Storage {
+                error,
+                offset: offset + by,
+            },
+        }
+    }
+}
+
 impl fmt::Display for AccountedError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

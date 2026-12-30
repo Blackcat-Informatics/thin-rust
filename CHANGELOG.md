@@ -5,6 +5,13 @@
 
 ## Unreleased
 
+- `thin-rust-json` — Read string bodies as written with
+  `Reader::next_raw_located`, and decode each once on a caller's account with
+  `RawText::decode_with_memory`, with offsets from the start of the document.
+
+- `thin-rust-json-pointer` — Write a reference token to a fallible sink with
+  `encode_token_pieces`.
+
 - Add `thin-rust-cbor`, CBOR data items as borrowed events with a strict
   reader, the deterministic encoding of RFC 8949 and refusals at byte offsets.
 
