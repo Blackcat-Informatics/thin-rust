@@ -565,32 +565,54 @@ compiled or run for this guide.
 
 ### `thin-rust-org`
 
-**What it is.** A reader for the structure of Org documents: headings, drawers, tables,
-list items, blocks, links, citations and timestamps.
+**What it is.** A reader for the syntax of Org documents. `parse` takes the source,
+your task words and a `Limits` value. It returns a list of `Event` values. Each event
+has a byte range and an `EventKind`. The ranges cover every byte of the source once, in
+order. The crate needs `alloc` but no standard library. It forbids unsafe code and
+supports `wasm32-unknown-unknown`. It reads syntax only. It writes no Org, evaluates
+nothing and checks no calendar.
 
-**Why use it.** The events cover every byte of the source, so a caller can change one part
-of a document and keep the rest as it was. The caller sets the limits, and openers without
-an end cannot make the time grow out of proportion to the text. It refuses the drawer and
-directive names that depend on character sets held for origin review, so read the
-[unproved forms](../crates/thin-rust-org/README.md#unproved-forms) before you take it.
+**Why use it.** You can point each result back to the exact bytes of your source. The
+events hold ranges and copy no text. You set every limit: source length, event count,
+heading depth, and the number and length of task words. There are no defaults. The work
+grows linearly with an accepted source. A refusal is an `OrgError` with an offset, and
+no events come with it. The reader does not guess at spellings that its profile leaves
+open. For example, it refuses a `++1w` repeater, a `[x]` checkbox and a closed
+`:NOTES:` drawer. It also refuses every named block except `comment` and `src`, so a
+`#+begin_quote` line stops the read. Check the
+[refused forms](../crates/thin-rust-org/README.md#refused-forms) against your documents
+before you adopt it.
 
-**Where it came from.** Written for thin-rust from a structural profile of the Org syntax.
+**Where it came from.** Written for thin-rust from its own profile of the Org syntax.
+The [accepted forms](../crates/thin-rust-org/README.md#accepted-forms) are listed with
+what stands behind each spelling.
 
-**Alternative uses.** The first is the crate's portable example. The others were not
-compiled or run for this guide.
+**Alternative uses.** The crate's rustdoc example compiles the first use below. Its
+portable example compiles the second and third. The others were not compiled.
 
-- Count the open tasks of a document and check its links: compare the source of each
-  `EventKind::TaskWord`, and slice the source with the `path` of each `EventKind::Link`.
-  The caller supplies the task words and the limits, and decides what a path means.
-- Collect the source blocks: join the ranges of the `EventKind::BlockLine` events after
-  each `EventKind::BlockStart`. The caller runs or checks them.
-- Make an agenda: take the `EventKind::Timestamp` events with `active` set. The caller
-  reads the date and the calendar.
+- Outline a document. Use `parse` and `EventKind::Heading` with `level`, `title` and
+  `parent`. `parent` is a position in the event list.
+- Collect link targets. Use `EventKind::Link` and slice the source with `path`. Links
+  that start with `attachment:` arrive as `EventKind::AttachmentLink` instead.
+- Gate files on the profile. Call `parse` under your `Limits` and report
+  `OrgError::UndecidedSpelling` by its `offset`. Other variants cover other refusals.
+- List open checkboxes. Match `EventKind::Checkbox(Checkbox::Unchecked)` and take the
+  position from `Event::range`.
+- Gather dates for an agenda. Match `EventKind::Planning` with its `PlanningKeyword`,
+  then `EventKind::Timestamp` with `active`, `time` and `repeater`. The date is the ten
+  bytes after the opening bracket. Only the first keyword of a planning line has a
+  `Planning` event.
 
-**Pairs with.** `thin-rust-regex`, whose Unicode categories it uses, and
-`thin-rust-error`, which reads the fields of a refusal.
+**Pairs with.** `thin-rust-error`, because `OrgError` implements its `StructuredError`
+trait. You can read a stable code that starts with `org.` and typed fields without
+parsing a message. `thin-rust-regex`, because the reader already depends on it for the
+Unicode categories of tag characters. You can also use it to search a title or another
+range that an event gives you. A search with its `try_find` takes `MatchLimits`, so
+you can bound that step too.
 
-**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-org/OPTIMIZATIONS.md)
+**Performance page.** See
+[OPTIMIZATIONS.md](../crates/thin-rust-org/OPTIMIZATIONS.md) for memory use, the work
+bound and the trade-offs.
 
 ### `thin-rust-mime`
 

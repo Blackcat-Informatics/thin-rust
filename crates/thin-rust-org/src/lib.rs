@@ -3,34 +3,33 @@
 
 //! Syntax events for Org documents, each with the bytes of the source that it covers.
 //!
-//! [`parse`] reads headings, planning lines, directives, comments, drawers and
-//! property drawers, table rows and table.el tables, list items with their
-//! counters and checkboxes, dynamic blocks, opaque blocks, bracket and attachment
-//! links, citations and timestamps. Everything else is text.
+//! [`parse`] reads a document into [`Event`] values under [`Limits`] that the
+//! caller sets. The ranges of the events cover every byte of the source once, in
+//! order. The crate writes no Org, evaluates nothing and checks no calendar.
 //!
-//! - **Coverage.** The ranges of the events cover every byte of the source once,
-//!   in order, so the slices of the source that they name give it back.
-//! - **Syntax only.** The crate evaluates nothing, checks no calendar date and
-//!   writes no Org.
-//! - **Limits.** The caller sets each of the [`Limits`], and none has a default.
+//! The README defines the profile of Org that the crate reads. A spelling that the
+//! profile leaves undecided is refused with its offset, and no events are returned.
 //!
-//! # Unproved forms
+//! ```
+//! use thin_rust_org::{EventKind, Limits, parse};
 //!
-//! Two character sets of the profile are held until their origin is reviewed: the
-//! word constituents of the Org mode syntax table, which make up drawer names, and
-//! the whitespace syntax of Emacs. The crate puts no other set in their place. It
-//! reads what is the same under either set and refuses the rest.
-//!
-//! - **Drawer names.** `PROPERTIES`, `LOGBOOK` and names of `-` and `_` alone
-//!   begin a drawer. Any other line `:name:` without a space or a tab in the name,
-//!   with an end line that would close it, is refused with
-//!   [`OrgError::UndecidedDrawerName`].
-//! - **Directive names.** A name of visible ASCII characters is a directive, and a
-//!   name with a space or a tab is none. Any other name before a colon is refused
-//!   with [`OrgError::UndecidedDirectiveName`].
-//!
-//! The general categories of tag characters come from `thin-rust-regex`. The crate
-//! links `core` and `alloc` only, and it does not recurse.
+//! let limits = Limits {
+//!     source_bytes: 1 << 20,
+//!     occurrences: 10_000,
+//!     heading_level: 16,
+//!     task_words: 8,
+//!     task_word_bytes: 32,
+//! };
+//! let source = "* TODO Read [[notes.org][the notes]]\n";
+//! let events = parse(source, &["TODO", "DONE"], limits)?;
+//! let EventKind::Heading { level, title, parent } = &events[0].kind else {
+//!     unreachable!("the line starts with a star and a space");
+//! };
+//! assert_eq!((*level, *parent), (1, None));
+//! assert_eq!(&source[title.clone()], "Read [[notes.org][the notes]]");
+//! assert_eq!(events[1].kind, EventKind::TaskWord { index: 0 });
+//! # Ok::<(), thin_rust_org::OrgError>(())
+//! ```
 
 #![forbid(unsafe_code)]
 #![no_std]
@@ -39,96 +38,72 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
-mod chars;
-mod ends;
 mod error;
 mod event;
-mod heading;
 mod inline;
-mod line;
 mod reader;
-#[cfg(test)]
-mod work;
+mod scan;
+mod tags;
+
+pub use error::OrgError;
+pub use event::{Checkbox, Event, EventKind, PlanningKeyword, Priority};
 
 use alloc::vec::Vec;
 
-pub use error::OrgError;
-pub use event::{Checkbox, Event, EventKind, Planning};
-
-/// The sizes that [`parse`] accepts. No limit has a default, and a value equal to
-/// a limit is accepted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The bounds of one call to [`parse`]. The crate sets no default.
+///
+/// Every bound is inclusive: a value equal to it is accepted and the next value
+/// is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    /// The most bytes in the source.
-    pub length: usize,
-    /// The most events.
+    /// The length of the source in bytes, with a byte order mark.
+    pub source_bytes: usize,
+    /// The number of events.
     pub occurrences: usize,
-    /// The most stars of a heading.
-    pub level: usize,
-    /// The most task words in the list of the caller.
+    /// The level of a heading, which is its number of stars.
+    pub heading_level: usize,
+    /// The number of task words in the caller's list.
     pub task_words: usize,
-    /// The most bytes in one task word. A word has at least one.
-    pub task_word_length: usize,
+    /// The length of one task word in bytes. A task word has at least one byte.
+    pub task_word_bytes: usize,
 }
 
-/// Reads a document.
+/// Read `source` into events that cover each of its bytes once, in order.
 ///
-/// `task_words` lists the words that mark a heading as a task, such as `TODO`.
-/// They are compared byte for byte.
+/// `task_words` are the words that a heading may have in front of its title, such
+/// as `TODO`. A word matches byte for byte, up to a space or the end of the line, so
+/// one that contains a space or a line ending never matches. The first of two equal
+/// words counts.
 ///
-/// ```
-/// use thin_rust_org::{EventKind, Limits, parse};
-///
-/// let limits = Limits {
-///     length: 1024,
-///     occurrences: 64,
-///     level: 8,
-///     task_words: 4,
-///     task_word_length: 16,
-/// };
-/// let source = "* TODO Read [[https://example.com][this]]\n";
-/// let events = parse(source, &["TODO"], limits)?;
-/// let paths: Vec<&str> = events
-///     .iter()
-///     .filter_map(|event| match &event.kind {
-///         EventKind::Link { path, .. } => Some(&source[path.clone()]),
-///         _ => None,
-///     })
-///     .collect();
-/// assert_eq!(paths, ["https://example.com"]);
-/// # Ok::<(), thin_rust_org::OrgError>(())
-/// ```
+/// The ranges of the events, and the ranges inside their kinds, are byte offsets
+/// into `source` on character boundaries. An empty source has no events.
 ///
 /// # Errors
-/// Refuses a list of task words or a source that exceeds one of `limits`, and a
-/// source with a form that the crate does not decide, as the crate documentation
-/// states under unproved forms.
+///
+/// - [`OrgError::SourceTooLong`], [`OrgError::TooManyTaskWords`],
+///   [`OrgError::EmptyTaskWord`] and [`OrgError::TaskWordTooLong`] before anything
+///   is read.
+/// - Otherwise the first in the order of the events: an event beyond
+///   [`Limits::occurrences`], a heading beyond [`Limits::heading_level`], or a
+///   spelling that the profile leaves undecided. The text before a refused form is an
+///   event before it. A refused form is not an event, so its refusal is the error
+///   where the events before it reach the limit exactly, and a heading that is too
+///   deep and also the first event beyond the limit gives
+///   [`OrgError::HeadingTooDeep`].
+///
+/// No error comes with events.
 pub fn parse<S: AsRef<str>>(
     source: &str,
     task_words: &[S],
     limits: Limits,
 ) -> Result<Vec<Event>, OrgError> {
-    if task_words.len() > limits.task_words {
-        return Err(OrgError::TooManyTaskWords {
-            count: task_words.len(),
-            limit: limits.task_words,
-        });
-    }
-    for (index, word) in task_words.iter().enumerate() {
-        let length = word.as_ref().len();
-        if length == 0 || length > limits.task_word_length {
-            return Err(OrgError::TaskWordLength {
-                index,
-                length,
-                limit: limits.task_word_length,
-            });
-        }
-    }
-    if source.len() > limits.length {
-        return Err(OrgError::InputTooLong {
+    if source.len() > limits.source_bytes {
+        return Err(OrgError::SourceTooLong {
             length: source.len(),
-            limit: limits.length,
+            limit: limits.source_bytes,
+            offset: limits.source_bytes,
         });
     }
-    reader::read(source, task_words, limits)
+    let words = reader::task_words(task_words, limits)?;
+    reader::Reader::new(source, words, limits).read()
 }

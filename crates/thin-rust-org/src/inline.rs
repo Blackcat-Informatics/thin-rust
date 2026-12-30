@@ -1,201 +1,253 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Links, citations and timestamps, each inside one line.
-//!
-//! Each form begins with a bracket. A search for its end stops at the next
-//! bracket, except the one for the end of a description, which is kept.
-
-use core::ops::Range;
+//! The forms inside a line: links, citations and timestamps, and the counter and the
+//! checkbox of a list item.
 
 use thin_rust_byte_search::{find_byte, find_byte2};
 
-use crate::line::Line;
-use crate::reader::Reader;
-use crate::{EventKind, OrgError};
+use crate::OrgError;
+use crate::event::{Checkbox, EventKind};
+use crate::scan::{Next, is_number, passed, skip_blanks, tick, word_end};
 
-impl<S: AsRef<str>> Reader<'_, '_, S> {
-    /// Reads the rest of a line from `from`, with its ending.
-    pub(crate) fn inline(&mut self, line: &Line<'_>, from: usize) -> Result<(), OrgError> {
-        let text = self.objects(from..line.stop)?;
-        self.push(text..line.end, EventKind::Text)
-    }
+/// The styles of a citation that the reader accepts.
+const STYLES: [&[u8]; 2] = [b"nil", b"noauthor/bare"];
+const ATTACHMENT: &[u8] = b"attachment:";
 
-    /// Reads a part of a line.
-    pub(crate) fn inline_between(&mut self, part: Range<usize>) -> Result<(), OrgError> {
-        let end = part.end;
-        let text = self.objects(part)?;
-        self.push(text..end, EventKind::Text)
-    }
+/// A form and where it ends.
+pub(crate) type Form = Option<(EventKind, usize)>;
 
-    /// Adds the objects in `part` and the text before each. Returns where the text
-    /// after the last one begins.
-    fn objects(&mut self, part: Range<usize>) -> Result<usize, OrgError> {
-        // Offsets below are in `source`, which ends with the part.
-        let source = self.source.as_bytes().get(..part.end).unwrap_or_default();
-        let mut scan = Scan {
-            source,
-            closing: None,
-        };
-        let mut text = part.start;
-        let mut at = part.start;
-        while let Some(found) = source.get(at..).and_then(|s| find_byte2(s, b'[', b'<')) {
-            at += found;
-            let Some((end, kind)) = scan.object(at) else {
-                at += 1;
-                continue;
-            };
-            self.push(text..at, EventKind::Text)?;
-            self.push(at..end, kind)?;
-            at = end;
-            text = end;
+/// The searches for closing marks in one line.
+pub(crate) struct Inline<'a> {
+    /// The source up to the end of the text.
+    line: &'a [u8],
+    bracket: Next,
+    pair: Next,
+    angle: Next,
+    colon: Next,
+}
+
+impl<'a> Inline<'a> {
+    pub(crate) const fn new(line: &'a [u8]) -> Self {
+        Self {
+            line,
+            bracket: Next::new(b']', false),
+            pair: Next::new(b']', true),
+            angle: Next::new(b'>', false),
+            colon: Next::new(b':', false),
         }
-        Ok(text)
-    }
-}
-
-struct Scan<'s> {
-    source: &'s [u8],
-    /// The last pair of closing brackets that was searched for, or the length of
-    /// the source when there is none.
-    closing: Option<usize>,
-}
-
-impl Scan<'_> {
-    fn starts(&self, at: usize, prefix: &[u8]) -> bool {
-        self.source
-            .get(at..)
-            .is_some_and(|rest| rest.starts_with(prefix))
     }
 
-    /// The first byte at or after `at` that `stops`, or the length of the source.
-    fn until(&self, at: usize, stops: impl Fn(u8) -> bool) -> usize {
-        let rest = self.source.get(at..).unwrap_or_default();
-        let found = rest.iter().position(|&b| stops(b)).unwrap_or(rest.len());
-        #[cfg(test)]
-        crate::work::visited(found + 1);
-        at + found
+    /// The next opening bracket at or after `from`.
+    pub(crate) fn opening(&self, from: usize) -> Option<usize> {
+        let rest = &self.line[from..];
+        let length = find_byte2(rest, b'[', b'<');
+        tick(passed(length, rest.len()));
+        length.map(|length| from + length)
     }
 
-    /// The object that begins at `at`, with its end.
-    fn object(&mut self, at: usize) -> Option<(usize, EventKind)> {
-        if self.starts(at, b"[[") {
-            self.link(at)
-        } else if self.starts(at, b"[cite") {
-            self.citation(at)
+    /// The form that starts at the opening bracket `open`. The positions of a line come
+    /// in order.
+    pub(crate) fn form(&mut self, open: usize) -> Result<Form, OrgError> {
+        let rest = &self.line[open..];
+        if rest.starts_with(b"[[") {
+            Ok(self.link(open))
+        } else if rest.starts_with(b"[cite") {
+            self.citation(open)
+        } else if has_shape(&rest[1..], DATE) {
+            self.timestamp(open)
         } else {
-            self.timestamp(at)
+            Ok(None)
         }
     }
 
-    fn link(&mut self, at: usize) -> Option<(usize, EventKind)> {
-        let from = at + 2;
-        let stop = self.until(from, |b| matches!(b, b'[' | b']'));
-        if stop == from {
+    fn link(&mut self, open: usize) -> Form {
+        let start = open + 2;
+        // Only `open + 1` can start another form before the bracket that ends the path,
+        // and that form does not read a path. So each byte is read once here.
+        let found = find_byte2(&self.line[start..], b'[', b']');
+        tick(passed(found, self.line.len() - start));
+        let length = found?;
+        let stop = start + length;
+        if length == 0 {
             return None;
         }
-        let (end, description) = if self.starts(stop, b"]]") {
-            (stop + 2, None)
-        } else if self.starts(stop, b"][") {
-            let text = stop + 2;
-            let close = self.closing_pair(text);
-            if close == text || close == self.source.len() {
+        let (description, end) = if self.line[stop..].starts_with(b"]]") {
+            (None, stop + 2)
+        } else if self.line[stop..].starts_with(b"][") {
+            let from = stop + 2;
+            let close = self.pair.after(self.line, from)?;
+            if close == from {
                 return None;
             }
-            (close + 2, Some(text..close))
+            (Some(from..close), close + 2)
         } else {
             return None;
         };
-        let attachment = self.starts(from, b"attachment:");
-        let kind = EventKind::Link {
-            path: from..stop,
-            description,
-            attachment,
+        let kind = if self.line[start..stop].starts_with(ATTACHMENT) {
+            EventKind::AttachmentLink {
+                path: start + ATTACHMENT.len()..stop,
+                description,
+            }
+        } else {
+            EventKind::Link {
+                path: start..stop,
+                description,
+            }
         };
-        Some((end, kind))
+        Some((kind, end))
     }
 
-    /// The first `]]` at or after `from`, or the length of the source. Each call
-    /// asks for a later `from` than the last.
-    fn closing_pair(&mut self, from: usize) -> usize {
-        if let Some(found) = self.closing
-            && found >= from
+    fn citation(&mut self, open: usize) -> Result<Form, OrgError> {
+        let mark = open + b"[cite".len();
+        let from = mark + 1;
+        let (style, content) = match self.line.get(mark) {
+            Some(b':') => (None, from),
+            Some(b'/') => match self.colon.after(self.line, from) {
+                Some(colon) => (Some(from..colon), colon + 1),
+                None => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        let Some(close) = self.bracket.after(self.line, from) else {
+            return Ok(None);
+        };
+        // The bracket closes before the colon, so there is no style.
+        if close < content {
+            return Ok(None);
+        }
+        if let Some(style) = &style
+            && !STYLES.contains(&&self.line[style.clone()])
         {
-            return found;
+            return Err(OrgError::UndecidedSpelling {
+                offset: style.start,
+            });
         }
-        let mut at = from;
-        while let Some(found) = self.source.get(at..).and_then(|s| find_byte(s, b']')) {
-            #[cfg(test)]
-            crate::work::visited(found + 1);
-            at += found;
-            if self.starts(at, b"]]") {
-                self.closing = Some(at);
-                return at;
-            }
-            at += 1;
-        }
-        #[cfg(test)]
-        crate::work::visited(self.source.len().saturating_sub(at));
-        self.closing = Some(self.source.len());
-        self.source.len()
+        let content = content..close;
+        Ok(Some((EventKind::Citation { style, content }, close + 1)))
     }
 
-    fn citation(&self, at: usize) -> Option<(usize, EventKind)> {
-        let mut body = at + "[cite".len();
-        if self.starts(body, b"/") {
-            let colon = self.until(body + 1, |b| matches!(b, b':' | b'[' | b']' | b' ' | b'\t'));
-            if colon == body + 1 {
-                return None;
-            }
-            body = colon;
+    fn timestamp(&mut self, open: usize) -> Result<Form, OrgError> {
+        let active = self.line[open] == b'<';
+        let from = open + 1 + DATE.len();
+        let closing = if active {
+            &mut self.angle
+        } else {
+            &mut self.bracket
+        };
+        let Some(close) = closing.after(self.line, from) else {
+            return Ok(None);
+        };
+        match after_date(self.line, active, from, close) {
+            Ok(kind) => Ok(Some((kind, close + 1))),
+            Err(offset) => Err(OrgError::UndecidedSpelling { offset }),
         }
-        if !self.starts(body, b":") {
-            return None;
-        }
-        let end = self.until(body + 1, |b| matches!(b, b'[' | b']'));
-        let text = self.source.get(body + 1..end)?;
-        let keyed = text
-            .windows(2)
-            .any(|pair| matches!(pair, [b'@', key] if !matches!(key, b' ' | b'\t')));
-        (keyed && self.starts(end, b"]")).then_some((end + 1, EventKind::Citation))
     }
+}
 
-    fn timestamp(&self, at: usize) -> Option<(usize, EventKind)> {
-        let active = self.starts(at, b"<");
-        let close = if active { b'>' } else { b']' };
-        let date = self.source.get(at + 1..at + 11)?;
-        let shaped = date.iter().enumerate().all(|(i, b)| match i {
-            4 | 7 => *b == b'-',
-            _ => b.is_ascii_digit(),
-        });
-        let mut end = at + 11;
-        if !shaped || !matches!(self.source.get(end), Some(&b) if b == b' ' || b == close) {
-            return None;
-        }
-        end = self.until(end, |b| matches!(b, b'<' | b'>' | b'[' | b']'));
-        if self.source.get(end) != Some(&close) {
-            return None;
-        }
-        let repeater = self.repeater(at + 11..end);
-        Some((end + 1, EventKind::Timestamp { active, repeater }))
-    }
+/// The shape of a date, with a zero for each digit.
+const DATE: &[u8] = b"0000-00-00";
+/// The shape of a time.
+const TIME: &[u8] = b"00:00";
+/// The shape of a time with its span.
+const SPAN: &[u8] = b"00:00-00:00";
 
-    /// The first word of `tail` that is a repeater.
-    fn repeater(&self, tail: Range<usize>) -> Option<Range<usize>> {
-        let mut at = tail.start;
-        for word in self.source.get(tail)?.split(|b| matches!(b, b' ' | b'\t')) {
-            let count = word
-                .strip_prefix(b"++")
-                .or_else(|| word.strip_prefix(b".+"))
-                .or_else(|| word.strip_prefix(b"+"));
-            if let Some([count @ .., b'h' | b'd' | b'w' | b'm' | b'y']) = count
-                && !count.is_empty()
-                && count.iter().all(u8::is_ascii_digit)
-            {
-                return Some(at..at + word.len());
+/// Whether `bytes` starts with `shape`.
+fn has_shape(bytes: &[u8], shape: &[u8]) -> bool {
+    bytes.len() >= shape.len()
+        && shape.iter().zip(bytes).all(|(&expected, &byte)| {
+            if expected == b'0' {
+                byte.is_ascii_digit()
+            } else {
+                byte == expected
             }
-            at += word.len() + 1;
+        })
+}
+
+/// Read the day word, the time and the repeater between the date and the closing
+/// bracket. An error is the first position that none of them allows.
+fn after_date(line: &[u8], active: bool, from: usize, close: usize) -> Result<EventKind, usize> {
+    let mut at = from;
+    let mut day = false;
+    let mut time = None;
+    let mut repeater = None;
+    while at < close {
+        let start = skip_blanks(line, at, close);
+        if start == at || start == close {
+            return Err(at);
         }
-        None
+        let end = word_end(line, start, close);
+        let word = &line[start..end];
+        if repeater.is_some() {
+            return Err(start);
+        } else if is_repeater(word) {
+            repeater = Some(start..end);
+        } else if time.is_some() {
+            return Err(start);
+        } else if has_shape(word, TIME) {
+            let shape = if has_shape(word, SPAN) { SPAN } else { TIME };
+            if word.len() > shape.len() {
+                return Err(start + shape.len());
+            }
+            time = Some(start..end);
+        } else if !day && {
+            tick(word.len());
+            word.iter().all(u8::is_ascii_alphabetic)
+        } {
+            day = true;
+        } else {
+            return Err(start);
+        }
+        at = end;
     }
+    Ok(EventKind::Timestamp {
+        active,
+        time,
+        repeater,
+    })
+}
+
+fn is_repeater(word: &[u8]) -> bool {
+    tick(word.len());
+    matches!(word, [b'+', number @ .., b'h' | b'd' | b'w' | b'm' | b'y'] if is_number(number))
+}
+
+/// The counter of a list item at `open`.
+pub(crate) fn counter(line: &[u8], open: usize) -> Result<Form, OrgError> {
+    let rest = &line[open..];
+    if !rest.starts_with(b"[@") {
+        return Ok(None);
+    }
+    let found = find_byte(rest, b']');
+    tick(passed(found, rest.len()));
+    let Some(length) = found else {
+        return Ok(None);
+    };
+    let close = open + length;
+    let start = open + 2;
+    let value = match &line[start..close] {
+        b"a" | b"b" => start..close,
+        b"start:3" => start + b"start:".len()..close,
+        // The digits stay bytes of the source, so their number has no bound of its own.
+        digits => {
+            tick(digits.len());
+            if !is_number(digits) {
+                return Err(OrgError::UndecidedSpelling { offset: open });
+            }
+            start..close
+        }
+    };
+    Ok(Some((EventKind::ListCounter { value }, close + 1)))
+}
+
+/// The checkbox of a list item at `open`.
+pub(crate) fn checkbox(line: &[u8], open: usize) -> Result<Form, OrgError> {
+    let state = match line[open..] {
+        [b'[', b' ', b']', ..] => Checkbox::Unchecked,
+        [b'[', b'-', b']', ..] => Checkbox::Partial,
+        [b'[', b'X', b']', ..] => Checkbox::Checked,
+        [b'[', b'x', b']', ..] => return Err(OrgError::UndecidedSpelling { offset: open }),
+        _ => return Ok(None),
+    };
+    Ok(Some((EventKind::Checkbox(state), open + 3)))
 }

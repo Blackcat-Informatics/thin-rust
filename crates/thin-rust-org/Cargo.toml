@@ -20,7 +20,6 @@ thin-rust-error.workspace = true
 thin-rust-regex.workspace = true
 
 [dev-dependencies]
-thin-rust-alloc-probe.workspace = true
 thin-rust-testkit.workspace = true
 
 [lints]

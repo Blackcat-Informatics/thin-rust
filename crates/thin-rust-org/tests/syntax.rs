@@ -1,692 +1,680 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Each recognized form, with the events that the profile and the choices of the
-//! README give for it. Every case also checks that the events cover the source
-//! once, in order.
+//! The accepted forms, the refusals and the limits. The README names the rule behind
+//! each expected result.
 
 #![forbid(unsafe_code)]
 #![expect(
+    clippy::panic,
     clippy::string_slice,
-    clippy::expect_used,
-    reason = "a range or a source that the reader gets wrong fails the test"
+    reason = "a refused source or a range outside the source fails the test"
 )]
 
-use thin_rust_org::{Checkbox, Event, EventKind, Limits, OrgError, Planning, parse};
+use core::ops::Range;
 
-const WIDE: Limits = Limits {
-    length: 4096,
-    occurrences: 512,
-    level: 16,
-    task_words: 8,
-    task_word_length: 16,
+use thin_rust_byte_search as _;
+use thin_rust_error as _;
+use thin_rust_org::{
+    Checkbox, Event, EventKind, Limits, OrgError, PlanningKeyword, Priority, parse,
+};
+use thin_rust_regex as _;
+use thin_rust_testkit::prop::text::fragments;
+use thin_rust_testkit::prop_test;
+
+const WORDS: [&str; 2] = ["TODO", "DONE"];
+const LIMITS: Limits = Limits {
+    source_bytes: 4096,
+    occurrences: 1000,
+    heading_level: 64,
+    task_words: 256,
+    task_word_bytes: 128,
 };
 
-/// The form of one event with the source of each of its details.
-fn label(source: &str, events: &[Event], event: &Event) -> String {
-    let at = |range: &std::ops::Range<usize>| &source[range.clone()];
+fn read(source: &str) -> Vec<Event> {
+    let events = parse(source, &WORDS, LIMITS);
+    let events = events.unwrap_or_else(|error| panic!("{source:?}: {error}"));
+    assert_replay(source, &events);
+    events
+}
+
+/// INVARIANT: the events cover each byte once, in order, and every range that they name
+/// is a slice of the source.
+fn assert_replay(source: &str, events: &[Event]) {
+    let mut end = 0;
+    for event in events {
+        assert_eq!(event.range.start, end, "{source:?}");
+        assert!(event.range.end > end, "{source:?}");
+        end = event.range.end;
+        form(source, event);
+    }
+    assert_eq!(end, source.len(), "{source:?}");
+}
+
+/// The events that are not text, each with the parts of the source that it names.
+fn forms(source: &str) -> Vec<String> {
+    let events = read(source);
+    let events = events.iter().filter(|event| event.kind != EventKind::Text);
+    events.map(|event| form(source, event)).collect()
+}
+
+fn form(source: &str, event: &Event) -> String {
+    let part = |range: &Range<usize>| &source[range.clone()];
+    let optional = |range: &Option<Range<usize>>| range.as_ref().map_or("-", part);
+    let text = part(&event.range);
     match &event.kind {
-        EventKind::ByteOrderMark => "bom".into(),
         EventKind::Heading {
             level,
-            parent,
             title,
-        } => {
-            let parent = parent.map(|index| &source[events[index].range.clone()]);
-            format!("h{level} under={parent:?} title={}", at(title))
-        }
-        EventKind::TaskWord { word } => format!("task {}", at(word)),
-        EventKind::Priority { value } => format!("priority {}", at(value)),
-        EventKind::Tag { name } => format!("tag {}", at(name)),
-        EventKind::Planning { keyword } => match keyword {
-            Planning::Closed => "closed".into(),
-            Planning::Deadline => "deadline".into(),
-            Planning::Scheduled => "scheduled".into(),
-            _ => "planning".into(),
-        },
+            parent,
+        } => format!("heading {level} [{}] {parent:?}", part(title)),
+        EventKind::TaskWord { index } => format!("task {index} {text}"),
+        EventKind::PriorityCookie(priority) => format!("{priority:?}"),
+        EventKind::Tag { name } => format!("tag {text} [{}]", part(name)),
+        EventKind::Planning(keyword) => format!("{keyword:?} {text}"),
         EventKind::Directive { name, value } => {
-            format!("directive {}={}", at(name), at(value))
+            format!("directive [{}] [{}]", part(name), part(value))
         }
-        EventKind::Comment { text } => format!("comment {}", at(text)),
-        EventKind::DrawerStart { name } => format!("drawer {}", at(name)),
-        EventKind::PropertyDrawerStart { name } => format!("properties {}", at(name)),
         EventKind::Property { name, value } => {
-            format!("property {}={}", at(name), at(value))
+            format!("property [{}] [{}]", part(name), part(value))
         }
-        EventKind::DrawerEnd => "/drawer".into(),
-        EventKind::DynamicBlockStart { parameters } => format!("dynamic {}", at(parameters)),
-        EventKind::DynamicBlockEnd => "/dynamic".into(),
-        EventKind::BlockStart { name, parameters } => {
-            format!("block {} {}", at(name), at(parameters))
+        EventKind::Drawer { name } => format!("drawer [{}]", part(name)),
+        EventKind::BlockBegin { name, arguments } => {
+            format!("block [{}] [{}]", part(name), part(arguments))
         }
-        EventKind::BlockLine => "body".into(),
-        EventKind::BlockEnd => "/block".into(),
-        EventKind::TableRow => "row".into(),
-        EventKind::TableElLine => "table.el".into(),
-        EventKind::ListItem { bullet } => format!("item {}", at(bullet)),
-        EventKind::Counter { value } => format!("counter {}", at(value)),
-        EventKind::Checkbox { state } => match state {
-            Checkbox::Empty => "box empty".into(),
-            Checkbox::Partial => "box partial".into(),
-            Checkbox::Checked => "box checked".into(),
-            _ => "box".into(),
-        },
-        EventKind::Text => "text".into(),
-        EventKind::Link {
-            path,
-            description,
-            attachment,
-        } => {
-            let form = if *attachment { "attachment" } else { "link" };
-            format!("{form} {} {:?}", at(path), description.as_ref().map(at))
+        EventKind::DynamicBlockBegin { arguments } => format!("dynamic [{}]", part(arguments)),
+        EventKind::BlockBody => format!("body {text:?}"),
+        EventKind::TableEl => format!("table.el {text:?}"),
+        EventKind::ListItem { numbered } => format!("item {numbered} {text}"),
+        EventKind::ListCounter { value } => format!("counter [{}]", part(value)),
+        EventKind::Checkbox(state) => format!("{state:?} {text}"),
+        EventKind::Link { path, description } => {
+            format!("link [{}] [{}]", part(path), optional(description))
         }
-        EventKind::Citation => "citation".into(),
-        EventKind::Timestamp { active, repeater } => format!(
-            "{} {:?}",
-            if *active { "active" } else { "inactive" },
-            repeater.as_ref().map(at)
+        EventKind::AttachmentLink { path, description } => {
+            format!("attachment [{}] [{}]", part(path), optional(description))
+        }
+        EventKind::Citation { style, content } => {
+            format!("citation [{}] [{}]", optional(style), part(content))
+        }
+        EventKind::Timestamp {
+            active,
+            time,
+            repeater,
+        } => format!(
+            "timestamp {active} [{}] [{}]",
+            optional(time),
+            optional(repeater)
         ),
-        _ => "unknown".into(),
+        other => format!("{other:?}"),
     }
 }
 
-/// Reads a source, checks that the events cover it and gives each event with the
-/// bytes that it covers.
-fn read(source: &str) -> Vec<(String, &str)> {
-    let events = parse(source, &["TODO", "DONE"], WIDE).expect("source within the limits");
-    let mut end = 0;
-    for event in &events {
-        assert_eq!(event.range.start, end, "a gap or an overlap in {source:?}");
-        assert!(event.range.end > end, "an empty event in {source:?}");
-        end = event.range.end;
+/// Parts of every form, in an order that a shrinking failure prefers.
+const FRAGMENTS: &[&str] = &[
+    "\n",
+    " ",
+    "\t",
+    "\r\n",
+    "\r",
+    "é",
+    "* ",
+    "*",
+    "TODO",
+    "[#A]",
+    ":a::é:",
+    "DEADLINE:",
+    "#",
+    "# ",
+    "#+",
+    "name:",
+    "#+begin_src",
+    "#+END_SRC",
+    "#+begin:",
+    "#+end:",
+    ":PROPERTIES:",
+    ":LOGBOOK:",
+    ":END:",
+    ":ID: x",
+    ":-_:",
+    "|",
+    "|-",
+    "+--+",
+    "+",
+    "-",
+    "1.",
+    "[@3]",
+    "[ ]",
+    "[X]",
+    "[[",
+    "][",
+    "]]",
+    "attachment:",
+    "[cite:",
+    "]",
+    "<2024-01-01",
+    " 09:00",
+    ">",
+    "\u{feff}",
+];
+
+prop_test! {
+    /// INVARIANT: every accepted source replays from its events.
+    #[test]
+    fn events_replay_the_source(source in fragments(FRAGMENTS, 0..24)) {
+        if let Ok(events) = parse(&source, &WORDS, LIMITS) {
+            assert_replay(&source, &events);
+        }
     }
-    assert_eq!(end, source.len(), "bytes left over in {source:?}");
-    events
-        .iter()
-        .map(|event| (label(source, &events, event), &source[event.range.clone()]))
-        .collect()
-}
-
-#[track_caller]
-fn check(source: &str, expected: &[(&str, &str)]) {
-    let found = read(source);
-    let found: Vec<(&str, &str)> = found
-        .iter()
-        .map(|(label, covered)| (label.as_str(), *covered))
-        .collect();
-    assert_eq!(found, expected, "{source:?}");
-}
-
-/// The forms alone, without the text events.
-fn forms(source: &str) -> Vec<String> {
-    read(source)
-        .into_iter()
-        .map(|(label, _)| label)
-        .filter(|label| label != "text")
-        .collect()
 }
 
 #[test]
-fn empty_input_mixed_endings_and_a_byte_order_mark_are_covered() {
-    check("", &[]);
-    check(
-        "a\nb\r\nc\rd",
-        &[
-            ("text", "a\n"),
-            ("text", "b\r\n"),
-            ("text", "c\r"),
-            ("text", "d"),
-        ],
-    );
-    check(
-        "\u{feff}* a\r\n",
-        &[
-            ("bom", "\u{feff}"),
-            ("h1 under=None title=a", "* "),
-            ("text", "a\r\n"),
-        ],
-    );
-    check("\u{feff}", &[("bom", "\u{feff}")]);
-    // Only the first mark is ignored.
-    check(
-        "x\n\u{feff}* a",
-        &[("text", "x\n"), ("text", "\u{feff}* a")],
-    );
-}
-
-#[test]
-fn a_heading_is_unindented_stars_and_a_space() {
-    check(
-        "* a\n** b\n*** c\n** d\n* e",
-        &[
-            ("h1 under=None title=a", "* "),
-            ("text", "a\n"),
-            ("h2 under=Some(\"* \") title=b", "** "),
-            ("text", "b\n"),
-            ("h3 under=Some(\"** \") title=c", "*** "),
-            ("text", "c\n"),
-            ("h2 under=Some(\"* \") title=d", "** "),
-            ("text", "d\n"),
-            ("h1 under=None title=e", "* "),
-            ("text", "e"),
-        ],
-    );
-    check(" * a", &[("item *", " * "), ("text", "a")]);
-    check(
-        "*a\n**\n*\tb",
-        &[("text", "*a\n"), ("text", "**\n"), ("text", "*\tb")],
-    );
-}
-
-#[test]
-fn a_heading_has_a_task_word_a_priority_a_title_and_tags() {
-    check(
-        "** TODO [#A] Ship it  :a::b:  \n",
-        &[
-            ("h2 under=None title=Ship it", "** "),
-            ("task TODO", "TODO "),
-            ("priority A", "[#A] "),
-            ("text", "Ship it  "),
-            ("tag a", ":a:"),
-            ("tag ", ":"),
-            ("tag b", "b:"),
-            ("text", "  \n"),
-        ],
-    );
-    assert_eq!(forms("* DONE"), ["h1 under=None title=", "task DONE"]);
-}
-
-#[test]
-fn a_task_word_is_followed_by_a_space_or_the_line_end() {
-    assert_eq!(forms("* TODO\tx"), ["h1 under=None title=TODO\tx"]);
-    assert_eq!(forms("* TODOx"), ["h1 under=None title=TODOx"]);
-    assert_eq!(forms("* todo"), ["h1 under=None title=todo"]);
-    assert_eq!(forms("* x TODO"), ["h1 under=None title=x TODO"]);
-}
-
-#[test]
-fn a_priority_cookie_is_read_in_the_first_position_only() {
-    // The source of each case is its two parts around the hash and the value.
-    for (before, value, after) in [
-        ("* [", "a", "]x"),
-        ("* TODO [", "0", "]x"),
-        ("* [", "64", "] x"),
-        ("* [", "Z", "]"),
-    ] {
-        let source = format!("{before}#{value}{after}");
-        let priority = format!("priority {value}");
-        assert!(forms(&source).contains(&priority), "{source}");
-    }
-    for value in ["65", "05", "AB", ""] {
-        let source = format!("* [#{value}] x");
-        assert_eq!(forms(&source).len(), 1, "{source}");
-    }
-    assert_eq!(forms("* x [#A]").len(), 1);
-    assert_eq!(forms("* COMMENT x"), ["h1 under=None title=COMMENT x"]);
-}
-
-#[test]
-fn tags_are_the_last_word_between_two_colons() {
-    // A combining mark, a letter number and the four signs belong to a tag.
+fn a_byte_order_mark_and_every_line_ending_leave_the_forms_as_they_are() {
     assert_eq!(
-        forms("* t :e\u{301}\u{2160}7_@#%:"),
+        forms("\u{feff}* a\r\n* b\r* c\n* d"),
         [
-            "h1 under=None title=t".to_owned(),
-            "tag e\u{301}\u{2160}7_@#%".to_owned()
+            "ByteOrderMark",
+            "heading 1 [a] None",
+            "heading 1 [b] None",
+            "heading 1 [c] None",
+            "heading 1 [d] None",
         ]
     );
-    assert_eq!(forms("* :a:"), ["h1 under=None title=", "tag a"]);
+    assert_eq!(read(""), []);
+}
+
+#[test]
+fn a_heading_has_its_parts_in_order_and_the_nearest_open_parent() {
     assert_eq!(
-        forms("* [#A]:a:"),
-        ["h1 under=None title=", "priority A", "tag a"]
+        forms("* TODO [#b] COMMENT Title  :a::b:\n*** DONE\n** [#Z]x [#A]\n"),
+        [
+            "heading 1 [COMMENT Title] None",
+            "task 0 TODO",
+            "Letter('b')",
+            "tag :a [a]",
+            "tag : []",
+            "tag :b: [b]",
+            "heading 3 [] Some(0)",
+            "task 1 DONE",
+            "heading 2 [x [#A]] Some(0)",
+            "Letter('Z')",
+        ]
     );
-    // A superscript digit, an enclosed digit and a hyphen do not.
-    for source in [
-        "* t :\u{b2}:",
-        "* t :\u{2460}:",
-        "* t :a-b:",
-        "* t :a: x",
-        "* t :a",
-        "* t a:",
-        "* t :",
+}
+
+#[test]
+fn words_that_miss_a_rule_of_the_heading_stay_in_its_title() {
+    for title in [
+        "TODO\tx", "TODOx", "[#AB]", "x :a", "x ::", "x :a-b:", "x :²:",
     ] {
-        assert_eq!(forms(source).len(), 1, "{source}");
-    }
-}
-
-#[test]
-fn a_planning_line_stands_directly_after_a_heading() {
-    check(
-        "* a\n  Deadline:<2026-01-02> x\n",
-        &[
-            ("h1 under=None title=a", "* "),
-            ("text", "a\n"),
-            ("deadline", "  Deadline:"),
-            ("active None", "<2026-01-02>"),
-            ("text", " x\n"),
-        ],
-    );
-    assert_eq!(forms("* a\nSCHEDULED: x")[1], "scheduled");
-    assert_eq!(forms("* a\nclosed: x")[1], "closed");
-    assert_eq!(forms("* a\n\nCLOSED: x").len(), 1);
-    assert_eq!(forms("CLOSED: x"), [""; 0]);
-    assert_eq!(forms("* a\nCLOSED x").len(), 1);
-}
-
-#[test]
-fn a_directive_is_a_name_without_blanks_and_a_colon() {
-    check(
-        "#+name: tbl \n",
-        &[("directive name=tbl", "#+name: tbl \n")],
-    );
-    check("  #+A:b:c", &[("directive A=b:c", "  #+A:b:c")]);
-    for source in ["#+a b: v", "#+a\tb: v", "#+: v", "#+name", "#+end_src"] {
-        assert_eq!(forms(source), [""; 0], "{source}");
-    }
-}
-
-#[test]
-fn a_comment_is_a_hash_and_a_space_or_the_line_end() {
-    check(
-        "# a <2026-01-02>\n  #\n#x\n#\t\n#\tx",
-        &[
-            ("comment a <2026-01-02>", "# a <2026-01-02>\n"),
-            ("comment ", "  #\n"),
-            ("text", "#x\n"),
-            ("text", "#\t\n"),
-            ("text", "#\tx"),
-        ],
-    );
-}
-
-#[test]
-fn a_property_drawer_stands_after_a_heading_or_its_planning_line() {
-    check(
-        "* a\n:PROPERTIES:\n:ID: x y \n:a:b:\n :END:\n",
-        &[
-            ("h1 under=None title=a", "* "),
-            ("text", "a\n"),
-            ("properties PROPERTIES", ":PROPERTIES:\n"),
-            ("property ID=x y", ":ID: x y \n"),
-            ("property a:b=", ":a:b:\n"),
-            ("/drawer", " :END:\n"),
-        ],
-    );
-    assert_eq!(
-        forms("* a\nCLOSED: x\n:properties:\n:end:")[2],
-        "properties properties"
-    );
-}
-
-#[test]
-fn a_property_drawer_stands_at_the_start_of_the_zeroth_section() {
-    for source in [
-        ":PROPERTIES:\n:ID: d\n:END:",
-        "# c\n#\n:PROPERTIES:\n:ID: d\n:END:",
-        "\u{feff}:PROPERTIES:\n:ID: d\n:END:",
-    ] {
-        assert!(
-            forms(source).contains(&"property ID=d".to_owned()),
-            "{source}"
+        assert_eq!(
+            forms(&format!("* {title}\n")),
+            [format!("heading 1 [{title}] None")]
         );
     }
+    // A combining mark, a letter number and a decimal digit are tag characters.
+    assert_eq!(
+        forms("* x :e\u{301}Ⅷ٣_@#%:")[1],
+        "tag :e\u{301}Ⅷ٣_@#%: [e\u{301}Ⅷ٣_@#%]"
+    );
+    // The stars stand at the margin, and a space follows them.
+    assert_eq!(forms("*\n*\tx\n**x\n"), [""; 0]);
 }
 
+/// The numbers go from 0 to 64 and have no leading zero.
 #[test]
-fn the_same_lines_elsewhere_form_a_generic_drawer() {
-    for source in [
-        "\n:PROPERTIES:\n:ID: d\n:END:",
-        "x\n:PROPERTIES:\n:ID: d\n:END:",
-        "#+a: b\n:PROPERTIES:\n:ID: d\n:END:",
-        "#\t \n:PROPERTIES:\n:ID: d\n:END:",
-        "* a\n# c\n:PROPERTIES:\n:ID: d\n:END:",
-        "* a\n\n:PROPERTIES:\n:ID: d\n:END:",
-        // A line that is no property line makes the whole drawer generic.
-        ":PROPERTIES:\n:ID: d\nx\n:END:",
-        ":PROPERTIES:\n:ID:d\n:END:",
-        ":PROPERTIES:\n:ID:\td\n:END:",
-        ":PROPERTIES:\n\n:END:",
+fn a_priority_number_outside_its_range_stays_in_the_title() {
+    for (number, priority) in [
+        ("0", Some(0)),
+        ("64", Some(64)),
+        ("65", None),
+        ("100", None),
+        ("01", None),
     ] {
-        let found = forms(source);
-        assert!(found.contains(&"drawer PROPERTIES".to_owned()), "{source}");
-        assert!(found.contains(&"/drawer".to_owned()), "{source}");
-        assert!(!found.iter().any(|f| f.starts_with("propert")), "{source}");
+        let events = read(&format!("* [#{number}]"));
+        let kind = events.last().map(|event| &event.kind);
+        let expected = priority.map_or(EventKind::Text, |number| {
+            EventKind::PriorityCookie(Priority::Number(number))
+        });
+        assert_eq!(kind, Some(&expected), "{number}");
     }
 }
 
 #[test]
-fn a_logbook_and_a_name_of_hyphens_and_underscores_begin_a_drawer() {
-    for name in ["LOGBOOK", "logbook", "-", "_-_"] {
-        let source = format!(":{name}:\n- a\n:End:");
+fn a_planning_keyword_starts_the_line_after_a_heading_alone() {
+    for (spelling, keyword) in [
+        ("DEADLINE:", PlanningKeyword::Deadline),
+        ("scheduled:", PlanningKeyword::Scheduled),
+        ("Closed:", PlanningKeyword::Closed),
+    ] {
         assert_eq!(
-            forms(&source),
+            forms(&format!("* a\n{spelling}<2024-01-01>\n{spelling}\n")),
             [
-                format!("drawer {name}"),
-                "item -".to_owned(),
-                "/drawer".to_owned()
+                "heading 1 [a] None",
+                &format!("{keyword:?} {spelling}"),
+                "timestamp true [-] [-]",
             ]
         );
     }
-    for source in [":a b:\n:end:", "::\n:end:", ":a: x\n:end:", ": a:\n:end:"] {
-        assert_eq!(forms(source), [""; 0], "{source}");
-    }
 }
 
-fn refused(source: &str) -> Option<OrgError> {
-    parse(source, &["TODO"], WIDE).err()
-}
-
-/// UNPROVED: whether these lines begin a drawer depends on the held set of word
-/// constituents of the Org mode syntax table. The reader refuses them.
 #[test]
-fn unproved_drawer_names_are_refused() {
-    for name in [
-        "a", "end", "NOTES", "x1", "a.b", "a:b", "e\u{301}", "\u{b2}", "a\u{a0}b",
-    ] {
-        let source = format!("x\n:{name}:\n:end:");
+fn a_property_drawer_stands_after_a_heading_or_at_the_start_of_the_document() {
+    let drawer = ":PROPERTIES:\n:ID: a b\n:x:y:\n:END:\n";
+    for before in ["", "# comment\n", "* a\n", "* a\nCLOSED:\n"] {
+        let found = forms(&format!("{before}{drawer}"));
         assert_eq!(
-            refused(&source),
-            Some(OrgError::UndecidedDrawerName { offset: 2 }),
-            "{source}"
+            found[found.len() - 4..],
+            [
+                "PropertyDrawer",
+                "property [ID] [a b]",
+                "property [x:y] []",
+                "DrawerEnd",
+            ],
+            "{before:?}"
         );
-        // Without an end line the same line is text under any set.
-        assert_eq!(forms(&format!("x\n:{name}:")), [""; 0], "{name}");
     }
-    // No drawer opens inside a drawer, and a block is not read.
-    assert_eq!(refused(":logbook:\n:a:\n:end:"), None);
-    assert_eq!(refused("#+begin_q\n:a:\n:end:\n#+end_q"), None);
-}
-
-/// UNPROVED: whether these names hold whitespace depends on the held whitespace
-/// syntax of Emacs. The reader refuses them.
-#[test]
-fn unproved_directive_names_are_refused() {
-    for name in ["a\u{a0}b", "a\u{c}b", "a\u{b}", "caf\u{e9}", "a\u{3000}"] {
-        let source = format!("x\n#+{name}: v");
-        assert_eq!(
-            refused(&source),
-            Some(OrgError::UndecidedDirectiveName { offset: 2 }),
-            "{source:?}"
-        );
-        // Without a colon there is no directive under any set.
-        assert_eq!(forms(&format!("#+{name}")), [""; 0], "{name:?}");
-    }
-}
-
-#[test]
-fn a_drawer_or_block_needs_its_end_before_the_next_heading() {
-    for source in [
-        ":logbook:\n",
-        ":logbook:\n* h\n:end:",
-        "#+begin_src\n",
-        "#+begin_src\n* h\n#+end_src",
-        "#+begin_src\n#+end_example",
-        "#+begin: x\n* h\n#+end_src",
+    // A hash and a tab are no comment, also where nothing follows them.
+    for before in [
+        "\n",
+        "text\n",
+        "#\t\n",
+        "#\tx\n",
+        "* a\n# comment\n",
+        "* a\n\n",
     ] {
-        let found = forms(source);
-        assert!(
-            found.iter().all(|f| f.starts_with('h')),
-            "{source}: {found:?}"
+        let found = forms(&format!("{before}{drawer}"));
+        assert_eq!(
+            found[found.len() - 2..],
+            ["drawer [PROPERTIES]", "DrawerEnd"],
+            "{before:?}"
         );
     }
-    check(
-        "#+begin_a: [[p]]\n",
-        &[
-            ("text", "#+begin_a: "),
-            ("link p None", "[[p]]"),
-            ("text", "\n"),
-        ],
-    );
+    // One line that is no property line makes the whole drawer generic, so its names
+    // are not property names.
+    for line in [":ID:x", ":ID:\tx", "text", ""] {
+        assert_eq!(
+            forms(&format!(":PROPERTIES:\n:é: x\n{line}\n:END:\n")),
+            ["drawer [PROPERTIES]", "DrawerEnd"]
+        );
+    }
 }
 
 #[test]
-fn a_block_is_opaque_and_ends_at_its_own_keyword() {
-    check(
-        "#+BEGIN_Src rust -n \n[[a]]\n:a:\n#+end_example\n# c\n  #+End_SRC  \nx",
-        &[
-            ("block Src rust -n", "#+BEGIN_Src rust -n \n"),
-            ("body", "[[a]]\n"),
-            ("body", ":a:\n"),
-            ("body", "#+end_example\n"),
-            ("body", "# c\n"),
-            ("/block", "  #+End_SRC  \n"),
-            ("text", "x"),
-        ],
-    );
+fn a_drawer_or_a_block_needs_its_last_line_before_the_next_heading() {
     assert_eq!(
-        forms("#+begin_q\n#+end_q x\n#+end_q"),
-        ["block q ", "body", "/block"]
-    );
-    // A block without an end does not hide a later one.
-    assert_eq!(
-        forms("#+begin_a\n#+begin_b\n#+end_b\n#+begin_a\n#+end_b"),
-        ["block b ", "/block"]
-    );
-    // Two blocks of one name in a section each take the first end line after
-    // their own opener, whatever the letter case.
-    assert_eq!(
-        forms("#+begin_a\n#+end_a\n#+begin_A\nx\n#+END_a\n"),
-        ["block a ", "/block", "block A ", "body", "/block"]
-    );
-}
-
-#[test]
-fn inside_a_drawer_a_block_ends_before_the_end_of_the_drawer() {
-    assert_eq!(
-        forms(":-:\n#+begin_x\n#+end_x\n:end:"),
-        ["drawer -", "block x ", "/block", "/drawer"]
-    );
-    assert_eq!(
-        forms(":-:\n#+begin_x\n:end:\n#+end_x"),
-        ["drawer -", "/drawer"]
-    );
-    // Outside a drawer the same end line is opaque.
-    assert_eq!(
-        forms("#+begin_x\n:end:\n#+end_x"),
-        ["block x ", "body", "/block"]
-    );
-    // A drawer does not open inside a drawer.
-    assert_eq!(forms(":-:\n:_:\n:end:\n:end:"), ["drawer -", "/drawer"]);
-}
-
-#[test]
-fn a_dynamic_block_has_a_begin_and_an_end_line() {
-    check(
-        "#+BEGIN: clock :x 1\n| a\n#+End:\n",
-        &[
-            ("dynamic clock :x 1", "#+BEGIN: clock :x 1\n"),
-            ("row", "| "),
-            ("text", "a\n"),
-            ("/dynamic", "#+End:\n"),
-        ],
-    );
-    assert_eq!(forms("#+begin: x\n"), [""; 0]);
-    assert_eq!(forms("#+end:"), ["directive end="]);
-    assert_eq!(
-        forms("#+begin: x\n:-:\n:end:\n#+end:"),
-        ["dynamic x", "drawer -", "/drawer", "/dynamic"]
-    );
-    assert_eq!(
-        forms(":-:\n#+begin: x\n:end:\n#+end:"),
-        ["drawer -", "/drawer", "directive end="]
-    );
-    assert_eq!(
-        forms("#+begin: x\n:-:\n#+end:\n:end:"),
-        ["dynamic x", "/dynamic"]
-    );
-}
-
-#[test]
-fn a_table_row_begins_with_a_bar() {
-    check(
-        " | a | [[p]] |\n|---+---|",
-        &[
-            ("row", " | "),
-            ("text", "a | "),
-            ("link p None", "[[p]]"),
-            ("text", " |\n"),
-            ("row", "|"),
-            ("text", "---+---|"),
-        ],
-    );
-}
-
-#[test]
-fn a_table_el_table_runs_from_a_border_line_to_a_border_line() {
-    check(
-        "+---+--+\n| [[a]] |\n +---+--+ \nx",
-        &[
-            ("table.el", "+---+--+\n"),
-            ("table.el", "| [[a]] |\n"),
-            ("table.el", " +---+--+ \n"),
-            ("text", "x"),
-        ],
-    );
-    assert_eq!(
-        forms("+-+\n| a |\n+-+\n| b |\n+-+\n| c"),
+        forms(":LOGBOOK:\n- a\n:END:\n:-_:\n:END:\n:END:\n"),
         [
-            "table.el", "table.el", "table.el", "table.el", "table.el", "row"
+            "drawer [LOGBOOK]",
+            "item false -",
+            "DrawerEnd",
+            "drawer [-_]",
+            "DrawerEnd",
         ]
     );
-    // Without a closing border there is no table.el table.
-    assert_eq!(forms("+---+\n| a |\n"), ["row"]);
-    assert_eq!(forms("+---+\n\n+---+"), [""; 0]);
-}
-
-#[test]
-fn a_list_item_has_a_bullet_or_a_number() {
-    for (source, bullet) in [
-        ("- a", "-"),
-        ("+ a", "+"),
-        ("  * a", "*"),
-        ("1. a", "1."),
-        ("  12) a", "12)"),
-        ("-", "-"),
-        ("-\ta", "-"),
-    ] {
-        assert_eq!(forms(source), [format!("item {bullet}")], "{source}");
-    }
-    for source in ["-a", "1.a", "a. b", "1 b", "--"] {
-        assert_eq!(forms(source), [""; 0], "{source}");
-    }
-}
-
-#[test]
-fn a_counter_may_precede_a_checkbox() {
-    check(
-        "1. [@3] [X] a\n",
-        &[
-            ("item 1.", "1. "),
-            ("counter 3", "[@3] "),
-            ("box checked", "[X] "),
-            ("text", "a\n"),
-        ],
-    );
-    assert_eq!(forms("- [@a] x")[1], "counter a");
-    assert_eq!(forms("- [@start:3]")[1], "counter 3");
-    assert_eq!(forms("- [ ] x")[1], "box empty");
-    assert_eq!(forms("- [-]")[1], "box partial");
-    assert_eq!(forms("- [x] y")[1], "box checked");
-    for source in ["- [@ab] x", "- [@3]x", "- [  ] x", "- [X]x", "- a [X]"] {
-        assert_eq!(forms(source), ["item -"], "{source}");
-    }
-    assert_eq!(forms("- [ ] [@3]"), ["item -", "box empty"]);
-}
-
-#[test]
-fn a_bracket_link_has_a_path_and_maybe_a_description() {
-    check(
-        "a [[p q]][[https://x][d [1] e]] [[attachment:f.png]]",
-        &[
-            ("text", "a "),
-            ("link p q None", "[[p q]]"),
-            ("link https://x Some(\"d [1] e\")", "[[https://x][d [1] e]]"),
-            ("text", " "),
-            ("attachment attachment:f.png None", "[[attachment:f.png]]"),
-        ],
-    );
-    // The description runs to the first closing pair.
-    check(
-        "[[a][b [1]]]",
-        &[("link a Some(\"b [1\")", "[[a][b [1]]"), ("text", "]")],
-    );
-    for source in [
-        "[[]]", "[[a][]]", "[[a]", "[[a[b]]", "[[a][b", "[a]", "[[a\n]]",
-    ] {
-        assert_eq!(forms(source), [""; 0], "{source}");
-    }
-}
-
-#[test]
-fn an_unclosed_bracket_does_not_stop_later_forms() {
-    assert_eq!(forms("[[a[b <2026-01-02 [cite:@ [[c]]"), ["link c None"]);
+    // The end line has any letter case, and it is text where it stands alone.
     assert_eq!(
-        forms("[cite: [[c]] [ <2026-01-02>"),
-        ["link c None", "active None"]
+        forms(
+            ":LOGBOOK:\n:end:\n:-:\n:eNd:\n* a\n:PROPERTIES:\n:ID: x\n:End:\n:end:\n* b\n:END:\n"
+        ),
+        [
+            "drawer [LOGBOOK]",
+            "DrawerEnd",
+            "drawer [-]",
+            "DrawerEnd",
+            "heading 1 [a] None",
+            "PropertyDrawer",
+            "property [ID] [x]",
+            "DrawerEnd",
+            "heading 1 [b] None",
+        ]
     );
-    assert_eq!(forms("[[ [2026-01-02]"), ["inactive None"]);
+    assert_eq!(
+        forms(":LOGBOOK:\n#+begin_src\n#+begin: x\n* a\n:END:\n#+end_src\n"),
+        ["heading 1 [a] None"]
+    );
+    // The last line of the drawer comes before the last line of the block.
+    assert_eq!(
+        forms(":LOGBOOK:\n#+begin_src\n:END:\n#+end_src\n"),
+        ["drawer [LOGBOOK]", "DrawerEnd"]
+    );
 }
 
 #[test]
-fn a_citation_has_a_key() {
-    check(
-        "x [cite:see @a p. 1;@b] [cite/t:@c]",
-        &[
-            ("text", "x "),
-            ("citation", "[cite:see @a p. 1;@b]"),
-            ("text", " "),
-            ("citation", "[cite/t:@c]"),
-        ],
+fn a_block_is_opaque_and_its_name_matches_in_any_letter_case() {
+    assert_eq!(
+        forms("#+BEGIN_src beta gamma\n- [x] [[a]]\n:END:\n#+end_b\n#+End_SRC\n[[c]]"),
+        [
+            "block [src] [beta gamma]",
+            "body \"- [x] [[a]]\\n:END:\\n#+end_b\\n\"",
+            "BlockEnd",
+            "link [c] [-]",
+        ]
     );
-    for source in [
-        "[cite:a]",
-        "[cite:@]",
-        "[cite:@a",
-        "[cite/:@a]",
-        "[cite @a]",
-        "[Cite:@a]",
+    assert_eq!(
+        forms("#+begin: alpha :x 1\n| a\n#+END:\n#+begin_COMMENT\n#+end_comment"),
+        [
+            "dynamic [alpha :x 1]",
+            "body \"| a\\n\"",
+            "BlockEnd",
+            "block [COMMENT] []",
+            "BlockEnd",
+        ]
+    );
+    assert_eq!(
+        forms("#+begin_src\na\n#+END_SRC\n#+BEGIN_SRC\nb\n#+end_src\n"),
+        [
+            "block [src] []",
+            "body \"a\\n\"",
+            "BlockEnd",
+            "block [SRC] []",
+            "body \"b\\n\"",
+            "BlockEnd",
+        ]
+    );
+}
+
+#[test]
+fn a_hash_starts_a_directive_or_a_comment() {
+    assert_eq!(
+        forms("#+TITLE: a [[b]]\n#+call:x\n# c [[d]]\n#\n#x\n#+a b:\n#+:\n"),
+        [
+            "directive [TITLE] [a [[b]]]",
+            "directive [call] [x]",
+            "Comment",
+            "Comment",
+        ]
+    );
+}
+
+#[test]
+fn tables_have_rows_rules_and_closed_borders() {
+    assert_eq!(
+        forms(" | a | [[b]] |\n|-+-|\n+--+-+\n| a|b|\n+--+-+\n|c\ntext\n+--+\n"),
+        [
+            "TableRow",
+            "link [b] [-]",
+            "TableRule",
+            "table.el \"+--+-+\\n| a|b|\\n+--+-+\\n\"",
+            "TableRow",
+        ]
+    );
+}
+
+#[test]
+fn a_list_item_has_a_marker_a_counter_and_a_checkbox() {
+    assert_eq!(
+        forms("- a\n+ b\n * c\n1. d\n12) e\n-\n-f\n1.5\na. g\n"),
+        [
+            "item false -",
+            "item false +",
+            "item false *",
+            "item true 1.",
+            "item true 12)",
+            "item false -",
+        ]
+    );
+    let state = |state: Checkbox| format!("{state:?}");
+    assert_eq!(
+        forms("1. [@3] [X] a\n- [@a] [-]\n- [@start:3]\n- [ ]\n[X]\n- [@b]\n"),
+        [
+            "item true 1.",
+            "counter [3]",
+            &(state(Checkbox::Checked) + " [X]"),
+            "item false -",
+            "counter [a]",
+            &(state(Checkbox::Partial) + " [-]"),
+            "item false -",
+            "counter [3]",
+            "item false -",
+            &(state(Checkbox::Unchecked) + " [ ]"),
+            "item false -",
+            "counter [b]",
+        ]
+    );
+    // One digit, leading zeros and more digits than a `u128` holds stay as written.
+    for digits in [
+        "1",
+        "20",
+        "007",
+        "0000340282366920938463463374607431768211456",
     ] {
-        assert_eq!(forms(source), [""; 0], "{source}");
+        let source = format!("- [@{digits}]");
+        let counter = read(&source).pop().map(|event| (event.range, event.kind));
+        let value = 4..4 + digits.len();
+        let expected = (2..source.len(), EventKind::ListCounter { value });
+        assert_eq!(counter, Some(expected), "{digits}");
     }
 }
 
 #[test]
-fn a_timestamp_is_a_date_in_brackets() {
-    check(
-        "<2026-12-29 Tue 10:00-11:00 +1w -2d>--[2026-99-99]",
-        &[
-            (
-                "active Some(\"+1w\")",
-                "<2026-12-29 Tue 10:00-11:00 +1w -2d>",
-            ),
-            ("text", "--"),
-            ("inactive None", "[2026-99-99]"),
-        ],
+fn links_and_citations_are_read_after_an_unclosed_bracket() {
+    assert_eq!(
+        forms("[[a [[b]] [[c][d]e]] [[attachment:f][g]] [[]] [[h][]] [[i"),
+        ["link [b] [-]", "link [c] [d]e]", "attachment [f] [g]",]
     );
-    for repeater in ["+1h", "++2d", ".+3m", "+10y"] {
+    assert_eq!(
+        forms("[cite:@a] [cite/nil:@b] [cite/noauthor/bare:@c] [cite/x] [[d]] [cite:@e"),
+        [
+            "citation [-] [@a]",
+            "citation [nil] [@b]",
+            "citation [noauthor/bare] [@c]",
+            "link [d] [-]",
+        ]
+    );
+    // The closing bracket is on the line of the opening one, or there is no citation.
+    for source in ["[cite:@a\n]", "[cite/nil:@a\r\n]", "[cite/x:@a"] {
+        assert_eq!(forms(source), [""; 0], "{source:?}");
+    }
+    // The first closing mark ends a citation, also after another opening bracket. The
+    // path of a link has no brackets, so the first opener here is text.
+    let ranges = |source| {
+        let events = read(source).into_iter();
+        events
+            .map(|event| (event.range, event.kind))
+            .collect::<Vec<_>>()
+    };
+    let citation = EventKind::Citation {
+        style: None,
+        content: 6..12,
+    };
+    assert_eq!(
+        ranges("[cite:@a [[b]]"),
+        [(0..13, citation), (13..14, EventKind::Text)]
+    );
+    let link = EventKind::Link {
+        path: 6..7,
+        description: None,
+    };
+    assert_eq!(ranges("[[a [[b]]"), [(0..4, EventKind::Text), (4..9, link)]);
+}
+
+#[test]
+fn a_timestamp_has_an_optional_day_time_span_and_repeater() {
+    for (inside, parts) in [
+        ("2024-01-01", "[-] [-]"),
+        ("2024-01-01 Xyz", "[-] [-]"),
+        ("2024-01-01 Mon 09:00", "[09:00] [-]"),
+        ("2024-01-01 Mon 09:00-10:00", "[09:00-10:00] [-]"),
+        ("2024-01-01 09:00", "[09:00] [-]"),
+        ("2024-01-01 Mon +1w", "[-] [+1w]"),
+        ("2024-99-99 Mon 09:00-10:00 +12h", "[09:00-10:00] [+12h]"),
+    ] {
+        let active = forms(&format!("<{inside}>"));
+        assert_eq!(active, [format!("timestamp true {parts}")]);
+        let inactive = forms(&format!("[{inside}]"));
+        assert_eq!(inactive, [format!("timestamp false {parts}")]);
+    }
+    assert_eq!(
+        forms("<2024-01-01>--<2024-01-02>"),
+        ["timestamp true [-] [-]"; 2]
+    );
+    // The first bracket has no closing one.
+    assert_eq!(
+        forms("<2024-01-01 9 [2024-01-01]"),
+        ["timestamp false [-] [-]"]
+    );
+}
+
+#[test]
+fn an_undecided_spelling_is_refused_at_its_offset() {
+    for (source, offset) in [
+        ("a <2024-01-01 Mon ++1w>", 18),
+        ("a <2024-01-01 Mon .+1w>", 18),
+        ("a <2024-01-01 Mon -5d>", 18),
+        ("a <2024-01-01 +1w +1w>", 18),
+        ("a <2024-01-01 +1x>", 14),
+        ("a <2024-01-01 9:00>", 14),
+        ("a <2024-01-01 09:00-9:00>", 19),
+        ("a <2024-01-01 09:00-10:00-11:00>", 25),
+        ("a [2024-01-01 09:00 10:00]", 20),
+        ("a <2024-01-01 Mé>", 14),
+        ("a <2024-01-01Mon>", 13),
+        ("a <2024-01-01 >", 13),
+        ("a [cite/text:@b]", 8),
+        ("- [x] a", 2),
+        ("- [@A] a", 2),
+        ("- [@start:a] a", 2),
+        ("- [@c] a", 2),
+        ("- [@3x] a", 2),
+        ("- [@] a", 2),
+        ("- [@start:4] a", 2),
+        // The first closing mark ends the date, so the second bracket is in it.
+        ("[2024-01-01 [[b]]", 12),
+        ("<2024-01-01 <2024-01-02>", 12),
+    ] {
+        let refused = parse(source, &WORDS, LIMITS);
+        let expected = Err(OrgError::UndecidedSpelling { offset });
+        assert_eq!(refused, expected, "{source}");
+    }
+}
+
+#[test]
+fn an_undecided_name_is_refused_only_where_the_form_is_complete() {
+    for name in [
+        "properties",
+        "Logbook",
+        "NOTES",
+        "_-é",
+        "_-\u{1}",
+        "END",
+        "end",
+    ] {
         assert_eq!(
-            forms(&format!("<2026-01-02 {repeater}>")),
-            [format!("active Some({repeater:?})")]
+            parse(&format!("a\n:{name}:\n:END:\n"), &WORDS, LIMITS),
+            Err(OrgError::UndecidedDrawerName { offset: 3 }),
+            "{name:?}"
+        );
+        // Without a last line there is no drawer.
+        assert_eq!(
+            forms(&format!("a\n:{name}:\n* b\n:END:\n")),
+            ["heading 1 [b] None"]
         );
     }
-    for source in ["<2026-01-02 +1x>", "<2026-01-02 1w>", "<2026-01-02 +w>"] {
-        assert_eq!(forms(source), ["active None"], "{source}");
+    for name in ["a", "quote", "src-a_b.1", "aé", "src\u{1}"] {
+        assert_eq!(
+            parse(&format!("#+begin_{name}\n#+end_{name}\n"), &WORDS, LIMITS),
+            Err(OrgError::UndecidedBlockName { offset: 8 })
+        );
     }
-    for source in [
-        "<2026-1-02>",
-        "<2026-01-02x>",
-        "<2026-01-02]",
-        "<2026-01-02 [a]>",
-        "<%%(x)>",
-    ] {
-        assert_eq!(forms(source), [""; 0], "{source}");
+    for name in ["é", "a\u{b}b", "a\u{1}"] {
+        assert_eq!(
+            parse(&format!("#+{name}: x"), &WORDS, LIMITS),
+            Err(OrgError::UndecidedDirectiveName { offset: 2 }),
+            "{name:?}"
+        );
+        // Without a colon there is no directive.
+        assert_eq!(forms(&format!("#+{name} x")), [""; 0]);
+        assert_eq!(
+            parse(
+                &format!(":PROPERTIES:\n:{name}: c\n:END:\n"),
+                &WORDS,
+                LIMITS
+            ),
+            Err(OrgError::UndecidedPropertyName { offset: 14 }),
+            "{name:?}"
+        );
     }
 }
 
+/// The source has 10 bytes, 3 events and level 2.
 #[test]
-fn other_elements_are_text_or_directives() {
-    assert_eq!(
-        forms(": fixed\n-----\nCLOCK: x\n#+call: f()\n{{{m(a)}}}"),
-        ["directive call=f()"]
-    );
+fn each_limit_accepts_its_value_and_refuses_the_next() {
+    let source = "** TODO a\n";
+    let exact = Limits {
+        source_bytes: 10,
+        occurrences: 3,
+        heading_level: 2,
+        task_words: 2,
+        task_word_bytes: 4,
+    };
+    let accepted = parse(source, &WORDS, exact).expect("each limit has its value");
+    assert_replay(source, &accepted);
+    assert_eq!(accepted.len(), 3);
+
+    let refused = |source, words: &[&str], limits| {
+        parse(source, words, limits).map_err(|error| (error, error.offset()))
+    };
+    let error = OrgError::SourceTooLong {
+        length: 11,
+        limit: 10,
+        offset: 10,
+    };
+    assert_eq!(refused("** TODO ab\n", &WORDS, exact), Err((error, 10)));
+    let longer = Limits {
+        source_bytes: 11,
+        ..exact
+    };
+    let error = OrgError::TooManyOccurrences {
+        limit: 3,
+        offset: 10,
+    };
+    assert_eq!(refused("** TODO a\n\n", &WORDS, longer), Err((error, 10)));
+    let error = OrgError::HeadingTooDeep {
+        level: 3,
+        limit: 2,
+        offset: 2,
+    };
+    assert_eq!(refused("a\n*** b\n", &WORDS, exact), Err((error, 2)));
+    let error = OrgError::TooManyTaskWords {
+        count: 3,
+        limit: 2,
+        offset: 2,
+    };
+    let words = ["TODO", "DONE", "WAIT"];
+    assert_eq!(refused(source, &words, exact), Err((error, 2)));
+    let error = OrgError::TaskWordTooLong {
+        length: 5,
+        limit: 4,
+        offset: 1,
+    };
+    assert_eq!(refused(source, &["TODO", "LATER"], exact), Err((error, 1)));
+    let error = OrgError::EmptyTaskWord { offset: 1 };
+    assert_eq!(refused(source, &["TODO", ""], exact), Err((error, 1)));
+    // The text before a form comes before the refusal of the form, and the refusal comes
+    // before the limit that the form itself would pass.
+    let many = |limit, offset| OrgError::TooManyOccurrences { limit, offset };
+    let deep = OrgError::HeadingTooDeep {
+        level: 65,
+        limit: 64,
+        offset: 0,
+    };
+    let undecided = OrgError::UndecidedSpelling { offset: 14 };
+    let stars = "*".repeat(65) + " a";
+    for (source, occurrences, error) in [
+        ("a <2024-01-01 9:00>", 0, many(0, 0)),
+        ("a <2024-01-01 9:00>", 1, undecided),
+        ("-  [x]", 1, many(1, 1)),
+        (&stars, 0, deep),
+    ] {
+        let few = Limits {
+            occurrences,
+            ..LIMITS
+        };
+        assert_eq!(
+            refused(source, &WORDS, few),
+            Err((error, error.offset())),
+            "{source}"
+        );
+    }
 }

@@ -5,173 +5,173 @@
 
 use core::ops::Range;
 
-/// One part of a document.
-///
-/// The range of an event is never empty, and the ranges of the events cover the
-/// source once, in order. Every range in the [`EventKind`] is a range of the
-/// source too, and may be empty.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One stretch of the source and what it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
-    /// The bytes that the event covers.
+    /// The bytes that the event covers. It starts where the event before it ends.
     pub range: Range<usize>,
     /// What the bytes are.
     pub kind: EventKind,
 }
 
-/// What the bytes of an [`Event`] are.
+/// What an [`Event`] covers.
 ///
-/// Some events stand for a whole line and cover it with its ending. The others
-/// cover one part of a line. A part at the start of a line, such as the stars of a
-/// heading or the bullet of a list item, covers the indentation before it and the
-/// spaces and tabs after it. A link, a citation, a timestamp and a tag cover their
-/// own bytes alone. [`EventKind::Text`] covers what is left, line endings included.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
+/// An event of a whole line covers its indentation and its line ending too. Any
+/// other event covers its own spelling only, and the blanks and line endings beside
+/// it are [`Text`](Self::Text). Every range inside a kind is a range of the source.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventKind {
     /// The byte order mark at the start of the source.
     ByteOrderMark,
-    /// The stars of a heading and the blanks after them.
+    /// Bytes of one line that no other event covers.
+    Text,
+    /// The stars of a heading and the space after them.
     Heading {
         /// The number of stars.
         level: usize,
-        /// The index of the event of the parent heading, which is the nearest
-        /// preceding open heading with fewer stars.
-        parent: Option<usize>,
-        /// The title, without the task word, the priority cookie, the tags and
-        /// the blanks around it. The events that follow cover it.
+        /// The title, without the task word and the priority cookie before it, the
+        /// tags after it and the blanks around it. Later events cover it.
         title: Range<usize>,
+        /// The position, in the list of events, of the nearest heading before this
+        /// one with fewer stars that no other heading closed.
+        parent: Option<usize>,
     },
     /// The task word of a heading.
     TaskWord {
-        /// The word.
-        word: Range<usize>,
+        /// The position of the word in the caller's list.
+        index: usize,
     },
-    /// The priority cookie of a heading, such as `[#A]`.
-    Priority {
-        /// The letter or the number.
-        value: Range<usize>,
-    },
-    /// One tag of a heading with its closing colon. The first one has the opening
-    /// colon too.
+    /// The priority cookie of a heading.
+    PriorityCookie(Priority),
+    /// One tag of a heading, from its first colon. The last tag has the last colon too.
     Tag {
-        /// The name, which can be empty.
+        /// The tag without colons. It can be empty.
         name: Range<usize>,
     },
-    /// The keyword of a planning line with its colon.
-    Planning {
-        /// Which keyword.
-        keyword: Planning,
-    },
-    /// A directive line, such as `#+name: value`.
+    /// The keyword that starts the planning line of a heading, with its colon.
+    Planning(PlanningKeyword),
+    /// A whole line of `#+`, a name and a colon.
     Directive {
         /// The name between `#+` and the first colon.
         name: Range<usize>,
         /// What follows the colon, without the blanks around it.
         value: Range<usize>,
     },
-    /// A comment line.
-    Comment {
-        /// What follows the hash and its space.
-        text: Range<usize>,
+    /// A whole comment line.
+    Comment,
+    /// The whole first line of a drawer whose lines are [`Property`](Self::Property)
+    /// events.
+    PropertyDrawer,
+    /// One whole line of a property drawer.
+    Property {
+        /// The first word of the line, between its first and its last colon.
+        name: Range<usize>,
+        /// What follows the first word, without the blanks around it.
+        value: Range<usize>,
     },
-    /// The first line of a generic drawer.
-    DrawerStart {
+    /// The whole first line of any other drawer.
+    Drawer {
         /// The name between the colons.
         name: Range<usize>,
     },
-    /// The first line of a property drawer.
-    PropertyDrawerStart {
-        /// The name between the colons, `PROPERTIES` in any letter case.
-        name: Range<usize>,
-    },
-    /// A line of a property drawer.
-    Property {
-        /// The key, between the first and the last colon of the first word.
-        name: Range<usize>,
-        /// What follows, without the blanks around it.
-        value: Range<usize>,
-    },
-    /// The end line of a drawer or a property drawer.
+    /// The whole last line of a drawer of either kind.
     DrawerEnd,
-    /// The first line of a dynamic block.
-    DynamicBlockStart {
-        /// What follows `#+begin:`, without the blanks around it.
-        parameters: Range<usize>,
-    },
-    /// The end line of a dynamic block.
-    DynamicBlockEnd,
-    /// The first line of a block.
-    BlockStart {
+    /// The whole first line of a block.
+    BlockBegin {
         /// The name after `#+begin_`.
         name: Range<usize>,
         /// What follows the name, without the blanks around it.
-        parameters: Range<usize>,
+        arguments: Range<usize>,
     },
-    /// One line inside a block, which is not read.
-    BlockLine,
-    /// The end line of a block.
+    /// The whole first line of a dynamic block.
+    DynamicBlockBegin {
+        /// What follows `#+begin:`, without the blanks around it.
+        arguments: Range<usize>,
+    },
+    /// All lines between the first and the last line of a block of either kind, as
+    /// one event. An empty block has none.
+    BlockBody,
+    /// The whole last line of a block of either kind.
     BlockEnd,
-    /// The bar that begins a table row. The events that follow cover the cells.
+    /// The first bar of a table row. The row continues to the end of the line.
     TableRow,
-    /// One line of a table.el table, which is not read.
-    TableElLine,
+    /// A whole table line that starts with a bar and a dash.
+    TableRule,
+    /// All lines of a table.el table, as one event.
+    TableEl,
     /// The bullet or the number of a list item.
     ListItem {
-        /// `-`, `+`, `*` or a number with its period or parenthesis.
-        bullet: Range<usize>,
+        /// Whether the item has a number.
+        numbered: bool,
     },
-    /// The counter of a list item, such as `[@3]`.
-    Counter {
-        /// The number or the letter.
+    /// The counter of a list item.
+    ListCounter {
+        /// The digits as the source has them, `a` or `b`, without `@`. After `start:`
+        /// it is `3`.
         value: Range<usize>,
     },
     /// The checkbox of a list item.
-    Checkbox {
-        /// What the box holds.
-        state: Checkbox,
-    },
-    /// Bytes that are none of the other parts.
-    Text,
+    Checkbox(Checkbox),
     /// A bracket link.
     Link {
         /// The path.
         path: Range<usize>,
-        /// The description, if the link has one. It is not read further.
+        /// The description, which is never empty.
         description: Option<Range<usize>>,
-        /// Whether the path begins with `attachment:`.
-        attachment: bool,
     },
-    /// A citation, such as `[cite:@key]`.
-    Citation,
-    /// A timestamp. The date is not checked against a calendar.
+    /// A bracket link whose path starts with `attachment:`.
+    AttachmentLink {
+        /// The path after `attachment:`. It can be empty.
+        path: Range<usize>,
+        /// The description, which is never empty.
+        description: Option<Range<usize>>,
+    },
+    /// A citation.
+    Citation {
+        /// The style between `cite/` and the colon.
+        style: Option<Range<usize>>,
+        /// What stands between the colon and the bracket.
+        content: Range<usize>,
+    },
+    /// A date with an optional day word, time and repeater. The date is the ten bytes
+    /// after the bracket.
     Timestamp {
-        /// Whether it stands in angle brackets rather than square ones.
+        /// Whether the brackets are `<` and `>`.
         active: bool,
-        /// The first repeater, such as `+1w`.
+        /// The time, with its span.
+        time: Option<Range<usize>>,
+        /// The repeater.
         repeater: Option<Range<usize>>,
     },
 }
 
-/// The keyword of a planning line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum Planning {
-    /// `CLOSED`
-    Closed,
-    /// `DEADLINE`
-    Deadline,
-    /// `SCHEDULED`
-    Scheduled,
+/// The value of a priority cookie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Priority {
+    /// An ASCII letter, in the case of the source.
+    Letter(char),
+    /// A number from 0 to 64.
+    Number(u8),
 }
 
-/// What a checkbox holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
+/// The keyword of a planning line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanningKeyword {
+    /// `DEADLINE:`
+    Deadline,
+    /// `SCHEDULED:`
+    Scheduled,
+    /// `CLOSED:`
+    Closed,
+}
+
+/// The state of a checkbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Checkbox {
     /// `[ ]`
-    Empty,
+    Unchecked,
     /// `[-]`
     Partial,
-    /// `[X]` or `[x]`
+    /// `[X]`
     Checked,
 }
