@@ -43,6 +43,9 @@
 - `thin-rust-testkit` — Generate strings that match a regular expression with
   `prop::string`, under the new feature `regex`, which is off by default.
 
+- `thin-rust-testkit` 0.1.5 — `any::<String>()` now excludes control characters, so
+  seeded output of that strategy changes for a caller that generates text with it.
+
 - `thin-rust-regex` 0.1.2 — Describe the provided operations in `raf.ttl`, ship a
   search skill with its examples checked as tests, and ship an optimization
   entry point; drop the development dependency on `thin-rust-testkit`.

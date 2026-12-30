@@ -139,10 +139,12 @@ repository `thin-rust`, workflow `release.yml` and environment `release`.
 Keep registry credentials out of repository secrets.
 
 crates.io accepts a publisher entry only for a crate that exists, so a new
-crate name starts with a holder. The holder is version 0.0.0: a manifest,
-the license texts, a README and an empty library, built outside the
-workspace and uploaded with a registry token after its own authorization.
-Add the publisher entry on the settings page of the crate, then release the
+crate name starts with a holder. The holder is version 0.0.0: a manifest
+with an empty `[workspace]` table, the license texts, a README and an empty
+library. Place it in the ignored `.stage/` directory of the repository, so the
+publication wrapper finds the repository from the manifest, and publish it with
+`cargo publish --manifest-path` after its own authorization. Add the publisher
+entry on the settings page of the crate, then release the
 first usable version through the workflow. Yank the holder once the index
 serves that version and shows it as not yanked.
 
