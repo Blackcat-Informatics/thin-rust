@@ -100,16 +100,16 @@ resolve for the target, excluding the caller and including the glob crate.
 
 The published archive and the pinned donor build to different sizes. Their `purrdf-glob`
 source is identical, but the other donor crates differ between the release and the pin,
-and this document does not attribute the size difference to any one of them. The archive
-sizes below are the packaged files, not the built artifacts above.
-`thin-rust-glob` 0.1.0 packages to 37,288 bytes with `cargo package`, and this crate is
-not yet published. `purrdf-glob` 5.1.3 packages to 55,526 bytes on crates.io. The pinned
-donor has no archive.
+and this document does not attribute the size difference to any one of them. The
+`purrdf-glob` 5.1.3 archive on crates.io is 55,526 bytes; the pinned donor has no archive.
+The packaged size of this crate is not recorded here, because the archive contains this
+document. Its packaged size is reported for each revision with the release check.
 
 The WebAssembly callers for the pinned donor and for `thin-rust-glob` return the same fold
-over 44,088 decisions: 22 patterns against 2,004 paths, including pattern refusals and work
-refusals. That comparison uses its own callers, not the size callers above, and the
-published archive is not part of it.
+over 44,088 decisions: 22 patterns against 2,004 paths. Each pair is one decision. A pattern
+that does not compile is one refusal for each of its paths, so it adds to the count without
+a match. The comparison includes pattern refusals and work refusals. It uses its own
+callers, not the size callers above, and the published archive is not part of it.
 
 Not measured: compile time. The build time of a single build on a loaded host is not a
 measurement, so this document makes no claim about compile time.
