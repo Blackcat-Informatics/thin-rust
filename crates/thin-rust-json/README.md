@@ -171,6 +171,14 @@ assert_eq!(unescape_into(r"a\u12", &mut text).map_err(|e| e.offset), Err(5));
 The refusal offset is a byte offset within the body. It equals the body
 length when an escape is cut short.
 
+A caller that charges storage to its own account uses
+`unescape_into_with_memory` or `unescape_with_memory` with a
+`thin_rust_allocation::Memory`. Each piece is admitted before the buffer grows.
+`unescape_with_memory` returns a body without an escape borrowed and admits
+nothing. A caller that writes into a
+sink with its own error type uses `escape_pieces`, which returns the first
+refusal of the sink unchanged.
+
 ## Representations
 
 The reader implements the grammar in RFC 8259. It rejects a leading byte
@@ -211,7 +219,8 @@ difference limited to wire spelling points to the root.
 
 ## Resources and errors
 
-By default the library uses `core`, `alloc`, `thin-rust-byte-search`, `thin-rust-error` and `thin-rust-hex`.
+By default the library uses `core`, `alloc`, `thin-rust-allocation`,
+`thin-rust-byte-search`, `thin-rust-error` and `thin-rust-hex`.
 Set `Limits` for each encoded input, the output, nesting depth and working storage.
 Generated events have no input document size. The output and depth limits
 still apply. See [storage costs](OPTIMIZATIONS.md) for the working limits.
@@ -220,6 +229,9 @@ Each error reports its cause and zero-based byte offset. The structured
 error code starts with `json-` and ends with `syntax`, `utf8`, `duplicate`,
 `exact`, `input`, `token`, `fragment`, `output`, `allocation`, `worker`, `depth` or `work`
 according to the corresponding `Kind`. Its only field is `offset`, a byte count.
+The accounted string operations add the code `json-storage`, whose fields are
+`offset`, where the refused piece of the body starts, and `cause`, the refusal
+of the account.
 
 ## Guidance for callers
 

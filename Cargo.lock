@@ -180,8 +180,9 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-json"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
+ "thin-rust-allocation",
  "thin-rust-byte-search",
  "thin-rust-error",
  "thin-rust-hex",

@@ -24,6 +24,6 @@
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
     "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
     "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
-    "thin-rust-regex": "84f5cb3edcca41280215b157c135c24a9d731790b4c702966993a67cb960316a"
+    "thin-rust-regex": "a1cc058aaaeaf561002fe491ad0caa8ecf0ddbc04321c5c0af557dda709ffbd6"
   }
 }

@@ -90,7 +90,7 @@ using a new operation.
 | `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | — | — |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
 | `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
-| `json` | 0.1.1 | `byte-search`, `error`, `hex` | `std` | — | [0.1.1](https://crates.io/crates/thin-rust-json/0.1.1) | 49,212 |
+| `json` | 0.1.2 | `allocation`, `byte-search`, `error`, `hex` | `std` | — | [0.1.1](https://crates.io/crates/thin-rust-json/0.1.1) | 49,212 |
 | `json-pointer` | 0.1.0 | `error` | — | — | — | — |
 | `markdown` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
 | `md5` | 0.1.3 | `block` | — | — | [0.1.3](https://crates.io/crates/thin-rust-md5/0.1.3) | 22,083 |

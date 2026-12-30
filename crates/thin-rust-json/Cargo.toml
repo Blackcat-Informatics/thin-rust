@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-json"
 description = "Validate and format JSON through borrowed events while preserving number spellings and member order"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -19,6 +19,7 @@ categories = ["encoding", "parser-implementations", "no-std"]
 std = []
 
 [dependencies]
+thin-rust-allocation.workspace = true
 thin-rust-byte-search.workspace = true
 thin-rust-error.workspace = true
 thin-rust-hex.workspace = true

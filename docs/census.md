@@ -111,9 +111,9 @@ See the [discovery contract](https://github.com/Blackcat-Informatics/rust-agenti
 for source selection and installation.
 
 On a trusted Linux checkout, review [the skill policy](../raf-skills.ttl)
-and run `make skills` after setup or a tool update. This installs only the
-built-in discovery skill in the two configured directories. Reload the
-skill inventory. No dependency skill is approved for installation.
+and run `make skills` after setup or a tool update. This installs the
+built-in discovery skill and each dependency skill that the policy approves
+by digest in the two configured directories. Reload the skill inventory.
 The commit hook and CI never sync skills.
 
 ## In a consumer
