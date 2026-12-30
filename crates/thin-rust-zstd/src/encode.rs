@@ -13,6 +13,7 @@ use crate::{
     reserve,
 };
 use alloc::vec::Vec;
+use core::fmt;
 use thin_rust_xxh64::Xxh64;
 
 /// The lifetime of an encoder's byte guarantee.
@@ -328,6 +329,7 @@ pub struct Encoder<'a> {
     hash: Xxh64,
     finished: bool,
     ended_unit: bool,
+    failed: bool,
 }
 impl<'a> Encoder<'a> {
     /// Validate options. Storage grows on demand.
@@ -351,6 +353,7 @@ impl<'a> Encoder<'a> {
             hash: Xxh64::new(),
             finished: false,
             ended_unit: false,
+            failed: false,
         })
     }
     /// Set initial history before writing.
@@ -394,6 +397,7 @@ impl<'a> Encoder<'a> {
         self.start = 0;
         self.finished = false;
         self.ended_unit = false;
+        self.failed = false;
         self.hash = Xxh64::new();
     }
     fn header(&mut self, out: &mut Vec<u8>, last: bool, n: usize) {
@@ -563,34 +567,39 @@ impl<'a> Encoder<'a> {
     /// # Errors
     /// Refuses a finished stream or allocation failure.
     pub fn write(&mut self, mut data: &[u8], out: &mut Vec<u8>) -> Result<(), Error> {
-        if self.finished {
+        if self.finished || self.failed {
             return Err(ErrorKind::State.at(self.frame));
         }
-        let unit = self.options.unit_size.map_or(u64::MAX, |n| n as u64);
         while !data.is_empty() {
-            self.ended_unit = false;
-            if self.frame == 0 && self.input.is_empty() {
-                let dictionary = self.dictionary();
-                reserve(&mut self.input, dictionary.len()).map_err(|e| e.at(0))?;
-                self.input.extend_from_slice(dictionary);
-                self.start = dictionary.len();
-            }
-            let block = self
-                .options
-                .block()
-                .min(usize::try_from(unit - self.frame).unwrap_or(usize::MAX));
-            let count = data.len().min(block - (self.input.len() - self.start));
-            if count > self.input.capacity() - self.input.len() {
-                let extra = count.max(self.input.len().min(block + self.start - self.input.len()));
-                reserve(&mut self.input, extra).map_err(|e| e.at(self.frame))?;
-            }
-            self.input.extend_from_slice(&data[..count]);
-            data = &data[count..];
-            if self.input.len() - self.start == block {
-                let last = unit - self.frame == block as u64;
-                if last || !data.is_empty() {
-                    self.block(out, last).map_err(|e| e.at(self.frame))?;
-                }
+            self.step(&mut data, out)?;
+        }
+        Ok(())
+    }
+    // Buffer a prefix of nonempty `data` and append at most one encoded block.
+    fn step(&mut self, data: &mut &[u8], out: &mut Vec<u8>) -> Result<(), Error> {
+        let unit = self.options.unit_size.map_or(u64::MAX, |n| n as u64);
+        self.ended_unit = false;
+        if self.frame == 0 && self.input.is_empty() {
+            let dictionary = self.dictionary();
+            reserve(&mut self.input, dictionary.len()).map_err(|e| e.at(0))?;
+            self.input.extend_from_slice(dictionary);
+            self.start = dictionary.len();
+        }
+        let block = self
+            .options
+            .block()
+            .min(usize::try_from(unit - self.frame).unwrap_or(usize::MAX));
+        let count = data.len().min(block - (self.input.len() - self.start));
+        if count > self.input.capacity() - self.input.len() {
+            let extra = count.max(self.input.len().min(block + self.start - self.input.len()));
+            reserve(&mut self.input, extra).map_err(|e| e.at(self.frame))?;
+        }
+        self.input.extend_from_slice(&data[..count]);
+        *data = &data[count..];
+        if self.input.len() - self.start == block {
+            let last = unit - self.frame == block as u64;
+            if last || !data.is_empty() {
+                self.block(out, last).map_err(|e| e.at(self.frame))?;
             }
         }
         Ok(())
@@ -601,7 +610,7 @@ impl<'a> Encoder<'a> {
     /// # Errors
     /// Refuses a finished stream or a storage failure.
     pub fn flush_frame(&mut self, out: &mut Vec<u8>) -> Result<(), Error> {
-        if self.finished {
+        if self.finished || self.failed {
             return Err(ErrorKind::State.at(self.frame));
         }
         if !self.input.is_empty() || self.frame != 0 {
@@ -614,7 +623,7 @@ impl<'a> Encoder<'a> {
     /// # Errors
     /// Refuses a second finish or storage failure.
     pub fn finish(&mut self, out: &mut Vec<u8>) -> Result<(), Error> {
-        if self.finished {
+        if self.finished || self.failed {
             return Err(ErrorKind::State.at(0));
         }
         if !self.ended_unit {
@@ -623,6 +632,82 @@ impl<'a> Encoder<'a> {
         self.finished = true;
         Ok(())
     }
+    /// Encode `data` and pass each finished block to `sink` through `staging`.
+    /// The pieces concatenate to what [`Self::write`] appends for the same
+    /// input and boundaries.
+    ///
+    /// Each call to `sink` receives one block, with the frame header before the
+    /// first block of a frame and the checksum after its last. A piece fits in
+    /// [`compress_bound`] of one block, the smallest of 128 KiB, the window and
+    /// the unit size. Reserve that much to keep `staging` from growing. Its
+    /// earlier contents are discarded and it is empty on return.
+    ///
+    /// Pieces are provisional until [`Self::finish_to`] succeeds.
+    ///
+    /// # Errors
+    /// Returns [`SinkError::Codec`] for an encoder refusal and
+    /// [`SinkError::Sink`] for the first error of `sink`, after which `sink` is
+    /// not called again. After either error every write, flush and finish
+    /// refuses with [`ErrorKind::State`] until [`Self::reset`].
+    pub fn write_to<E>(
+        &mut self,
+        mut data: &[u8],
+        staging: &mut Vec<u8>,
+        mut sink: impl FnMut(&[u8]) -> Result<(), E>,
+    ) -> Result<(), SinkError<E>> {
+        if self.finished || self.failed {
+            return Err(SinkError::Codec(ErrorKind::State.at(self.frame)));
+        }
+        while !data.is_empty() {
+            self.deliver(staging, &mut sink, |me, out| me.step(&mut data, out))?;
+        }
+        Ok(())
+    }
+
+    /// Finish a pending frame and deliver its output, as [`Self::flush_frame`].
+    ///
+    /// # Errors
+    /// Reports the same failures as [`Self::write_to`].
+    pub fn flush_frame_to<E>(
+        &mut self,
+        staging: &mut Vec<u8>,
+        mut sink: impl FnMut(&[u8]) -> Result<(), E>,
+    ) -> Result<(), SinkError<E>> {
+        self.deliver(staging, &mut sink, Self::flush_frame)
+    }
+
+    /// End the stream and deliver its last block and checksum, as [`Self::finish`].
+    ///
+    /// # Errors
+    /// Reports the same failures as [`Self::write_to`].
+    pub fn finish_to<E>(
+        &mut self,
+        staging: &mut Vec<u8>,
+        mut sink: impl FnMut(&[u8]) -> Result<(), E>,
+    ) -> Result<(), SinkError<E>> {
+        self.deliver(staging, &mut sink, Self::finish)
+    }
+
+    fn deliver<E>(
+        &mut self,
+        staging: &mut Vec<u8>,
+        sink: &mut impl FnMut(&[u8]) -> Result<(), E>,
+        step: impl FnOnce(&mut Self, &mut Vec<u8>) -> Result<(), Error>,
+    ) -> Result<(), SinkError<E>> {
+        staging.clear();
+        let produced = step(self, staging).map_err(SinkError::Codec);
+        // Set before the call so that an unwinding sink also stops the stream.
+        self.failed = true;
+        let delivered = match produced {
+            Ok(()) if staging.is_empty() => Ok(()),
+            Ok(()) => sink(staging).map_err(SinkError::Sink),
+            Err(error) => Err(error),
+        };
+        staging.clear();
+        self.failed = delivered.is_err();
+        delivered
+    }
+
     fn slices(&mut self, data: &[u8], out: &mut Vec<u8>) -> Result<(), Error> {
         let unit = self.options.unit_size.unwrap_or(data.len());
         for frame in data.chunks(unit) {
@@ -654,6 +739,31 @@ impl<'a> Encoder<'a> {
         r
     }
 }
+/// A delivery failure: the encoder's own error, or the sink's error unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SinkError<E> {
+    /// The encoder refused the input or ran out of storage.
+    Codec(Error),
+    /// The sink returned an error. The encoder refuses use until reset.
+    Sink(E),
+}
+impl<E> fmt::Display for SinkError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Codec(_) => "the encoder refused the stream",
+            Self::Sink(_) => "the sink refused an encoded block",
+        })
+    }
+}
+impl<E: core::error::Error + 'static> core::error::Error for SinkError<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Codec(error) => Some(error),
+            Self::Sink(error) => Some(error),
+        }
+    }
+}
+
 /// Compress a slice. Refuses invalid settings, unavailable backends and storage failure.
 ///
 /// # Errors

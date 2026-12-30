@@ -66,6 +66,7 @@ the decoder reserves 1661 bytes when given the whole input at once.
 | Stream construction, dictionary selection, reset and workspace inspection | No allocation |
 | Preparation | Reserve each work buffer once up to the selected size |
 | Prepared write, flush, finish, feed and whole-buffer calls | No growth within the prepared window and destination capacity |
+| Prepared write, flush and finish to a sink | No growth when `staging` holds `compress_bound` of one block |
 | One-shot functions | Allocate scratch on demand and grow the result as needed |
 | Standard I/O | Reader uses decoder storage. Writer also retains a buffer for encoded blocks. I/O errors and the underlying adapters can allocate. |
 
@@ -76,6 +77,11 @@ buffers grow on demand. A streaming reader can discard verified frames
 as they arrive. A whole-buffer reader retains the complete result. Use
 `feed` with a fixed slice for a bounded destination. Bound compressed
 input separately since skippable frames produce no output.
+
+To forward a stream of unknown length, use `write_to` and `finish_to`.
+Output staging is separate from `workspace_bytes` and holds one encoded
+block at most. That is 131100 bytes for the default options, whatever the
+length of the stream. A smaller window or `unit_size` lowers it.
 
 Training uses 16384 frequency counters and one candidate per region of
 up to 64 bytes. It orders regions by frequency, discounting covered
@@ -144,6 +150,51 @@ operation with the range across 15 batches.
 `Backend::Arm64` shortens median encoding time by about 25 percent on repeated
 rows. Portable encoding takes less time on the mixed input and logs.
 Measure both paths on the intended workload before choosing a backend.
+
+## Output delivery
+
+A reserved vector holds the whole encoded stream before the host sees it.
+A sink receives each block as soon as it is encoded and stages only that
+block. The comparison encodes 8 MiB of log records or pseudo-random bytes
+with the default options and a prepared encoder. The host copies every
+output byte once into a fixed 64 KiB buffer.
+
+- `compress_into` and `write` append to a vector reserved with `compress_bound`.
+- The drained vector receives 128 KiB of input per `write` and is emptied
+  after each call.
+- The sink uses `write_to` and `finish_to`.
+
+All four produce output of the same length, on native Rust and on WebAssembly,
+and `tests/sink.rs` compares the bytes of the vector and the sink. No path
+allocates after preparation, so the peak equals the retained storage. The
+encoder workspace adds 1312896 bytes to each. `compress_into` reads its
+input in place and the other paths copy each input byte once into the
+encoder. Each path writes every output byte to its vector, then copies it to the host.
+
+| Path | Output storage, bytes | Input copied, bytes | Largest piece, logs | Largest piece, random |
+| --- | ---: | ---: | ---: | ---: |
+| `compress_into` | 8388825 | 0 | 958646 | 8388810 |
+| `write`, reserved vector | 8388825 | 8388608 | 958646 | 8388810 |
+| `write`, drained vector | 131100 | 8388608 | 15700 | 131081 |
+| `write_to` | 131100 | 8388608 | 15700 | 131081 |
+
+Times are median milliseconds with the range across 31 batches of one call,
+rotating the order of the paths. Native Rust and Node.js 27.0.0-alpha.0.5.0
+run on logical CPU 6 of the Ryzen host with the same compiler as above.
+Other work was running on the host, so differences within the ranges carry
+no conclusion.
+
+| Path | Logs, native | Random, native | Logs, WebAssembly | Random, WebAssembly |
+| --- | ---: | ---: | ---: | ---: |
+| `compress_into` | 39.60 (32.40 to 43.89) | 2.28 (1.57 to 4.81) | 70.54 (39.77 to 194.80) | 3.16 (1.66 to 7.80) |
+| `write`, reserved vector | 39.00 (30.55 to 46.31) | 2.84 (1.87 to 5.70) | 71.16 (41.39 to 280.84) | 3.45 (1.73 to 8.43) |
+| `write`, drained vector | 39.57 (33.60 to 54.69) | 1.75 (1.50 to 2.30) | 69.28 (42.65 to 141.85) | 2.12 (1.15 to 39.85) |
+| `write_to` | 39.49 (35.15 to 50.66) | 1.71 (1.41 to 4.70) | 65.95 (43.24 to 147.48) | 2.19 (1.27 to 5.18) |
+
+The sink costs no measurable time against draining a vector by hand and
+stores about one sixty-fourth of the reserved output. It delivers
+provisional bytes. Use `compress_into` when the caller needs all of the
+output in memory or none of it, since it restores the vector on failure.
 
 ## Mixed-log decoding
 

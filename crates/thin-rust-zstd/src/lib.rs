@@ -111,7 +111,9 @@ mod encode;
 )]
 mod kernel;
 mod pack;
-pub use encode::{Encoder, EncoderOptions, Profile, compress, compress_bound, compress_into};
+pub use encode::{
+    Encoder, EncoderOptions, Profile, SinkError, compress, compress_bound, compress_into,
+};
 pub use kernel::Backend;
 #[cfg(feature = "std")]
 mod io;
