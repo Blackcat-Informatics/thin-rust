@@ -47,8 +47,9 @@ impl<T: Overwrite> Drop for Secret<T> {
     }
 }
 
-/// Calls [`thin_rust_stack::cover_stack`] when it is dropped, for a function that returns a keyed state by
-/// value. The drop follows the write of the returned value, and no statement does.
+/// Calls [`cover_stack`](thin_rust_stack::cover_stack) when it is dropped, for a function
+/// that returns a keyed state by value. The drop follows the write of the returned value,
+/// and no statement does.
 pub(crate) struct CoverOnDrop;
 
 impl Drop for CoverOnDrop {

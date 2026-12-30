@@ -6,14 +6,14 @@
   "review": "The contract specifies compact signatures, compressed public keys, SHA-256 and both verification rules for s. The curve parameters follow SEC 2. The tests check the derived secp256k1 constants and compare the point tables with affine arithmetic. The tables are computed at compile time by src/table.rs from the base points, without external data. The source headers identify the copyright and license offer. The three license files match the repository texts. The separate vector test retains the NIST notice and identifies the CC0 terms. Its data reproduces from the recorded files, and Cargo excludes the test from the package.",
   "files": {
     "Cargo.toml.orig": "771abfd141c27c2b49367718a1f4a8288a14f5fc9535cde3485815d58c84fbaf",
-    "OPTIMIZATIONS.md": "44e538bd551a5d6b2249ee1abd353511e6c357bd40ed90c3920bca7c4a69bba1",
-    "README.md": "0cf7621fc27d344cf99f2056c5238581059646a2936d4bfb2ae843e6dc025173",
+    "OPTIMIZATIONS.md": "b1e9c0c750a0af5d0e8c3dce48951e4fe2a82069006e3b2afd9c7102e262b2e2",
+    "README.md": "3856861c87beea71aabde96cc05f5c11c03524abc18a9d087b1c598784cbcf0d",
     "benches/thin-rust-ecdsa-baseline.rs": "f79fd4080aaa6067110012cefbfa3dd76891e5b9a9b8ae8f912b7ea44a50c332",
     "examples/thin-rust-ecdsa-portable.rs": "c5507e4fa42dced2f7753b9cef08846f4563fda1d0638ba9b22d766826583823",
-    "raf.ttl": "244887ff483807d8e7f706d01e5624d156be110428a457efb4ad926dc91fd407",
+    "raf.ttl": "472f5482844041ee438703cedebd17a5ca007cd10cbe09e36d5a56cbc7e92187",
     "src/api.rs": "84c30802cf0eba0f42db1b7c310b521d7c17be32d2953550741a7ddbcfe80b14",
     "src/curve.rs": "726269ffa6682220df029e6e3223d143c0c279e1416c2080f26f25058a709b24",
-    "src/ecdsa.rs": "620b45dd5a2e1e2c887efa4b0e9ff101d8f8bc05c85bd179b94e82c8351a2897",
+    "src/ecdsa.rs": "f1eeddc51104d8ff297d7118725e904fab8b13a28e6e5a4532c9f7d8bf2110de",
     "src/error.rs": "bbc4164ae56feee6c2ed20c76eca71a597c83101dc11f3da18a925d43a420d94",
     "src/fixed_base.rs": "9a8e142ed2d21e1b5e172b3079ee5961e72a47e2f67c313d11e3c39c8b199308",
     "src/lib.rs": "c0de337adc4da20eb1f3e2831b3896f4696c5264672b0fa94918f57deb11e05c",
@@ -26,10 +26,10 @@
     "src/secret.rs": "38af418bc7f68d539577420a604906ef52efd947a0778fd4f191d6723f380543",
     "src/table.rs": "5bc6d7ccf8e377a59d0818089c0782d8aa8042b71a7269d3f2eebe7da65355cc",
     "src/tests.rs": "0c7d120597820d6d9e6e8f0004fe1903b0455130aa4d67c18696786201861573",
-    "src/variable_time.rs": "df06034c02ad1c5946941486bbd0587fea4fe0f51e65518de6e6de49a52d874b",
+    "src/variable_time.rs": "4e7006710be9b8dda305939abf4e05cab248aa71d1081fffb4e9c8b913b8bd65",
     "tests/allocations.rs": "040945e225188614b703242bac3625124e63034bc7c571d6c85f0a8ee0654f98",
     "tests/published_vectors.rs": "387823a08884d330ba2eb1f0011665c099f206169bf72b8afc3276dea046df8e",
-    "tests/refusals.rs": "8e4ca8dde6300a694e8884f9efb72a3e7cc1b70f4f43e0e39954eb2834fb4e02",
+    "tests/refusals.rs": "97be1d8f59d94622562bac55ddc37354ab3840e820ca92696cfda9428c2e690c",
     "tests/support/mod.rs": "53936d1e2dca21c49bce65ef25ef7520ae0e5a2ccb6ddf0ed64f3ffc52b0b428"
   },
   "unshipped": {
@@ -39,13 +39,18 @@
     "tests/external_vectors.rs": "A Python generator written for the crate selects the P-256 and SHA-256 sections of SigVer.rsp and SigGen.txt in the NIST CAVP archive 186-4ecdsatestvectors.zip (SHA-256 fe47cc92b4cee418236125c9ffbcd9bb01c8c34e74a4ba195d954bcb72824752), compresses the points and joins the two integers of each signature. It decodes the base64 signatures and base58 keys in the CC0 1.0 files at https://github.com/bluesky-social/atproto-interop-tests/tree/056e5741bb330757205d6b16db5266fffcae937b/crypto and excludes the two DER cases. crypto/signature-fixtures.json (SHA-256 df784026e45c791a7bb14b49a62260b0437716b0280028e9b8c7cc6eade1b1c3). crypto/w3c_didkey_K256.json (SHA-256 d940afa86f4a63b72683e15ea7f0bb2f901e1b37087c19fd1fd3c29d30a49fd7). crypto/w3c_didkey_P256.json (SHA-256 f52ce904d192075fcbd162c95e43e8bb593e1b0d7024b390066e5c5e010a54a7)."
   },
   "dependencies": {
-    "thin-rust-alloc-probe": "2f994078037fe4a3f7f6efb44988bfb635a5898df50f54e8f614be1a57210a56",
-    "thin-rust-block": "b0741b58b2f98169dd30003a6b5f5c6e492a202748ad90aee23138d4e865eddc",
-    "thin-rust-error": "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e",
-    "thin-rust-fnv": "5a4a826f3f724db880628f172d6c70ea5da2039d46d718367ef8730f46f2a6ce",
-    "thin-rust-hex": "702eb51b861f9609185337b44aa50b503c08fdfe300235a67bb33d156f6a1961",
-    "thin-rust-mix": "843b274bf1b74b33ebb5ad654d98394cca916c8cd2cf4a41ceebe5f8c6b5333a",
-    "thin-rust-sha2": "312613e6ffd95904b883ccfeeeb8378a5c6a0a07602c8b0bf289a9a467c44390",
-    "thin-rust-testkit": "1d7d3f8004b1a425c5860d367dc943ffc3290809fe02676778f081ca6c58692d"
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-allocation": "4933113a2f3b0c64f87a7847951bab37f31d3329fee5a6300239d3083be23f83",
+    "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-hmac": "0a5c59a9fbe096f35a9c902dbcb8b3f7987e62a382f176afeadaf1e525ee2d27",
+    "thin-rust-json": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d",
+    "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
+    "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
+    "thin-rust-stack": "2ff032a477acec3f86ecea2c640f2c634b021e710380592d8ee168039cfcf3be",
+    "thin-rust-testkit": "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a"
   }
 }

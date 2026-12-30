@@ -41,20 +41,22 @@ of value 5.
 
 | Operation | P-256 | secp256k1 |
 | --- | ---: | ---: |
-| Parse a compressed public key | 7.48 (0.81) | 8.35 (0.26) |
-| Derive a public key | 26.43 (1.76) | 30.94 (2.33) |
-| Sign a message | 39.02 (2.14) | 36.97 (2.35) |
-| Verify a message | 77.19 (4.05) | 92.47 (3.56) |
+| Parse a compressed public key | 9.78 (0.66) | 8.75 (0.18) |
+| Derive a public key | 42.95 (6.17) | 33.74 (2.69) |
+| Sign a message | 48.67 (2.69) | 43.06 (2.03) |
+| Verify a message | 108.9 (5.46) | 76.06 (5.33) |
 
 The baseline uses one thread on an AMD Ryzen AI Max+ 395 running
 Linux 7.3.8 with 94 GiB of memory. The build uses the default features,
 the workspace lockfile, Cargo 1.103.0-nightly (`27b02cce6`) and
 rustc 1.103.0-nightly (`47a8f579a`) for `x86_64-unknown-linux-gnu`
 with the default target features and bench profile. Each row uses
-25 samples after 100 ms of warmup. The spread is large enough that
-these figures do not establish a speed difference between curves.
+25 samples after 100 ms of warmup. Other work loaded the host during
+the run, so an idle host gives lower figures and a small difference
+between curves is not established. Verification over secp256k1 splits
+each scalar in two halves, which halves its doublings.
 
-## Timing check
+### Timing check
 
 Memcheck of Valgrind 3.25.1 follows undefined bytes and reports each branch and each
 address that depends on one. A program marks the 32 bytes of a key as undefined, makes the

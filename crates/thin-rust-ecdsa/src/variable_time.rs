@@ -137,8 +137,16 @@ pub(crate) fn mul_double<C: Curve>(u1: &Limbs, u2: &Limbs, q: &Affine<C>) -> Jac
         })
     });
 
+    // The doublings begin at the highest digit of all the strings.
+    let length = of_g
+        .iter()
+        .chain(&of_q)
+        .flatten()
+        .filter_map(|digits| digits.iter().rposition(|digit| *digit != 0))
+        .max()
+        .map_or(0, |highest| highest + 1);
     let mut sum = Jacobian::IDENTITY;
-    for at in (0..LENGTH).rev() {
+    for at in (0..length).rev() {
         sum = sum.double();
         for (string, beta) in of_g.iter().zip([None, beta]) {
             let Some(digit) = string.map(|digits| digits[at]).filter(|digit| *digit != 0) else {

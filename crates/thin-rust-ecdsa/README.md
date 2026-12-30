@@ -13,8 +13,9 @@ These are the two curves that the AT Protocol signs with.
 - **Verification** has two rules, one that refuses the upper half of `s` and one that
   accepts both halves.
 
-It depends on `thin-rust-sha2` for the hash, on `thin-rust-hmac` for the nonce and on
-`thin-rust-error` for the inspection of its refusals. It builds for WebAssembly.
+It depends on `thin-rust-sha2` for the hash, on `thin-rust-hmac` for the nonce, on
+`thin-rust-stack` to overwrite the stack of secret work and on `thin-rust-error` for the
+inspection of its refusals. It builds for WebAssembly.
 
 ```toml
 [dependencies]

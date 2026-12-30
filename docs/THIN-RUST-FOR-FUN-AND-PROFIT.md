@@ -1364,8 +1364,8 @@ deterministic nonces of RFC 6979. It signs, verifies, derives public keys and re
 
 **Why use it.** One crate serves both curves of the AT Protocol and states its rule for
 the upper half of `s`. It allocates nothing, reads no randomness, contains no unsafe
-code and runs in WebAssembly. Signing can take more than one attempt and has
-no constant-time guarantee. Dropping a signing key overwrites its scalar in place.
+code and runs in WebAssembly. Signing takes time independent of the key, within the
+limits that its README states. Dropping a signing key overwrites its scalar in place.
 
 **Where it came from.** Written for this project from FIPS 186-5, SP 800-186, SEC 1,
 SEC 2, RFC 6979 and the addition formulas in
@@ -1377,9 +1377,12 @@ fixtures of the AT Protocol. The others were not compiled or run for this guide.
 - Check the signature of an AT Protocol commit: `verify` over its DRISL bytes.
 - Check a JSON Web Signature of the algorithm `ES256` or `ES256K`: `verify_any_s` over
   the two base64 parts with the point between them.
-- Give a build output a signature that a repeated build reproduces byte for byte, since
-  signing reads no randomness.
-- Sign a short-lived token in a browser extension compiled to WebAssembly.
+- Give a build output a signature that a repeated build reproduces byte for byte:
+  `SigningKey::from_bytes` over the 32 secret bytes of the key and `SigningKey::sign`
+  over the bytes of the output. The same key and the same bytes give the same signature.
+- Sign a short-lived token in a browser extension compiled to WebAssembly:
+  `SigningKey::from_bytes` over the 32 secret bytes that the extension holds and
+  `SigningKey::sign` over the bytes of the token.
 
 **Pairs with.** `thin-rust-sha2` for a digest taken in parts, and `thin-rust-hex`, which
 writes keys and signatures as text.

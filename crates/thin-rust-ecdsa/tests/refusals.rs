@@ -253,12 +253,15 @@ fn the_curves_do_not_share_signatures() {
     assert!(other.verify_any_s(b"message", &signature).is_err());
 }
 
-/// The code and the unsigned fields of an error, in order.
+/// The code and the fields of an error, in order, each with the kind of its value.
 #[derive(Debug, Default, PartialEq)]
 struct Seen {
     code: &'static str,
-    fields: Vec<(&'static str, u128)>,
+    fields: Vec<Field>,
 }
+
+/// The name, the kind and the number of a field.
+type Field = (&'static str, &'static str, u128);
 
 impl<'error> ErrorVisitor<'error> for Seen {
     fn variant(&mut self, code: &'static str) {
@@ -266,25 +269,36 @@ impl<'error> ErrorVisitor<'error> for Seen {
     }
 
     fn value(&mut self, name: Option<&'static str>, value: ErrorValue<'error>) {
-        let (ErrorValue::Unsigned(number) | ErrorValue::ByteCount(number)) = value else {
-            unreachable!("every field is a number");
+        let (kind, number) = match value {
+            ErrorValue::Unsigned(number) => ("unsigned", number),
+            ErrorValue::ByteCount(number) => ("byte count", number),
+            _ => panic!("every field is a number"),
         };
-        self.fields.push((name.unwrap_or_default(), number));
+        self.fields
+            .push((name.expect("every field has a name"), kind, number));
     }
 
-    fn begin_list(&mut self, _: Option<&'static str>, _: usize) {}
+    fn begin_list(&mut self, _: Option<&'static str>, _: usize) {
+        panic!("no refusal holds a list");
+    }
 
-    fn end_list(&mut self) {}
+    fn end_list(&mut self) {
+        panic!("no refusal holds a list");
+    }
 
-    fn begin_record(&mut self, _: Option<&'static str>, _: &'static str) {}
+    fn begin_record(&mut self, _: Option<&'static str>, _: &'static str) {
+        panic!("no refusal holds a record");
+    }
 
-    fn end_record(&mut self) {}
+    fn end_record(&mut self) {
+        panic!("no refusal holds a record");
+    }
 }
 
 fn check(
     error: &(impl StructuredError + ToString),
     code: &'static str,
-    fields: &[(&'static str, u128)],
+    fields: &[Field],
     text: &str,
 ) {
     let mut seen = Seen::default();
@@ -301,13 +315,13 @@ fn each_refusal_reports_its_code_its_fields_and_its_text() {
             actual: 65,
         },
         "ecdsa-invalid-length",
-        &[("expected", 33), ("actual", 65)],
+        &[("expected", "byte count", 33), ("actual", "byte count", 65)],
         "expected 33 bytes and found 65",
     );
     check(
         &KeyError::InvalidPrefix { prefix: 4 },
         "ecdsa-invalid-prefix",
-        &[("prefix", 4)],
+        &[("prefix", "unsigned", 4)],
         "the first byte of a public key is 2 or 3 and was 4",
     );
     for (error, code, text) in [

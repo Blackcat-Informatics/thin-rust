@@ -9,6 +9,10 @@
   alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`
   and `decode_url_to_slice` and their sizing functions.
 
+- `thin-rust-hmac` 0.1.1 — Overwrite the stack of each call with `covered` of
+  `thin-rust-stack`, which is a new dependency. The items and the results are
+  unchanged.
+
 - `thin-rust-stack` 0.1.2 — Overwrite the stack that secret work used with `covered`
   and `cover_stack`. The new default feature `std` holds every other item; without it
   the crate links `core` only and has no dependency.

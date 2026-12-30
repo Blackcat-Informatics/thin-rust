@@ -5,7 +5,7 @@
 //! 2.3 and 4.1.
 //!
 //! A function that takes the scalar of a signing key or a nonce runs inside
-//! [`covered`](crate::secret::covered) at its caller.
+//! [`covered`](thin_rust_stack::covered) at its caller.
 
 #![expect(
     clippy::many_single_char_names,

@@ -11,7 +11,7 @@ use crate::TAG_LEN;
 use crate::secret::{COVERED, CoverOnDrop, Secret};
 
 /// The two states of SHA-256 behind the padded key. Its methods leave copies on the
-/// stack, so they run inside [`covered`] alone.
+/// stack, so they run inside [`covered`](thin_rust_stack::covered) alone.
 pub(crate) struct Keyed {
     inner: Secret<Sha256>,
     outer: Secret<Sha256>,

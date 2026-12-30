@@ -102,7 +102,7 @@ using a new operation.
 | `gcd` | 0.1.0 | — | — | — | — | — |
 | `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | — | — |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
-| `hmac` | 0.1.0 | `error`, `sha2`, `stack` | `std`★ | — | — | — |
+| `hmac` | 0.1.1 | `error`, `sha2`, `stack` | `std`★ | — | — | — |
 | `json` | 0.1.3 | `allocation`, `byte-search`, `error`, `hex` | `std` | — | [0.1.3](https://crates.io/crates/thin-rust-json/0.1.3) | 60,350 |
 | `json-pointer` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-json-pointer/0.1.0) | 18,722 |
 | `markdown` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
