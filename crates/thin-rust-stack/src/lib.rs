@@ -2430,3 +2430,30 @@ mod tests {
         }
     }
 }
+
+/// Overwrites the next `N` bytes of the stack below the caller with zeros.
+///
+/// The store is best effort: the compiler controls the layout of the stack and
+/// may keep copies in registers. Call it from a function that is never inlined,
+/// at the depth where the work whose stack is covered also began. The caller
+/// chooses `N` for the stack its work uses.
+#[inline(never)]
+pub fn cover_stack<const N: usize>() {
+    core::hint::black_box(&mut [0_u8; N]);
+}
+
+/// Runs `work` and then overwrites the next `N` bytes of the stack below the caller.
+///
+/// `work` runs in a function that is never inlined, and [`cover_stack`] is called
+/// from the same place, so both begin at the same depth and the frame of `work` is
+/// covered with all that it calls. The frame of the caller is not. `work` therefore
+/// keeps every secret in variables of its own or behind a reference.
+#[inline]
+pub fn covered<const N: usize>(work: impl FnOnce()) {
+    #[inline(never)]
+    fn run(work: impl FnOnce()) {
+        work();
+    }
+    run(work);
+    cover_stack::<N>();
+}

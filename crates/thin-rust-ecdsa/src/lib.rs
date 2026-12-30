@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! ECDSA with SHA-256 over P-256 and secp256k1.
+//!
+//! | Curve | Module |
+//! |---|---|
+//! | P-256, also called secp256r1 and prime256v1 | [`p256`] |
+//! | secp256k1 | [`secp256k1`] |
+//!
+//! Each module has a `SigningKey`, a `VerifyingKey` and a `Signature`. The two
+//! curves share no type, so a key of one cannot meet a signature of the other.
+//!
+//! ```
+//! use thin_rust_ecdsa::secp256k1::{Signature, SigningKey, VerifyingKey};
+//!
+//! let key = SigningKey::from_bytes(&[7; 32])?;
+//! let public: [u8; 33] = key.verifying_key().to_bytes();
+//! let signature: [u8; 64] = key.sign(b"a commit").to_bytes();
+//!
+//! let public = VerifyingKey::from_bytes(&public)?;
+//! assert!(public.verify(b"a commit", &Signature::from_bytes(&signature)).is_ok());
+//! # Ok::<(), thin_rust_ecdsa::KeyError>(())
+//! ```
+//!
+//! # Formats
+//!
+//! A signature is the 64 bytes `r ‖ s`, most significant first. A public key is
+//! the compressed form of SEC 1, section 2.3.3, in 33 bytes. A signing key is
+//! its number in 32 bytes. The crate reads no DER, no PEM, no JSON Web Key and
+//! no uncompressed point.
+//!
+//! # Two rules for `s`
+//!
+//! Where `(r, s)` is a signature, `(r, n − s)` is one too, with `n` the order of
+//! the group. `sign` gives the value of `s` that is at most `(n − 1)/2`.
+//! `verify` accepts that value alone, as the
+//! [AT Protocol](https://atproto.com/specs/cryptography) requires for its signed
+//! data. `verify_any_s` accepts both, for formats that state no such rule, such
+//! as JSON Web Signatures.
+//!
+//! # What the caller supplies
+//!
+//! The crate makes no key: the caller draws 32 random bytes and draws again in
+//! the rare case that they are refused. A signature needs no randomness, since
+//! its nonce follows from the key and the digest by RFC 6979 with HMAC-SHA-256.
+//! One key belongs to one curve and one algorithm.
+//!
+//! # Secrets
+//!
+//! Signing uses the first suitable nonce from RFC 6979. The number of
+//! attempts depends on the signing key and digest. Signing therefore has
+//! no constant-time guarantee. Verification takes variable time on public
+//! inputs.
+//!
+//! Dropping a signing key overwrites its scalar in place. After a call
+//! that uses the scalar, the crate writes zeros to 16 KiB of stack space
+//! or 64 KiB with debug assertions. This is a best effort. The compiler
+//! controls stack layout and register use. Copies can remain in registers,
+//! on the stack and where a key was moved from. The caller retains the
+//! original key bytes, message and digest.
+//!
+//! # The `std` feature
+//!
+//! The crate links `core` only. The default feature `std` is that of
+//! `thin-rust-sha2`: it asks the processor at run time whether it has
+//! instructions for SHA-256. The feature adds no item and changes no result.
+//!
+//! No operation allocates, panics or reads an environment variable, and the
+//! crate contains no unsafe code.
+
+#![forbid(unsafe_code)]
+#![no_std]
+
+mod api;
+mod curve;
+mod ecdsa;
+mod error;
+mod fixed_base;
+mod limbs;
+mod modular;
+mod nonce;
+pub mod p256;
+mod point;
+pub mod secp256k1;
+mod secret;
+mod table;
+#[cfg(test)]
+mod tests;
+mod variable_time;
+
+pub use error::{KeyError, VerifyError};
+
+/// Compiles the examples of the README as documentation tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;

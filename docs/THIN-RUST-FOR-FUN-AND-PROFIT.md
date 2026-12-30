@@ -1352,6 +1352,36 @@ code as text.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-hmac/OPTIMIZATIONS.md)
 
+### `thin-rust-ecdsa`
+
+**What it is.** ECDSA with SHA-256 by FIPS 186-5 over P-256 and secp256k1, with the
+deterministic nonces of RFC 6979. It signs, verifies, derives public keys and reads the
+33-byte compressed form.
+
+**Why use it.** One crate serves both curves of the AT Protocol and states its rule for
+the upper half of `s`. It allocates nothing, reads no randomness, contains no unsafe
+code and runs in WebAssembly. Signing can take more than one attempt and has
+no constant-time guarantee. Dropping a signing key overwrites its scalar in place.
+
+**Where it came from.** Written for this project from FIPS 186-5, SP 800-186, SEC 1,
+SEC 2, RFC 6979 and the addition formulas in
+[IACR ePrint 2015/1060](https://eprint.iacr.org/2015/1060).
+
+**Alternative uses.** The first was run as a test of the crate, on the signature
+fixtures of the AT Protocol. The others were not compiled or run for this guide.
+
+- Check the signature of an AT Protocol commit: `verify` over its DRISL bytes.
+- Check a JSON Web Signature of the algorithm `ES256` or `ES256K`: `verify_any_s` over
+  the two base64 parts with the point between them.
+- Give a build output a signature that a repeated build reproduces byte for byte, since
+  signing reads no randomness.
+- Sign a short-lived token in a browser extension compiled to WebAssembly.
+
+**Pairs with.** `thin-rust-sha2` for a digest taken in parts, and `thin-rust-hex`, which
+writes keys and signatures as text.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-ecdsa/OPTIMIZATIONS.md)
+
 ### `thin-rust-regex`
 
 **What it is.** Regular expressions over UTF-8 text with Unicode 16.0 properties:

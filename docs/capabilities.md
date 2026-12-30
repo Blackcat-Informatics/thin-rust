@@ -28,6 +28,7 @@ measure a caller on each target.
 | [`crc32`](../crates/thin-rust-crc32/README.md) | Update one register across fragments without allocation. Combine independent checksums with the exact suffix length. Reuse a 512-byte `Crc32Combiner` for equal-length parts. | [Costs](../crates/thin-rust-crc32/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-crc32/examples/thin-rust-crc32-portable.rs) |
 | [`deflate`](../crates/thin-rust-deflate/README.md) | Bound expansion and reuse the decoder window. Pass borrowed output to a fallible sink. Use a gzip index for seeks and a chunk encoder for parallel writes. | [Costs](../crates/thin-rust-deflate/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-deflate/examples/thin-rust-deflate-portable.rs) |
 | [`delimited`](../crates/thin-rust-delimited/README.md) | Read CSV or TSV with caller storage and explicit limits. Size a whole field before writing or stream its pieces to a fallible sink. | [Costs](../crates/thin-rust-delimited/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-delimited/examples/thin-rust-delimited-portable.rs) |
+| [`ecdsa`](../crates/thin-rust-ecdsa/README.md) | No heap storage is required. Each curve holds 16 KiB of signing table and 4 KiB of verification table. A compact signature takes 64 bytes and a compressed public key 33. Prepare a public key once for repeated checks. | [Costs](../crates/thin-rust-ecdsa/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-ecdsa/examples/thin-rust-ecdsa-portable.rs) |
 | [`ed25519`](../crates/thin-rust-ed25519/README.md) | Verify separate buffers without joining them. Prepare a public key once for repeated strict verification. No heap storage is required. | [Costs](../crates/thin-rust-ed25519/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-ed25519/examples/thin-rust-ed25519-portable.rs) |
 | [`error`](../crates/thin-rust-error/README.md) | Visit borrowed fields without copying. Use `render_into` for a bounded UTF-8 message that retains the error for inspection even after truncation. | [Costs](../crates/thin-rust-error/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-error/examples/thin-rust-error-portable.rs) |
 | [`fixed-hash`](../crates/thin-rust-fixed-hash/README.md) | Build a map for trusted keys with a zero-sized state. Hash a whole byte key with `hash_terminal` without allocating. | [Costs](../crates/thin-rust-fixed-hash/OPTIMIZATIONS.md) · [Example](../crates/thin-rust-fixed-hash/examples/thin-rust-fixed-hash-portable.rs) |
@@ -92,6 +93,7 @@ using a new operation.
 | `crc32` | 0.1.4 | — | `std`★ | yes | [0.1.4](https://crates.io/crates/thin-rust-crc32/0.1.4) | 32,544 |
 | `deflate` | 0.1.6 | `crc32`, `error` | `std`★ | yes | [0.1.6](https://crates.io/crates/thin-rust-deflate/0.1.6) | 112,364 |
 | `delimited` | 0.1.2 | `error` | — | — | [0.1.2](https://crates.io/crates/thin-rust-delimited/0.1.2) | 31,682 |
+| `ecdsa` | 0.1.0 | `error`, `hmac`, `sha2`, `stack` | `std`★ | — | — | — |
 | `ed25519` | 0.1.3 | `block`, `error`, `hex`, `sha2` | `std`★ | — | [0.1.3](https://crates.io/crates/thin-rust-ed25519/0.1.3) | 57,669 |
 | `error` | 0.1.4 | — | `std`★ | — | [0.1.4](https://crates.io/crates/thin-rust-error/0.1.4) | 40,612 |
 | `fixed-hash` | 0.1.1 | `mix` | `std`★ | yes | [0.1.1](https://crates.io/crates/thin-rust-fixed-hash/0.1.1) | 93,448 |
@@ -100,9 +102,9 @@ using a new operation.
 | `gcd` | 0.1.0 | — | — | — | — | — |
 | `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | — | — |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
-| `hmac` | 0.1.0 | `error`, `sha2` | `std`★ | — | — | — |
-| `json` | 0.1.3 | `allocation`, `byte-search`, `error`, `hex` | `std` | — | [0.1.2](https://crates.io/crates/thin-rust-json/0.1.2) | 57,192 |
-| `json-pointer` | 0.1.0 | `error` | — | — | — | — |
+| `hmac` | 0.1.0 | `error`, `sha2`, `stack` | `std`★ | — | — | — |
+| `json` | 0.1.3 | `allocation`, `byte-search`, `error`, `hex` | `std` | — | [0.1.3](https://crates.io/crates/thin-rust-json/0.1.3) | 60,350 |
+| `json-pointer` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-json-pointer/0.1.0) | 18,722 |
 | `markdown` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
 | `md5` | 0.1.3 | `block` | — | — | [0.1.3](https://crates.io/crates/thin-rust-md5/0.1.3) | 22,083 |
 | `mime` | 0.1.0 | `byte-search`, `error` | — | — | — | — |

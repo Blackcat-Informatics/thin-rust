@@ -60,6 +60,7 @@
     "bytes": 31682,
     "sha256": "71a192a89da7d9676b8153d14a4ccd7f4923d7901a0c8c713d3bf4c920440576"
   },
+  "thin-rust-ecdsa": null,
   "thin-rust-ed25519": {
     "version": "0.1.3",
     "bytes": 57669,
@@ -94,11 +95,15 @@
   },
   "thin-rust-hmac": null,
   "thin-rust-json": {
-    "version": "0.1.2",
-    "bytes": 57192,
-    "sha256": "f50ec798666ece0c0ab88176896d7478b1fd1e2ffe6d5a8f9f85097ca207de3e"
+    "version": "0.1.3",
+    "bytes": 60350,
+    "sha256": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d"
   },
-  "thin-rust-json-pointer": null,
+  "thin-rust-json-pointer": {
+    "version": "0.1.0",
+    "bytes": 18722,
+    "sha256": "d51b4eca5113e8b97e8d98a56ba9cdc563f9662e281a261970781b59c55d2933"
+  },
   "thin-rust-markdown": null,
   "thin-rust-md5": {
     "version": "0.1.3",
@@ -117,8 +122,8 @@
     "bytes": 28372,
     "sha256": "62be6d09e7c6ab73f2783e131712d5891e09affa7d37077293f124f794568993"
   },
-  "thin-rust-par": null,
   "thin-rust-org": null,
+  "thin-rust-par": null,
   "thin-rust-quoted-printable": null,
   "thin-rust-regex": {
     "version": "0.1.2",

@@ -47,44 +47,14 @@ impl<T: Overwrite> Drop for Secret<T> {
     }
 }
 
-/// Runs `work` and then overwrites the stack that it used.
-///
-/// `work` runs in a function that is never inlined, and [`cover`] is called from the same
-/// place, so both begin at the same depth and the frame of `work` is covered with all
-/// that it calls. The frame of the caller is not. `work` therefore keeps every secret in
-/// variables of its own or behind a reference.
-#[inline]
-pub(crate) fn covered(work: impl FnOnce()) {
-    #[inline(never)]
-    fn run(work: impl FnOnce()) {
-        work();
-    }
-    run(work);
-    cover();
-}
-
-/// Calls [`cover`] when it is dropped, for a function that returns a keyed state by
+/// Calls [`thin_rust_stack::cover_stack`] when it is dropped, for a function that returns a keyed state by
 /// value. The drop follows the write of the returned value, and no statement does.
 pub(crate) struct CoverOnDrop;
 
 impl Drop for CoverOnDrop {
     fn drop(&mut self) {
-        cover();
+        thin_rust_stack::cover_stack::<COVERED>();
     }
-}
-
-/// Overwrites the next [`COVERED`] bytes of the stack. [`black_box`] keeps the store,
-/// which is best effort.
-#[inline(never)]
-#[cfg_attr(
-    debug_assertions,
-    expect(
-        clippy::large_stack_arrays,
-        reason = "its place on the stack is its use"
-    )
-)]
-fn cover() {
-    black_box(&mut [0_u8; COVERED]);
 }
 
 /// The size of the cover in bytes, chosen from the stack that the calls use on x86-64. An
@@ -92,7 +62,7 @@ fn cover() {
 /// `pbkdf2`. A build without optimization uses up to 23 KiB, with the SHA extensions,
 /// where each vector operation is a call. One size for both would make a short code
 /// several times as expensive.
-const COVERED: usize = if cfg!(debug_assertions) {
+pub(crate) const COVERED: usize = if cfg!(debug_assertions) {
     32 << 10
 } else {
     3 << 10

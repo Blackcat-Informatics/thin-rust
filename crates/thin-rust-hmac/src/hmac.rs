@@ -8,7 +8,7 @@ use core::fmt;
 use thin_rust_sha2::{Digest as _, Sha256};
 
 use crate::TAG_LEN;
-use crate::secret::{CoverOnDrop, Secret, covered};
+use crate::secret::{COVERED, CoverOnDrop, Secret};
 
 /// The two states of SHA-256 behind the padded key. Its methods leave copies on the
 /// stack, so they run inside [`covered`] alone.
@@ -147,7 +147,7 @@ impl Clone for Hmac {
 
     /// Makes this value a clone of `source` where it lies, without a move of either.
     fn clone_from(&mut self, source: &Self) {
-        covered(|| {
+        thin_rust_stack::covered::<COVERED>(|| {
             self.keyed.inner.0 = source.keyed.inner.0.clone();
             self.keyed.outer.0 = source.keyed.outer.0.clone();
             self.message.0 = source.message.0.clone();
@@ -175,7 +175,7 @@ impl Hmac {
             keyed: Keyed::unkeyed(),
             message: Secret(Sha256::new()),
         };
-        covered(|| {
+        thin_rust_stack::covered::<COVERED>(|| {
             state.keyed.take_key(key);
             state.message.0 = state.keyed.inner.0.clone();
         });
@@ -186,7 +186,7 @@ impl Hmac {
 
     /// Takes the next bytes of the message.
     pub fn update(&mut self, data: &[u8]) {
-        covered(|| self.message.0.update(data));
+        thin_rust_stack::covered::<COVERED>(|| self.message.0.update(data));
     }
 
     /// The code of the whole message. The value is then as [`new`](Self::new) made it:
@@ -199,7 +199,7 @@ impl Hmac {
     #[must_use]
     pub fn finalize_reset(&mut self) -> [u8; TAG_LEN] {
         let mut code = [0; TAG_LEN];
-        covered(|| {
+        thin_rust_stack::covered::<COVERED>(|| {
             // Steps 6, 8 and 9 of Table 1. The state of the message serves for both hashes.
             let mut digest = Secret([0; TAG_LEN]);
             self.message.0.finalize_reset(&mut digest.0);
@@ -235,7 +235,7 @@ impl fmt::Debug for Hmac {
 #[must_use]
 pub fn hmac(key: &[u8], message: &[u8]) -> [u8; TAG_LEN] {
     let mut code = [0; TAG_LEN];
-    covered(|| {
+    thin_rust_stack::covered::<COVERED>(|| {
         let mut state = Keyed::unkeyed();
         state.take_key(key);
         state.absorb(message);

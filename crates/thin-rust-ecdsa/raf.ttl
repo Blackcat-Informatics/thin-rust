@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-ecdsa> raf:provider "thin-rust-ecdsa" ;
+    raf:summary "Verify and create ECDSA signatures with SHA-256 over P-256 and secp256k1, in the compact 64-byte form with compressed public keys" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-ecdsa" ;
+    raf:entryPoint "thin_rust_ecdsa::p256", "thin_rust_ecdsa::secp256k1" ;
+    raf:caveat "Each curve module holds SigningKey, VerifyingKey and Signature. Signing has no constant-time guarantee. Verification refuses the upper half of s unless the any-s operations are used. The caller draws key bytes." ;
+    raf:package "ecdsa", "k256", "p256", "secp256k1" .
