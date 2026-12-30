@@ -25,7 +25,8 @@ when you only need validation. To inspect events in one pass, start with
 `Reader::new` or `Reader::text`. Use `next_event_into` with a reusable
 string for decoded escapes. Use `next_event` when an escaped event must
 outlive the scratch buffer. `next_located` returns each event with the byte
-range of its token, and a number keeps its spelling. `span` gives the source range of the last
+range of its token, and a number keeps its spelling.
+`next_raw_located` also keeps each [string body](#string-bodies) as written. `span` gives the source range of the last
 event. `skip_value` validates and borrows a complete subtree, including its
 original escape and number spellings. Call `finish` to validate the rest.
 
@@ -183,7 +184,9 @@ refusal of the sink unchanged.
 written, after checking the spelling of its escapes. A surrogate escape without
 its pair passes this reader and stays undecoded until
 `RawText::decode_with_memory` refuses it. That call decodes a body once, on the
-caller's account, and reports offsets from the start of the document.
+caller's account, and reports offsets from the start of the document. The
+input and depth limits apply to this reader. It decodes nothing, so
+`Limits::work` is unused and the account alone bounds the decoded text.
 
 ```rust
 use thin_rust_json::{Limits, RawEvent, Reader};
@@ -203,7 +206,8 @@ assert_eq!(body.start(), 2);
 
 The reader implements the grammar in RFC 8259. It rejects a leading byte
 order mark, unpaired UTF-16 surrogates, trailing data and non-JSON number
-forms. Read through `Ok(None)` to validate the whole document. Discard a
+forms. `next_raw_located` alone passes an unpaired surrogate, undecoded.
+Read through `Ok(None)` to validate the whole document. Discard a
 reader or writer after any error. A writer requires `finish` to check for
 unfinished containers. `format_into` restores the destination on error.
 

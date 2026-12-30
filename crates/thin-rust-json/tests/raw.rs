@@ -136,23 +136,54 @@ fn a_refused_storage_reports_the_source_offset_of_the_refused_piece() {
 }
 
 #[test]
-fn grammar_refusals_match_the_decoder_offsets_for_every_string_token() {
-    // Each input is malformed in its spelling, so the raw reader and the
-    // decoding reader must refuse it at the same byte with the same kind.
-    let inputs = [
-        r#"{"a":"\q"}"#,
-        r#"{"a":"\uZZZZ"}"#,
-        r#"{"a":"\u12"}"#,
-        r#"{"\q":1}"#,
-        r#"{"a":"x\"#,
-        "{\"a\":\"x\u{1}\"}",
-    ];
-    for source in inputs {
-        let raw = drain_raw(source);
-        let decoded = drain_decoded(source);
-        assert_eq!(raw, decoded, "{source:?}");
-        assert!(raw.is_err(), "{source:?} is malformed");
+fn grammar_refusals_match_the_decoder_for_every_escape_letter_and_cut_escape() {
+    let mut inputs: Vec<String> = (0..=0x7f_u8)
+        .map(|byte| format!("{{\"a\":\"\\{}\"}}", char::from(byte)))
+        .collect();
+    inputs.extend(
+        [
+            r#"{"a":"\uZZZZ"}"#,
+            r#"{"a":"\u12"}"#,
+            r#"{"\q":1}"#,
+            r#"{"a":"x\"#,
+            r#"{"a":"x"#,
+            "{\"a\":\"x\u{1}\"}",
+        ]
+        .map(String::from),
+    );
+    for source in &inputs {
+        assert_eq!(drain_raw(source), drain_decoded(source), "{source:?}");
     }
+    assert_eq!(
+        drain_raw(r#"["\ud800\q"]"#),
+        Err(Error {
+            kind: Kind::Syntax,
+            offset: 9,
+        }),
+        "a bad escape after an unpaired surrogate is still refused"
+    );
+}
+
+#[test]
+fn the_input_and_depth_limits_apply_and_the_work_limit_is_unused() {
+    let source = r#"["\nabcdef"]"#;
+    let read = |limits| -> Result<(), Error> {
+        let mut reader = Reader::text(source, limits)?;
+        while reader.next_raw_located()?.is_some() {}
+        Ok(())
+    };
+    let limits = Limits {
+        work: 0,
+        ..Limits::default()
+    };
+    assert_eq!(read(limits), Ok(()));
+    let shallow = Limits { depth: 0, ..limits };
+    assert_eq!(read(shallow).map_err(|error| error.kind), Err(Kind::Depth));
+    let short = Limits {
+        input: source.len() - 1,
+        ..limits
+    };
+    assert_eq!(read(short).map_err(|error| error.kind), Err(Kind::Input));
 }
 
 fn drain_raw(source: &str) -> Result<(), Error> {

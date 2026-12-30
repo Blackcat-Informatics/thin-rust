@@ -314,10 +314,15 @@ impl<'a> Reader<'a> {
     /// so a lone one is accepted as written and refused only by
     /// [`RawText::decode_with_memory`].
     ///
+    /// The input and depth limits apply. Nothing is decoded, so
+    /// [`Limits::work`] is unused: the account passed to
+    /// [`RawText::decode_with_memory`] alone bounds the decoded text.
+    ///
     /// # Errors
     ///
-    /// Return the grammar and resource errors of [`Self::next_located`], except
-    /// for surrogate pairing.
+    /// Return [`Kind::Syntax`] for malformed input other than an unpaired
+    /// surrogate escape, [`Kind::Depth`] beyond the depth limit, and
+    /// [`Kind::Allocation`] when the nesting stack cannot grow.
     pub fn next_raw_located(&mut self) -> Result<Option<RawLocated<'a>>, Error> {
         let Some(event) = self.step(Decode::Raw)? else {
             return Ok(None);
@@ -652,14 +657,7 @@ fn escape_spelling(bytes: &[u8], at: &mut usize) -> Result<(), Error> {
     match byte {
         b'"' | b'/' | b'\\' | b'n' | b'r' | b't' | b'b' | b'f' => Ok(()),
         b'u' => {
-            for _ in 0..4 {
-                bytes
-                    .get(*at)
-                    .copied()
-                    .and_then(thin_rust_hex::nibble)
-                    .ok_or_else(|| syntax(*at))?;
-                *at += 1;
-            }
+            quad(bytes, at)?;
             Ok(())
         }
         _ => Err(syntax(*at - 1)),
@@ -743,22 +741,24 @@ fn escaped_string<'s>(
     }
 }
 
+// Reads the four hexadecimal digits of a `\u` escape.
+fn quad(bytes: &[u8], at: &mut usize) -> Result<u32, Error> {
+    let mut code = 0;
+    for _ in 0..4 {
+        let digit = bytes
+            .get(*at)
+            .copied()
+            .and_then(thin_rust_hex::nibble)
+            .ok_or_else(|| syntax(*at))?;
+        *at += 1;
+        code = code * 16 + u32::from(digit);
+    }
+    Ok(code)
+}
+
 // Start immediately after the backslash. An error at bytes.len() means
 // more input may complete this escape.
 pub(super) fn escape(bytes: &[u8], at: &mut usize) -> Result<char, Error> {
-    fn quad(bytes: &[u8], at: &mut usize) -> Result<u32, Error> {
-        let mut code = 0;
-        for _ in 0..4 {
-            let digit = bytes
-                .get(*at)
-                .copied()
-                .and_then(thin_rust_hex::nibble)
-                .ok_or_else(|| syntax(*at))?;
-            *at += 1;
-            code = code * 16 + u32::from(digit);
-        }
-        Ok(code)
-    }
     let byte = *bytes.get(*at).ok_or_else(|| syntax(*at))?;
     *at += 1;
     match byte {
