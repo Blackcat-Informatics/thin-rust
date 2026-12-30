@@ -218,7 +218,8 @@ difference limited to wire spelling points to the root.
 
 ## Resources and errors
 
-By default the library uses `core`, `alloc`, `thin-rust-byte-search`, `thin-rust-error` and `thin-rust-hex`.
+By default the library uses `core`, `alloc`, `thin-rust-allocation`,
+`thin-rust-byte-search`, `thin-rust-error` and `thin-rust-hex`.
 Set `Limits` for each encoded input, the output, nesting depth and working storage.
 Generated events have no input document size. The output and depth limits
 still apply. See [storage costs](OPTIMIZATIONS.md) for the working limits.
@@ -227,6 +228,9 @@ Each error reports its cause and zero-based byte offset. The structured
 error code starts with `json-` and ends with `syntax`, `utf8`, `duplicate`,
 `exact`, `input`, `token`, `fragment`, `output`, `allocation`, `worker`, `depth` or `work`
 according to the corresponding `Kind`. Its only field is `offset`, a byte count.
+The accounted string operations add the code `json-storage`, whose fields are
+`offset`, where the refused piece of the body starts, and `cause`, the refusal
+of the account.
 
 ## Guidance for callers
 

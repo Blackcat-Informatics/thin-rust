@@ -28,12 +28,12 @@ use crate::{Error, Kind};
 pub enum AccountedError {
     /// The body is malformed. The error carries the byte offset within the body.
     Json(Error),
-    /// The account or the allocator refused the piece that ends at `offset`,
-    /// a byte offset within the body.
+    /// The account or the allocator refused storage for the piece of the body
+    /// that starts at `offset`.
     Storage {
         /// The typed refusal of the account.
         error: StorageError,
-        /// Byte offset within the body at which the refused piece ends.
+        /// Byte offset within the body at which the refused piece starts.
         offset: usize,
     },
 }
@@ -68,9 +68,10 @@ impl StructuredError for AccountedError {
     fn visit<'a>(&'a self, visitor: &mut dyn ErrorVisitor<'a>) {
         match self {
             Self::Json(error) => error.visit(visitor),
-            Self::Storage { offset, .. } => {
+            Self::Storage { error, offset } => {
                 visitor.variant("json-storage");
                 visitor.value(Some("offset"), ErrorValue::ByteCount(*offset as u128));
+                visitor.value(Some("cause"), ErrorValue::Cause(error));
             }
         }
     }
@@ -94,7 +95,7 @@ impl StructuredError for AccountedError {
 /// [`Kind::Allocation`] when `out` cannot grow. A refusal leaves `out` as it was.
 pub fn unescape_into(body: &str, out: &mut String) -> Result<(), Error> {
     let start = out.len();
-    let result = decode_pieces(body, |part, offset| push(out, part, offset));
+    let result = decode_pieces(body, |part, _start, end| push(out, part, end));
     if result.is_err() {
         out.truncate(start);
     }
@@ -106,9 +107,9 @@ pub fn unescape_into(body: &str, out: &mut String) -> Result<(), Error> {
 ///
 /// It decodes the same bodies as [`unescape_into`] and refuses the same ones,
 /// with the same byte offsets. A refused admission reports
-/// [`AccountedError::Storage`] at the body offset where the refused piece ends.
-/// A refusal leaves `out` as it was. The capacity that a refused growth has
-/// already reserved stays admitted until `out` is released.
+/// [`AccountedError::Storage`] at the body offset where the refused piece starts.
+/// A refusal leaves the text of `out` as it was. Capacity that `out` gained
+/// before the refusal stays in `out` and stays admitted.
 ///
 /// A nonempty `out` must already be admitted by `memory`, as
 /// [`Memory::push_str`] requires.
@@ -123,7 +124,7 @@ pub fn unescape_into_with_memory<S: Admission + ?Sized>(
     memory: &mut Memory<'_, S>,
 ) -> Result<(), AccountedError> {
     let start = out.len();
-    let result = decode_pieces(body, |part, offset| admit(memory, out, part, offset));
+    let result = decode_pieces(body, |part, start, _end| admit(memory, out, part, start));
     if result.is_err() {
         out.truncate(start);
     }
@@ -138,7 +139,8 @@ pub fn unescape_into_with_memory<S: Admission + ?Sized>(
 ///
 /// # Errors
 ///
-/// Returns the same refusals as [`unescape_into_with_memory`].
+/// Returns the same refusals as [`unescape_into_with_memory`]. A refusal
+/// destroys the new string and releases what it admitted.
 pub fn unescape_with_memory<'a, S: Admission + ?Sized>(
     body: &'a str,
     memory: &mut Memory<'_, S>,
@@ -146,22 +148,24 @@ pub fn unescape_with_memory<'a, S: Admission + ?Sized>(
     if plain_len(body.as_bytes()) == body.len() {
         return Ok(Cow::Borrowed(body));
     }
-    let mut owned = String::new();
-    unescape_into_with_memory(body, &mut owned, memory)?;
-    Ok(Cow::Owned(owned))
+    memory.try_scope(|memory| {
+        let mut owned = String::new();
+        unescape_into_with_memory(body, &mut owned, memory)?;
+        Ok(Cow::Owned(owned))
+    })
 }
 
-/// Decodes `body` and gives each decoded piece to `emit` with the body offset
-/// where that piece ends. This is the one decoder of every form above.
+/// Decodes `body` and gives each decoded piece to `emit` with the body offsets
+/// where that piece starts and ends. This is the one decoder of every form above.
 fn decode_pieces<E: From<Error>>(
     body: &str,
-    mut emit: impl FnMut(&str, usize) -> Result<(), E>,
+    mut emit: impl FnMut(&str, usize, usize) -> Result<(), E>,
 ) -> Result<(), E> {
     let bytes = body.as_bytes();
     let mut at = 0;
     while at < bytes.len() {
         let plain = at + plain_len(&bytes[at..]);
-        emit(run(body, at, plain)?, plain)?;
+        emit(run(body, at, plain)?, at, plain)?;
         at = plain;
         if at == bytes.len() {
             break;
@@ -173,10 +177,11 @@ fn decode_pieces<E: From<Error>>(
             }
             .into());
         }
+        let start = at;
         at += 1;
         let ch = escape(bytes, &mut at)?;
         let mut buffer = [0; 4];
-        emit(ch.encode_utf8(&mut buffer), at)?;
+        emit(ch.encode_utf8(&mut buffer), start, at)?;
     }
     Ok(())
 }
@@ -272,12 +277,12 @@ fn run(text: &str, from: usize, to: usize) -> Result<&str, Error> {
     })
 }
 
-/// The text from `from` to `to` of an encoded body. Both ends are the bytes
-/// that `plain_len` reports or the bytes after them, which are ASCII or the end
-/// of `text`, so both lie on a character boundary.
+/// The text from `from` to `to`. `from` is zero or follows an ASCII byte, and
+/// `to` is the position of an ASCII byte or the end of `text`, so both lie on a
+/// character boundary.
 #[expect(
     clippy::expect_used,
-    reason = "INVARIANT: the ends of a plain run are ASCII bytes or the end of the text"
+    reason = "INVARIANT: a plain run starts at zero or after an ASCII byte and ends at one or at the end"
 )]
 fn span(text: &str, from: usize, to: usize) -> &str {
     text.get(from..to)

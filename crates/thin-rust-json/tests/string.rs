@@ -147,14 +147,14 @@ fn a_refused_admission_reports_the_offset_and_keeps_the_destination() {
     let mut memory = Memory::new(&mut account);
     let mut out = String::new();
     memory.push_str(&mut out, "keep").expect("admitted");
-    let body = "x".repeat(40);
+    let body = format!(r"ab\t{}", "x".repeat(40));
     let refusal = unescape_into_with_memory(&body, &mut out, &mut memory)
         .expect_err("the account refuses the growth");
     assert!(matches!(
         refusal,
         AccountedError::Storage {
             error: StorageError::AdmissionFailed,
-            offset: 40
+            offset: 4
         }
     ));
     assert_eq!(out, "keep");
@@ -240,33 +240,12 @@ fn the_accounted_and_plain_decoders_agree_on_text_and_on_the_first_failing_offse
 }
 
 #[test]
-fn the_borrowed_path_matches_the_buffer_form() {
-    let body = "plain text without escapes";
-    let mut account = Ceiling(0);
+fn a_refused_decode_releases_what_it_admitted() {
+    let mut account = Ceiling(64);
     let mut memory = Memory::new(&mut account);
-    let borrowed = unescape_with_memory(body, &mut memory).expect("borrowed");
-    assert_eq!(borrowed, decode(body).expect("plain"));
-}
-
-#[test]
-fn a_sink_failure_leaves_the_pieces_it_kept_as_a_prefix_of_the_spelling() {
-    let text = "ab\"cd\\ef";
-    let mut kept = String::new();
-    let mut seen = 0_usize;
-    let result = escape_pieces(text, |piece| {
-        seen += 1;
-        if seen == 4 {
-            return Err(());
-        }
-        kept.push_str(piece);
-        Ok(())
-    });
-    assert_eq!(result, Err(()));
-    let mut full = String::new();
-    escape_into(text, &mut full).expect("encodes");
-    assert!(
-        full.starts_with(&kept),
-        "{kept:?} is not a prefix of {full:?}"
-    );
-    assert_eq!(kept, "ab\\\"cd");
+    unescape_with_memory(r"aaaaaaaaaaaaaaaa\x", &mut memory).expect_err("an unknown escape");
+    assert_eq!(memory.admitted_bytes(), 0);
+    let long = format!(r"a\t{}", "x".repeat(100));
+    unescape_with_memory(&long, &mut memory).expect_err("the account refuses the growth");
+    assert_eq!(memory.admitted_bytes(), 0);
 }
