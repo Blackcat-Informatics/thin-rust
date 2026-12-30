@@ -40,6 +40,7 @@ assert_eq!(validate("a/b"), Err(PointerError::MissingSlash { offset: 0 }));
 | Read the tokens of a pointer | `Tokens` |
 | Size and write a token | `encoded_token_len`, `encode_token_to_slice` |
 | Write a token to a sink | `encode_token_pieces` |
+| Write a pointer to a sink | `encode_pointer_pieces` |
 | Size and read a token | `decoded_len`, `decode_token_to_slice` |
 
 A token is still escaped when `Tokens` yields it: decode it with
@@ -61,5 +62,20 @@ encode_token_pieces::<core::convert::Infallible>("a/b", |piece| {
     Ok(())
 })?;
 assert_eq!(path, "/a~1b");
+# Ok::<(), core::convert::Infallible>(())
+```
+
+`encode_pointer_pieces` writes a whole pointer from its names, each name as
+a `/` and its token. No names write the empty pointer.
+
+```rust
+use thin_rust_json_pointer::encode_pointer_pieces;
+
+let mut pointer = String::new();
+encode_pointer_pieces::<core::convert::Infallible>(["a/b", ""], |piece| {
+    pointer.push_str(piece);
+    Ok(())
+})?;
+assert_eq!(pointer, "/a~1b/");
 # Ok::<(), core::convert::Infallible>(())
 ```
