@@ -1,13 +1,13 @@
 {
   "crate": "thin-rust-json",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "The JSON reader, writer and comparison implement RFC 8259 and RFC 6901 from their specifications. The Rust sources, test cases, benchmark, example, manifest and documents are original to this repository. The documents use CC-BY-4.0.",
   "review": "The public grammar and pointer notation supply the behavior. No external implementation, test fixture or data table ships with this crate. The tests cover duplicate names, nested values, number spellings, escape pairs, invalid grammar, byte limits, rollback, chunk boundaries, fragmented scalars, field selection, event batches and JSON Lines partitioning with ordered errors. The portable caller checks encoded JSON, streamed events and first-party writable values. The bundled skills and optimization guide use original examples of the public API and measurements from the crate documentation. The string body operations decode and encode through one implementation of the reader's escape rules. The accounted decoder admits storage on a caller's thin-rust-allocation account before growth, and tests/string.rs compares the accounted decoder, the buffer decoder and the writer.",
   "files": {
-    "Cargo.toml.orig": "f4b11b4bc69846836acbedb79be9ba9d97e6c8e673f5e616196196c6bf9feece",
+    "Cargo.toml.orig": "3a16c7872b0fa0a1187ea7da135af5917f2097fdffc17daa56429d50bba8ec43",
     "OPTIMIZATION.md": "b20f98ef03aeb860b6454d1b6cb60066e3c08b30658408b26e592501c4921c7d",
-    "OPTIMIZATIONS.md": "6dc5e700ac5da7c30213c8ba1b7454ec42a22b99af4e9eea5d86b7baad5f3a36",
+    "OPTIMIZATIONS.md": "ce6cb6ce393f7015ce3d0ea51fb6ed5ce72e6260d30c9cd6b24218ac5e99c0ef",
     "README.md": "f558d511d0a6c493b11eb8fd99a56982e4cb470348690f10bd8442ac46e0e0e9",
     "raf.ttl": "e3de87911588f1ecfb2c823346695257e60326ac3b76f16473a5cd36e6276ffe",
     "benches/thin-rust-json-baseline.rs": "78fd6b7cf1c025573605133aedeb629734fe33c9b3f34b2889ecb9a87011f1f7",

@@ -5,9 +5,10 @@
 
 ## Resources
 
-Borrow plain strings and numbers. Bound input, output, depth and scratch
-storage. Stream strings in parts or split JSON Lines into independent
-ranges. Reuse the output buffer.
+Borrow plain strings and numbers. Read each string body as written and
+decode it once on the caller's account. Bound input, output, depth and
+scratch storage. Stream strings in parts or split JSON Lines into
+independent ranges. Reuse the output buffer.
 
 ## Automatic
 

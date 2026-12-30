@@ -5,7 +5,7 @@
 
 ## Unreleased
 
-- `thin-rust-json` — Read string bodies as written with
+- `thin-rust-json` 0.1.3 — Read string bodies as written with
   `Reader::next_raw_located`, and decode each once on a caller's account with
   `RawText::decode_with_memory`, with offsets from the start of the document.
 
