@@ -1,11 +1,11 @@
 {
   "crate": "thin-rust-json",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "The JSON reader, writer and comparison implement RFC 8259 and RFC 6901 from their specifications. The Rust sources, test cases, benchmark, example, manifest and documents are original to this repository. The documents use CC-BY-4.0.",
   "review": "The public grammar and pointer notation supply the behavior. No external implementation, test fixture or data table ships with this crate. The tests cover duplicate names, nested values, number spellings, escape pairs, invalid grammar, byte limits, rollback, chunk boundaries, fragmented scalars, field selection, event batches and JSON Lines partitioning with ordered errors. The portable caller checks encoded JSON, streamed events and first-party writable values. The bundled skills and optimization guide use original examples of the public API and measurements from the crate documentation. The string body operations decode and encode through one implementation of the reader's escape rules. The accounted decoder admits storage on a caller's thin-rust-allocation account before growth, and tests/string.rs compares the accounted decoder, the buffer decoder and the writer.",
   "files": {
-    "Cargo.toml.orig": "a785ddccfae5a58b5816720011ff169ae3f2b3027351ecf7b36f5e42ba552b22",
+    "Cargo.toml.orig": "f4b11b4bc69846836acbedb79be9ba9d97e6c8e673f5e616196196c6bf9feece",
     "OPTIMIZATION.md": "b20f98ef03aeb860b6454d1b6cb60066e3c08b30658408b26e592501c4921c7d",
     "OPTIMIZATIONS.md": "d7092e09073a61e26845dfd4be3f6af99526cc0843269e9a7fcf2dd1c247df02",
     "README.md": "f0110532e5bb52e0ef6dc43429aeb2e4f031f3b0788b422a99b4f026df5aebac",
