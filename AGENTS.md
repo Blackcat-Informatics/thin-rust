@@ -34,7 +34,12 @@ relevant guidance with the printed command. Follow the
   normal dependencies, build dependencies and procedural macros of a crate,
   without exception. A test, a benchmark or a repository tool may use an
   outside package only once `APPROVED` in [the policy check](tools/check.py)
-  names it. The check reads the static imports of every Python and
+  names it. A coverage-guided fuzz target is the one exception that the check
+  allows: its crate lives at `crates/<name>/fuzz`, sets `publish = false`,
+  declares its own workspace so that it joins none, and uses only the outside
+  packages that `FUZZ_APPROVED` names, which are `libfuzzer-sys` and the packages
+  its lock file resolves for it. No member, library or published crate may name
+  one of them. The check reads the static imports of every Python and
   JavaScript file. It cannot see a package that a script loads by a computed
   name, as with `importlib.import_module` or `createRequire`, so load none
   that way.
