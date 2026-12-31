@@ -83,17 +83,14 @@ impl WriteScratch {
     #[must_use]
     pub fn capacity_bytes(&self) -> usize {
         self.tables.capacity_bytes()
-            + self.open.capacity() * core::mem::size_of::<Container>()
+            + self.open.capacity() * size_of::<Container>()
             + self.names.capacity()
-            + self.name_ends.capacity() * core::mem::size_of::<usize>()
+            + self.name_ends.capacity() * size_of::<usize>()
     }
 
-    /// Gives back the capacity that the next document may not need.
+    /// Gives back all of the storage. The next document allocates again.
     pub fn release_capacity(&mut self) {
-        self.tables.release_capacity();
-        self.open = Vec::new();
-        self.names = String::new();
-        self.name_ends = Vec::new();
+        *self = Self::default();
     }
 }
 
@@ -139,13 +136,15 @@ impl<'o> Writer<'o> {
     /// The names of an earlier document in it are forgotten.
     #[must_use]
     pub fn new_in(out: &'o mut String, limits: WriteLimits, scratch: WriteScratch) -> Self {
-        let mut tables = scratch.tables;
-        tables.reset(limits.retained_bytes);
-        let mut open = scratch.open;
+        let WriteScratch {
+            mut open,
+            mut tables,
+            mut names,
+            mut name_ends,
+        } = scratch;
         open.clear();
-        let mut names = scratch.names;
+        tables.reset(limits.retained_bytes);
         names.clear();
-        let mut name_ends = scratch.name_ends;
         name_ends.clear();
         Self {
             out,
@@ -214,21 +213,13 @@ impl<'o> Writer<'o> {
                 index: self.events,
             }),
         };
-        let mut open = self.open;
-        open.clear();
-        let mut name_ends = self.name_ends;
-        name_ends.clear();
-        let mut names = self.names;
-        names.clear();
-        (
-            result,
-            WriteScratch {
-                open,
-                tables: self.tables,
-                names,
-                name_ends,
-            },
-        )
+        let scratch = WriteScratch {
+            open: self.open,
+            tables: self.tables,
+            names: self.names,
+            name_ends: self.name_ends,
+        };
+        (result, scratch)
     }
 
     fn accept(&mut self, event: Event<'_>) -> Result<(), Kind> {

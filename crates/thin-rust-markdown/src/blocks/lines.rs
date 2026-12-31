@@ -194,7 +194,7 @@ impl<'a> Cursor<'a> {
     fn line_from(&self, start: usize, columns: u8) -> Line {
         Line {
             text: start..self.line.end,
-            ending: self.line.end..self.line.next,
+            next: self.line.next,
             columns,
         }
     }

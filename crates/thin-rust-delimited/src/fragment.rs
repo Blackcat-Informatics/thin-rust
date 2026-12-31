@@ -7,7 +7,8 @@ use crate::{
     Dialect, End, Error, Kind, Limits, Null, Summary, Width,
     read::{Chunks, Records, Scan},
 };
-use core::{fmt, ops::Range};
+use core::ops::Range;
+use thin_rust_error::VisitMessages;
 
 /// Part of one field. The pieces of a field arrive in order and their raw
 /// spellings join to [`Field::raw`](crate::Field::raw). Each text is a slice
@@ -74,36 +75,11 @@ impl<'a> Fragment<'a> {
 }
 
 /// A refused input, or the error of the visitor unchanged.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum VisitError<E> {
-    /// The reader refused the input or a stop was requested.
-    Input(Error),
-    /// The visitor returned an error.
-    Visitor(E),
-}
+pub type VisitError<E> = thin_rust_error::VisitError<Error, E>;
 
-impl<E> From<Error> for VisitError<E> {
-    fn from(error: Error) -> Self {
-        Self::Input(error)
-    }
-}
-
-impl<E> fmt::Display for VisitError<E> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Input(_) => "the delimited input was refused",
-            Self::Visitor(_) => "the visitor refused a fragment",
-        })
-    }
-}
-
-impl<E: core::error::Error + 'static> core::error::Error for VisitError<E> {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        Some(match self {
-            Self::Input(error) => error,
-            Self::Visitor(error) => error,
-        })
-    }
+impl VisitMessages for Error {
+    const INPUT: &'static str = "the delimited input was refused";
+    const VISITOR: &'static str = "the visitor refused a fragment";
 }
 
 /// Read an input in arbitrary chunks and lend each field in pieces. The

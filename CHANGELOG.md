@@ -5,9 +5,27 @@
 
 ## Unreleased
 
-- `thin-rust-toml` — A repeated array of tables reuses the names and index entries of an
-  earlier element once no statement can name them. The name bytes, entries and branches
-  of a document with many elements stop growing; the limit on retained bytes counts as before.
+- `thin-rust-toml` — Read and write one document after the other in the same storage
+  with `ReadScratch` and `WriteScratch`, which `Reader::new_in` and `Writer::new_in`
+  take. A repeated array of tables reuses the names and index entries of an earlier
+  element once no statement can name them. The name bytes, entries and branches of a
+  document with many elements stop growing; the limit on retained bytes counts as before.
+
+- `thin-rust-markdown` — Read one document after the other in the same working
+  storage with `parse_in` and `Scratch`. Each `Document` stays valid while the
+  storage serves the next one. The first pass keeps its lines and nodes in flat
+  lists. A large document holds less memory after the change, and each parse makes
+  fewer allocations.
+
+- `thin-rust-org` — Give the events of a document to a fallible visitor with
+  `Reader::visit`, without a list of them. One `Reader` keeps the index of the task
+  words and serves one document after the other.
+
+- `thin-rust-error` 0.1.5 — Report a refused input or the error of a visitor with one
+  `VisitError`, whose messages the reader's error states through `VisitMessages`.
+
+- `thin-rust-alloc-probe` 0.1.4 — Measure a repeated run on prepared storage with
+  `measure_repeat`, and show a `DetailedMeasurement` as one line.
 
 - `thin-rust-base64` 0.1.2 — Write and strictly read the URL and filename safe
   alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`

@@ -182,6 +182,14 @@ without parameters has none. The list can be empty. An attribute before the
 type goes to the generated `fmt`. The macro is new in version 0.1.1 and names
 items of `core` alone.
 
+## The error of a reader with a visitor
+
+A reader that lends its input to a fallible visitor fails in two ways.
+`VisitError<I, E>` holds the reader's own error in `Input` or the visitor's
+error, unchanged, in `Visitor`. The reader implements `VisitMessages` for `I`
+to state the two messages, and `?` converts an `I`. `source` returns the inner
+error. The type is new in version 0.1.5.
+
 ## Consuming an error
 
 | Interface | Receives | Use it when |

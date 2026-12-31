@@ -16,7 +16,8 @@ categories = ["encoding", "parser-implementations", "no-std::no-alloc"]
 
 [dependencies]
 thin-rust-byte-search.workspace = true
-thin-rust-error.workspace = true
+# 0.1.5 is the first version with `VisitError`.
+thin-rust-error = { version = "0.1.5", path = "../thin-rust-error" }
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true

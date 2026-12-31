@@ -42,6 +42,16 @@ between them, in document order. Each event comes with a byte range of the sourc
 The crate writes neither HTML nor Markdown. A writer of HTML that applies the tag
 filter asks `filtered_tags` which `<` of an `Event::Html` to replace.
 
+## Read many documents
+
+`parse_in` reads a document as `parse` does and takes its working storage from a
+`Scratch` of the caller. The `Document` has its own storage and borrows from its source,
+so it stays valid while the same `Scratch` serves the next one. A `Scratch` can be used
+again after a refusal, and no definition of one document is visible to the next.
+
+`Scratch::capacity_bytes` gives the bytes that it holds between two documents, and
+`release_capacity` gives them back.
+
 ## Limits
 
 Every text is a Markdown document, so `MarkdownError` only reports a limit that the

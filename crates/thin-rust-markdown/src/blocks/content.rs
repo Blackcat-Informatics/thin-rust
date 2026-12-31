@@ -113,6 +113,10 @@ pub(crate) struct Content {
 }
 
 impl Content {
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        self.pieces.capacity() * size_of::<Piece>() + self.joined.capacity()
+    }
+
     /// Lines of a paragraph, heading, info string or definition: joined by
     /// LF, last line right-trimmed.
     pub(crate) fn read_text(&mut self, source: &str, lines: &[Line]) {
@@ -120,7 +124,7 @@ impl Content {
         if let Some((last, others)) = lines.split_last() {
             for line in others {
                 self.push_line(source, line);
-                self.push_ending(source, &line.ending);
+                self.push_ending(source, line);
             }
             let text = slice(source, last.text.clone()).trim_end_matches(is_space_or_tab);
             let end = last.text.start + text.len();
@@ -128,7 +132,7 @@ impl Content {
                 source,
                 &Line {
                     text: last.text.start..end,
-                    ending: end..end,
+                    next: end,
                     columns: last.columns,
                 },
             );
@@ -142,7 +146,7 @@ impl Content {
         self.clear(lines.first().map_or(0, |line| line.text.start));
         for line in lines {
             self.push_line(source, line);
-            self.push_ending(source, &line.ending);
+            self.push_ending(source, line);
         }
         self.join(source);
     }
@@ -295,11 +299,12 @@ impl Content {
         self.push_text(source, line.text.clone());
     }
 
-    fn push_ending(&mut self, source: &str, ending: &Range<usize>) {
+    fn push_ending(&mut self, source: &str, line: &Line) {
+        let ending = line.text.end..line.next;
         match slice(source, ending.clone()) {
             "" => {}
-            "\n" => self.push_source(ending.clone()),
-            _ => self.push_fixed(ending.clone(), "\n"),
+            "\n" => self.push_source(ending),
+            _ => self.push_fixed(ending, "\n"),
         }
     }
 

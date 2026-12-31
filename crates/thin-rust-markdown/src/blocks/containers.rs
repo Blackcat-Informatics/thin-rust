@@ -72,14 +72,15 @@ pub(crate) fn list_marker<'a>(cursor: &Cursor<'a>) -> Option<(ItemStart, Cursor<
     Some((item, after))
 }
 
-/// Sets the tightness of a list whose items are all closed.
+/// Sets the tightness of a closed list.
 pub(crate) fn finish_list(tree: &mut Tree, list: NodeId) {
-    let items = &tree.nodes[list].children;
-    step(items.len());
-    let separated = items
-        .windows(2)
-        .any(|pair| tree.first_line(pair[1]) > tree.last_line(pair[0]) + 1);
-    let loose = separated || items.iter().any(|&item| has_inner_gap(tree, item));
+    let mut previous = None;
+    let loose = tree.children(list).any(|(id, item)| {
+        step(1);
+        let apart = previous.is_some_and(|before| item.is_apart_from(before));
+        previous = Some(item);
+        apart || has_inner_gap(tree, id)
+    });
     if let NodeKind::List { tight, .. } = &mut tree.nodes[list].kind {
         *tight = !loose;
     }
@@ -89,13 +90,11 @@ pub(crate) fn finish_list(tree: &mut Tree, list: NodeId) {
 /// definition is a child like any other: CommonMark 0.31.2 example 317 makes a list
 /// loose when a definition follows a blank line inside an item.
 fn has_inner_gap(tree: &Tree, item: NodeId) -> bool {
-    step(tree.nodes[item].children.len());
     let mut previous = None;
-    for &child in &tree.nodes[item].children {
-        if previous.is_some_and(|p| tree.first_line(child) > tree.last_line(p) + 1) {
-            return true;
-        }
+    tree.children(item).any(|(_, child)| {
+        step(1);
+        let apart = previous.is_some_and(|before| child.is_apart_from(before));
         previous = Some(child);
-    }
-    false
+        apart
+    })
 }

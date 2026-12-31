@@ -6,20 +6,20 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use super::tree::NodeId;
+use super::content::slice;
 use super::work::step;
 use crate::folds::FOLDS;
 
 /// Spaces, tabs and line endings, the whitespace of labels.
 pub(crate) const LABEL_SPACE: [char; 4] = [' ', '\t', '\n', '\r'];
 
-/// The matching form of a label without its brackets: case-folded, without
+/// Appends the matching form of a label without its brackets: case-folded, without
 /// outer whitespace and with each inner run of it as one space.
-pub(crate) fn normalize(label: &str) -> String {
+pub(crate) fn normalize(label: &str, out: &mut String) {
     step(label.len());
-    let mut out = String::with_capacity(label.len());
+    let start = out.len();
     for word in label.split(LABEL_SPACE).filter(|word| !word.is_empty()) {
-        if !out.is_empty() {
+        if out.len() > start {
             out.push(' ');
         }
         for c in word.chars() {
@@ -32,7 +32,6 @@ pub(crate) fn normalize(label: &str) -> String {
             }
         }
     }
-    out
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -54,11 +53,22 @@ struct Fork {
 /// lookup or insertion visits at most eight forks for each byte of its label,
 /// however many labels there are.
 #[derive(Debug, Default)]
-pub(crate) struct Definitions {
+pub(crate) struct Labels {
+    /// The matching forms, one after the other.
+    text: String,
     /// In the order of the document.
-    entries: Vec<(String, NodeId)>,
+    entries: Vec<Entry>,
     forks: Vec<Fork>,
     root: Option<Link>,
+}
+
+/// A label and its first definition.
+#[derive(Debug)]
+struct Entry {
+    /// The place of its matching form.
+    start: usize,
+    end: usize,
+    definition: usize,
 }
 
 /// Bit `at` of a label that zero bytes follow.
@@ -67,23 +77,55 @@ fn bit(label: &str, at: usize) -> usize {
     usize::from(byte >> (7 - at % 8) & 1)
 }
 
-impl Definitions {
-    /// The first definition of a label in its matching form.
-    pub(crate) fn get(&self, label: &str) -> Option<NodeId> {
-        let (known, node) = &self.entries[self.nearest(label)?];
-        (known == label).then_some(*node)
+impl Labels {
+    pub(crate) fn clear(&mut self) {
+        self.text.clear();
+        self.entries.clear();
+        self.forks.clear();
+        self.root = None;
     }
 
-    /// Adds a label in its matching form, unless it is present.
-    pub(crate) fn insert(&mut self, label: String, node: NodeId) {
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        self.text.capacity()
+            + self.entries.capacity() * size_of::<Entry>()
+            + self.forks.capacity() * size_of::<Fork>()
+    }
+
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn known(&self, entry: usize) -> &str {
+        let Entry { start, end, .. } = self.entries[entry];
+        slice(&self.text, start..end)
+    }
+
+    /// The first definition of a label in its matching form.
+    pub(crate) fn get(&self, label: &str) -> Option<usize> {
+        let near = self.nearest(label)?;
+        (self.known(near) == label).then_some(self.entries[near].definition)
+    }
+
+    /// Adds a label, unless it is present.
+    pub(crate) fn insert(&mut self, label: &str, definition: usize) {
+        let start = self.text.len();
+        normalize(label, &mut self.text);
+        let end = self.text.len();
+        let new = Entry {
+            start,
+            end,
+            definition,
+        };
         let entry = self.entries.len();
-        let Some(near) = self.nearest(&label) else {
-            self.entries.push((label, node));
+        let label = slice(&self.text, start..end);
+        let Some(near) = self.nearest(label) else {
+            self.entries.push(new);
             self.root = Some(Link::Entry(entry));
             return;
         };
-        let known = &self.entries[near].0;
-        let Some(at) = difference(&label, known) else {
+        let known = self.known(near);
+        let Some(at) = difference(label, known) else {
+            self.text.truncate(start);
             return;
         };
         let known_side = bit(known, at);
@@ -96,23 +138,23 @@ impl Definitions {
                 break;
             }
             step(1);
-            let side = bit(&label, fork.bit);
+            let side = bit(label, fork.bit);
             parent = Some((i, side));
             link = Some(fork.next[side]);
         }
         let mut next = [Link::Entry(entry); 2];
         next[known_side] = link.unwrap_or(Link::Entry(near));
-        let new = Link::Fork(self.forks.len());
+        let fork = Link::Fork(self.forks.len());
         self.forks.push(Fork {
             bit: at,
             next,
             entry,
         });
         match parent {
-            Some((i, side)) => self.forks[i].next[side] = new,
-            None => self.root = Some(new),
+            Some((i, side)) => self.forks[i].next[side] = fork,
+            None => self.root = Some(fork),
         }
-        self.entries.push((label, node));
+        self.entries.push(new);
     }
 
     /// The entry that shares the longest start with `label`.

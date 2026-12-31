@@ -73,6 +73,10 @@ before you send it. Calls after a refusal do no work.
 
 ## Opt-in
 
+- Pass the storage of one document to the next when you read or write many:
+  `Reader::into_scratch` to `Reader::new_in`, and `Writer::finish_into` to
+  `Writer::new_in`. A document that fits in it then allocates only decoded text and
+  output.
 - Set `ReadLimits::scalar_bytes` to the longest value of your format. A longer value is
   then an error and never reaches you. The reader still scans it to its end.
 - Stop calling the reader when you have what you need. `Reader::new` has then passed over
@@ -86,8 +90,43 @@ before you send it. Calls after a refusal do no work.
 - Reserve room in the output `String` before you pass it to `Writer::new`, so that it grows less often. To rewrite a document, start with the length of the input. The output can be longer than that, because the writer has its own layout.
 - Write a string that needs no escape as it is. Call `push_string` for unknown text.
 
-There is no published measurement of this crate yet. This guide makes no claim about its
-speed beside another implementation.
+No comparison with another implementation is recorded.
+
+Measured on the portable build of the crate, one thread, 41 rounds, with the forms taking
+turns in each round. Each row gives the median time per operation, its median absolute
+deviation, and the allocations that one call makes (`alloc`), its resizes (`resize`) and
+the bytes that it requests. The host ran other workloads at about 40 load, so the
+deviations are wide. These figures come from the comparison crate before the
+benchmark harness was converted; they have not been re-run since.
+
+| Document | Form | Before | Fresh storage | Prepared storage |
+| --- | --- | ---: | ---: | ---: |
+| Small, 185 bytes | read | 1,607 ns ± 91 (6 alloc, 6 resize) | 1,837 ns ± 87 (8 alloc, 7 resize) | 1,347 ns ± 68 (1 alloc, 0 resize) |
+| Many tables, 86,670 bytes | read | 885,583 ns ± 61,037 (34 resize) | 931,222 ns ± 109,667 (34 resize) | 856,135 ns ± 68,688 (0 alloc) |
+| 2,000 repeated elements, 110,000 bytes | read | 1,292,732 ns ± 287,812 (35 alloc, 1,081,536 bytes at the peak) | 913,833 ns ± 90,667 (4 alloc, 880 bytes at the peak) | 892,433 ns ± 207,835 (0 alloc) |
+| Long strings, 190,950 bytes | read | 22,999 ns ± 2,631 | 21,056 ns ± 610 | 21,122 ns ± 861 |
+| Small, 185 bytes | rewrite, reserved output | 4,247 ns ± 296 | 4,697 ns ± 280 | 3,424 ns ± 226 (2 alloc) |
+| 2,000 repeated elements | rewrite, reserved output | 3,364,101 ns ± 536,994 | 2,616,792 ns ± 267,828 | 2,620,302 ns ± 393,709 |
+
+Where the storage is reused, one document's read allocates only its decoded text and
+its errors, and the peak working storage falls from 1,081,536 bytes to 880 bytes for
+repeated elements. The fresh small read is slower than before because it now
+is not explained by the measurement; a caller that reads one small document at a time
+should measure it on its own input.
+
+The scan of the reader stays at 32-byte blocks with separate UTF-8 and U+007F passes.
+A 4-byte string takes 6.3 ns with the blocks and 4.2 ns with a byte loop; a 200-byte
+string takes 17.9 ns with the blocks and 119.7 ns with the loop; a 4,000-byte string
+takes 257 ns with the blocks and 1,924 ns with the loop. On 60 KB of ASCII the UTF-8
+pass followed by the U+007F pass takes 3,870 ns. Testing for U+007F without an early
+exit takes 2,727 ns, about 1 µs less, but it needs a second byte search, so it is not
+used. Safe code must validate every byte to produce a `&str`, so no ASCII-only pass
+can replace the UTF-8 pass.
+
+Capacity kept after one document, which `capacity_bytes` reports: reader 1,536 bytes for
+the small document, 590,016 for many tables, 880 for repeated elements and 464 for long
+strings; writer 1,416, 589,872, 728 and 312.
+
 
 ## Minimum memory
 
@@ -98,17 +137,19 @@ speed beside another implementation.
   opens a level, so a few hundred bytes of input can nest a few hundred deep.
 - A key with many segments is held as a whole until its events are returned. The limits
   `input_bytes` and `events` bound it.
-- A reader or a writer holds its names until you drop it, and `Writer::finish` drops the
-  writer. Only the names of an inline table go earlier, when it closes.
+- A reader or a writer keeps the storage of its names until you drop it or take it back as
+  a scratch. The names of an inline table and those of an earlier element of an array of
+  tables make room for later ones.
+- A scratch has room for the largest document that it served. `capacity_bytes` counts it,
+  and `release_capacity` gives it back.
 - A repeated array of tables with two keys takes the same storage for every element. After
-  1,000 elements the names take 14 bytes, the index 4 entries and 1 branch. Before, the same
-  document took 9,005 bytes, 2,002 entries and 1,000 branches. The counts are exact, from a
-  probe of the index on x86-64. The timings are not measured for this change.
+  1,000 elements the names take 14 bytes, the index 4 entries and 1 branch.
 
 ## Trade-offs
 
 - The storage of an earlier element of an array of tables is reused by the next element,
-  but the vectors keep their capacity until the reader or the writer is dropped.
+  but the vectors keep their capacity until the reader, the writer or their scratch is
+  dropped.
 - An error costs one more pass over the input before it, to count lines and characters.
 - A reader takes the input as one slice and accepts no further pieces. Hold the whole
   document in memory before you start.

@@ -135,6 +135,17 @@ with the kind in lower case. The fields of a read error are `offset`, `line`,
 An allocation that fails is not one of these errors. It ends the program as in the
 standard collections, so set the limits to what the host can hold.
 
+## Read or write many documents
+
+`Reader::new_in` and `Writer::new_in` take the storage for names, open containers and
+key segments as a `ReadScratch` or a `WriteScratch`. `Reader::into_scratch` and
+`Writer::finish_into` give it back, also after an error, for the next document. No
+name of one document is defined in the next, and each limit counts from zero.
+
+`capacity_bytes` gives the bytes that the storage holds between two documents, and
+`release_capacity` gives them back. The events borrow from the input and decoded
+text is a string of its own, so neither is part of this storage.
+
 ## Limits
 
 The caller sets every field of `ReadLimits` and `WriteLimits`. The crate presets no

@@ -8,6 +8,6 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <#thin-rust-toml> raf:provider "thin-rust-toml" ;
     raf:summary "Read TOML 1.1 as events that borrow from the document and write events as TOML in a fixed layout, with each limit set by the caller" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-toml" ;
-    raf:entryPoint "thin_rust_toml::Reader", "thin_rust_toml::Writer", "thin_rust_toml::Event", "thin_rust_toml::ReadLimits", "thin_rust_toml::WriteLimits", "thin_rust_toml::push_string", "thin_rust_toml::push_key" ;
+    raf:entryPoint "thin_rust_toml::Reader", "thin_rust_toml::Writer", "thin_rust_toml::ReadScratch", "thin_rust_toml::WriteScratch", "thin_rust_toml::Event", "thin_rust_toml::ReadLimits", "thin_rust_toml::WriteLimits", "thin_rust_toml::push_string", "thin_rust_toml::push_key" ;
     raf:caveat "Check that events meet your need: there is no document tree and no Serde support, numbers and dates stay source text, a reader needs the whole input as one slice, and written output does not keep blank lines or spacing" ;
     raf:package "toml" .

@@ -35,6 +35,7 @@ development dependency, the crate adds nothing to a production build.
   reports fresh allocations and resizes separately.
 - `measure_process` returns the value and raw totals. `whole_process_report`
   formats the totals after closing the window.
+- `measure_repeat` measures the second of two runs on the calling thread.
 - `try_resident_kib` takes the page size in bytes and checks the conversion.
 - `resident_kib` reads `/proc/self/statm` on Linux and returns zero elsewhere.
 

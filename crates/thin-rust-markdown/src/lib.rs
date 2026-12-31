@@ -50,6 +50,7 @@ mod link;
 mod resolve;
 
 pub use document::{Alignment, Document, Event, Events, LinkKind, Tag};
+pub use emit::Scratch;
 pub use error::MarkdownError;
 pub use html::filtered_tags;
 
@@ -97,10 +98,40 @@ pub fn parse<S: AsRef<str>>(
     limits: Limits,
     reference: impl Fn(&str) -> Option<S>,
 ) -> Result<Document<'_>, MarkdownError> {
+    parse_in(source, limits, reference, &mut Scratch::new())
+}
+
+/// Reads a document as [`parse`] does, with the working storage in `scratch`.
+///
+/// The document has its own storage, so it stays valid when `scratch` serves another
+/// one. After a refusal `scratch` can be used again as after a document.
+///
+/// ```
+/// use thin_rust_markdown::{Limits, Scratch, parse_in};
+///
+/// let limits = Limits { length: 1024, depth: 16, definitions: 16, nodes: 256 };
+/// let mut scratch = Scratch::new();
+/// let mut events = 0;
+/// for note in ["# One", "- two\n- three", "*four*"] {
+///     let document = parse_in(note, limits, |_| None::<&str>, &mut scratch)?;
+///     events += document.events().count();
+/// }
+/// assert_eq!(events, 20);
+/// # Ok::<(), thin_rust_markdown::MarkdownError>(())
+/// ```
+///
+/// # Errors
+/// Refuses a source that exceeds one of `limits`.
+pub fn parse_in<'a, S: AsRef<str>>(
+    source: &'a str,
+    limits: Limits,
+    reference: impl Fn(&str) -> Option<S>,
+    scratch: &mut Scratch,
+) -> Result<Document<'a>, MarkdownError> {
     let names = |name: &str, out: &mut alloc::string::String| {
         reference(name)
             .map(|text| out.push_str(text.as_ref()))
             .is_some()
     };
-    emit::document(source, limits, &names)
+    emit::document(source, limits, &names, scratch)
 }

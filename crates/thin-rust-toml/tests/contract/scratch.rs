@@ -6,7 +6,10 @@
 //! document is visible to it.
 
 use crate::{READ, WRITE, read};
-use thin_rust_toml::{Located, ReadError, ReadScratch, Reader, WriteScratch, Writer};
+use thin_rust_toml::{
+    Event, Form, Kind, Limit, Located, ReadError, ReadLimits, ReadScratch, Reader, ScalarKind,
+    WriteLimits, WriteScratch, Writer,
+};
 
 /// The events and the first error of a document, read in `scratch`.
 fn read_in(
@@ -30,13 +33,22 @@ fn read_in(
 }
 
 /// Documents with repeated names, arrays of tables, inline tables and refusals.
-const DOCUMENTS: [&str; 6] = [
+const DOCUMENTS: [&str; 12] = [
     "[a]\nb = 1\n[a.c]\nd = 2",
     "[[items]]\nalpha = 1\nbeta = 2\n[[items]]\nalpha = 3\nbeta = 4",
     "x = { y = 1, z = [1, 2] }\n[t]\nx.w = 3",
     "[a]\n[a]",
     "[[a]]\n[a.b]\n[[a]]\n[a.b]\nc = 1",
     "b = 1\nb = 2",
+    // An array of tables in each element of another one, with other tables between.
+    "[[a]]\n[[a.b]]\nk = 1\n[[a.b]]\nk = 2\n[z]\nk = 1\n[[a]]\n[[a.b]]\nk = 3\n[z.y]\nk = 4",
+    // The later element defines again what the earlier one did, but only once.
+    "[[a]]\nk = 1\n[[a]]\nk = 2\nk = 3",
+    // The names of the table between the elements stay defined.
+    "[[a]]\nk = 1\n[z]\nk = 1\n[[a]]\nk = 2\n[z]",
+    "[[a]]\n\"k\\u0041\".b = 1\n[[a]]\nkA.b = { c.d = 1, c.e = 2 }\nkA.f = 3",
+    "[[a]]\nk = { x = 1 }\n[[a]]\nk = { x = 1, x = 2 }",
+    "\"\\u0061\" = \"\\n\"\n'b'.\"\" = [{}, { a = [[]] }]\n[b]",
 ];
 
 #[test]
@@ -104,12 +116,86 @@ fn a_document_written_in_reused_storage_matches_a_fresh_write() {
 }
 
 #[test]
-fn released_capacity_is_smaller_than_the_capacity_it_gives_back() {
+fn released_storage_has_no_capacity() {
     let mut scratch = ReadScratch::new();
     let (_, _, back) = read_in(DOCUMENTS[1].as_bytes(), scratch);
     scratch = back;
     let before = scratch.capacity_bytes();
     assert!(before > 0);
     scratch.release_capacity();
-    assert!(scratch.capacity_bytes() < before, "{before}");
+    assert_eq!(scratch.capacity_bytes(), 0);
+
+    let mut out = String::new();
+    let mut writer = Writer::new_in(&mut out, WRITE, WriteScratch::new());
+    for located in read(DOCUMENTS[1].as_bytes(), READ).0 {
+        writer.event(located.event).unwrap();
+    }
+    let (_, mut scratch) = writer.finish_into();
+    assert!(scratch.capacity_bytes() > 0);
+    scratch.release_capacity();
+    assert_eq!(scratch.capacity_bytes(), 0);
+}
+
+/// INVARIANT: the account of names counts each definition, although a later element
+/// uses the storage of an earlier one, and it starts at zero in each document.
+#[test]
+fn reused_storage_does_not_lower_the_account_of_names() {
+    // `a` once and `key` in each of three elements.
+    let input = b"[[a]]\nkey = 1\n[[a]]\nkey = 1\n[[a]]\nkey = 1";
+    let exact = 17 + 3 * 19;
+    let mut read_scratch = ReadScratch::new();
+    let mut write_scratch = WriteScratch::new();
+    for retained_bytes in [exact, exact - 1, exact] {
+        let limits = ReadLimits {
+            retained_bytes,
+            ..READ
+        };
+        let mut reader = Reader::new_in(input, limits, read_scratch);
+        let mut out = String::new();
+        let limits = WriteLimits {
+            retained_bytes,
+            ..WRITE
+        };
+        let mut writer = Writer::new_in(&mut out, limits, write_scratch);
+        let refusal = loop {
+            match reader.next_event() {
+                Ok(Some(located)) => writer.event(located.event).unwrap(),
+                Ok(None) => break None,
+                Err(error) => break Some((error.kind, error.offset)),
+            }
+        };
+        let limit = Kind::Limit {
+            limit: Limit::RetainedBytes,
+            attempted: exact,
+        };
+        let expected = (retained_bytes < exact).then_some((limit, 34));
+        assert_eq!(refusal, expected);
+        read_scratch = reader.into_scratch();
+        if refusal.is_some() {
+            // The writer meets the same limit at the value of the last key, which
+            // it then does not write.
+            for event in [
+                Event::KeyValue,
+                Event::KeySegment {
+                    form: Form::Bare,
+                    source: "key",
+                },
+            ] {
+                writer.event(event).unwrap();
+            }
+            let value = Event::Scalar {
+                kind: ScalarKind::Integer,
+                source: "1",
+            };
+            assert_eq!(writer.event(value).map_err(|error| error.kind), Err(limit));
+        }
+        let (finished, back) = writer.finish_into();
+        assert_eq!(finished.is_err(), refusal.is_some());
+        assert!(out.ends_with(if refusal.is_some() {
+            "\nkey"
+        } else {
+            "key = 1\n"
+        }));
+        write_scratch = back;
+    }
 }

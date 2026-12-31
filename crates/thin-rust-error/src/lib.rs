@@ -57,7 +57,9 @@ mod macros;
 mod render;
 pub use render::{Diagnostic, render_into};
 mod standard;
+mod visit;
 pub use control::{ControlledVisitor, Flow, Inspection, inspect};
+pub use visit::{VisitError, VisitMessages};
 
 /// Compiles the examples of the README as documentation tests.
 #[cfg(doctest)]

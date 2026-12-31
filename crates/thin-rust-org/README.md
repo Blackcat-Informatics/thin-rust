@@ -37,6 +37,22 @@ once, in order, so the slices together are the source.
 - `EventKind::Heading` has the level, the range of the title and the position of the
   parent in the list of events.
 
+## Read without a list
+
+`Reader::new` checks the task words once, and `Reader::visit` gives the events of a
+document to a visitor, in the same order and with the same content as `parse`. The
+position of a parent counts the events of that document from zero. One reader serves one
+document after the other under the same limits.
+
+- The events are provisional until `visit` returns `Ok`. The source can be refused after
+  some of them, so discard what the visitor made of them when it returns
+  `VisitError::Input`. `parse` does that and returns no events.
+- An error of the visitor ends the visit at once and comes back unchanged as
+  `VisitError::Visitor`.
+- The reader keeps the index of the task words and the storage of the open headings, and
+  nothing of a document. `capacity_bytes` counts both. `release_capacity` gives back the
+  storage of the headings.
+
 ## Limits
 
 `Limits` has five fields and no defaults. Each value is inclusive.
@@ -53,7 +69,7 @@ A task word without bytes is refused with `EmptyTaskWord`.
 
 `OrgError::offset` gives the byte offset of the input that caused a refusal. For the
 three refusals of the task words it is the position in the caller's list. A
-refusal comes without events.
+refusal by `parse` comes without events.
 
 The error is the one that comes first in the order of the events. The text before a form
 is an event before it, so a source that is over `occurrences` with that text gets

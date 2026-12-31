@@ -20,7 +20,13 @@ thin-rust-error.workspace = true
 thin-rust-regex.workspace = true
 
 [dev-dependencies]
+# 0.1.4 is the first version with `measure_repeat`.
+thin-rust-alloc-probe = { version = "0.1.4", path = "../thin-rust-alloc-probe" }
 thin-rust-testkit.workspace = true
+
+[[bench]]
+name = "thin-rust-markdown-baseline"
+harness = false
 
 [lints]
 workspace = true

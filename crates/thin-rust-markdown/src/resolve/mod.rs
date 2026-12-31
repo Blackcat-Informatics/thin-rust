@@ -33,7 +33,7 @@
 //!
 //! # Output
 //!
-//! [`Output::spans`] lists the formed spans. Spans never cross, and each span
+//! [`Storage::spans`] lists the formed spans. Spans never cross, and each span
 //! is listed before every span that contains it. A [`Span`] names its opening
 //! and closing items and the number of characters it takes from each: 1 or 2
 //! for [`Kind::Emphasis`] and [`Kind::Strong`], and 1 (the bracket item) for
@@ -46,15 +46,14 @@
 //! 3. characters that open spans, in reverse list order (innermost
 //!    rightmost).
 //!
-//! An [`Item::Open`] that is literal is listed in [`Output::literal_opens`].
-//! An [`Item::Close`] that no link or image names as `close` is literal.
+//! An [`Item::Open`] that no link or image names as `open` is literal, and so is an
+//! [`Item::Close`] that none names as `close`.
 //!
 //! # Limits
 //!
 //! [`Limits`] bounds the number of items and the nesting depth of the spans.
-//! Memory is linear in the number of items and spans. Running time is too,
-//! apart from one sort of the literal openers, and
-//! the number of spans is at most `items * depth`. No function recurses.
+//! Memory is linear in the number of items and spans, and so is the running time.
+//! The number of spans is at most `items * depth`. No function recurses.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -64,6 +63,9 @@ mod emphasis;
 
 use alloc::vec::Vec;
 use core::fmt;
+
+use brackets::Link;
+use emphasis::Matching;
 
 /// The class of a character next to a delimiter run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,13 +141,35 @@ pub(crate) struct Span<T> {
     pub close_len: usize,
 }
 
-/// The result of [`resolve`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Output<T> {
+/// The result of [`resolve`] with the storage that one call leaves to the next.
+#[derive(Debug)]
+pub(crate) struct Storage<T> {
     /// The formed spans, each before every span that contains it.
     pub spans: Vec<Span<T>>,
-    /// The indices of the literal [`Item::Open`] items, ascending.
-    pub literal_opens: Vec<usize>,
+    /// The brackets that no `]` has ended yet.
+    open: Vec<(usize, bool)>,
+    links: Vec<Link<T>>,
+    matching: Matching,
+}
+
+impl<T> Default for Storage<T> {
+    fn default() -> Self {
+        Self {
+            spans: Vec::new(),
+            open: Vec::new(),
+            links: Vec::new(),
+            matching: Matching::default(),
+        }
+    }
+}
+
+impl<T> Storage<T> {
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        self.spans.capacity() * size_of::<Span<T>>()
+            + self.open.capacity() * size_of::<(usize, bool)>()
+            + self.links.capacity() * size_of::<Link<T>>()
+            + self.matching.capacity_bytes()
+    }
 }
 
 /// Bounds on one call of [`resolve`].
@@ -197,17 +221,20 @@ impl core::error::Error for Error {}
 pub(crate) fn resolve<T>(
     items: &[Item],
     limits: Limits,
+    storage: &mut Storage<T>,
     target: impl FnMut(usize) -> Option<Found<T>>,
-) -> Result<Output<T>, Error> {
+) -> Result<(), Error> {
     if items.len() > limits.items {
         return Err(Error::TooManyItems {
             limit: limits.items,
         });
     }
-    let brackets = brackets::pair(items, target);
-    let spans = emphasis::spans(items, brackets.links, limits.depth)?;
-    Ok(Output {
+    let Storage {
         spans,
-        literal_opens: brackets.literal_opens,
-    })
+        open,
+        links,
+        matching,
+    } = storage;
+    brackets::pair(items, open, links, target);
+    emphasis::spans(items, links, limits.depth, matching, spans)
 }

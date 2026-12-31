@@ -7,20 +7,54 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use crate::blocks::content::{Content, Names, Str};
-use crate::blocks::tree::{Error, Limits as BlockLimits, Line, ListType, Node, NodeId, NodeKind};
-use crate::blocks::{parse, tables};
+use crate::blocks::tree::{Error, Limits as BlockLimits, ListType, Node, NodeId, NodeKind, Tree};
+use crate::blocks::{Work, parse, tables};
 use crate::classes::is_space;
 use crate::document::{Data, Target};
 use crate::inline::Inlines;
 use crate::link::Parts;
-use crate::{Alignment, Document, Limits, MarkdownError};
+use crate::{Document, Limits, MarkdownError};
 
-struct Emitter<'a, 'n> {
-    out: Document<'a>,
-    source: &'a str,
-    names: Names<'n>,
+/// Storage that [`parse_in`](crate::parse_in) uses while it reads a document. It holds
+/// nothing of a document that has been read, so each document stays valid while the
+/// same storage serves the next one.
+#[derive(Debug, Default)]
+pub struct Scratch {
+    blocks: Work,
     content: Content,
     inlines: Inlines,
+    open: Vec<NodeId>,
+}
+
+impl Scratch {
+    /// Empty storage. The first document that uses it allocates.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The bytes of capacity that the storage holds between two documents.
+    #[must_use]
+    pub fn capacity_bytes(&self) -> usize {
+        self.blocks.capacity_bytes()
+            + self.content.capacity_bytes()
+            + self.inlines.capacity_bytes()
+            + self.open.capacity() * size_of::<NodeId>()
+    }
+
+    /// Gives back all of the storage. The next document allocates again.
+    pub fn release_capacity(&mut self) {
+        *self = Self::default();
+    }
+}
+
+struct Emitter<'a, 'w> {
+    out: Document<'a>,
+    source: &'a str,
+    names: Names<'w>,
+    tree: &'w Tree,
+    content: &'w mut Content,
+    inlines: &'w mut Inlines,
 }
 
 /// Reads a source and gives the nodes of its document.
@@ -28,6 +62,7 @@ pub(crate) fn document<'a>(
     source: &'a str,
     limits: Limits,
     names: Names<'_>,
+    scratch: &mut Scratch,
 ) -> Result<Document<'a>, MarkdownError> {
     let bounds = BlockLimits {
         bytes: limits.length,
@@ -35,39 +70,38 @@ pub(crate) fn document<'a>(
         nodes: limits.nodes,
         definitions: limits.definitions,
     };
-    let blocks = parse(source, bounds, true).map_err(|error| refusal(error, source, limits))?;
-    let mut out = Document::new(source, limits);
-    let mut content = Content::default();
-    let mut defined = Vec::new();
+    let Scratch {
+        blocks,
+        content,
+        inlines,
+        open,
+    } = scratch;
+    parse(source, bounds, true, blocks, content).map_err(|error| refusal(error, source, limits))?;
+    let tree = &blocks.tree;
+    // The root is a block and no node of the document. Inlines come on top of these.
+    let mut out = Document::new(source, limits, tree.nodes.len() - 1, tree.definitions.len());
     // A link can stand before its definition, so all of them are read first.
-    for (id, node) in blocks.nodes.iter().enumerate() {
-        if let NodeKind::Definition {
-            label,
-            destination,
-            title,
-        } = &node.kind
-        {
-            content.read_text(source, &node.lines);
-            let label = content.part(source, label.clone(), &mut out.extra);
-            out.labels.push(label);
-            let parts = Parts {
-                destination: destination.clone(),
-                title: title.clone(),
-                end: content.text(source).len(),
-            };
-            let target = Target::read(&content, (source, names), parts, &mut out.extra);
-            out.targets.push(target);
-            defined.push(id);
-        }
+    for definition in &tree.definitions {
+        content.read_text(source, &tree.lines[definition.lines.clone()]);
+        let label = content.part(source, definition.label.clone(), &mut out.extra);
+        out.labels.push(label);
+        let parts = Parts {
+            destination: definition.destination.clone(),
+            title: definition.title.clone(),
+            end: content.text(source).len(),
+        };
+        let target = Target::read(content, (source, names), parts, &mut out.extra);
+        out.targets.push(target);
     }
     let mut emitter = Emitter {
         out,
         source,
         names,
+        tree,
         content,
-        inlines: Inlines::new(blocks.definitions, defined),
+        inlines,
     };
-    emitter.blocks(&blocks.nodes)?;
+    emitter.blocks(open)?;
     Ok(emitter.out)
 }
 
@@ -94,45 +128,38 @@ const fn refusal(error: Error, source: &str, limits: Limits) -> MarkdownError {
 }
 
 impl Emitter<'_, '_> {
-    /// Adds the blocks below the document, which is the first of `nodes`.
-    fn blocks(&mut self, nodes: &[Node]) -> Result<(), MarkdownError> {
-        // The open containers, each with the blocks that are left after it.
-        let mut open: Vec<(&Node, &[NodeId])> = Vec::new();
-        let mut left = nodes[0].children.as_slice();
+    /// Adds the blocks below the document. `open` is storage for the containers
+    /// around the next block.
+    fn blocks(&mut self, open: &mut Vec<NodeId>) -> Result<(), MarkdownError> {
+        let nodes = self.tree.nodes.as_slice();
+        open.clear();
         // Whether the next block is the first one of an item. A definition is no
         // block there.
         let mut first = false;
-        let mut definitions = 0;
-        loop {
-            let Some((&id, after)) = left.split_first() else {
-                let Some((container, outer)) = open.pop() else {
-                    return Ok(());
-                };
-                self.out.close(container.range.end);
-                left = outer;
+        for id in 1..=nodes.len() {
+            while let Some(container) = open.pop_if(|container| nodes[*container].after == id) {
+                self.out.close(nodes[container].range.end);
                 first = false;
-                continue;
+            }
+            let Some(node) = nodes.get(id) else {
+                break;
             };
-            left = after;
-            let node = &nodes[id];
-            let data = match &node.kind {
+            let data = match node.kind {
                 NodeKind::BlockQuote => Data::BlockQuote,
                 NodeKind::List { list_type, tight } => {
-                    let (marker, start) = match *list_type {
+                    let (marker, start) = match list_type {
                         ListType::Bullet { marker } => (marker, None),
                         ListType::Ordered { delimiter, start } => (delimiter, Some(start)),
                     };
                     Data::List {
                         start,
                         marker,
-                        tight: *tight,
+                        tight,
                     }
                 }
                 NodeKind::ListItem => Data::Item,
-                NodeKind::Definition { .. } => {
-                    self.out
-                        .leaf(node.range.clone(), Data::Definition(definitions))?;
-                    definitions += 1;
+                NodeKind::Definition(index) => {
+                    self.out.leaf(node.range.clone(), Data::Definition(index))?;
                     continue;
                 }
                 _ => {
@@ -142,43 +169,46 @@ impl Emitter<'_, '_> {
                 }
             };
             self.out.open(node.range.start, data)?;
-            open.push((node, left));
-            left = &node.children;
+            open.push(id);
             first = matches!(node.kind, NodeKind::ListItem);
         }
+        Ok(())
     }
 
     /// Adds a leaf block. `first` says whether it is the first block of an item.
     fn leaf(&mut self, node: &Node, first: bool) -> Result<(), MarkdownError> {
         let start = node.range.start;
+        let lines = node.lines.clone();
         match &node.kind {
             NodeKind::Paragraph => {
                 self.out.open(start, Data::Paragraph)?;
-                self.content.read_text(self.source, &node.lines);
+                self.content.read_text(self.source, &self.tree.lines[lines]);
                 let start = if first { self.task_marker()? } else { 0 };
                 self.inlines(start)?;
             }
             NodeKind::Heading { level } => {
                 self.out.open(start, Data::Heading(*level))?;
-                self.content.read_text(self.source, &node.lines);
+                self.content.read_text(self.source, &self.tree.lines[lines]);
                 self.inlines(0)?;
             }
             NodeKind::IndentedCode => {
                 self.out.open(start, Data::CodeBlock(None))?;
-                self.literal(&node.lines, Data::Text)?;
+                self.literal(lines, Data::Text)?;
             }
-            NodeKind::FencedCode { info } => {
-                let info = self.info(info);
+            NodeKind::FencedCode => {
+                let content = lines.start + 1..lines.end;
+                let info = self.info(lines.start..content.start);
                 self.out.open(start, Data::CodeBlock(Some(info)))?;
-                self.literal(&node.lines, Data::Text)?;
+                self.literal(content, Data::Text)?;
             }
             NodeKind::HtmlBlock => {
                 self.out.open(start, Data::HtmlBlock)?;
-                self.literal(&node.lines, Data::Html)?;
+                self.literal(lines, Data::Html)?;
             }
-            NodeKind::Table { alignments } => {
+            NodeKind::Table { columns } => {
+                let alignments = &self.tree.alignments[columns.clone()];
                 self.out.open(start, Data::Table(alignments.len()))?;
-                for (row, line) in node.lines.iter().enumerate() {
+                for (row, line) in self.tree.lines[lines].iter().enumerate() {
                     let range = tables::trim(self.source.as_bytes(), line.text.clone());
                     self.row(range, alignments, row == 0)?;
                 }
@@ -192,16 +222,16 @@ impl Emitter<'_, '_> {
 
     fn inlines(&mut self, start: usize) -> Result<(), MarkdownError> {
         self.inlines.read(
-            &self.content,
+            self.content,
             start,
             (self.source, self.names),
+            &self.tree.labels,
             &mut self.out,
         )
     }
 
-    fn info(&mut self, line: &Line) -> Str {
-        self.content
-            .read_text(self.source, core::slice::from_ref(line));
+    fn info(&mut self, line: Range<usize>) -> Str {
+        self.content.read_text(self.source, &self.tree.lines[line]);
         let len = self.content.text(self.source).len();
         self.content.decoded(
             (self.source, self.names),
@@ -212,8 +242,9 @@ impl Emitter<'_, '_> {
         )
     }
 
-    fn literal(&mut self, lines: &[Line], data: fn(Str) -> Data) -> Result<(), MarkdownError> {
-        self.content.read_literal(self.source, lines);
+    fn literal(&mut self, lines: Range<usize>, data: fn(Str) -> Data) -> Result<(), MarkdownError> {
+        self.content
+            .read_literal(self.source, &self.tree.lines[lines]);
         for (range, text) in self.content.parts() {
             self.out.leaf(range, data(text))?;
         }
@@ -225,7 +256,7 @@ impl Emitter<'_, '_> {
     fn row(
         &mut self,
         row: Range<usize>,
-        columns: &[Alignment],
+        columns: &[crate::Alignment],
         header: bool,
     ) -> Result<(), MarkdownError> {
         self.out.open(row.start, Data::TableRow(header))?;

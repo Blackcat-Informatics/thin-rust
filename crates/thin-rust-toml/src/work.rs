@@ -64,14 +64,19 @@ mod tests {
     const COUNT: usize = 4000;
 
     /// Documents of which each line has a name of its own.
-    fn numbered_documents() -> [String; 5] {
+    fn numbered_documents() -> [String; 6] {
         let shared = "k".repeat(500);
-        let mut documents = [const { String::new() }; 5];
-        let [keys, tables, prefixed, extending, escaped] = &mut documents;
+        let mut documents = [const { String::new() }; 6];
+        let [keys, tables, prefixed, extending, escaped, elements] = &mut documents;
         for i in 0..COUNT {
             writeln!(keys, "k{i} = 1").unwrap();
             writeln!(tables, "[t.k{i}]").unwrap();
             writeln!(escaped, "\"\\n{i}\\t\" = 1").unwrap();
+        }
+        // Each element frees the names of the one before, which have other lengths.
+        for i in 0..COUNT {
+            let long = "e".repeat(i % 40);
+            writeln!(elements, "[[t]]\ne{long}.k{i} = 1\n\"\" = 1").unwrap();
         }
         for i in 0..100 {
             writeln!(prefixed, "{shared}{i} = 1").unwrap();
@@ -87,11 +92,12 @@ mod tests {
     /// a key or a walk over open containers would break it on these documents.
     #[test]
     fn work_stays_in_proportion_to_the_bytes() {
-        let [keys, tables, prefixed, extending, escaped] = numbered_documents();
+        let [keys, tables, prefixed, extending, escaped, elements] = numbered_documents();
         let documents = [
             ("many keys", keys),
             ("many tables", tables),
             ("table elements", "[[t]]\na.b = 1\n".repeat(COUNT)),
+            ("elements with names of many lengths", elements),
             ("long dotted key", format!("{}k = 1", "k.".repeat(COUNT))),
             ("keys with one long prefix", prefixed),
             (

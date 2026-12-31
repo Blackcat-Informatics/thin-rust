@@ -47,14 +47,21 @@ pub(crate) fn trim(bytes: &[u8], range: Range<usize>) -> Range<usize> {
     start..end
 }
 
-/// The alignments of a delimiter row, if the row is one.
-pub(crate) fn delimiter_row(source: &str, row: Range<usize>) -> Option<Vec<Alignment>> {
+/// Appends the alignments of a delimiter row and gives their number, if the row is
+/// one. Appends nothing otherwise.
+pub(crate) fn delimiter_row(
+    source: &str,
+    row: Range<usize>,
+    out: &mut Vec<Alignment>,
+) -> Option<usize> {
     let bytes = source.as_bytes();
     let plain = |b: &u8| matches!(b, b'|' | b':' | b'-' | b' ' | b'\t');
     if !bytes[row.clone()].iter().all(plain) {
         return None;
     }
-    cells(source, row)
+    let start = out.len();
+    let mut complete = true;
+    let alignments = cells(source, row)
         .map(|cell| {
             let cell = &bytes[cell];
             let (left, cell) = match cell.strip_prefix(b":") {
@@ -73,5 +80,13 @@ pub(crate) fn delimiter_row(source: &str, row: Range<usize>) -> Option<Vec<Align
                 (false, true) => Alignment::Right,
             })
         })
-        .collect()
+        .map_while(|alignment| {
+            complete = alignment.is_some();
+            alignment
+        });
+    out.extend(alignments);
+    if !complete {
+        out.truncate(start);
+    }
+    complete.then(|| out.len() - start)
 }

@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 use super::{Found, Item};
 
 /// A bracket pair that forms a link or image.
+#[derive(Debug)]
 pub(crate) struct Link<T> {
     pub(crate) open: usize,
     pub(crate) close: usize,
@@ -18,19 +19,15 @@ pub(crate) struct Link<T> {
     pub(crate) target: T,
 }
 
-pub(crate) struct Brackets<T> {
-    /// Ordered by `close`.
-    pub(crate) links: Vec<Link<T>>,
-    pub(crate) literal_opens: Vec<usize>,
-}
-
+/// Finds the pairs that form links, in the order of `close`. `open` is storage.
 pub(crate) fn pair<T>(
     items: &[Item],
+    open: &mut Vec<(usize, bool)>,
+    links: &mut Vec<Link<T>>,
     mut target: impl FnMut(usize) -> Option<Found<T>>,
-) -> Brackets<T> {
-    let mut open: Vec<(usize, bool)> = Vec::new();
-    let mut links = Vec::new();
-    let mut literal_opens = Vec::new();
+) {
+    open.clear();
+    links.clear();
     // A `[` before this index would contain a link, so it cannot form one.
     let mut inactive_below = 0;
     let mut next = 0;
@@ -47,7 +44,6 @@ pub(crate) fn pair<T>(
                 let active = image || opener >= inactive_below;
                 let found = if active { target(index) } else { None };
                 let Some(found) = found else {
-                    literal_opens.push(opener);
                     continue;
                 };
                 next = next.saturating_add(found.skip).min(items.len());
@@ -64,12 +60,5 @@ pub(crate) fn pair<T>(
             }
             Item::Text | Item::Run { .. } => {}
         }
-    }
-
-    literal_opens.extend(open.into_iter().map(|(index, _)| index));
-    literal_opens.sort_unstable();
-    Brackets {
-        links,
-        literal_opens,
     }
 }

@@ -3,7 +3,7 @@
 
 //! The block structure of a document, and the text of its leaf blocks.
 //!
-//! [`parse`] gives a tree of nodes that hold positions in the source, and the link
+//! [`parse`] gives the nodes in document order, which hold positions in the source, and the link
 //! reference definitions by their labels. [`content`] gives the text of a leaf block
 //! or a table cell with the way back to the source.
 
@@ -18,4 +18,4 @@ pub(crate) mod tables;
 pub(crate) mod tree;
 mod work;
 
-pub(crate) use parser::parse;
+pub(crate) use parser::{Work, parse};

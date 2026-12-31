@@ -5,9 +5,9 @@
 
 use core::fmt;
 
-use thin_rust_error::{StructuredError, error_visit};
+use thin_rust_error::{StructuredError, VisitMessages, error_visit};
 
-/// Why [`parse`](crate::parse) returns no events.
+/// Why a source or a list of task words is refused.
 ///
 /// Every variant has the offset of the input that caused it, which
 /// [`offset`](Self::offset) returns. It counts bytes of the source, except for the
@@ -208,4 +208,12 @@ impl StructuredError for OrgError {
             "offset" => Unsigned(*offset as u128),
         },
     }
+}
+
+/// A refused source, or the error of the visitor unchanged.
+pub type VisitError<E> = thin_rust_error::VisitError<OrgError, E>;
+
+impl VisitMessages for OrgError {
+    const INPUT: &'static str = "the Org source was refused";
+    const VISITOR: &'static str = "the visitor refused an event";
 }

@@ -3,7 +3,6 @@
 
 //! The line-by-line driver over an explicit stack of open blocks.
 
-use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 use core::ops::Range;
@@ -11,44 +10,77 @@ use core::ops::Range;
 use super::containers::{self, ItemStart};
 use super::content::{Content, slice};
 use super::definitions;
-use super::labels::normalize;
 use super::leaves::{self, Fence, HtmlKind};
 use super::lines::{self, Cursor, is_space_or_tab};
 use super::tables;
-use super::tree::{Document, Error, Limits, Line, ListType, NodeId, NodeKind, Tree};
+use super::tree::{Definition, Error, Limits, Line, ListType, NodeId, NodeKind, Tree};
 use super::work::step;
 
-/// Parses the block structure of `source`, with pipe tables if `tables`.
+/// The blocks of a document, and the storage that finds them.
+#[derive(Debug, Default)]
+pub(crate) struct Work {
+    pub(crate) tree: Tree,
+    open: Vec<Open>,
+    paragraph: Paragraph,
+}
+
+impl Work {
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        self.tree.capacity_bytes()
+            + self.open.capacity() * size_of::<Open>()
+            + self.paragraph.lines.capacity() * size_of::<Line>()
+            + self.paragraph.marks.capacity() * size_of::<Mark>()
+    }
+}
+
+/// Parses the block structure of `source`, with pipe tables if `tables`. The storage
+/// of an earlier document can be in `work`.
 ///
 /// # Errors
 ///
 /// The first limit that the source exceeds.
-pub(crate) fn parse(source: &str, limits: Limits, tables: bool) -> Result<Document, Error> {
+pub(crate) fn parse(
+    source: &str,
+    limits: Limits,
+    tables: bool,
+    work: &mut Work,
+    content: &mut Content,
+) -> Result<(), Error> {
+    let Work {
+        tree,
+        open,
+        paragraph,
+    } = work;
+    tree.reset(limits, source.len())?;
+    open.clear();
+    open.push(Open {
+        id: 0,
+        state: State::Document,
+    });
     let mut parser = Parser {
         source,
         tables,
-        tree: Tree::new(limits, source.len())?,
-        open: vec![Open {
-            id: 0,
-            state: State::Document,
-        }],
-        paragraph: Paragraph::default(),
-        content: Content::default(),
+        tree,
+        open,
+        paragraph,
+        content,
     };
+    // A refusal can leave the lines of an open paragraph.
+    let left = mem::take(parser.paragraph);
+    parser.reuse(left);
     for line in lines::split(source) {
         parser.line(Cursor::new(source, line))?;
     }
-    parser.close_to(1)?;
-    Ok(parser.tree.finish())
+    parser.close_to(1)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Open {
     id: NodeId,
     state: State,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum State {
     Document,
     Quote,
@@ -70,12 +102,13 @@ enum State {
 }
 
 /// The lines of the open paragraph after their container prefixes.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Paragraph {
     lines: Vec<Line>,
     marks: Vec<Mark>,
 }
 
+#[derive(Debug)]
 struct Mark {
     /// Offset of the first character that is no space or tab.
     first: usize,
@@ -90,7 +123,7 @@ impl Paragraph {
     fn trimmed(&self, i: usize) -> Line {
         Line {
             text: self.marks[i].first..self.lines[i].text.end,
-            ending: self.lines[i].ending.clone(),
+            next: self.lines[i].next,
             columns: 0,
         }
     }
@@ -99,14 +132,21 @@ impl Paragraph {
 struct Parser<'s> {
     source: &'s str,
     tables: bool,
-    tree: Tree,
-    open: Vec<Open>,
-    paragraph: Paragraph,
+    tree: &'s mut Tree,
+    open: &'s mut Vec<Open>,
+    paragraph: &'s mut Paragraph,
     /// For the text of paragraphs that may begin with definitions.
-    content: Content,
+    content: &'s mut Content,
 }
 
 impl Parser<'_> {
+    /// Gives the storage of a paragraph that is no longer open to the next one.
+    fn reuse(&mut self, mut paragraph: Paragraph) {
+        paragraph.lines.clear();
+        paragraph.marks.clear();
+        *self.paragraph = paragraph;
+    }
+
     fn tip(&self) -> Open {
         // The document entry is never popped.
         self.open[self.open.len() - 1]
@@ -170,7 +210,7 @@ impl Parser<'_> {
                 } else {
                     self.tree.extend(id, cursor.line.next, cursor.line.number);
                     cursor.skip_columns(fence.indent);
-                    self.tree.nodes[id].lines.push(cursor.rest());
+                    self.tree.add_lines(id, [cursor.rest()]);
                 }
             }
             State::Indented { .. } => {
@@ -179,7 +219,7 @@ impl Parser<'_> {
                     return Ok(false);
                 }
                 cursor.skip_columns(4);
-                self.tree.nodes[id].lines.push(cursor.rest());
+                self.tree.add_lines(id, [cursor.rest()]);
                 if !cursor.is_blank() {
                     self.open[matched].state = State::Indented {
                         lines: self.tree.nodes[id].lines.len(),
@@ -191,7 +231,7 @@ impl Parser<'_> {
                     return Ok(false);
                 }
                 self.tree.extend(id, cursor.line.next, cursor.line.number);
-                self.tree.nodes[id].lines.push(cursor.rest());
+                self.tree.add_lines(id, [cursor.rest()]);
                 if kind.ends_on(cursor.after_indent()) {
                     self.close_to(matched)?;
                 }
@@ -225,7 +265,7 @@ impl Parser<'_> {
             {
                 self.close_to(matched)?;
                 cursor = after;
-                self.open_item(item, start, &cursor)?;
+                self.open_item(&item, start, &cursor)?;
             } else {
                 break;
             }
@@ -243,7 +283,7 @@ impl Parser<'_> {
             && continues
         {
             self.tree.extend(id, cursor.line.end, cursor.line.number);
-            self.tree.nodes[id].lines.push(cursor.trimmed());
+            self.tree.add_lines(id, [cursor.trimmed()]);
             return Ok(());
         }
         if self.in_paragraph() && continues && self.start_table(&cursor)? {
@@ -281,7 +321,7 @@ impl Parser<'_> {
             let id = self.add(NodeKind::IndentedCode, cursor.offset(), line.number)?;
             let mut content = *cursor;
             content.skip_columns(4);
-            self.tree.nodes[id].lines.push(content.rest());
+            self.tree.add_lines(id, [content.rest()]);
             self.open.push(Open {
                 id,
                 state: State::Indented { lines: 1 },
@@ -292,21 +332,23 @@ impl Parser<'_> {
         if let Some((level, content)) = leaves::atx_heading(text) {
             self.close_to(matched)?;
             let id = self.add(NodeKind::Heading { level }, start, line.number)?;
-            self.tree.nodes[id].lines.push(Line {
+            let heading = Line {
                 text: start + content.start..start + content.end,
-                ending: line.end..line.next,
+                next: start + content.end,
                 columns: 0,
-            });
+            };
+            self.tree.add_lines(id, [heading]);
             self.finish_leaf(id, line.end, line.number);
         } else if let Some((fence, info)) = leaves::opening_fence(text, cursor.indent()) {
             self.close_to(matched)?;
             let end = start + info.end;
             let info = Line {
                 text: start + info.start..end,
-                ending: end..end,
+                next: end,
                 columns: 0,
             };
-            let id = self.add(NodeKind::FencedCode { info }, start, line.number)?;
+            let id = self.add(NodeKind::FencedCode, start, line.number)?;
+            self.tree.add_lines(id, [info]);
             self.tree.extend(id, line.next, line.number);
             self.open.push(Open {
                 id,
@@ -318,7 +360,7 @@ impl Parser<'_> {
             self.close_to(matched)?;
             // The indentation of the first line is content, as on every other line.
             let id = self.add(NodeKind::HtmlBlock, cursor.offset(), line.number)?;
-            self.tree.nodes[id].lines.push(cursor.rest());
+            self.tree.add_lines(id, [cursor.rest()]);
             self.tree.extend(id, line.next, line.number);
             self.open.push(Open {
                 id,
@@ -354,19 +396,19 @@ impl Parser<'_> {
     fn joins(&self, entry: Open, item: &ItemStart) -> bool {
         matches!(
             &self.tree.nodes[entry.id].kind,
-            NodeKind::List { list_type, .. } if list_type.same_list(&item.list_type)
+            NodeKind::List { list_type, .. } if list_type.same_list(item.list_type)
         )
     }
 
     /// Opens an item, and its list if needed; `cursor` is after the marker.
     fn open_item(
         &mut self,
-        item: ItemStart,
+        item: &ItemStart,
         start: usize,
         cursor: &Cursor<'_>,
     ) -> Result<(), Error> {
         let number = cursor.line.number;
-        if !self.joins(self.tip(), &item) {
+        if !self.joins(self.tip(), item) {
             let kind = NodeKind::List {
                 list_type: item.list_type,
                 tight: true,
@@ -422,23 +464,26 @@ impl Parser<'_> {
             self.open.pop();
             match state {
                 State::Paragraph => {
-                    let paragraph = mem::take(&mut self.paragraph);
+                    let paragraph = mem::take(self.paragraph);
                     let first = self.take_definitions(id, &paragraph)?;
                     let rest = first..paragraph.lines.len();
                     if !rest.is_empty() {
                         self.add_text(id, NodeKind::Paragraph, &paragraph, rest)?;
                     }
+                    self.reuse(paragraph);
                     continue;
                 }
                 State::Indented { lines } => {
-                    let node = &mut self.tree.nodes[id];
-                    node.lines.truncate(lines);
-                    let end = node.lines[lines - 1].ending.end;
+                    self.tree.truncate_lines(id, lines);
+                    let end = self.tree.lines[self.tree.nodes[id].lines.end - 1].next;
                     let last = self.tree.first_line(id) + lines - 1;
                     self.tree.extend(id, end, last);
                 }
-                State::List => containers::finish_list(&mut self.tree, id),
-                _ => {}
+                State::List => {
+                    self.tree.close(id);
+                    containers::finish_list(self.tree, id);
+                }
+                _ => self.tree.close(id),
             }
             self.tree.cover(self.tip().id, id);
         }
@@ -457,13 +502,15 @@ impl Parser<'_> {
         };
         let parent = self.tip().id;
         self.open.pop();
-        let paragraph = mem::take(&mut self.paragraph);
+        let paragraph = mem::take(self.paragraph);
         let first = self.take_definitions(parent, &paragraph)?;
         let rest = first..paragraph.lines.len();
         if rest.is_empty() {
+            self.reuse(paragraph);
             return Ok(false);
         }
         let id = self.add_text(parent, NodeKind::Heading { level }, &paragraph, rest)?;
+        self.reuse(paragraph);
         self.finish_leaf(id, cursor.line.end, cursor.line.number);
         Ok(true)
     }
@@ -476,23 +523,27 @@ impl Parser<'_> {
             return Ok(false);
         }
         let row = cursor.next_offset()..cursor.line.end;
-        let Some(alignments) = tables::delimiter_row(self.source, row) else {
+        let from = self.tree.alignments.len();
+        let Some(count) = tables::delimiter_row(self.source, row, &mut self.tree.alignments) else {
             return Ok(false);
         };
         let last = self.paragraph.lines.len() - 1;
         let header = self.paragraph.trimmed(last);
         // A row that is only a pipe has no cell.
-        if alignments.is_empty()
+        if count == 0
             || self.paragraph.marks[last].lazy
-            || tables::cells(self.source, header.text.clone()).count() != alignments.len()
+            || tables::cells(self.source, header.text.clone()).count() != count
         {
+            self.tree.alignments.truncate(from);
             return Ok(false);
         }
         let parent = self.tip().id;
         self.open.pop();
-        let paragraph = mem::take(&mut self.paragraph);
+        let paragraph = mem::take(self.paragraph);
         let first = self.take_definitions(parent, &paragraph)?;
         if first > last {
+            self.tree.alignments.truncate(from);
+            self.reuse(paragraph);
             return Ok(false);
         }
         if first < last {
@@ -500,11 +551,14 @@ impl Parser<'_> {
         }
         let id = self.tree.add(
             parent,
-            NodeKind::Table { alignments },
+            NodeKind::Table {
+                columns: from..from + count,
+            },
             header.text.start,
             paragraph.marks[last].number,
         )?;
-        self.tree.nodes[id].lines.push(header);
+        self.reuse(paragraph);
+        self.tree.add_lines(id, [header]);
         self.tree.extend(id, cursor.line.end, cursor.line.number);
         self.open.push(Open {
             id,
@@ -538,21 +592,25 @@ impl Parser<'_> {
             let last = first + used.matches('\n').count();
             // The node's own text begins at `at`.
             let own = |range: &Range<usize>| range.start - at..range.end - at;
-            let kind = NodeKind::Definition {
+            let parts = Definition {
                 label: own(&found.label),
                 destination: own(&found.destination),
                 title: found.title.as_ref().map(own),
+                lines: 0..0,
             };
-            let label = normalize(slice(text, found.label));
+            let label = slice(text, found.label);
             let Mark {
                 first: start,
                 number,
                 ..
             } = marks[first];
-            let id = self
-                .tree
-                .add_definition(parent, kind, label, start, number)?;
-            self.tree.nodes[id].lines = lines[first..=last].to_vec();
+            let id = self.tree.add_definition(
+                parent,
+                parts,
+                label,
+                &lines[first..=last],
+                (start, number),
+            )?;
             self.tree
                 .extend(id, lines[last].text.end, marks[last].number);
             self.tree.cover(parent, id);
@@ -579,7 +637,7 @@ impl Parser<'_> {
         let id = self.tree.add(parent, kind, start, number)?;
         let text = paragraph.trimmed(last).text;
         let trimmed = slice(self.source, text.clone()).trim_end_matches(is_space_or_tab);
-        self.tree.nodes[id].lines = used.map(|i| paragraph.trimmed(i)).collect();
+        self.tree.add_lines(id, used.map(|i| paragraph.trimmed(i)));
         self.tree
             .extend(id, text.start + trimmed.len(), paragraph.marks[last].number);
         self.tree.cover(parent, id);

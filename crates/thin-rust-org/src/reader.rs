@@ -3,7 +3,6 @@
 
 //! The lines of a document: headings, drawers, blocks, tables and list items.
 
-use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use core::mem;
 use core::ops::Range;
@@ -15,7 +14,7 @@ use crate::inline::{Form, Inline, checkbox, counter};
 use crate::scan::{Line, every, is_blank, passed, skip_blanks};
 use crate::scan::{starts_with_any_case, tick, trim_end, word_end};
 use crate::tags::is_tag_run;
-use crate::{Limits, OrgError};
+use crate::{Limits, OrgError, VisitError};
 
 const BYTE_ORDER_MARK: &str = "\u{feff}";
 const KEYWORDS: [(&[u8], PlanningKeyword); 3] = [
@@ -31,34 +30,175 @@ const BLOCK_END: &[u8] = b"#+end_";
 const DYNAMIC_BEGIN: &[u8] = b"#+begin:";
 const DYNAMIC_END: &[u8] = b"#+end:";
 
-/// The position of each task word in the caller's list.
-type Words<'a> = BTreeMap<&'a [u8], usize>;
+/// The task words in byte order, each with its first position in the caller's list.
+#[derive(Debug, Clone)]
+struct Words<'w>(Vec<(&'w [u8], usize)>);
 
-/// Check the caller's list against its limits.
-pub(crate) fn task_words<S: AsRef<str>>(list: &[S], limits: Limits) -> Result<Words<'_>, OrgError> {
-    if list.len() > limits.task_words {
-        return Err(OrgError::TooManyTaskWords {
-            count: list.len(),
-            limit: limits.task_words,
-            offset: limits.task_words,
-        });
-    }
-    let mut words = BTreeMap::new();
-    for (offset, word) in list.iter().enumerate() {
-        let word = word.as_ref().as_bytes();
-        if word.is_empty() {
-            return Err(OrgError::EmptyTaskWord { offset });
-        }
-        if word.len() > limits.task_word_bytes {
-            return Err(OrgError::TaskWordTooLong {
-                length: word.len(),
-                limit: limits.task_word_bytes,
-                offset,
+impl<'w> Words<'w> {
+    /// Check the caller's list against its limits.
+    fn new<S: AsRef<str>>(list: &'w [S], limits: Limits) -> Result<Self, OrgError> {
+        if list.len() > limits.task_words {
+            return Err(OrgError::TooManyTaskWords {
+                count: list.len(),
+                limit: limits.task_words,
+                offset: limits.task_words,
             });
         }
-        words.entry(word).or_insert(offset);
+        let mut words = Vec::with_capacity(list.len());
+        for (offset, word) in list.iter().enumerate() {
+            let word = word.as_ref().as_bytes();
+            if word.is_empty() {
+                return Err(OrgError::EmptyTaskWord { offset });
+            }
+            if word.len() > limits.task_word_bytes {
+                return Err(OrgError::TaskWordTooLong {
+                    length: word.len(),
+                    limit: limits.task_word_bytes,
+                    offset,
+                });
+            }
+            words.push((word, offset));
+        }
+        // Equal words stand in the order of their positions, so the first one stays.
+        words.sort_unstable();
+        words.dedup_by_key(|&mut (word, _)| word);
+        Ok(Self(words))
     }
-    Ok(words)
+
+    fn position(&self, word: &[u8]) -> Option<usize> {
+        let found = self.0.binary_search_by_key(&word, |&(known, _)| known);
+        found.ok().map(|at| self.0[at].1)
+    }
+}
+
+/// A heading that is open.
+#[derive(Debug, Clone, Copy)]
+struct Open {
+    level: usize,
+    /// The position of its event.
+    event: usize,
+}
+
+/// Read documents one after the other and give their events to a visitor, without a
+/// list of them.
+///
+/// The reader checks the task words once and keeps their index and the storage of the
+/// open headings for the next document. That storage grows with the nesting of the
+/// headings and not with the number of events.
+///
+/// ```
+/// use thin_rust_org::{EventKind, Limits, OrgError, Reader, VisitError};
+///
+/// let limits = Limits {
+///     source_bytes: 1 << 20,
+///     occurrences: 10_000,
+///     heading_level: 16,
+///     task_words: 8,
+///     task_word_bytes: 32,
+/// };
+/// let mut reader = Reader::new(&["TODO", "DONE"], limits)?;
+/// let mut open = 0;
+/// for note in ["* TODO Read\n* DONE Write\n", "* TODO Print\n"] {
+///     let visited = reader.visit(note, |event| {
+///         open += usize::from(event.kind == EventKind::TaskWord { index: 0 });
+///         Ok::<(), core::convert::Infallible>(())
+///     });
+///     assert_eq!(visited, Ok(()));
+/// }
+/// assert_eq!(open, 2);
+///
+/// // A visitor can end the visit. No event follows its error.
+/// let first = reader.visit("* TODO Read\n", |event| Err(event.range));
+/// assert_eq!(first, Err(VisitError::Visitor(0..2)));
+/// # Ok::<(), OrgError>(())
+/// ```
+#[derive(Debug, Clone)]
+pub struct Reader<'w> {
+    words: Words<'w>,
+    limits: Limits,
+    open: Vec<Open>,
+}
+
+impl<'w> Reader<'w> {
+    /// Check the task words, which [`parse`](crate::parse) describes, and keep them for
+    /// every document that this reader reads under `limits`.
+    ///
+    /// # Errors
+    ///
+    /// [`OrgError::TooManyTaskWords`], [`OrgError::EmptyTaskWord`] and
+    /// [`OrgError::TaskWordTooLong`].
+    pub fn new<S: AsRef<str>>(task_words: &'w [S], limits: Limits) -> Result<Self, OrgError> {
+        Ok(Self {
+            words: Words::new(task_words, limits)?,
+            limits,
+            open: Vec::new(),
+        })
+    }
+
+    /// Read `source` and give each event to `visitor`, in the order and with the
+    /// content that [`parse`](crate::parse) returns. The parent of a heading is its
+    /// position among the events of this document, which the visitor counts from zero.
+    ///
+    /// The events are provisional until this call returns `Ok`: the source can be
+    /// refused after some of them, so a visitor that acts on an event must be able to
+    /// take that back. Nothing of a document stays in the reader, whether it is read,
+    /// refused or stopped.
+    ///
+    /// # Errors
+    ///
+    /// - [`VisitError::Input`] with the refusal that [`parse`](crate::parse) gives for
+    ///   the same source and limits, after the events before it.
+    /// - [`VisitError::Visitor`] with the first error of `visitor`, which gets no event
+    ///   after it.
+    pub fn visit<E>(
+        &mut self,
+        source: &str,
+        visitor: impl FnMut(Event) -> Result<(), E>,
+    ) -> Result<(), VisitError<E>> {
+        check_length(source, self.limits)?;
+        self.open.clear();
+        Pass {
+            source,
+            bytes: source.as_bytes(),
+            words: &self.words,
+            limits: self.limits,
+            visitor,
+            count: 0,
+            at: 0,
+            open: &mut self.open,
+            before: Before::Start,
+            drawer: None,
+            drawer_end: EndSearch::NONE,
+            block_ends: [EndSearch::NONE; 3],
+        }
+        .read_lines()
+    }
+
+    /// The bytes of capacity that the reader holds: the index of the task words, and
+    /// the storage of the open headings.
+    #[must_use]
+    pub const fn capacity_bytes(&self) -> usize {
+        self.words.0.capacity() * size_of::<(&[u8], usize)>()
+            + self.open.capacity() * size_of::<Open>()
+    }
+
+    /// Give back the storage of the open headings. The index of the task words stays,
+    /// because the next document needs it.
+    pub fn release_capacity(&mut self) {
+        self.open = Vec::new();
+    }
+}
+
+/// Refuse a source that is over its limit, before anything else is checked.
+pub(crate) const fn check_length(source: &str, limits: Limits) -> Result<(), OrgError> {
+    if source.len() > limits.source_bytes {
+        return Err(OrgError::SourceTooLong {
+            length: source.len(),
+            limit: limits.source_bytes,
+            offset: limits.source_bytes,
+        });
+    }
+    Ok(())
 }
 
 /// What stands before a line, as far as planning lines and property drawers ask.
@@ -144,16 +284,18 @@ impl EndSearch {
     }
 }
 
-pub(crate) struct Reader<'a> {
+/// One pass over a source.
+struct Pass<'a, V> {
     source: &'a str,
     bytes: &'a [u8],
-    words: Words<'a>,
+    words: &'a Words<'a>,
     limits: Limits,
-    events: Vec<Event>,
+    visitor: V,
+    /// The events so far.
+    count: usize,
     /// The end of the last event.
     at: usize,
-    /// The level and the event of each heading that is open.
-    open: Vec<(usize, usize)>,
+    open: &'a mut Vec<Open>,
     before: Before,
     /// The start of the line that ends the open drawer.
     drawer: Option<usize>,
@@ -162,29 +304,8 @@ pub(crate) struct Reader<'a> {
     block_ends: [EndSearch; 3],
 }
 
-impl<'a> Reader<'a> {
-    pub(crate) const fn new(source: &'a str, words: Words<'a>, limits: Limits) -> Self {
-        Self {
-            source,
-            bytes: source.as_bytes(),
-            words,
-            limits,
-            events: Vec::new(),
-            at: 0,
-            open: Vec::new(),
-            before: Before::Start,
-            drawer: None,
-            drawer_end: EndSearch::NONE,
-            block_ends: [EndSearch::NONE; 3],
-        }
-    }
-
-    pub(crate) fn read(mut self) -> Result<Vec<Event>, OrgError> {
-        self.read_lines()?;
-        Ok(self.events)
-    }
-
-    fn read_lines(&mut self) -> Result<(), OrgError> {
+impl<E, V: FnMut(Event) -> Result<(), E>> Pass<'_, V> {
+    fn read_lines(&mut self) -> Result<(), VisitError<E>> {
         if self.source.starts_with(BYTE_ORDER_MARK) {
             self.emit(0..BYTE_ORDER_MARK.len(), EventKind::ByteOrderMark)?;
         }
@@ -198,36 +319,37 @@ impl<'a> Reader<'a> {
     }
 
     /// Add an event, and one of text for the bytes before it.
-    fn emit(&mut self, range: Range<usize>, kind: EventKind) -> Result<(), OrgError> {
+    fn emit(&mut self, range: Range<usize>, kind: EventKind) -> Result<(), VisitError<E>> {
         self.fill(range.start)?;
         self.push(range, kind)
     }
 
-    fn whole(&mut self, line: Line, kind: EventKind) -> Result<(), OrgError> {
+    fn whole(&mut self, line: Line, kind: EventKind) -> Result<(), VisitError<E>> {
         self.emit(line.start..line.next, kind)
     }
 
     /// Cover the bytes up to `to` with text.
-    fn fill(&mut self, to: usize) -> Result<(), OrgError> {
+    fn fill(&mut self, to: usize) -> Result<(), VisitError<E>> {
         if self.at < to {
             self.push(self.at..to, EventKind::Text)?;
         }
         Ok(())
     }
 
-    fn push(&mut self, range: Range<usize>, kind: EventKind) -> Result<(), OrgError> {
-        if self.events.len() == self.limits.occurrences {
+    fn push(&mut self, range: Range<usize>, kind: EventKind) -> Result<(), VisitError<E>> {
+        if self.count == self.limits.occurrences {
             return Err(OrgError::TooManyOccurrences {
                 limit: self.limits.occurrences,
                 offset: range.start,
-            });
+            }
+            .into());
         }
         self.at = range.end;
-        self.events.push(Event { range, kind });
-        Ok(())
+        self.count += 1;
+        (self.visitor)(Event { range, kind }).map_err(VisitError::Visitor)
     }
 
-    fn read_line(&mut self, line: Line) -> Result<(), OrgError> {
+    fn read_line(&mut self, line: Line) -> Result<(), VisitError<E>> {
         let before = mem::replace(&mut self.before, Before::Other);
         if let Some(level) = line.heading_level(self.bytes) {
             self.before = Before::Heading;
@@ -261,13 +383,14 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn heading(&mut self, line: Line, level: usize) -> Result<(), OrgError> {
+    fn heading(&mut self, line: Line, level: usize) -> Result<(), VisitError<E>> {
         if level > self.limits.heading_level {
             return Err(OrgError::HeadingTooDeep {
                 level,
                 limit: self.limits.heading_level,
                 offset: line.start,
-            });
+            }
+            .into());
         }
         let stars = line.start..line.start + level + 1;
         let mut from = skip_blanks(self.bytes, stars.end, line.stop);
@@ -284,17 +407,20 @@ impl<'a> Reader<'a> {
         if let Some(tags) = &tags {
             end = trim_end(self.bytes, from, tags.start);
         }
-        while self.open.last().is_some_and(|&(open, _)| open >= level) {
+        while self.open.last().is_some_and(|open| open.level >= level) {
             self.open.pop();
         }
         let title = from..end;
         let kind = EventKind::Heading {
             level,
             title: title.clone(),
-            parent: self.open.last().map(|&(_, event)| event),
+            parent: self.open.last().map(|open| open.event),
         };
         self.emit(stars, kind)?;
-        self.open.push((level, self.events.len() - 1));
+        self.open.push(Open {
+            level,
+            event: self.count - 1,
+        });
         if let Some((index, word)) = task {
             self.emit(word, EventKind::TaskWord { index })?;
         }
@@ -311,7 +437,7 @@ impl<'a> Reader<'a> {
         let space = find_byte(rest, b' ');
         tick(passed(space, rest.len()));
         let word = &rest[..space.unwrap_or(rest.len())];
-        let index = *self.words.get(word)?;
+        let index = self.words.position(word)?;
         Some((index, from..from + word.len()))
     }
 
@@ -333,7 +459,7 @@ impl<'a> Reader<'a> {
         is_tag_run(self.source.get(start..to)?).then_some(start..to)
     }
 
-    fn tags(&mut self, run: &Range<usize>) -> Result<(), OrgError> {
+    fn tags(&mut self, run: &Range<usize>) -> Result<(), VisitError<E>> {
         let mut colon = run.start;
         while colon + 1 < run.end {
             let start = colon + 1;
@@ -353,7 +479,7 @@ impl<'a> Reader<'a> {
         &mut self,
         open: usize,
         form: Result<Form, OrgError>,
-    ) -> Result<Option<usize>, OrgError> {
+    ) -> Result<Option<usize>, VisitError<E>> {
         match form {
             Ok(None) => Ok(None),
             Ok(Some((kind, end))) => {
@@ -362,13 +488,13 @@ impl<'a> Reader<'a> {
             }
             Err(error) => {
                 self.fill(open)?;
-                Err(error)
+                Err(error.into())
             }
         }
     }
 
     /// Read the forms inside a line. The bytes between them are left for the next event.
-    fn inline(&mut self, range: Range<usize>) -> Result<(), OrgError> {
+    fn inline(&mut self, range: Range<usize>) -> Result<(), VisitError<E>> {
         let mut forms = Inline::new(&self.bytes[..range.end]);
         let mut from = range.start;
         while let Some(open) = forms.opening(from) {
@@ -379,7 +505,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Read a line that starts with a hash.
-    fn hash(&mut self, line: Line, before: Before) -> Result<(), OrgError> {
+    fn hash(&mut self, line: Line, before: Before) -> Result<(), VisitError<E>> {
         let content = line.content(self.bytes);
         if line.text + 1 == line.stop || self.bytes[line.text + 1] == b' ' {
             if before == Before::Start {
@@ -394,7 +520,7 @@ impl<'a> Reader<'a> {
                 return self.inline(line.text..line.stop);
             }
             let Some(block) = Block::named(&self.bytes[name.clone()]) else {
-                return Err(OrgError::UndecidedBlockName { offset: name.start });
+                return Err(OrgError::UndecidedBlockName { offset: name.start }.into());
             };
             let arguments = skip_blanks(self.bytes, name.end, line.end)..line.end;
             return self.block(line, block, EventKind::BlockBegin { name, arguments });
@@ -415,7 +541,7 @@ impl<'a> Reader<'a> {
                 && colon > start
             {
                 if !every(&self.bytes[start..colon], |byte| byte.is_ascii_graphic()) {
-                    return Err(OrgError::UndecidedDirectiveName { offset: start });
+                    return Err(OrgError::UndecidedDirectiveName { offset: start }.into());
                 }
                 let kind = EventKind::Directive {
                     name: start..colon,
@@ -429,7 +555,7 @@ impl<'a> Reader<'a> {
 
     /// Read a block with its first line `line`, or that line as text where the block
     /// has no last line.
-    fn block(&mut self, line: Line, block: Block, kind: EventKind) -> Result<(), OrgError> {
+    fn block(&mut self, line: Line, block: Block, kind: EventKind) -> Result<(), VisitError<E>> {
         let bytes = self.bytes;
         let search = self.block_ends[block as usize].after(bytes, line, |line| {
             Block::ended_by(line.content(bytes)) == Some(block)
@@ -448,7 +574,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Read a line that starts with a colon.
-    fn colon(&mut self, line: Line, before: Before) -> Result<(), OrgError> {
+    fn colon(&mut self, line: Line, before: Before) -> Result<(), VisitError<E>> {
         let Some(name) = drawer_name(self.bytes, line) else {
             return self.inline(line.text..line.stop);
         };
@@ -469,7 +595,7 @@ impl<'a> Reader<'a> {
             && spelling != LOGBOOK
             && !every(spelling, |byte| matches!(byte, b'-' | b'_'))
         {
-            return Err(OrgError::UndecidedDrawerName { offset: name.start });
+            return Err(OrgError::UndecidedDrawerName { offset: name.start }.into());
         }
         if spelling == PROPERTIES
             && before != Before::Other
@@ -493,14 +619,14 @@ impl<'a> Reader<'a> {
     }
 
     /// Read the lines up to `to`, which are all property lines.
-    fn properties(&mut self, to: usize) -> Result<(), OrgError> {
+    fn properties(&mut self, to: usize) -> Result<(), VisitError<E>> {
         while self.at < to {
             let line = Line::at(self.bytes, self.at);
             let Some(name) = property_name(self.bytes, line) else {
                 return Ok(());
             };
             if !every(&self.bytes[name.clone()], |byte| byte.is_ascii_graphic()) {
-                return Err(OrgError::UndecidedPropertyName { offset: name.start });
+                return Err(OrgError::UndecidedPropertyName { offset: name.start }.into());
             }
             let value = skip_blanks(self.bytes, name.end + 1, line.end)..line.end;
             self.whole(line, EventKind::Property { name, value })?;
@@ -510,7 +636,7 @@ impl<'a> Reader<'a> {
 
     /// Read a table.el table with its first border at `line`, or that line as text where
     /// no other border closes the table.
-    fn table_el(&mut self, line: Line) -> Result<(), OrgError> {
+    fn table_el(&mut self, line: Line) -> Result<(), VisitError<E>> {
         let mut end = None;
         let mut at = line.next;
         while at < self.bytes.len() {
@@ -530,7 +656,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Read a line that can be a list item.
-    fn item(&mut self, line: Line) -> Result<(), OrgError> {
+    fn item(&mut self, line: Line) -> Result<(), VisitError<E>> {
         let content = line.content(self.bytes);
         let digits = content.iter().take_while(|byte| byte.is_ascii_digit());
         let digits = digits.count();

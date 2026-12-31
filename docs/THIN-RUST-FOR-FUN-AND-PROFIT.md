@@ -323,6 +323,8 @@ example. The others were not compiled or run for this guide.
 - Change one value in place: find its `Scalar`, and replace the bytes of its range
   in the original text. All other bytes stay as they were.
 - Check a file before a deployment: read to the end and print the place of the error.
+- Read a directory of small files: pass one `ReadScratch` from `Reader::into_scratch` to the
+  next `Reader::new_in`.
 
 **Pairs with.** `thin-rust-time`, to turn the source text of a date or of a
 date-time with an offset into a value. It refuses three forms that this reader
@@ -637,6 +639,7 @@ compiled or run for this guide.
   `destination` and slice the source with the byte range. The caller supplies the
   source, the `Limits` and the names of character references.
 - Check the headings of a set of documents: take `Tag::Heading` and the texts inside it.
+  Keep one `Scratch` and read each document with `parse_in`.
 - Test the code in a guide: collect the `Event::Text` of each `Tag::CodeBlock` whose
   `info` names a language. The caller compiles it.
 - Move a site: write a new link over the byte range of each `Event::Start(Tag::Link)`, and copy every
@@ -661,7 +664,7 @@ nothing and checks no calendar.
 events hold ranges and copy no text. You set every limit: source length, event count,
 heading depth, and the number and length of task words. There are no defaults. The work
 grows linearly with an accepted source. A refusal is an `OrgError` with an offset, and
-no events come with it. The reader does not guess at spellings that its profile leaves
+`parse` returns no events with it. The reader does not guess at spellings that its profile leaves
 open. For example, it refuses a `++1w` repeater, a `[x]` checkbox and a closed
 `:NOTES:` drawer. It also refuses every named block except `comment` and `src`, so a
 `#+begin_quote` line stops the read. Check the
@@ -681,6 +684,8 @@ portable example compiles the second and third. The others were not compiled.
   that start with `attachment:` arrive as `EventKind::AttachmentLink` instead.
 - Gate files on the profile. Call `parse` under your `Limits` and report
   `OrgError::UndecidedSpelling` by its `offset`. Other variants cover other refusals.
+- Index the notes of a folder. Make one `Reader` and call `visit` for each note. Keep what
+  the visitor collected only when the call returns `Ok`.
 - List open checkboxes. Match `EventKind::Checkbox(Checkbox::Unchecked)` and take the
   position from `Event::range`.
 - Gather dates for an agenda. Match `EventKind::Planning` with its `PlanningKeyword`,
