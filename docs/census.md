@@ -154,6 +154,7 @@ cargo raf-census check \
   --registry-features thin-rust-json= \
   --registry-features thin-rust-toml= \
   --registry-features thin-rust-args= \
+  --registry-features thin-rust-arrow-ipc= \
   --registry-features thin-rust-delimited= \
   --registry-features thin-rust-hex=default,std \
   --registry-features thin-rust-base64= \
@@ -205,6 +206,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | --- | --- |
 | `thin-rust-error` | `anyhow`, `eyre`, `miette`, `snafu`, `thiserror` |
 | `thin-rust-args` | `argh`, `bpaf`, `clap`, `getopts`, `gumdrop`, `lexopt`, `pico-args`, `structopt`, `xflags` |
+| `thin-rust-arrow-ipc` | `arrow-ipc` |
 | `thin-rust-delimited` | `csv`, `csv-core` |
 | `thin-rust-toml` | `toml` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
