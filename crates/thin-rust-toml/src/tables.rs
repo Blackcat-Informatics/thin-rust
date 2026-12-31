@@ -11,10 +11,15 @@
 //! by index, so that nothing walks them to release them.
 
 use crate::work::count;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /// The number of name lengths that keep a freed entry for reuse, from 0 to 255 bytes.
 const FREE_LENGTHS: usize = 256;
+
+/// The steps charged for one search of the map of longer names. The search of a map
+/// with fewer than 2^32 keys takes at most 13 levels of at most 11 comparisons each.
+const MAP_STEPS: usize = 160;
 
 /// What a name stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,8 +97,12 @@ pub(crate) struct Tables {
     /// The first freed entry for each length of a name below [`FREE_LENGTHS`]. A freed
     /// entry keeps its name bytes, and its `children` give the next one. The table has
     /// a fixed size, so that a lookup, a release and a reset each take the same steps
-    /// whatever the names are. A longer name is not reused.
+    /// whatever the names are.
     free_entries: [Link; FREE_LENGTHS],
+    /// The first freed entry for each length of a name of [`FREE_LENGTHS`] bytes or
+    /// more. A length whose entries are all in use keeps its key with an empty head,
+    /// so that a reset frees no node and the next document needs none.
+    free_long: BTreeMap<usize, Link>,
     /// The first freed branch. Its first `next` gives the next one.
     free_branch: Link,
     /// The subtrees still to be freed, empty between calls.
@@ -114,6 +123,7 @@ impl Default for Tables {
             entries: Vec::new(),
             branches: Vec::new(),
             free_entries: [Link::Empty; FREE_LENGTHS],
+            free_long: BTreeMap::new(),
             free_branch: Link::Empty,
             pending: Vec::new(),
             open_inline: 0,
@@ -132,6 +142,10 @@ impl Tables {
         self.entries.clear();
         self.branches.clear();
         self.free_entries = [Link::Empty; FREE_LENGTHS];
+        count(self.free_long.len());
+        for head in self.free_long.values_mut() {
+            *head = Link::Empty;
+        }
         self.free_branch = Link::Empty;
         self.open_inline = 0;
         self.current = ROOT;
@@ -151,6 +165,7 @@ impl Tables {
             + self.entries.capacity() * size_of::<Entry>()
             + self.branches.capacity() * size_of::<Branch>()
             + self.pending.capacity() * size_of::<Link>()
+            + self.free_long.len() * size_of::<(usize, Link)>()
     }
 
     /// The table of the last header, or the root before the first one.
@@ -306,19 +321,48 @@ impl Tables {
         (created, true)
     }
 
+    /// Takes the first freed entry of names of `length` bytes out of its list, and gives
+    /// its index.
+    fn take_free(&mut self, length: usize) -> Option<usize> {
+        let head: &mut Link = if length < FREE_LENGTHS {
+            &mut self.free_entries[length]
+        } else {
+            count(MAP_STEPS);
+            self.free_long.get_mut(&length)?
+        };
+        let Link::Entry(index) = *head else {
+            return None;
+        };
+        let next = match self.entries[index].children {
+            Link::Entry(next) => Link::Entry(next),
+            Link::Empty | Link::Branch(_) => Link::Empty,
+        };
+        *head = next;
+        Some(index)
+    }
+
+    /// Makes `index` the first freed entry of names of `length` bytes, and gives the
+    /// entry that it replaces.
+    fn put_free(&mut self, length: usize, index: usize) -> Link {
+        if length < FREE_LENGTHS {
+            core::mem::replace(&mut self.free_entries[length], Link::Entry(index))
+        } else {
+            count(MAP_STEPS);
+            core::mem::replace(
+                self.free_long.entry(length).or_insert(Link::Empty),
+                Link::Entry(index),
+            )
+        }
+    }
+
     /// Adds an entry for `name` and gives its index. A freed entry whose name had
     /// the same length is used again when no inline table is open.
     fn push(&mut self, name: &[u8], kind: EntryKind) -> usize {
         count(name.len());
         if self.open_inline == 0
-            && name.len() < FREE_LENGTHS
-            && let Link::Entry(index) = self.free_entries[name.len()]
+            && let Some(index) = self.take_free(name.len())
         {
             let entry = &mut self.entries[index];
-            self.free_entries[name.len()] = match entry.children {
-                Link::Entry(next) => Link::Entry(next),
-                Link::Empty | Link::Branch(_) => Link::Empty,
-            };
             entry.kind = kind;
             entry.children = Link::Empty;
             let (start, end) = entry.name;
@@ -344,13 +388,9 @@ impl Tables {
             match link {
                 Link::Empty => {}
                 Link::Entry(index) => {
+                    let length = self.entries[index].name.1 - self.entries[index].name.0;
+                    let next = self.put_free(length, index);
                     let entry = &mut self.entries[index];
-                    let length = entry.name.1 - entry.name.0;
-                    let next = if length < FREE_LENGTHS {
-                        core::mem::replace(&mut self.free_entries[length], Link::Entry(index))
-                    } else {
-                        Link::Empty
-                    };
                     self.pending
                         .push(core::mem::replace(&mut entry.children, next));
                 }

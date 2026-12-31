@@ -215,3 +215,15 @@ fn a_freed_long_name_reserves_about_its_own_bytes() {
         scratch.capacity_bytes()
     );
 }
+
+#[test]
+fn a_repeated_long_name_keeps_its_storage_flat() {
+    let long = "k".repeat(256);
+    let element = format!("[[a]]\n{long} = 1\n");
+    let capacity = |elements: usize| {
+        let (_, error, scratch) = read_in(element.repeat(elements).as_bytes(), ReadScratch::new());
+        assert!(error.is_none(), "{error:?}");
+        scratch.capacity_bytes()
+    };
+    assert_eq!(capacity(2000), capacity(1000));
+}
