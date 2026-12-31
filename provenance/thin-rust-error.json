@@ -29,6 +29,6 @@
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": null
+    "thin-rust-alloc-probe": "8862555f1ab524e245616baaf7d9f0477fd9c4c6be19e04c652029e31b463c81"
   }
 }
