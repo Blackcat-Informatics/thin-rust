@@ -46,9 +46,17 @@ another search for those quotes.
 Budget one input slice, one output field and one reusable scratch slice.
 `Field::scratch_len` gives the required scratch for a decoded field.
 `FragmentReader` replaces the scratch for joining and decoding with four bytes
-of its own state.
-The allocation test measures the calling thread from opening the reader
-and writer through replay, a refusal and a plain line scan.
+of its own state. Before the first field, both chunk readers track only
+how much of the initial UTF-8 byte order mark has matched. On a mismatch
+or an incomplete mark at EOF, they replay the prefix from a constant.
+After a stripped mark the first field starts at byte three. Later marks
+belong to the text.
+
+The allocation tests measure the calling thread through replay, a refusal
+and a plain line scan. A separate window covers opening and finishing a
+fragment reader with four million bytes inside quotes, a bare null marker
+and CRLF. The input arrives in chunks of one to seven bytes, including
+each byte of the initial mark on its own.
 
 ## Trade-offs
 
@@ -73,10 +81,16 @@ quote or a lone null marker. The comparison reads three inputs in chunks:
 - long bare: four bare fields of 1 MiB of `x`
 
 The stream reader has room for the longest field and decodes each one. The
-fragment visitor takes the length of each decoded text. On native Rust the
-stream reader occupies 448 bytes and needs 1,048,578 bytes to join the long
-quoted field. The fragment reader occupies 472 bytes and needs no buffer. On
-WebAssembly the two readers occupy 356 and 368 bytes.
+fragment visitor takes the length of each decoded text. The stream reader
+needs 1,048,578 bytes to join the long quoted field. The fragment reader
+needs no buffer.
+
+With the initial mark tracked by a one-byte state, `StreamReader` and
+`FragmentReader` occupy 440 and 464 bytes on `x86_64-pc-windows-msvc`,
+and 352 and 364 bytes on `wasm32-unknown-unknown`. The previous sizes were
+448 and 472 bytes on the native target and 356 and 368 bytes on WebAssembly.
+These sizes come from `rustc 1.103.0-nightly` at `528ecff3e` with
+`-Zprint-type-sizes`. The timings below predate this change.
 
 | Input | Chunk | Copied by `StreamReader` | Copied by `FragmentReader` | Fragments |
 | --- | ---: | ---: | ---: | ---: |

@@ -141,8 +141,33 @@ fn every_split_of_every_short_input_matches_the_slice_reader() {
 }
 
 #[test]
+fn a_split_mark_is_decided_before_the_first_field() -> Result<(), VisitError<()>> {
+    let mut reader = FragmentReader::new(Dialect::CSV, Limits::UNBOUNDED, Width::First)?;
+    let mark = VisitError::Input(Error {
+        kind: Kind::Mark,
+        offset: 0,
+    });
+    let mut feed = |chunk: &[u8]| {
+        reader.feed_with(chunk, |_| unreachable!("no field before the mark"), || true)
+    };
+    feed(b"\xef")?;
+    feed(b"")?;
+    feed(b"\xbb")?;
+    assert_eq!(feed(b"\xbf\""), Err(mark));
+    assert_eq!(feed(b"x"), Err(mark));
+    assert_eq!(reader.finish(|_| unreachable!()), Err(mark));
+    Ok(())
+}
+
+#[test]
 fn marks_limits_and_long_characters_match_at_every_pair_of_splits() {
-    let inputs: [&[u8]; 12] = [
+    let inputs: &[&[u8]] = &[
+        b"\xef",
+        b"\xef\xbb\xbf",
+        b"\xef\xbb\xbf\"a\"\"b\",~\r\n",
+        b"\xef\xbb\xbf~,\"\xef\xbb\xbf\"\r\n",
+        b"a,\xef\xbb\xbf\n",
+        b"\xef\xbb\xbe,x",
         b"\xef\xbb\xbfab,\"c\"\n",
         b"\xef\xbb\xbf\xef\xbb\xbf,x",
         b"\xef\xbbx,y",
@@ -156,7 +181,7 @@ fn marks_limits_and_long_characters_match_at_every_pair_of_splits() {
         b"\"\xff\"x",
         b"abc,\"de\"\"f\"\r\nab,c,d",
     ];
-    for input in inputs {
+    for &input in inputs {
         for mark in [Mark::Reject, Mark::Strip, Mark::Keep] {
             let d = Dialect {
                 mark,

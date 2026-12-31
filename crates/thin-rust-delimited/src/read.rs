@@ -503,12 +503,21 @@ impl Records {
     }
 }
 
+/// Proper prefixes of the initial UTF-8 mark. The discriminant is the
+/// number of bytes to replay from MARK if the next byte differs.
+#[derive(Debug)]
+enum MarkPrefix {
+    Empty = 0,
+    Ef = 1,
+    EfBb = 2,
+}
+
 /// Position within a chunked input, shared by the two chunk readers.
 #[derive(Debug)]
 pub(crate) struct Chunks {
     pub(crate) records: Records,
     scan: Scan,
-    mark: Option<usize>,
+    mark: Option<MarkPrefix>,
 }
 
 impl Chunks {
@@ -516,7 +525,7 @@ impl Chunks {
         Ok(Self {
             records: Records::new(dialect, limits, width)?,
             scan: Scan::default(),
-            mark: (dialect.mark != Mark::Keep).then_some(0),
+            mark: (dialect.mark != Mark::Keep).then_some(MarkPrefix::Empty),
         })
     }
 
@@ -532,13 +541,19 @@ impl Chunks {
     ) -> Result<(), E> {
         // Keep a possible leading mark separately. On a mismatch the prefix
         // belongs to the first field and has no ASCII control byte.
-        if let Some(n) = self.mark.take() {
+        if let Some(prefix) = self.mark.take() {
+            let n = prefix as usize;
             let remaining = &MARK[n..];
             if input.starts_with(remaining) {
                 self.records.mark()?;
                 input = &input[remaining.len()..];
             } else if !eof && remaining.starts_with(input) {
-                self.mark = Some(n + input.len());
+                // Empty feeds never reach this point. Only EF or EF BB can remain.
+                self.mark = Some(if n + input.len() == 1 {
+                    MarkPrefix::Ef
+                } else {
+                    MarkPrefix::EfBb
+                });
                 return Ok(());
             } else if n > 0 {
                 self.consume(&MARK[..n], false, stop, part)?;
