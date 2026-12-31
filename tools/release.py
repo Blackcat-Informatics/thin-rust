@@ -99,8 +99,12 @@ def check_cargo(manifest, lock, packages, name, dependencies):
                 == "registry+https://github.com/rust-lang/crates.io-index",
                 f"{key}: unexpected registry",
             )
+            # A null inventory checksum is valid only for a checkout; an archive
+            # needs the reviewed digest, so a null on both sides does not pass.
             require(
-                key in dependencies and dep.get("checksum") == dependencies[key],
+                key in dependencies
+                and isinstance(dependencies[key], str)
+                and dep.get("checksum") == dependencies[key],
                 f"{key}: packaged checksum differs from the reviewed dependency",
             )
     require(

@@ -474,6 +474,17 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "packaged checksum"):
             self.verify()
 
+    def test_an_archive_refuses_a_null_checksum_on_both_sides(self):
+        # A null inventory checksum is valid for a checkout only. An archive whose
+        # lock omits the checksum must not pass against that null.
+        self.lock_other("1.0.0")
+        self.review["dependencies"]["thin-rust-other"] = None
+        self.files["Cargo.lock"] = self.files["Cargo.lock"].replace(
+            f'checksum = "{"1" * 64}"\n'.encode(), b""
+        )
+        with self.assertRaisesRegex(SystemExit, "thin-rust-other: packaged checksum"):
+            self.verify()
+
     def test_external_build_dependency_on_another_target(self):
         self.files["Cargo.toml"] += (
             b'[target."cfg(windows)".build-dependencies]\nextra = {version="1"}\n'
