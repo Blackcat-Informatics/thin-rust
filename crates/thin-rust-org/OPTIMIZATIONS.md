@@ -82,8 +82,10 @@ of an index would. Deviations are the median absolute deviation of the samples.
 | Dense links, 248,000 bytes | 1,377,199 ns ± 396,828 | 1,119,246 ns ± 195,803 | 1,011,599 ns ± 202,033 | 961,032 ns ± 166,556 | 2, 2, 1, 0 |
 | Late refusal, 248,018 bytes | 1,235,473 ns ± 140,306 | 1,289,572 ns ± 124,525 | 1,361,339 ns ± 92,768 | 1,356,640 ns ± 92,426 | 2, 2, 1, 0 |
 
-A visit makes no allocation once its reader has read a document, so a caller that
-indexes many documents does not allocate per document. The time difference is small:
+A visit makes no allocation while the heading capacity that its reader kept covers the
+document. A later heading, or deeper nesting than any document read before, can allocate
+the capacity it needs. The zero-allocation results above are for the repeated benchmark
+documents, whose headings the reader had already seen. The time difference is small:
 the visit is within the spread of `parse` on the wide and deep outlines and on the
 dense links, and it is slower on the late refusal, where the visit gives its events
 before the refusal and `parse` gives none. The visit is not a time improvement on this

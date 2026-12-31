@@ -72,6 +72,25 @@ fn documents(c: &mut Bench) {
         else {
             continue;
         };
+        // Check each form before timing, so that a refusal of an accepted document cannot
+        // pass as a faster run: the refused forms return 1, which a timing would not show.
+        let expected = collected(source);
+        assert_eq!(
+            parse(source, &WORDS, LIMITS).is_err(),
+            name == "late refusal",
+            "{name}: only the late refusal is refused"
+        );
+        let fresh =
+            Reader::new(&WORDS, LIMITS).map_or(0, |mut reader| visited(&mut reader, source));
+        assert_eq!(
+            fresh, expected,
+            "{name}: the fresh visit agrees with collecting"
+        );
+        assert_eq!(
+            visited(&mut kept, source),
+            expected,
+            "{name}: the prepared visit agrees with collecting"
+        );
         println!("{name}, {} bytes", source.len());
         let mut group = c.benchmark_group(name);
         group.sample_size(25);

@@ -95,10 +95,28 @@ fn rewrite(
 
 fn document(c: &mut Bench, name: &str, input: &str) -> Result<(), Failure> {
     let mut events = Vec::new();
+    let mut total = 0;
     let mut reader = Reader::new(input.as_bytes(), READ);
     while let Some(located) = reader.next_event()? {
         events.push(located.event);
+        total += 1 + located.text.map_or(0, |text| text.len());
     }
+
+    // Check the results before timing, so that a reader or writer that returns less than
+    // the document would cannot produce a successful measurement.
+    assert_eq!(
+        read(input, ReadScratch::new())?.0,
+        total,
+        "{name}: the reader's events"
+    );
+    let mut written = String::new();
+    write(&events, &mut written, WriteScratch::new())?;
+    let mut echoed = Vec::new();
+    let mut reread = Reader::new(written.as_bytes(), READ);
+    while let Some(located) = reread.next_event()? {
+        echoed.push(located.event);
+    }
+    assert_eq!(echoed, events, "{name}: the writer reproduces the events");
 
     let mut kept = ReadScratch::new();
     compare(
