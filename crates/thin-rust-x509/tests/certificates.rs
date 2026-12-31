@@ -63,18 +63,65 @@ fn each_curve_gives_its_serial_key_and_signature_algorithm() {
     );
 }
 
-/// INVARIANT: the certificate keeps its exact bytes, its signed part is the bytes that
-/// the signature covers, and the signature is the end of the certificate.
+/// INVARIANT: the certificate keeps its exact bytes, and its signed part and signature
+/// are the OpenSSL values for the fixture. The signed part starts at byte 4, after the
+/// outer SEQUENCE header, and the signature is the end of the certificate.
 #[test]
-fn the_bytes_of_the_signed_part_and_the_signature_are_the_input_bytes() {
-    for der in [P256, P384, P521] {
+fn the_signed_part_and_the_signature_are_the_openssl_bytes() {
+    let p256 = Certificate::parse(P256).expect("P-256 certificate");
+    assert_eq!(p256.der(), P256);
+    assert_eq!(p256.tbs().len(), 412);
+    assert_eq!(
+        p256.tbs()[..16],
+        hex("30820198a0030201020214572f8e2ed9")[..]
+    );
+    assert_eq!(
+        p256.tbs()[396..],
+        hex("300e0603551d0f0101ff040403020780")[..]
+    );
+    assert_eq!(
+        p256.signature(),
+        hex(
+            "3045022100a811381df261d72ed0a7ce0867c214b5924f200e0fa37d251aa988985b0ce42b02206b7e87ee5c60f797338ead276d525e1cfc7ad53a200d1c38f130aef7512d3ef3"
+        )
+        .as_slice()
+    );
+    assert!(P256[4..].starts_with(p256.tbs()));
+    assert!(P256.ends_with(p256.signature()));
+
+    for (der, tbs_len) in [(P384, 441), (P521, 479)] {
         let certificate = Certificate::parse(der).expect("certificate");
         assert_eq!(certificate.der(), der);
-        // The outer SEQUENCE has a two-byte length, so its content starts at byte 4.
+        assert_eq!(certificate.tbs().len(), tbs_len);
         assert!(der[4..].starts_with(certificate.tbs()));
-        assert_eq!(certificate.tbs().first(), Some(&0x30));
         assert!(der.ends_with(certificate.signature()));
     }
+}
+
+/// INVARIANT: the public key of each curve is the OpenSSL point, uncompressed.
+#[test]
+fn each_curve_gives_the_openssl_public_point() {
+    let p256 = Certificate::parse(P256).expect("P-256 certificate");
+    assert_eq!(
+        p256.public_key(),
+        PublicKey::P256(&hex(
+            "04c337438932ff836087463c95c1be5248319f3ad6646aa52651d690654cc056472ee89987921e071c22d06d894772c1299b1a10581385560511ebe9cbaa59a0c6"
+        ))
+    );
+    let p384 = Certificate::parse(P384).expect("P-384 certificate");
+    assert_eq!(
+        p384.public_key(),
+        PublicKey::P384(&hex(
+            "042394dace04b4bdf1e72073dfe645bebb9f6486e85bca6f4fc96a96d297c700ab9aa29033310b28a85db9b056dc258a8da86862e5ea7adfeaba8e68a263d641140c1079a2fa215f3b8d7b304b763a8c71b11b2f4e369a78e36aa489b48576398d"
+        ))
+    );
+    let p521 = Certificate::parse(P521).expect("P-521 certificate");
+    assert_eq!(
+        p521.public_key(),
+        PublicKey::P521(&hex(
+            "040043e356aeb050d31949fd61cad353167f90d5359b9aeaa0feb3623a0ebc005ba5770b9325a37a8766e3c3b13755100a2973e5a153538ba96493a9a8869a5d880740003700e2b49367e5485aead61ca4155b1c10a0ff6c6c1c79957a339f49ed3924fad34a335a1080d2386e8baa9b38e751eccfb4ff53323d8f5247f7f8df47b880ff55"
+        ))
+    );
 }
 
 #[test]

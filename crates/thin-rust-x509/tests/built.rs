@@ -503,9 +503,11 @@ fn key_usage_gives_the_bits_of_rfc_5280() {
 
 #[test]
 fn alternative_names_give_dns_names_and_the_tags_of_others() {
+    // An otherName is constructed (0xa0), and an iPAddress is primitive (0x87).
     let names = [
         tlv(0x82, b"a.example"),
         tlv(0x87, &[192, 0, 2, 1]),
+        tlv(0xa0, &[0x06, 0x01, 0x2a]),
         tlv(0x82, b"b.example"),
     ];
     let der = with_value(SUBJECT_ALT_NAME, &tlv(0x30, &names.concat())).build();
@@ -520,6 +522,7 @@ fn alternative_names_give_dns_names_and_the_tags_of_others() {
         Ok(vec![
             GeneralName::DnsName("a.example"),
             GeneralName::Other { tag: 0x87 },
+            GeneralName::Other { tag: 0xa0 },
             GeneralName::DnsName("b.example"),
         ])
     );
@@ -531,6 +534,33 @@ fn alternative_names_give_dns_names_and_the_tags_of_others() {
     });
     let universal = tlv(0x30, &tlv(0x16, b"a.example"));
     with_value(SUBJECT_ALT_NAME, &universal).refused(&universal, 2, malformed);
+}
+
+/// INVARIANT: a name takes the encoding that RFC 5280 defines for its tag. A constructed
+/// dNSName, a primitive directoryName and a tag outside the list are refused at the name.
+#[test]
+fn a_name_in_the_wrong_form_or_of_an_undefined_tag_is_refused() {
+    for name in [
+        tlv(0xa2, &tlv(0x16, b"a.example")),
+        tlv(0x84, b"cn"),
+        tlv(0x89, b"x"),
+    ] {
+        with_value(SUBJECT_ALT_NAME, &tlv(0x30, &name)).refused(&name, 0, malformed);
+    }
+}
+
+/// INVARIANT: the `[3]` element holds exactly one SEQUENCE, so bytes after the list
+/// are refused at their first byte, as an accepted certificate has no trailing data.
+#[test]
+fn bytes_after_the_extension_list_are_refused() {
+    // keyUsage, critical: the BOOLEAN TRUE is the bytes 01 01 ff before the value.
+    let list = extension(KEY_USAGE, &[0x01, 0x01, 0xff], &[0x03, 0x02, 0x07, 0x80]);
+    let trailing = tlv(0x04, &[0x7e, 0x11, 0x22]);
+    let parts = Parts {
+        extensions: tlv(0xa3, &[tlv(0x30, &list), trailing.clone()].concat()),
+        ..parts()
+    };
+    parts.refused(&trailing, 0, |offset| CertificateError::Trailing { offset });
 }
 
 #[test]

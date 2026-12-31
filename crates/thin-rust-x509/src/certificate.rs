@@ -247,9 +247,11 @@ fn version(fields: &mut Cursor<'_>) -> Result<(), CertificateError> {
     if value == 2 {
         Ok(())
     } else {
+        // The integer is one less than the version: 0 is version 1, and 3 is version 4.
+        // The value is at most 0x7f, so adding one cannot overflow.
         Err(CertificateError::UnsupportedVersion {
             offset: number.offset,
-            version: value,
+            version: value + 1,
         })
     }
 }

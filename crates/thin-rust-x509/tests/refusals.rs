@@ -85,6 +85,8 @@ fn the_size_limit_accepts_its_value_and_refuses_the_next_byte() {
     );
 }
 
+/// INVARIANT: a refused version is reported as the version the certificate states, which
+/// is one more than the integer it encodes.
 #[test]
 fn a_version_other_than_three_is_refused_with_its_number() {
     let at = find(P256, &[0xa0, 0x03, 0x02, 0x01, 0x02]);
@@ -92,7 +94,14 @@ fn a_version_other_than_three_is_refused_with_its_number() {
         refusal(&changed(at + 4, &[0x03])),
         Some(CertificateError::UnsupportedVersion {
             offset: at + 2,
-            version: 3,
+            version: 4,
+        })
+    );
+    assert_eq!(
+        refusal(&changed(at + 4, &[0x01])),
+        Some(CertificateError::UnsupportedVersion {
+            offset: at + 2,
+            version: 2,
         })
     );
 }

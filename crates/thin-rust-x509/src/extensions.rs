@@ -191,7 +191,11 @@ pub(crate) struct Extensions<'a> {
 
 /// Reads the `[3]` element of a certificate: a SEQUENCE of extensions.
 pub(crate) fn read(element: Element<'_>) -> Result<Extensions<'_>, CertificateError> {
-    let first = element.children().expect(SEQUENCE)?.children();
+    // The `[3]` element holds exactly one SEQUENCE; bytes after it are refused.
+    let mut outer = element.children();
+    let sequence = outer.expect(SEQUENCE)?;
+    outer.finish()?;
+    let first = sequence.children();
     let mut list = first;
     if list.is_empty() {
         return Err(CertificateError::Malformed {
@@ -358,7 +362,10 @@ fn subject_alt_names(value: Element<'_>) -> Result<SubjectAltNames<'_>, Certific
     Ok(names)
 }
 
-/// One `GeneralName`: a `dNSName`, checked as an `IA5String`, or another context tag.
+/// One `GeneralName` of RFC 5280 section 4.2.1.6, in its defined encoding. A `dNSName`
+/// is checked as an `IA5String`. The other names are returned by their tag and their
+/// content is not read. A tag outside the list, or the wrong form of a listed tag, is
+/// refused.
 fn general_name(element: Element<'_>) -> Result<GeneralName<'_>, CertificateError> {
     match element.tag {
         DNS_NAME => match core::str::from_utf8(element.content) {
@@ -367,7 +374,11 @@ fn general_name(element: Element<'_>) -> Result<GeneralName<'_>, CertificateErro
                 offset: element.content_offset,
             }),
         },
-        tag if tag & 0xc0 == 0x80 => Ok(GeneralName::Other { tag }),
+        // Primitive: rfc822Name, uniformResourceIdentifier, iPAddress, registeredID.
+        // Constructed: otherName, x400Address, directoryName, ediPartyName.
+        tag @ (0x81 | 0x86 | 0x87 | 0x88 | 0xa0 | 0xa3 | 0xa4 | 0xa5) => {
+            Ok(GeneralName::Other { tag })
+        }
         _ => Err(CertificateError::Malformed {
             offset: element.offset,
         }),
