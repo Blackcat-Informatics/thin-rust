@@ -199,3 +199,19 @@ fn reused_storage_does_not_lower_the_account_of_names() {
         write_scratch = back;
     }
 }
+
+/// INVARIANT: a freed name keeps its own bytes and no more. Its index slot is one for
+/// its length, not one for each byte of the longest name, so a document with one name of
+/// a million bytes reserves about the size of that name, and not eight times it.
+#[test]
+fn a_freed_long_name_reserves_about_its_own_bytes() {
+    let long = "k".repeat(1_000_000);
+    let document = format!("[[a]]\n{long} = 1\n[[a]]\nx = 1\n");
+    let (_, error, scratch) = read_in(document.as_bytes(), ReadScratch::new());
+    assert!(error.is_none(), "{error:?}");
+    assert!(
+        scratch.capacity_bytes() < 3_000_000,
+        "the storage holds {} bytes for a name of 1000000 bytes",
+        scratch.capacity_bytes()
+    );
+}

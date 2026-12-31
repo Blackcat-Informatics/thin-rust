@@ -17,7 +17,7 @@ categories = ["parser-implementations", "text-processing", "no-std"]
 [dependencies]
 thin-rust-byte-search.workspace = true
 # 0.1.5 is the first version with `VisitError`.
-thin-rust-error = { version = "0.1.5", path = "../thin-rust-error" }
+thin-rust-error = { version = "0.1.5", path = "../thin-rust-error", default-features = false }
 thin-rust-regex.workspace = true
 
 [dev-dependencies]

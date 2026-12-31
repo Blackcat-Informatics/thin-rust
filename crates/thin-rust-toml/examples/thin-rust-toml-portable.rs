@@ -97,15 +97,17 @@ fn list(
     Ok(listing)
 }
 
-fn refusal(input: &[u8]) -> Option<ReadError> {
-    let mut reader = Reader::new(input, READ);
-    loop {
+/// The first refusal of `input`, read in `scratch`, which the reader gives back.
+fn refusal_in(input: &[u8], scratch: ReadScratch) -> (Option<ReadError>, ReadScratch) {
+    let mut reader = Reader::new_in(input, READ, scratch);
+    let error = loop {
         match reader.next_event() {
             Ok(Some(_)) => {}
-            Ok(None) => return None,
-            Err(error) => return Some(error),
+            Ok(None) => break None,
+            Err(error) => break Some(error),
         }
-    }
+    };
+    (error, reader.into_scratch())
 }
 
 #[expect(
@@ -120,11 +122,9 @@ fn main() {
         assert_eq!(listing.as_deref(), Ok(LISTING));
     }
     assert!(scratch.0.capacity_bytes() > 0 && scratch.1.capacity_bytes() > 0);
-    scratch.0.release_capacity();
-    scratch.1.release_capacity();
-    assert_eq!(scratch.0.capacity_bytes() + scratch.1.capacity_bytes(), 0);
     print!("{LISTING}");
 
+    // A refusal leaves its storage in a state that reads the next document correctly.
     for (input, kind, offset) in [
         (&b"a = 2023-02-29"[..], Kind::Syntax, 13),
         (b"a = 0x8000000000000000", Kind::Range, 4),
@@ -138,9 +138,16 @@ fn main() {
             6,
         ),
     ] {
-        let found = refusal(input).map(|error| (error.kind, error.offset));
+        let (error, read) = refusal_in(input, core::mem::take(&mut scratch.0));
+        scratch.0 = read;
+        let found = error.map(|error| (error.kind, error.offset));
         assert_eq!(found, Some((kind, offset)));
+        let listing = list(DOCUMENT, &mut scratch).map_err(|error| error.to_string());
+        assert_eq!(listing.as_deref(), Ok(LISTING));
     }
+    scratch.0.release_capacity();
+    scratch.1.release_capacity();
+    assert_eq!(scratch.0.capacity_bytes() + scratch.1.capacity_bytes(), 0);
 
     let mut out = String::new();
     push_key(&mut out, "two words");

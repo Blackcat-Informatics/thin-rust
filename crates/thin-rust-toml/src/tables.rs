@@ -11,6 +11,7 @@
 //! by index, so that nothing walks them to release them.
 
 use crate::work::count;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /// What a name stands for.
@@ -86,9 +87,11 @@ pub(crate) struct Tables {
     names: Vec<u8>,
     entries: Vec<Entry>,
     branches: Vec<Branch>,
-    /// The first freed entry for each length of a name, and [`ROOT`] for none. A
-    /// freed entry keeps its name bytes, and its `children` give the next one.
-    free_entries: Vec<usize>,
+    /// The first freed entry for each length of a name. A freed entry keeps its
+    /// name bytes, and its `children` give the next one. A length with no freed
+    /// entry has no key, so the map holds one key for each length that is freed,
+    /// and never one slot for each byte of the longest name.
+    free_entries: BTreeMap<usize, usize>,
     /// The first freed branch. Its first `next` gives the next one.
     free_branch: Link,
     /// The subtrees still to be freed, empty between calls.
@@ -108,7 +111,7 @@ impl Default for Tables {
             names: Vec::new(),
             entries: Vec::new(),
             branches: Vec::new(),
-            free_entries: Vec::new(),
+            free_entries: BTreeMap::new(),
             free_branch: Link::Empty,
             pending: Vec::new(),
             open_inline: 0,
@@ -145,7 +148,7 @@ impl Tables {
         self.names.capacity()
             + self.entries.capacity() * size_of::<Entry>()
             + self.branches.capacity() * size_of::<Branch>()
-            + self.free_entries.capacity() * size_of::<usize>()
+            + self.free_entries.len() * size_of::<(usize, usize)>()
             + self.pending.capacity() * size_of::<Link>()
     }
 
@@ -307,15 +310,17 @@ impl Tables {
     fn push(&mut self, name: &[u8], kind: EntryKind) -> usize {
         count(name.len());
         if self.open_inline == 0
-            && let Some(first) = self.free_entries.get_mut(name.len())
-            && *first != ROOT
+            && let Some(&index) = self.free_entries.get(&name.len())
         {
-            let index = *first;
             let entry = &mut self.entries[index];
-            *first = match entry.children {
-                Link::Entry(next) => next,
-                Link::Empty | Link::Branch(_) => ROOT,
-            };
+            match entry.children {
+                Link::Entry(next) => {
+                    self.free_entries.insert(name.len(), next);
+                }
+                Link::Empty | Link::Branch(_) => {
+                    self.free_entries.remove(&name.len());
+                }
+            }
             entry.kind = kind;
             entry.children = Link::Empty;
             let (start, end) = entry.name;
@@ -343,16 +348,10 @@ impl Tables {
                 Link::Entry(index) => {
                     let entry = &mut self.entries[index];
                     let length = entry.name.1 - entry.name.0;
-                    if self.free_entries.len() <= length {
-                        count(length + 1 - self.free_entries.len());
-                        self.free_entries.resize(length + 1, ROOT);
-                    }
-                    let first = core::mem::replace(&mut self.free_entries[length], index);
-                    let next = if first == ROOT {
-                        Link::Empty
-                    } else {
-                        Link::Entry(first)
-                    };
+                    let next = self
+                        .free_entries
+                        .insert(length, index)
+                        .map_or(Link::Empty, Link::Entry);
                     self.pending
                         .push(core::mem::replace(&mut entry.children, next));
                 }

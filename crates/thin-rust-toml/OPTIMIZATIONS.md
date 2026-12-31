@@ -87,46 +87,75 @@ before you send it. Calls after a refusal do no work.
 - Give the reader the whole document as one slice.
 - Take `Located::text` instead of decoding the source again. Move it out of the event to
   keep an owned string without a copy.
-- Reserve room in the output `String` before you pass it to `Writer::new`, so that it grows less often. To rewrite a document, start with the length of the input. The output can be longer than that, because the writer has its own layout.
+- Reserve room in the output `String` before you pass it to `Writer::new`, so that it grows
+  less often. To rewrite a document, start with the length of the input. The output can be
+  longer than that, because the writer has its own layout.
 - Write a string that needs no escape as it is. Call `push_string` for unknown text.
 
 No comparison with another implementation is recorded.
 
-Measured on the portable build of the crate, one thread, 41 rounds, with the forms taking
-turns in each round. Each row gives the median time per operation, its median absolute
-deviation, and the allocations that one call makes (`alloc`), its resizes (`resize`) and
-the bytes that it requests. The host ran other workloads at about 40 load, so the
-deviations are wide. These figures come from the comparison crate before the
-benchmark harness was converted; they have not been re-run since.
+Measured by the `thin-rust-toml-baseline` benchmark (`cargo bench -p thin-rust-toml`) at
+revision `caaeb9a`, with rustc 1.103.0-nightly (47a8f579a, 2026-12-20), on an AMD Ryzen AI
+Max+ 395 with 32 logical CPUs. The host load average was 52 to 66 during the run, so the
+ranges are wide and neighbouring rows overlap. Each time is the median per operation; the
+bracket gives the low and high estimates of the harness. The allocation columns come from
+one counted call: allocations, resizes and bytes requested, with the peak of the working
+storage. The run does not compare with the code before the storage change, and its
+`change` figures against the saved baseline are not used.
 
-| Document | Form | Before | Fresh storage | Prepared storage |
-| --- | --- | ---: | ---: | ---: |
-| Small, 185 bytes | read | 1,607 ns ± 91 (6 alloc, 6 resize) | 1,837 ns ± 87 (8 alloc, 7 resize) | 1,347 ns ± 68 (1 alloc, 0 resize) |
-| Many tables, 86,670 bytes | read | 885,583 ns ± 61,037 (34 resize) | 931,222 ns ± 109,667 (34 resize) | 856,135 ns ± 68,688 (0 alloc) |
-| 2,000 repeated elements, 110,000 bytes | read | 1,292,732 ns ± 287,812 (35 alloc, 1,081,536 bytes at the peak) | 913,833 ns ± 90,667 (4 alloc, 880 bytes at the peak) | 892,433 ns ± 207,835 (0 alloc) |
-| Long strings, 190,950 bytes | read | 22,999 ns ± 2,631 | 21,056 ns ± 610 | 21,122 ns ± 861 |
-| Small, 185 bytes | rewrite, reserved output | 4,247 ns ± 296 | 4,697 ns ± 280 | 3,424 ns ± 226 (2 alloc) |
-| 2,000 repeated elements | rewrite, reserved output | 3,364,101 ns ± 536,994 | 2,616,792 ns ± 267,828 | 2,620,302 ns ± 393,709 |
+Documents, one call per row:
 
-Where the storage is reused, one document's read allocates only its decoded text and
-its errors, and the peak working storage falls from 1,081,536 bytes to 880 bytes for
-repeated elements. The fresh small read is slower than before because it now
-is not explained by the measurement; a caller that reads one small document at a time
-should measure it on its own input.
+| Document and form | Fresh storage | Prepared storage |
+| --- | --- | --- |
+| Small service file, read | 2.76 µs [2.63, 2.99]; 8 alloc, 6 resize, 1,672 B peak | 2.80 µs [2.69, 2.97]; 2 alloc, 200 B peak |
+| Small, write, same output | 3.01 µs [2.71, 3.32]; 8 alloc, 6 resize, 1,544 B peak | 2.71 µs [2.52, 3.18]; 1 alloc, 192 B peak |
+| Small, rewrite (fresh: new output; prepared: same output) | 7.43 µs [6.76, 7.89]; 17 alloc, 3,504 B peak | 6.12 µs [5.96, 6.46]; 3 alloc, 392 B peak |
+| 2,000 tables, read | 1.80 ms [1.76, 1.83]; 4 alloc, 34 resize, 590,016 B peak | 1.45 ms [1.42, 1.58]; 0 alloc |
+| 2,000 tables, write, same output | 1.41 ms [1.25, 1.48]; 5 alloc, 35 resize | 1.44 ms [1.35, 1.62]; 0 alloc |
+| 2,000 tables, rewrite (fresh: new output; prepared: same output) | 2.99 ms [2.69, 3.15]; 10 alloc, 83 resize | 2.70 ms [2.51, 2.96]; 0 alloc |
+| 2,000 repeated elements, read | 2.00 ms [1.93, 2.09]; 6 alloc, 3 resize, 992 B peak | 2.31 ms [2.13, 2.54]; 1 alloc, 192 B peak |
+| 2,000 repeated elements, write, same output | 2.22 ms [2.07, 2.47]; 7 alloc, 840 B peak | 2.40 ms [2.18, 2.50]; 1 alloc, 192 B peak |
+| 2,000 repeated elements, rewrite (fresh: new output; prepared: same output) | 4.46 ms [3.96, 4.96]; 14 alloc, 132,904 B peak | 4.77 ms [4.46, 4.96]; 2 alloc, 384 B peak |
+| 50 long strings of 3.8 KB, read | 109 µs [102, 117]; 5 alloc, 616 B peak | 97 µs [89, 102]; 1 alloc, 192 B peak |
+| 50 long strings, write, same output | 96 µs [86, 108]; 6 alloc, 464 B peak | 115 µs [100, 119]; 1 alloc, 192 B peak |
+| 50 long strings, rewrite (fresh: new output; prepared: same output) | 244 µs [225, 255]; 12 alloc, 245,432 B peak | 263 µs [211, 285]; 2 alloc, 384 B peak |
+| 25 long strings with an escape, read | 99 µs [94, 106]; 30 alloc, 50 resize, 15,816 B peak | 106 µs [100, 114]; 26 alloc, 15,392 B peak |
 
-The scan of the reader stays at 32-byte blocks with separate UTF-8 and U+007F passes.
-A 4-byte string takes 6.3 ns with the blocks and 4.2 ns with a byte loop; a 200-byte
-string takes 17.9 ns with the blocks and 119.7 ns with the loop; a 4,000-byte string
-takes 257 ns with the blocks and 1,924 ns with the loop. On 60 KB of ASCII the UTF-8
-pass followed by the U+007F pass takes 3,870 ns. Testing for U+007F without an early
-exit takes 2,727 ns, about 1 µs less, but it needs a second byte search, so it is not
-used. Safe code must validate every byte to produce a `&str`, so no ASCII-only pass
-can replace the UTF-8 pass.
+Scanning one string value, with no allocation in any row:
 
-Capacity kept after one document, which `capacity_bytes` reports: reader 1,536 bytes for
-the small document, 590,016 for many tables, 880 for repeated elements and 464 for long
-strings; writer 1,416, 589,872, 728 and 312.
+| Length | 32-byte blocks | Byte by byte | 16 bytes one by one, then blocks |
+| --- | ---: | ---: | ---: |
+| 4 bytes | 9.57 ns [8.36, 10.84] | 6.07 ns [5.69, 6.45] | 10.13 ns [9.45, 10.43] |
+| 12 bytes | 18.12 ns [16.18, 19.38] | 11.11 ns [10.83, 11.33] | 16.37 ns [13.46, 18.44] |
+| 24 bytes | 31.71 ns [28.57, 33.57] | 17.32 ns [15.09, 18.22] | 26.89 ns [25.39, 31.62] |
+| 48 bytes | 21.91 ns [19.72, 25.56] | 37.35 ns [36.45, 38.25] | 28.16 ns [24.53, 29.65] |
+| 200 bytes | 25.93 ns [24.67, 26.57] | 173.3 ns [167.8, 186.4] | 59.98 ns [57.64, 64.30] |
+| 4,000 bytes | 354.7 ns [347.3, 368.5] | 2,190 ns [2,085, 2,412] | 327.4 ns [311.6, 348.6] |
 
+The 24- and 48-byte rows do not rise in step with length, which shows the noise of this run.
+
+Whole-input passes over the 60,000-byte ASCII input, or over the mixed input, 0 allocations:
+
+| Input and pass order | Time [range] |
+| --- | ---: |
+| ASCII: UTF-8 pass, then U+007F pass | 25.97 µs [24.95, 27.56] |
+| ASCII: U+007F pass, then UTF-8 pass | 25.69 µs [24.13, 26.58] |
+| Mixed text: UTF-8 pass, then U+007F pass | 67.63 µs [65.41, 70.19] |
+| Mixed text: U+007F pass, then UTF-8 pass | 73.61 µs [71.61, 92.09] |
+
+The two orders of each input overlap within their ranges, so the order is not measured to
+matter. This run has no single-pass variant, so no figure for a combined U+007F check is
+claimed. Safe code must validate every byte to produce a `&str`, so the UTF-8 pass cannot
+be replaced by an ASCII-only pass.
+
+The reader keeps the 32-byte blocks with separate UTF-8 and U+007F passes. In this run the
+blocks are about 6 times faster than a byte loop for strings of 200 and 4,000 bytes and
+about 1.8 times faster for 48 bytes. For strings of 4 to 24 bytes the byte loop is 1.6 to
+1.8 times faster; see Trade-offs.
+
+Capacity kept after one document, which `capacity_bytes` reports: reader 1,472 bytes for
+the small document, 590,016 for 2,000 tables, 800 for repeated elements and 424 for long
+strings; writer 1,352, 589,872, 648 and 272.
 
 ## Minimum memory
 
@@ -155,4 +184,10 @@ strings; writer 1,416, 589,872, 728 and 312.
   document in memory before you start.
 - The bound on the work holds for every input. A hash table could be faster on large
   tables of short names and would need protection from chosen names.
+- The 32-byte blocks are slower than a byte loop for strings of 4 to 24 bytes in the
+  measurement above. The reader uses the blocks for every length; a choice by length is
+  not implemented.
+- The prepared read of repeated elements is slower than the fresh read in that
+  measurement (2.31 ms against 2.00 ms, with ranges that do not overlap). The run does not
+  explain it, so the prepared form is not recommended for that document shape.
 - The crate has no unsafe code and no vector kernels of its own.
