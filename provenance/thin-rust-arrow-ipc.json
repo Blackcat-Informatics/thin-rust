@@ -14,7 +14,7 @@
     "src/error.rs": "5200559fc398ad0eb2d89dedd06e5f7d5060145bbeb52286bccbe6b01915563f",
     "src/flatbuffer.rs": "29e62b909ea63d272e578d6e6d3facfab74825a00e392e48dc7d4a3fd00ccc82",
     "src/lib.rs": "f5c377aeb16f2d22dfae7a6d335146e23e790623d167dc471486e95193d15577",
-    "src/limits.rs": "7095879462db31aea33ad7737f10b637cf7d733544035092ff1331e685730ea5",
+    "src/limits.rs": "eb09ef0c07cffeee140fee2f835efce1058ef16811ad1a4b36afb42933847b31",
     "src/output.rs": "18d6c1914a3745ff31b0b6642066cfebae1554206872f6e3a584ba4c9e8af675",
     "src/schema.rs": "98004f585677898b3e080a565439c9a66971db216fac781aed8679a09000edf7",
     "src/stream.rs": "eeef668e36c0ddb7a46cfbc91108b1de201b60b3d7bdca80ab029cd56a5d3039",

@@ -59,9 +59,11 @@ pub struct WriteLimits {
     pub depth: usize,
     /// The fields of the schema at every level.
     pub fields: usize,
-    /// The rows of all batches. The format holds at most `i64::MAX`.
+    /// The rows of all batches. The total cannot pass `i64::MAX`, the most that the format
+    /// holds for one batch.
     pub rows: u64,
-    /// The slots of all arrays at every level. The format holds at most `i64::MAX`.
+    /// The slots of all arrays at every level. The total cannot pass `i64::MAX`, the most
+    /// that the format holds for one array.
     pub cells: u64,
     /// The bytes of names, time zones, metadata and UTF-8 columns.
     pub text_bytes: u64,
@@ -148,7 +150,8 @@ impl Meter {
     }
 
     /// The account of a write, where `decoded_bytes` holds the limit of the output. The
-    /// format holds a number of rows or slots in 63 bits, so no total goes beyond them.
+    /// format holds the rows of a batch and the slots of an array in 63 bits, and a total
+    /// within them keeps each one within them.
     pub(crate) const fn for_writer(limits: WriteLimits) -> Self {
         Self::new(Limits {
             input_bytes: 0,
