@@ -270,6 +270,14 @@ fn the_control_spelling_escapes_every_control_scalar_and_keeps_the_rest() {
     assert_eq!(out, "\u{1f600}\u{10ffff}");
 }
 
+/// INVARIANT: the donor's rustdoc example of the control spelling is pinned.
+#[test]
+fn the_control_spelling_matches_the_documented_example() {
+    let mut out = String::new();
+    escape_controls_into("tab\there\u{85}", &mut out).expect("encodes");
+    assert_eq!(out, "tab\\there\\u0085");
+}
+
 /// INVARIANT: every C0 and C1 control scalar, other than the short forms, has the escape
 /// `\u00xx` with lowercase digits, and the output carries no raw control scalar.
 #[test]
