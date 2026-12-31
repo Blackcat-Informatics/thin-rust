@@ -59,9 +59,9 @@ pub struct WriteLimits {
     pub depth: usize,
     /// The fields of the schema at every level.
     pub fields: usize,
-    /// The rows of all batches.
+    /// The rows of all batches. The format holds at most `i64::MAX`.
     pub rows: u64,
-    /// The slots of all arrays at every level.
+    /// The slots of all arrays at every level. The format holds at most `i64::MAX`.
     pub cells: u64,
     /// The bytes of names, time zones, metadata and UTF-8 columns.
     pub text_bytes: u64,
@@ -147,7 +147,8 @@ impl Meter {
         }
     }
 
-    /// The account of a write, where `decoded_bytes` holds the limit of the output.
+    /// The account of a write, where `decoded_bytes` holds the limit of the output. The
+    /// format holds a number of rows or slots in 63 bits, so no total goes beyond them.
     pub(crate) const fn for_writer(limits: WriteLimits) -> Self {
         Self::new(Limits {
             input_bytes: 0,
@@ -155,8 +156,8 @@ impl Meter {
             memory_bytes: limits.memory_bytes,
             depth: limits.depth,
             fields: limits.fields,
-            rows: limits.rows,
-            cells: limits.cells,
+            rows: at_most_63_bits(limits.rows),
+            cells: at_most_63_bits(limits.cells),
             text_bytes: limits.text_bytes,
             work: limits.work,
         })
@@ -219,6 +220,13 @@ impl Meter {
         let limit = self.limits.work;
         add(&mut self.work, wide(steps), limit, LimitKind::Work, offset)
     }
+}
+
+const fn at_most_63_bits(limit: u64) -> u64 {
+    if limit > i64::MAX.cast_unsigned() {
+        return i64::MAX.cast_unsigned();
+    }
+    limit
 }
 
 /// A `usize` has at most 64 bits on every target of the Rust toolchain.

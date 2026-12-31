@@ -20,7 +20,8 @@ pub struct FieldSpec<'a> {
     pub data_type: DataType<'a>,
     /// Whether a value can be null. The writer refuses a null where it cannot.
     pub nullable: bool,
-    /// The key and value pairs of the field.
+    /// The key and value pairs of the field. A value can be any bytes, but some readers
+    /// refuse one that is not UTF-8.
     pub metadata: &'a [(&'a str, &'a [u8])],
     /// The fields one level below: the element of a list, the members of a struct, or the
     /// entries of a map.
@@ -306,7 +307,8 @@ impl StreamWriter {
     /// field before its children.
     ///
     /// `fill` can stop the batch with an error of its own. The vector then is as it was
-    /// before the call, and the writer can go on with another batch.
+    /// before the call, and the writer can go on with another batch. A panic in `fill`
+    /// leaves a part of the batch in the vector, and the stream then cannot go on.
     ///
     /// # Errors
     ///

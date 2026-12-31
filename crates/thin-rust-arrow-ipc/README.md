@@ -144,6 +144,7 @@ assert!(write(&[Some(vec!["a", "b"]), None, Some(vec![])]).is_ok());
   or by ending an iterator. The vector and the totals are then as they were before the
   batch.
 - The caller can take the bytes out of the vector between two calls.
+- A metadata value can be any bytes. Some readers refuse one that is not UTF-8.
 - The same schema and values always give the same bytes. The slot of a null holds
   zeros, and so does all padding.
 

@@ -194,7 +194,8 @@ pub enum ArrowError {
         /// The length that was given.
         found: usize,
     },
-    /// The total length of the values or lists passes what the offsets of the type hold.
+    /// The total length of the values or lists passes what the offsets of the type or the
+    /// address space hold.
     OffsetRange {
         /// The field.
         field: usize,
@@ -360,7 +361,7 @@ impl fmt::Display for ArrowError {
             ),
             Self::OffsetRange { field, slot } => write!(
                 f,
-                "the offsets of field {field} cannot hold the length up to slot {slot}"
+                "the total length of field {field} is too large at slot {slot}"
             ),
             Self::MissingArray { field } => write!(f, "the batch has no array for field {field}"),
             Self::ExtraArray { fields } => {

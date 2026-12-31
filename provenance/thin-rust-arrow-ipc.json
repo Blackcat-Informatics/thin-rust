@@ -7,19 +7,19 @@
   "files": {
     "Cargo.toml.orig": "96a8e02234dca610b68738e61c70432fd3cb14ec3a9c2377693e22e71cd73dcc",
     "OPTIMIZATIONS.md": "90bd54987cbe35725eb9d12f21d449452320e0795662d1f6cf01d56c03b578fa",
-    "README.md": "e7815e477881d76dda73f5036e72b1dfa5e57f7f0782c9a3075bd8cf0642ccd0",
+    "README.md": "5a891b4cff71c61dcc8ad087e9f8113bc1dd8bae605c9c1a7b6d24db899169d1",
     "examples/thin-rust-arrow-ipc-portable.rs": "62a9ce76c4a6a15f3b02cdae033075cdbc94039935d9e409c3159c1ddb9033ad",
     "raf.ttl": "4a94caf41c53d1cdf6dd281d70f57e6d5dd44dc144a83589ab2d7cfa05f3cd71",
     "src/batch.rs": "48eb3f0d089c16614761bdf94683b22894b354f149f898013ef2f91028ba393a",
-    "src/error.rs": "bee8e7608afedef0c0e49a8c30c67c222052a5b8d845192c30604e516a88fccf",
+    "src/error.rs": "5200559fc398ad0eb2d89dedd06e5f7d5060145bbeb52286bccbe6b01915563f",
     "src/flatbuffer.rs": "29e62b909ea63d272e578d6e6d3facfab74825a00e392e48dc7d4a3fd00ccc82",
     "src/lib.rs": "f5c377aeb16f2d22dfae7a6d335146e23e790623d167dc471486e95193d15577",
-    "src/limits.rs": "9c9e346a1045f6e08dbc4ea7fa6ac6fab7e0447a42ccda7ea05633195936beeb",
+    "src/limits.rs": "7095879462db31aea33ad7737f10b637cf7d733544035092ff1331e685730ea5",
     "src/output.rs": "18d6c1914a3745ff31b0b6642066cfebae1554206872f6e3a584ba4c9e8af675",
     "src/schema.rs": "98004f585677898b3e080a565439c9a66971db216fac781aed8679a09000edf7",
     "src/stream.rs": "eeef668e36c0ddb7a46cfbc91108b1de201b60b3d7bdca80ab029cd56a5d3039",
     "src/values.rs": "83e4f0366e5d380d6f437175edf75ab9f27ebafbd5c6fbbe5c00cd58cbed55f4",
-    "src/write.rs": "4d0752d624756aebc264de102bddd3d175f1736d38726769c2cdddcc8d9ee9cc",
+    "src/write.rs": "8840ee34e6d61f2b8eeebbbea11492b92def90bf02d2b0870e266688e4e385ec",
     "tests/common/copy.rs": "56fd2a9003373d59f91a45c76f9470b79888912389d4c18c0ccd514975f8ec04",
     "tests/common/mod.rs": "7e7a820a1b23a5dd8e8a8e82789e1de2bc7f9168dfb4507b83874faf5cb32d4f",
     "tests/fixtures/compressed.rs": "54214f7f0ad8840d536cdc44ca4fbe2b9cce7c59885a28a993f87a5fbd30f2fd",
@@ -60,7 +60,7 @@
     "tests/schema_faults.rs": "eb944bac029a914be3ea485b5af5c7dc56e27e6ae11da32a7d5c72d554fe23b0",
     "tests/structured_errors.rs": "119000835b4365644404c792ae4942d1bf5605960404fadd7b7612588a412006",
     "tests/values.rs": "3af3ad867a4efea12676d2af0596d9f1877b02a364e969ef4c3f481addd21d19",
-    "tests/writer.rs": "f676ea6ef9a8c30ddc345614aad5269c1721d1c72b9e015708117256006117a9"
+    "tests/writer.rs": "40596e76bcfa5b37be92fa1ae0221cdd5faa9a6ffc3dad2807b94db162b4ba04"
   },
   "generated": {
     "tests/fixtures/written-table.rs": "This crate wrote this stream from the values of tests/fixtures/table.rs. pyarrow 20.0.0 and polars 2.2.0, each asked as a black box, read it with the same values. Its bytes are written as a Rust array.",

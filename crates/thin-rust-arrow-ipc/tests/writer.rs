@@ -266,6 +266,17 @@ fn a_schema_that_the_format_does_not_allow_is_refused() {
         nullable: true,
         ..ENTRIES
     }];
+    let nullable_key = [FieldSpec {
+        children: &[
+            FieldSpec::new("key", DataType::Utf8),
+            FieldSpec::new("value", DataType::Int32),
+        ],
+        ..ENTRIES
+    }];
+    let no_value = [FieldSpec {
+        children: &[FieldSpec::new("key", DataType::Utf8).required()],
+        ..ENTRIES
+    }];
     let invalid = [
         FieldSpec::new("", decimal(128, 39)),
         FieldSpec::new("", decimal(128, 0)),
@@ -276,6 +287,9 @@ fn a_schema_that_the_format_does_not_allow_is_refused() {
         FieldSpec::new("", DataType::Int8).with_children(&item),
         FieldSpec::new("", MAP).with_children(&item),
         FieldSpec::new("", MAP).with_children(&nullable_entries),
+        FieldSpec::new("", MAP).with_children(&nullable_key),
+        FieldSpec::new("", MAP).with_children(&no_value),
+        FieldSpec::new("", DataType::FixedSizeList { length: 1 << 31 }).with_children(&item),
         FieldSpec::new("", DataType::FixedSizeBinary { width: 1 << 31 }),
     ];
     for field in invalid {
@@ -331,10 +345,54 @@ fn each_limit_admits_what_a_stream_uses_and_refuses_one_less() -> Result<(), Arr
             LimitKind::Depth => 2,
             LimitKind::Fields => 8,
             LimitKind::Rows => 4,
+            // 23 slots in the first batch and 9 in the second.
+            LimitKind::Cells => 32,
+            // 27 bytes of names, 26 of metadata and 14 of values.
+            LimitKind::Text => 67,
+            // 8 fields, 3 pairs, 8 arrays and 17 buffers in each batch, the slots and the
+            // bytes of the values.
+            LimitKind::Work => 8 + 3 + 2 * (8 + 17) + 32 + 14,
             _ => least,
         };
         assert_eq!(least, used, "{kind}");
     }
+    Ok(())
+}
+
+/// Limits that never refuse before the format does.
+const OPEN: WriteLimits = WriteLimits {
+    output_bytes: u64::MAX,
+    rows: u64::MAX,
+    cells: u64::MAX,
+    work: u64::MAX,
+    ..LIMITS
+};
+
+#[test]
+fn counts_that_the_format_or_the_target_cannot_hold_are_refused() -> Result<(), ArrowError> {
+    let refused = |fields: &[FieldSpec<'_>], rows, fill: fn(&mut BatchWriter<'_>) -> _| {
+        let mut output = Vec::new();
+        let mut writer = StreamWriter::new(fields, &[], OPEN, &mut output)?;
+        Ok(writer.batch(&mut output, rows, fill).err())
+    };
+    // The size of the values passes the address space.
+    let int = [FieldSpec::new("", DataType::Int64).required()];
+    let error = refused(&int, usize::MAX / 4, |batch| batch.fixed([Some(1_i64)]))?;
+    assert!(matches!(error, Some(ArrowError::Storage { .. })));
+    // A 32-bit target has no such counts.
+    let (Ok(rows), Ok(most)) = (usize::try_from(1_u64 << 63), usize::try_from(i64::MAX)) else {
+        return Ok(());
+    };
+    let limit = |kind| move |error| matches!(error, ArrowError::Limit { kind: found, limit, .. } if found == kind && limit == i64::MAX.cast_unsigned());
+    assert!(refused(&[], rows, |_| Ok(()))?.is_some_and(limit(LimitKind::Rows)));
+    assert_eq!(refused(&[], most, |_| Ok(()))?, None);
+    let item = [FieldSpec::new("", DataType::Null)];
+    let list = FieldSpec::new("", DataType::LargeList).with_children(&item);
+    let error = refused(&[list], 1, |batch| {
+        batch.lists([Some(usize::MAX / 2)])?;
+        batch.nulls()
+    })?;
+    assert!(error.is_some_and(limit(LimitKind::Cells)));
     Ok(())
 }
 
