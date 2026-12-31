@@ -299,3 +299,62 @@ fn a_null_array_with_a_count_of_valid_slots_is_refused() {
         })
     );
 }
+
+/// Byte 30 of `types.rs` is the metadata version of the schema message. Version 0 is not
+/// one that the reader takes.
+#[test]
+fn a_metadata_version_other_than_4_or_5_is_refused() {
+    let input = changed(TYPES, 30, &[0, 0]);
+    assert_eq!(
+        read(&input, WIDE),
+        Err(ArrowError::UnsupportedVersion {
+            offset: 0,
+            version: 0,
+        })
+    );
+}
+
+/// Bytes 1636 to 1639 of `types.rs` hold the bit width of the integer field `i8`. The
+/// width 12 is not one that the format defines, so the field's type is invalid.
+#[test]
+fn an_integer_width_that_the_format_does_not_define_is_refused() {
+    let input = changed(TYPES, 1636, &12_i32.to_le_bytes());
+    assert_eq!(
+        read(&input, WIDE),
+        Err(ArrowError::InvalidType { field: 1 })
+    );
+}
+
+/// Bytes 2884 to 2887 of `types.rs` hold the number of nodes of its first batch. One node
+/// fewer than the fields is refused, and nothing is read from the nodes beyond the count.
+#[test]
+fn a_batch_with_too_few_nodes_is_refused() {
+    let input = changed(TYPES, 2884, &33_u32.to_le_bytes());
+    assert_eq!(
+        read(&input, WIDE),
+        Err(ArrowError::ArrayCount {
+            offset: 2888,
+            expected: 34,
+            found: 33,
+        })
+    );
+}
+
+/// Bytes 1788 to 1791 of `types.rs` hold the number of buffers of its first batch. One
+/// buffer fewer than the types require is refused.
+#[test]
+fn a_batch_with_too_few_buffers_is_refused() {
+    let input = changed(TYPES, 1788, &67_u32.to_le_bytes());
+    assert!(
+        matches!(
+            read(&input, WIDE),
+            Err(ArrowError::BufferCount {
+                offset: 1792,
+                found: 67,
+                ..
+            })
+        ),
+        "{:?}",
+        read(&input, WIDE)
+    );
+}
