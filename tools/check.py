@@ -26,6 +26,7 @@ from provenance import (
     source_license,
     spdx,
     verify_data,
+    verify_dependencies,
     verify_sources,
 )
 
@@ -660,6 +661,7 @@ def main():
         )
     packages = workspace()
     capabilities.check(packages, KERNELS)
+    verify_dependencies(packages, json.loads(capabilities.SNAPSHOT.read_bytes()))
     files = git_files("ls-files", "--cached", "--others", "--exclude-standard")
     for pkg in packages.values():
         root = Path(pkg["manifest_path"]).parent
