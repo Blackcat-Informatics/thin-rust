@@ -19,6 +19,7 @@
     "bytes": 43624,
     "sha256": "62008a074ba80e5c88d7c4b197ef13d357a166aa8ce81a171a2a51799c38e57a"
   },
+  "thin-rust-arrow-ipc": null,
   "thin-rust-base64": {
     "version": "0.1.2",
     "bytes": 22921,

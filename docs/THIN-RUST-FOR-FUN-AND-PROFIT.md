@@ -45,6 +45,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Derive codecs with explicit wire labels | [`thin-rust-cbor-derive`](#thin-rust-cbor-derive) |
 | Validate records against compiled CDDL | [`thin-rust-cddl`](#thin-rust-cddl) |
 | Generate a typed Rust record from CDDL | [`thin-rust-cddl-rust`](#thin-rust-cddl-rust) |
+| Read or write an Arrow IPC stream under limits | [`thin-rust-arrow-ipc`](#thin-rust-arrow-ipc) |
 | Read CBOR strictly, or write the one deterministic encoding of a value | [`thin-rust-cbor`](#thin-rust-cbor) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
@@ -430,6 +431,34 @@ were not compiled or run for this guide.
 of a refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md)
+
+### `thin-rust-arrow-ipc`
+
+**What it is.** A reader and a writer of Arrow IPC streams by the Arrow columnar format
+1.5. The reader gives the schema, then one record batch at a time as arrays that borrow
+from the input. The writer appends batches to a vector from iterators.
+
+**Why use it.** A table from another program comes with its types, and the caller can
+refuse it by its schema before any value is read. The caller sets each limit, so a
+hostile stream cannot make it reserve or work beyond them. The reader
+reserves memory twice for a whole stream. The writer collects no column, and the same
+values always give the same bytes. The crate contains no unsafe code and runs in
+WebAssembly.
+
+**Where it came from.** Written for this project from the Arrow columnar format, its two
+schema files and the description of the FlatBuffers layout.
+
+**Alternative uses.** They were not compiled or run for this guide.
+
+- Print the columns of a stream that you did not write: `StreamReader::schema`.
+- Compare the Arrow schema that a Parquet file carries with its columns: `read_schema`.
+- Hand a table to a data frame library without a file: `StreamWriter`.
+- Total a decimal column exactly: `Values::I128`, with the scale from the field.
+
+**Pairs with.** `thin-rust-base64`, which decodes the Arrow schema in the metadata of a
+Parquet file, and `thin-rust-delimited`, which writes the columns as CSV.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-arrow-ipc/OPTIMIZATIONS.md)
 
 ### `thin-rust-cbor`
 

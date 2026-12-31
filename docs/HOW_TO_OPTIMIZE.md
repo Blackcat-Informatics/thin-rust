@@ -57,6 +57,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-org`](../crates/thin-rust-org/OPTIMIZATIONS.md) | Slice the source by the range of an event instead of copying it. Events fill at most 72 bytes times `Limits::occurrences` on a 64-bit target, so a lower limit lowers that memory. Use `Reader::visit` when you do not need the list. |
 | [`thin-rust-mime`](../crates/thin-rust-mime/OPTIMIZATIONS.md) | Lend one `Open` slice to `Reader` for every message. Stop the iterator after the part that is wanted. |
 | [`thin-rust-json-pointer`](../crates/thin-rust-json-pointer/OPTIMIZATIONS.md) | Validate a pointer with `validate` and read its tokens with `Tokens`. Decode each token into a buffer you keep with `decode_token_to_slice`. |
+| [`thin-rust-arrow-ipc`](../crates/thin-rust-arrow-ipc/OPTIMIZATIONS.md) | Refuse a stream by its schema before `next_batch`. Match `Array::values` once for each column and iterate inside the match. Ask `all_valid` once. Declare fields without nulls as `required` when writing. |
 | [`thin-rust-cbor`](../crates/thin-rust-cbor/OPTIMIZATIONS.md) | Read events with `Reader` without copying strings. Send map keys in ascending order and append to a kept buffer with `encode_into`. |
 | [`thin-rust-cbor-core`](../crates/thin-rust-cbor-core/OPTIMIZATIONS.md) | Use `Reader::<Fixed>::new` and `Writer::<Fixed>::new` for complete items. |
 | [`thin-rust-cbor-typed`](../crates/thin-rust-cbor-typed/OPTIMIZATIONS.md) | `from_slice` and `to_slice` use the default `Fixed` storage. |

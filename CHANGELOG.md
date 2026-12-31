@@ -5,6 +5,12 @@
 
 ## Unreleased
 
+- Add `thin-rust-arrow-ipc`, a bounded reader and writer of Arrow IPC streams. The reader
+  gives the schema before any value, then one record batch at a time as borrowed columns.
+  The writer appends batches to a vector from iterators, and the same values always give
+  the same bytes. The caller sets every limit. The crate handles numbers, decimals, dates, times, bytes, text, lists, structs and
+  maps, and refuses compression, dictionaries, views, unions and run-end encoding by name.
+
 - `thin-rust-json` 0.1.4 — `escape_controls_into` and `escape_controls_pieces` write a
   string body with `\"`, `\\`, `\n`, `\r` and `\t` as short escapes and every other
   control scalar, including BACKSPACE, FORM FEED, DEL and the C1 controls, as `\u00xx`.

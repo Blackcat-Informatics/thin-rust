@@ -37,6 +37,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-arrow-ipc"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-allocation",
+ "thin-rust-error",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-base64"
 version = "0.1.2"
 dependencies = [
