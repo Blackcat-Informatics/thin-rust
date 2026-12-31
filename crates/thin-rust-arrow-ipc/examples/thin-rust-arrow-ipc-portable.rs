@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Decide by the schema, total a decimal column, walk lists of text, and observe a
-//! refusal by a limit and one of a cut stream.
+//! Decide by the schema, total a decimal column, walk lists of text, observe a refusal by a
+//! limit and one of a cut stream, and write a table that reads again.
 
 #![forbid(unsafe_code)]
 
-use thin_rust_arrow_ipc::{ArrowError, DataType, Ending, LimitKind, Limits, StreamReader, Values};
+use thin_rust_arrow_ipc::{
+    ArrowError, DataType, Ending, FieldSpec, LimitKind, Limits, StreamReader, StreamWriter, Values,
+    WriteLimits,
+};
 
 const STREAM: &[u8] = &include!("../tests/fixtures/table.rs");
 
@@ -50,6 +53,40 @@ fn totals(stream: &[u8], limits: Limits) -> Result<(i128, usize), ArrowError> {
     Ok((sum, tags))
 }
 
+const WRITE_LIMITS: WriteLimits = WriteLimits {
+    output_bytes: 4096,
+    memory_bytes: 4096,
+    depth: 4,
+    fields: 16,
+    rows: 100,
+    cells: 1000,
+    text_bytes: 1000,
+    work: 10_000,
+};
+
+/// Writes prices in hundredths, each with its tags.
+fn write(rows: &[(Option<i128>, &[&str])]) -> Result<Vec<u8>, ArrowError> {
+    let price = DataType::Decimal {
+        bits: 128,
+        precision: 9,
+        scale: 2,
+    };
+    let item = [FieldSpec::new("item", DataType::Utf8).required()];
+    let fields = [
+        FieldSpec::new("price", price),
+        FieldSpec::new("tags", DataType::List).with_children(&item),
+    ];
+    let mut stream = Vec::new();
+    let mut writer = StreamWriter::new(&fields, &[], WRITE_LIMITS, &mut stream)?;
+    writer.batch(&mut stream, rows.len(), |batch| {
+        batch.fixed(rows.iter().map(|row| row.0))?;
+        batch.lists(rows.iter().map(|row| Some(row.1.len())))?;
+        batch.texts(rows.iter().flat_map(|row| row.1).map(Some))
+    })?;
+    writer.finish(&mut stream)?;
+    Ok(stream)
+}
+
 fn main() {
     assert_eq!(totals(STREAM, LIMITS), Ok((1_000_001_248, 3)));
 
@@ -68,5 +105,11 @@ fn main() {
     assert_eq!(
         totals(&STREAM[..end], LIMITS),
         Err(ArrowError::MissingEnd { offset: end })
+    );
+
+    let written = write(&[(Some(250), &["a", "b"]), (None, &[]), (Some(-1), &["c"])]);
+    assert_eq!(
+        written.and_then(|stream| totals(&stream, LIMITS)),
+        Ok((249, 3))
     );
 }

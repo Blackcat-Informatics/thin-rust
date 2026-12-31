@@ -10,7 +10,7 @@ use thin_rust_arrow_ipc::{ArrayFault, ArrowError, LimitKind};
 use thin_rust_testkit::error_capture::{Capture, Event};
 
 /// Every refusal that has no cause.
-const REFUSALS: [ArrowError; 21] = [
+const REFUSALS: [ArrowError; 28] = [
     ArrowError::Limit {
         kind: LimitKind::Rows,
         limit: 1,
@@ -57,6 +57,21 @@ const REFUSALS: [ArrowError; 21] = [
         fault: ArrayFault::Offsets,
         offset: 2,
     },
+    ArrowError::WrongValues { field: 1 },
+    ArrowError::SlotCount {
+        field: 1,
+        expected: 2,
+    },
+    ArrowError::NullSlot { field: 1, slot: 2 },
+    ArrowError::ValueLength {
+        field: 1,
+        slot: 2,
+        expected: 3,
+        found: 4,
+    },
+    ArrowError::OffsetRange { field: 1, slot: 2 },
+    ArrowError::MissingArray { field: 1 },
+    ArrowError::ExtraArray { fields: 1 },
 ];
 
 /// The code and the field names of each one, in the same order.
@@ -82,6 +97,13 @@ arrow-unsupported-dictionary: field
 arrow-array-count: offset expected found
 arrow-buffer-count: offset expected found
 arrow-invalid-array: field fault offset
+arrow-wrong-values: field
+arrow-slot-count: field expected
+arrow-null-slot: field slot
+arrow-value-length: field slot expected found
+arrow-offset-range: field slot
+arrow-missing-array: field
+arrow-extra-array: fields
 ";
 
 #[test]

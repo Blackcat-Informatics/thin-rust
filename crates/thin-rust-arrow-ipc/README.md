@@ -3,13 +3,14 @@
 
 # thin-rust-arrow-ipc
 
-A bounded reader of Arrow IPC streams, by the
-[Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html) 1.5. It
-gives the schema first, so a caller can refuse a stream by its columns before any
+A bounded reader and writer of Arrow IPC streams, by the
+[Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html) 1.5. The
+reader gives the schema first, so a caller can refuse a stream by its columns before any
 value is read. It then gives one record batch at a time as arrays that borrow from
-the input.
+the input. The writer appends one batch at a time to a vector of the caller, from
+iterators over the values.
 
-The caller sets every limit. There are no defaults, so no read runs without a bound.
+The caller sets every limit. There are no defaults, so no read or write runs without a bound.
 The dependencies are `thin-rust-allocation` and `thin-rust-error`. The crate needs
 `alloc`, has no unsafe code and builds for `wasm32-unknown-unknown`.
 
@@ -59,7 +60,8 @@ fn names(stream: &[u8]) -> Result<Option<Vec<&str>>, ArrowError> {
 assert_eq!(names(b"ARROW1\0\0"), Err(ArrowError::FileFormat));
 ```
 
-The [portable example](examples/thin-rust-arrow-ipc-portable.rs) reads nested columns.
+The [portable example](examples/thin-rust-arrow-ipc-portable.rs) reads nested columns and
+writes a table.
 
 ## What it reads
 
@@ -95,12 +97,63 @@ The format lets a stream end without a marker. A stream that was cut between two
 messages is then a valid shorter stream. `Ending::Marker` requires the marker and refuses
 every cut. `Ending::MarkerOrInputEnd` takes both.
 
+## What it writes
+
+`StreamWriter::new` writes the schema from a list of `FieldSpec`. Dropping the writer
+then leaves a schema that is stored alone, as `read_schema` reads it.
+`StreamWriter::batch` writes one batch, and `StreamWriter::finish` writes the marker.
+
+```rust
+use thin_rust_arrow_ipc::{ArrowError, DataType, FieldSpec, StreamWriter, WriteLimits};
+
+const LIMITS: WriteLimits = WriteLimits {
+    output_bytes: 64 << 20,
+    memory_bytes: 1 << 20,
+    depth: 8,
+    fields: 1_000,
+    rows: 1_000_000,
+    cells: 100_000_000,
+    text_bytes: 32 << 20,
+    work: 1_000_000_000,
+};
+
+/// A stream with one column of lists of texts.
+fn write(rows: &[Option<Vec<&str>>]) -> Result<Vec<u8>, ArrowError> {
+    let item = [FieldSpec::new("item", DataType::Utf8).required()];
+    let tags = FieldSpec::new("tags", DataType::List).with_children(&item);
+    let mut stream = Vec::new();
+    let mut writer = StreamWriter::new(&[tags], &[], LIMITS, &mut stream)?;
+    writer.batch(&mut stream, rows.len(), |batch| {
+        // The length of each list comes first, and then the elements of all lists.
+        batch.lists(rows.iter().map(|row| row.as_ref().map(Vec::len)))?;
+        batch.texts(rows.iter().flatten().flatten().map(Some))
+    })?;
+    writer.finish(&mut stream)?;
+    Ok(stream)
+}
+
+assert!(write(&[Some(vec!["a", "b"]), None, Some(vec![])]).is_ok());
+```
+
+- It writes every type that the reader decodes, with metadata version V5, 8-byte
+  alignment and no compression. It refuses the other types by name.
+- The arrays of a batch follow the order of the schema, each field before its children.
+  An array takes one item for each slot, and `None` is a null. A null in a field that
+  cannot be null is refused, and so is a wrong number of items.
+- The function that fills a batch can stop it with an error of its own, after any array
+  or by ending an iterator. The vector and the totals are then as they were before the
+  batch.
+- The caller can take the bytes out of the vector between two calls.
+- The same schema and values always give the same bytes. The slot of a null holds
+  zeros, and so does all padding.
+
 ## What stays with the caller
 
 The reader reports whether a field is nullable and does not compare that with the
-values. It does not check that a time is within a day, that a decimal has no more
+values. Neither direction checks that a time is within a day, that a decimal has no more
 digits than its precision, or that the keys of a map are unique or sorted. The value
-of a null slot has no meaning, so ask `Array::is_valid` first.
+of a null slot has no meaning, so ask `Array::is_valid` first. The members
+of a null struct still have a slot, which the caller of the writer fills.
 
 ## Limits
 
@@ -108,6 +161,9 @@ of a null slot has no meaning, so ask `Array::is_valid` first.
 rows, slots, text and work. A step beyond a limit is refused with `ArrowError::Limit`
 before it is made. The totals count the whole stream. Nesting stops at `MAX_DEPTH`, 64
 levels, whatever the caller allows.
+
+`WriteLimits` bounds the output in place of the input and the buffers. The writer never
+reserves more for the vector than that limit allows.
 
 A row count, slot count or byte count of a stream has to fit in the address space.
 A 32-bit target refuses larger ones as an invalid length.

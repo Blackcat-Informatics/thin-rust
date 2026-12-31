@@ -173,7 +173,7 @@ impl DataType<'_> {
     }
 
     /// Whether the type can have this number of children.
-    const fn takes_children(&self, count: usize) -> bool {
+    pub(crate) const fn takes_children(&self, count: usize) -> bool {
         match self {
             Self::Struct => true,
             // The type numbers of a union are the signed bytes from 0 to 127, and the format
@@ -707,14 +707,20 @@ fn read_integer(table: &Table<'_>) -> Result<Option<DataType<'static>>, ArrowErr
     }))
 }
 
-fn read_decimal(table: &Table<'_>) -> Result<Option<DataType<'static>>, ArrowError> {
-    // The digits are the most for which every number fits in the bits.
-    let (bits, digits) = match table.i32(2, 128)? {
+/// The bits of a decimal, with the most digits for which every number fits in them.
+pub(crate) const fn decimal_digits(bits: i32) -> Option<(u16, u8)> {
+    Some(match bits {
         32 => (32, 9),
         64 => (64, 18),
         128 => (128, 38),
         256 => (256, 76),
-        _ => return Ok(None),
+        _ => return None,
+    })
+}
+
+fn read_decimal(table: &Table<'_>) -> Result<Option<DataType<'static>>, ArrowError> {
+    let Some((bits, digits)) = decimal_digits(table.i32(2, 128)?) else {
+        return Ok(None);
     };
     let scale = table.i32(1, 0)?;
     Ok(u8::try_from(table.i32(0, 0)?)

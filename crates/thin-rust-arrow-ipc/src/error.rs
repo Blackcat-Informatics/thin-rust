@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The refusals of the reader.
+//! The refusals of the reader and the writer.
 
 use core::fmt;
 
@@ -10,9 +10,10 @@ use thin_rust_error::{StructuredError, error_visit};
 
 use crate::limits::{LimitKind, wide};
 
-/// Why a stream is refused.
+/// Why a stream is refused, when it is read or when it is written.
 ///
-/// An `offset` is a position in the input. A `field` is the position of a field in the
+/// An `offset` is a position in the stream: in the input of the reader, or in what the
+/// writer has written. A `field` is the position of a field in the
 /// schema, where each field is counted before its children.
 ///
 /// Structured inspection reports the codes `arrow-limit`, `arrow-storage`,
@@ -22,7 +23,9 @@ use crate::limits::{LimitKind, wide};
 /// `arrow-unsupported-byte-order`, `arrow-unsupported-feature`,
 /// `arrow-unsupported-compression`, `arrow-unknown-type`, `arrow-invalid-type`,
 /// `arrow-unsupported-type`, `arrow-unsupported-dictionary`, `arrow-array-count`,
-/// `arrow-buffer-count` and `arrow-invalid-array`.
+/// `arrow-buffer-count`, `arrow-invalid-array`, `arrow-wrong-values`, `arrow-slot-count`,
+/// `arrow-null-slot`, `arrow-value-length`, `arrow-offset-range`, `arrow-missing-array`
+/// and `arrow-extra-array`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ArrowError {
@@ -123,8 +126,8 @@ pub enum ArrowError {
         /// The field.
         field: usize,
     },
-    /// A batch has a column of a type that the schema can state and that this reader
-    /// does not decode.
+    /// A batch has a column of a type that the schema can state and that this crate does
+    /// not decode, or a schema to write has a field of such a type.
     UnsupportedType {
         /// The first field with such a type.
         field: usize,
@@ -160,6 +163,53 @@ pub enum ArrowError {
         fault: ArrayFault,
         /// The position of the description of the part.
         offset: usize,
+    },
+    /// The values given for a field are not of the form that its type stores.
+    WrongValues {
+        /// The field.
+        field: usize,
+    },
+    /// The values given for a field are fewer or more than its slots.
+    SlotCount {
+        /// The field.
+        field: usize,
+        /// The number of slots.
+        expected: usize,
+    },
+    /// A null is given for a field that cannot be null.
+    NullSlot {
+        /// The field.
+        field: usize,
+        /// The slot in its array.
+        slot: usize,
+    },
+    /// A byte string or a list does not have the length that the type states.
+    ValueLength {
+        /// The field.
+        field: usize,
+        /// The slot in its array.
+        slot: usize,
+        /// The length of the type.
+        expected: usize,
+        /// The length that was given.
+        found: usize,
+    },
+    /// The total length of the values or lists passes what the offsets of the type hold.
+    OffsetRange {
+        /// The field.
+        field: usize,
+        /// The slot in its array, or zero for lists of one length.
+        slot: usize,
+    },
+    /// A batch to write ends before every field has its array.
+    MissingArray {
+        /// The first field without an array.
+        field: usize,
+    },
+    /// An array is given after every field has one.
+    ExtraArray {
+        /// The number of fields.
+        fields: usize,
     },
 }
 
@@ -202,6 +252,7 @@ impl fmt::Display for ArrayFault {
 }
 
 impl fmt::Display for ArrowError {
+    #[expect(clippy::too_many_lines, reason = "one arm for each refusal")]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Limit {
@@ -280,6 +331,41 @@ impl fmt::Display for ArrowError {
                 f,
                 "the array of field {field}, described at byte {offset}, is not valid: {fault}"
             ),
+            Self::WrongValues { field } => {
+                write!(
+                    f,
+                    "the values for field {field} do not have the form of its type"
+                )
+            }
+            Self::SlotCount { field, expected } => {
+                write!(
+                    f,
+                    "field {field} does not get one value for each of {expected} slots"
+                )
+            }
+            Self::NullSlot { field, slot } => {
+                write!(
+                    f,
+                    "slot {slot} of field {field} is null, which the field does not allow"
+                )
+            }
+            Self::ValueLength {
+                field,
+                slot,
+                expected,
+                found,
+            } => write!(
+                f,
+                "slot {slot} of field {field} has the length {found}, expected {expected}"
+            ),
+            Self::OffsetRange { field, slot } => write!(
+                f,
+                "the offsets of field {field} cannot hold the length up to slot {slot}"
+            ),
+            Self::MissingArray { field } => write!(f, "the batch has no array for field {field}"),
+            Self::ExtraArray { fields } => {
+                write!(f, "the batch has more arrays than its {fields} fields")
+            }
         }
     }
 }
@@ -385,6 +471,33 @@ impl StructuredError for ArrowError {
             "field" => Unsigned(u128::from(wide(*field))),
             "fault" => Text(fault.name()),
             "offset" => Unsigned(u128::from(wide(*offset))),
+        },
+        WrongValues { field } => "arrow-wrong-values" {
+            "field" => Unsigned(u128::from(wide(*field))),
+        },
+        SlotCount { field, expected } => "arrow-slot-count" {
+            "field" => Unsigned(u128::from(wide(*field))),
+            "expected" => Unsigned(u128::from(wide(*expected))),
+        },
+        NullSlot { field, slot } => "arrow-null-slot" {
+            "field" => Unsigned(u128::from(wide(*field))),
+            "slot" => Unsigned(u128::from(wide(*slot))),
+        },
+        ValueLength { field, slot, expected, found } => "arrow-value-length" {
+            "field" => Unsigned(u128::from(wide(*field))),
+            "slot" => Unsigned(u128::from(wide(*slot))),
+            "expected" => Unsigned(u128::from(wide(*expected))),
+            "found" => Unsigned(u128::from(wide(*found))),
+        },
+        OffsetRange { field, slot } => "arrow-offset-range" {
+            "field" => Unsigned(u128::from(wide(*field))),
+            "slot" => Unsigned(u128::from(wide(*slot))),
+        },
+        MissingArray { field } => "arrow-missing-array" {
+            "field" => Unsigned(u128::from(wide(*field))),
+        },
+        ExtraArray { fields } => "arrow-extra-array" {
+            "fields" => Unsigned(u128::from(wide(*fields))),
         },
     }
 }

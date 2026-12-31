@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The limits of one read, and the account of what the read has used.
+//! The limits of one read or write, and the account of what it has used.
 
 use core::fmt;
 
@@ -41,7 +41,36 @@ pub struct Limits {
     pub work: u64,
 }
 
-/// The limit that a read would exceed.
+/// The limits of one written stream. The caller states each one, and there are no
+/// defaults.
+///
+/// The totals count the whole stream, from its schema to its end. A step beyond a limit is
+/// refused with [`ArrowError::Limit`] before it is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WriteLimits {
+    /// The bytes of the stream. The vector of the caller grows by a quarter of its
+    /// capacity at a time, or by more where one step needs it, and never by more than this
+    /// limit still allows.
+    pub output_bytes: u64,
+    /// The bytes that the writer reserves beside the output. It makes one reservation,
+    /// with one record for every field.
+    pub memory_bytes: usize,
+    /// The levels of nested fields, as in [`Limits::depth`].
+    pub depth: usize,
+    /// The fields of the schema at every level.
+    pub fields: usize,
+    /// The rows of all batches.
+    pub rows: u64,
+    /// The slots of all arrays at every level.
+    pub cells: u64,
+    /// The bytes of names, time zones, metadata and UTF-8 columns.
+    pub text_bytes: u64,
+    /// The steps of the writer: one for each field, metadata entry, array and buffer, for
+    /// each slot and for each byte of a UTF-8 column.
+    pub work: u64,
+}
+
+/// The limit that a read or a write would exceed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LimitKind {
@@ -49,6 +78,8 @@ pub enum LimitKind {
     Input,
     /// [`Limits::decoded_bytes`].
     Decoded,
+    /// [`WriteLimits::output_bytes`], or the 31 bits of a size in the metadata.
+    Output,
     /// [`Limits::memory_bytes`].
     Memory,
     /// [`Limits::depth`], or [`MAX_DEPTH`] where that is lower.
@@ -72,6 +103,7 @@ impl LimitKind {
         match self {
             Self::Input => "input",
             Self::Decoded => "decoded",
+            Self::Output => "output",
             Self::Memory => "memory",
             Self::Depth => "depth",
             Self::Fields => "fields",
@@ -89,12 +121,13 @@ impl fmt::Display for LimitKind {
     }
 }
 
-/// What one read has used of its limits.
+/// What one read or write has used of its limits.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Meter {
     pub(crate) limits: Limits,
     fields: u64,
-    decoded: u64,
+    /// The bytes of the buffers that were read, or of the stream that was written.
+    bytes: u64,
     rows: u64,
     cells: u64,
     text: u64,
@@ -106,12 +139,27 @@ impl Meter {
         Self {
             limits,
             fields: 0,
-            decoded: 0,
+            bytes: 0,
             rows: 0,
             cells: 0,
             text: 0,
             work: 0,
         }
+    }
+
+    /// The account of a write, where `decoded_bytes` holds the limit of the output.
+    pub(crate) const fn for_writer(limits: WriteLimits) -> Self {
+        Self::new(Limits {
+            input_bytes: 0,
+            decoded_bytes: limits.output_bytes,
+            memory_bytes: limits.memory_bytes,
+            depth: limits.depth,
+            fields: limits.fields,
+            rows: limits.rows,
+            cells: limits.cells,
+            text_bytes: limits.text_bytes,
+            work: limits.work,
+        })
     }
 
     pub(crate) fn field(&mut self, offset: usize) -> Result<(), ArrowError> {
@@ -139,7 +187,15 @@ impl Meter {
     pub(crate) fn decoded(&mut self, bytes: usize, offset: usize) -> Result<(), ArrowError> {
         let limit = self.limits.decoded_bytes;
         let kind = LimitKind::Decoded;
-        add(&mut self.decoded, wide(bytes), limit, kind, offset)
+        add(&mut self.bytes, wide(bytes), limit, kind, offset)
+    }
+
+    /// Admits bytes of the stream that is written, and gives how many more may follow.
+    pub(crate) fn output(&mut self, bytes: usize, offset: usize) -> Result<u64, ArrowError> {
+        let limit = self.limits.decoded_bytes;
+        let kind = LimitKind::Output;
+        add(&mut self.bytes, wide(bytes), limit, kind, offset)?;
+        Ok(limit - self.bytes)
     }
 
     pub(crate) fn rows(&mut self, rows: usize, offset: usize) -> Result<(), ArrowError> {

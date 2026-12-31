@@ -3,13 +3,14 @@
 
 # Optimizing with `thin-rust-arrow-ipc`
 
-See the [README](README.md) for the types that the reader decodes and what it refuses.
+See the [README](README.md) for the types that the crate reads and writes and what it refuses.
 
 ## Resources
 
-Two reservations when the schema is read: one record for each field and one for each
-array of a batch. Batches reuse the second one, so no batch allocates. Every array,
-text and name borrows from the input, which the caller holds in memory.
+The reader reserves one record for each field and one for each array of a batch, both when
+it reads the schema, and no batch allocates. Every array, text and name borrows from the
+input, which the caller holds in memory. The writer reserves one record for each field and
+puts values straight from iterators into the output, which grows by a quarter at a time.
 
 ## Automatic
 
@@ -26,6 +27,10 @@ text and name borrows from the input, which the caller holds in memory.
 - Match `Array::values` once for each column, and iterate over the typed view inside
   the match.
 - Ask `Array::all_valid` once and skip the test of each slot where it is true.
+- Reserve the vector for the writer when the size of the stream is roughly known. It
+  then does not grow.
+- Declare a field without nulls with `FieldSpec::required`. The writer then leaves out
+  its validity bitmap, which it writes for every other field.
 - Stop after any batch, or after any list of `Lists::iter`. Nothing more is read.
 
 ## Maximum throughput
@@ -34,12 +39,14 @@ No time has been measured for this crate, so none is stated.
 
 ## Minimum memory
 
-Hold the stream once. Copy a value only where it must outlive the input. Write streams
-as many small batches: the memory of the reader depends on the fields and not on the
-rows.
+Hold the stream once. Copy a value only where it must outlive the input. The memory of
+the reader depends on the fields and not on the rows. When writing, send the bytes away
+after each batch and clear the vector: it then holds only the largest batch.
 
 ## Trade-offs
 
 - `next_batch` checks every column of the batch, also those that the caller ignores.
-- The whole stream is one slice. Input in chunks has to be joined first.
+- The writer runs through a nested column once for each level: the lengths of the lists,
+  then their elements.
+- The input of the reader is one slice. Input in chunks has to be joined first.
 - There are no vector kernels. The crate has no unsafe code.

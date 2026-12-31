@@ -36,42 +36,105 @@ mod sealed {
     pub trait Element: Copy {
         /// The number of bytes.
         const WIDTH: usize;
+        /// The form of the value.
+        const KIND: ElementKind;
         /// Reads the first `WIDTH` bytes.
         fn read(bytes: &[u8]) -> Option<Self>;
+        /// Writes the first `WIDTH` bytes.
+        fn write(self, bytes: &mut [u8]);
+    }
+
+    /// The forms of the values of one width.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum ElementKind {
+        /// `i8`.
+        I8,
+        /// `i16`.
+        I16,
+        /// `i32`.
+        I32,
+        /// `i64`.
+        I64,
+        /// `i128`.
+        I128,
+        /// `u8`.
+        U8,
+        /// `u16`.
+        U16,
+        /// `u32`.
+        U32,
+        /// `u64`.
+        U64,
+        /// `f32`.
+        F32,
+        /// `f64`.
+        F64,
+        /// `DayTime`.
+        DayTime,
+        /// `MonthDayNano`.
+        MonthDayNano,
     }
 }
-use sealed::Element;
+pub(crate) use sealed::{Element, ElementKind};
 
 macro_rules! elements {
-    ($($type:ty),*) => {$(
+    ($($type:ty: $kind:ident),*) => {$(
         impl Element for $type {
             const WIDTH: usize = size_of::<$type>();
+            const KIND: ElementKind = ElementKind::$kind;
             fn read(bytes: &[u8]) -> Option<Self> {
                 bytes.first_chunk().map(|bytes| Self::from_le_bytes(*bytes))
+            }
+            fn write(self, bytes: &mut [u8]) {
+                if let Some(bytes) = bytes.first_chunk_mut() {
+                    *bytes = self.to_le_bytes();
+                }
             }
         }
     )*};
 }
-elements!(i8, i16, i32, i64, i128, u8, u16, u32, u64, f32, f64);
+elements!(
+    i8: I8, i16: I16, i32: I32, i64: I64, i128: I128,
+    u8: U8, u16: U16, u32: U32, u64: U64, f32: F32, f64: F64
+);
 
 impl Element for DayTime {
     const WIDTH: usize = 8;
+    const KIND: ElementKind = ElementKind::DayTime;
     fn read(bytes: &[u8]) -> Option<Self> {
         Some(Self {
             days: i32::read(bytes)?,
             milliseconds: i32::read(bytes.get(4..)?)?,
         })
     }
+    fn write(self, bytes: &mut [u8]) {
+        if let Some((days, milliseconds)) = bytes.split_at_mut_checked(4) {
+            self.days.write(days);
+            self.milliseconds.write(milliseconds);
+        }
+    }
 }
 
 impl Element for MonthDayNano {
     const WIDTH: usize = 16;
+    const KIND: ElementKind = ElementKind::MonthDayNano;
     fn read(bytes: &[u8]) -> Option<Self> {
         Some(Self {
             months: i32::read(bytes)?,
             days: i32::read(bytes.get(4..)?)?,
             nanoseconds: i64::read(bytes.get(8..)?)?,
         })
+    }
+    fn write(self, bytes: &mut [u8]) {
+        if let Some((calendar, nanoseconds)) = bytes.split_at_mut_checked(8) {
+            let Self { months, days, .. } = self;
+            DayTime {
+                days: months,
+                milliseconds: days,
+            }
+            .write(calendar);
+            self.nanoseconds.write(nanoseconds);
+        }
     }
 }
 
