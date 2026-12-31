@@ -3,6 +3,7 @@
 
 """Exercise the crate guide check on a small checkout."""
 
+import contextlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -461,10 +462,138 @@ class OutsidePackages(unittest.TestCase):
                 check.check_imports([*clean, write("docs/other.py", "import own\n")])
 
     def test_a_manifest_belongs_in_the_root_or_in_a_crate(self):
-        check.check_manifests([Path("Cargo.toml"), Path("crates/a/Cargo.toml"), Path("tools/a.py")])
-        for stray in ("tools/Cargo.toml", "crates/Cargo.toml", "crates/a/fuzz/Cargo.toml"):
+        check.check_manifests(
+            [Path("Cargo.toml"), Path("crates/a/Cargo.toml"), Path("crates/a/fuzz/Cargo.toml")]
+        )
+        for stray in ("tools/Cargo.toml", "crates/Cargo.toml", "crates/a/bench/Cargo.toml"):
             with self.subTest(stray=stray), self.assertRaisesRegex(SystemExit, f"^{stray}: "):
                 check.check_manifests([Path(stray)])
+
+
+LOCK = """\
+[[package]]
+name = "libfuzzer-sys"
+version = "0.4.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "thin-rust-a"
+version = "0.1.0"
+
+[[package]]
+name = "thin-rust-a-fuzz"
+version = "0.0.0"
+dependencies = [
+ "libfuzzer-sys",
+ "thin-rust-a",
+]
+"""
+
+
+class FuzzCrates(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        fuzz = self.root / "crates/thin-rust-a/fuzz"
+        fuzz.mkdir(parents=True)
+        self.manifest = fuzz / "Cargo.toml"
+        self.lock = fuzz / "Cargo.lock"
+        self.manifest.write_text(
+            '[package]\nname = "thin-rust-a-fuzz"\nversion = "0.0.0"\npublish = false\n\n'
+            '[dependencies]\nlibfuzzer-sys = "0.4"\nthin-rust-a = { path = ".." }\n\n'
+            "[workspace]\n"
+        )
+        self.lock.write_text(LOCK)
+        (self.root / "crates/thin-rust-a/Cargo.toml").write_text("[package]\nname = \"thin-rust-a\"\n")
+
+    def run_check(self):
+        with contextlib.chdir(self.root):
+            check.check_fuzz_crates([Path("crates/thin-rust-a/fuzz/Cargo.toml")])
+
+    def test_an_approved_fuzz_crate_passes(self):
+        self.run_check()
+
+    def test_a_fuzz_crate_is_unpublished_and_joins_no_workspace(self):
+        for text, reason in (
+            (self.manifest.read_text().replace("publish = false\n", ""), "publish = false"),
+            (self.manifest.read_text().replace("\n[workspace]\n", "\n"), "own workspace"),
+        ):
+            with self.subTest(reason=reason):
+                self.manifest.write_text(text)
+                with self.assertRaisesRegex(SystemExit, reason):
+                    self.run_check()
+
+    def test_an_outside_package_is_named_by_fuzz_approved_alone(self):
+        text = self.manifest.read_text()
+        self.manifest.write_text(text.replace('libfuzzer-sys = "0.4"\n', 'libfuzzer-sys = "0.4"\nserde = "1"\n'))
+        with self.assertRaisesRegex(SystemExit, "serde is an outside package"):
+            self.run_check()
+        self.manifest.write_text(text)
+        self.lock.write_text(LOCK + '\n[[package]]\nname = "serde"\nversion = "1.0.0"\n'
+                             'source = "registry+https://github.com/rust-lang/crates.io-index"\n')
+        with self.assertRaisesRegex(SystemExit, "outside package serde 1.0.0"):
+            self.run_check()
+
+    def test_an_approved_name_from_another_place_is_refused(self):
+        text = self.manifest.read_text()
+        for dependency, reason in (
+            ('libc = { path = "../../../../outside/libc" }\n', "path dependency outside"),
+            ('libc = { git = "https://example.invalid/libc" }\n', "git or alternative"),
+        ):
+            with self.subTest(reason=reason):
+                self.manifest.write_text(
+                    text.replace('libfuzzer-sys = "0.4"\n', 'libfuzzer-sys = "0.4"\n' + dependency)
+                )
+                with self.assertRaisesRegex(SystemExit, reason):
+                    self.run_check()
+        self.manifest.write_text(text)
+        self.lock.write_text(
+            LOCK + '\n[[package]]\nname = "libc"\nversion = "0.2.192"\n'
+            'source = "registry+https://example.invalid/index"\n'
+        )
+        with self.assertRaisesRegex(SystemExit, "from a source other than crates.io"):
+            self.run_check()
+
+    def test_a_fuzz_crate_commits_its_lock_file(self):
+        self.lock.unlink()
+        with self.assertRaisesRegex(SystemExit, "commits its Cargo.lock"):
+            self.run_check()
+
+    def test_a_target_table_and_an_alias_name_their_package(self):
+        text = self.manifest.read_text()
+        self.manifest.write_text(
+            text + '\n[target."cfg(unix)".dependencies]\nserde = "1"\n'
+        )
+        with self.assertRaisesRegex(SystemExit, "serde is an outside package"):
+            self.run_check()
+        self.manifest.write_text(
+            text.replace('libfuzzer-sys = "0.4"\n', 'cc = { package = "serde", version = "1" }\n')
+        )
+        with self.assertRaisesRegex(SystemExit, "serde is an outside package"):
+            self.run_check()
+
+    def test_a_lock_file_that_does_not_list_the_manifest_is_refused(self):
+        self.manifest.write_text(self.manifest.read_text().replace(
+            'libfuzzer-sys = "0.4"\n', 'libfuzzer-sys = "0.4"\nthin-rust-b = { path = "../../thin-rust-b" }\n'
+        ))
+        with self.assertRaisesRegex(SystemExit, "does not resolve"):
+            self.run_check()
+
+    def test_a_patch_table_is_refused(self):
+        self.manifest.write_text(self.manifest.read_text() + '\n[patch.crates-io]\nserde = { path = "/opt/serde" }\n')
+        with self.assertRaisesRegex(SystemExit, "no \\[patch\\] or \\[replace\\] table"):
+            self.run_check()
+
+    def test_only_a_crate_fuzz_folder_is_a_fuzz_manifest(self):
+        for path, fuzz in (
+            ("crates/a/fuzz/Cargo.toml", True),
+            ("crates/a/fuzz/nested/Cargo.toml", False),
+            ("crates/a/bench/Cargo.toml", False),
+            ("Cargo.toml", False),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(check.is_fuzz_manifest(Path(path)), fuzz)
 
 
 if __name__ == "__main__":

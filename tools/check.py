@@ -7,6 +7,7 @@ import argparse
 import ast
 import hashlib
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -399,6 +400,125 @@ def check_requirements(packages, declared):
 # approved by name. An approval covers one package and none of its dependencies.
 APPROVED = frozenset()
 
+# The registry that the fuzz crate's outside packages come from.
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
+
+# The outside packages that a fuzz crate may use, and nothing else: libfuzzer-sys
+# and every package its lock file resolves for it. A fuzz crate lives at
+# crates/<name>/fuzz, sets publish = false and joins no workspace, so no member,
+# library or published crate reaches these packages.
+FUZZ_APPROVED = frozenset(
+    {
+        "arbitrary",
+        "cc",
+        "cfg-if",
+        "find-msvc-tools",
+        "getrandom",
+        "jobserver",
+        "libc",
+        "libfuzzer-sys",
+        "r-efi",
+        "shlex",
+    }
+)
+
+
+def is_fuzz_manifest(path):
+    """Return whether a manifest is a fuzz crate's, at crates/<name>/fuzz/Cargo.toml."""
+    parts = Path(path).parts
+    return (
+        len(parts) == 4
+        and parts[0] == "crates"
+        and parts[2] == "fuzz"
+        and parts[3] == "Cargo.toml"
+    )
+
+
+def check_fuzz_crates(paths):
+    """Refuse a fuzz crate that is published, joins a workspace or uses a package
+    that FUZZ_APPROVED does not name, in its manifest or in its lock file.
+    """
+    for path in paths:
+        if not is_fuzz_manifest(path):
+            continue
+        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        require(
+            data.get("package", {}).get("publish") is False,
+            f"{path}: a fuzz crate sets publish = false",
+        )
+        require(
+            "workspace" in data,
+            f"{path}: a fuzz crate has its own workspace table, so it joins no workspace",
+        )
+        require(
+            "patch" not in data and "replace" not in data,
+            f"{path}: a fuzz crate takes no [patch] or [replace] table",
+        )
+        declared = set()
+        for spec_path, spec in fuzz_dependency_specs(data):
+            name = spec.get("package", spec_path[-1]) if isinstance(spec, dict) else spec_path[-1]
+            declared.add(name)
+            if isinstance(spec, dict) and "path" in spec:
+                # A local dependency is the workspace crate of that name, and no other.
+                target = posixpath.normpath(posixpath.join(Path(path).parent.as_posix(), spec["path"]))
+                require(
+                    target == f"crates/{name}",
+                    f"{path}: {name} is a path dependency outside crates/{name}",
+                )
+                continue
+            require(
+                not isinstance(spec, dict) or not {"git", "registry", "registry-index"} & spec.keys(),
+                f"{path}: {name} names a git or alternative registry source",
+            )
+            require(
+                name in FUZZ_APPROVED,
+                f"{path}: {name} is an outside package that FUZZ_APPROVED does not name",
+            )
+        lock = Path(path).with_name("Cargo.lock")
+        require(lock.is_file(), f"{path}: a fuzz crate commits its Cargo.lock")
+        lock_data = tomllib.loads(lock.read_text(encoding="utf-8"))
+        roots = [
+            package
+            for package in lock_data.get("package", [])
+            if package["name"] == data["package"]["name"] and "source" not in package
+        ]
+        require(len(roots) == 1, f"{lock}: lists its fuzz crate once, without a source")
+        listed = {entry.split()[0] for entry in roots[0].get("dependencies", [])}
+        require(
+            listed == declared,
+            f"{lock}: does not resolve {path}; its direct dependencies differ from the"
+            " manifest, so refresh the lock file",
+        )
+        for package in lock_data.get("package", []):
+            if package is roots[0]:
+                continue
+            if "source" in package:
+                require(
+                    package["source"] == CRATES_IO and package["name"] in FUZZ_APPROVED,
+                    f"{lock}: outside package {package['name']} {package['version']}"
+                    " from a source other than crates.io, or one that FUZZ_APPROVED"
+                    " does not name",
+                )
+            else:
+                require(
+                    Path("crates", package["name"], "Cargo.toml").is_file(),
+                    f"{lock}: {package['name']} has no source and is no crate of this"
+                    " repository",
+                )
+
+
+def fuzz_dependency_specs(data):
+    """Yield (table path, spec) for every dependency of a fuzz manifest, in the
+    normal, development and build tables, at the top level and under [target].
+    """
+    for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+        for name, spec in data.get(kind, {}).items():
+            yield (kind, name), spec
+    for target, body in data.get("target", {}).items():
+        for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, spec in body.get(kind, {}).items():
+                yield (target, kind, name), spec
+
 
 def check_outside_edges(packages, folders):
     """Refuse an outside package in every declared dependency of every crate.
@@ -440,13 +560,16 @@ def check_lock(packages, lock):
 
 
 def check_manifests(paths):
-    """Refuse a manifest that the workspace checks would not read."""
+    """Refuse a manifest that the workspace checks would not read: only the root,
+    a crate's own manifest and a fuzz crate's manifest, which check_fuzz_crates reads.
+    """
     for path in paths:
         parts = path.parts
         require(
             path.name != "Cargo.toml"
             or len(parts) == 1
-            or (len(parts) == 3 and parts[0] == "crates"),
+            or (len(parts) == 3 and parts[0] == "crates")
+            or is_fuzz_manifest(path),
             f"{path}: a manifest belongs in the repository root or in a crate under crates/",
         )
 
@@ -600,6 +723,8 @@ def workspace():
     folders = {Path(p["manifest_path"]).parent for p in packages.values()}
     check_outside_edges(packages, folders)
     for file in Path("crates").rglob("Cargo.toml"):
+        if is_fuzz_manifest(file):
+            continue
         require(file.resolve().parent in folders, f"{file}: missing workspace member")
     for name, pkg in packages.items():
         path = Path(pkg["manifest_path"])
@@ -642,6 +767,7 @@ def workspace():
     files = git_files("ls-files", "--cached", "--others", "--exclude-standard")
     files = [path for path in files if path.is_file()]
     check_manifests(files)
+    check_fuzz_crates(files)
     check_imports(files)
     return packages
 
