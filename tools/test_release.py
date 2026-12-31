@@ -18,7 +18,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 from check import staged_sources
-from provenance import CODE, TABLES, TEXTS, inventory, verify_data
+from provenance import (
+    CODE,
+    TABLES,
+    TEXTS,
+    inventory,
+    locked_names,
+    verify_data,
+    verify_dependencies,
+)
 from release import (
     cutoff,
     fetch,
@@ -472,3 +480,75 @@ class ReleaseChecks(unittest.TestCase):
         )
         with self.assertRaisesRegex(SystemExit, "unexpected packaged dependency"):
             self.verify()
+
+
+class DependencyGate(unittest.TestCase):
+    """The inventory of an unreleased crate names exactly its locked dependencies."""
+
+    def packages(self):
+        def pkg(name, version, deps=()):
+            return {
+                "name": name,
+                "version": version,
+                "dependencies": [{"name": d, "kind": k, "optional": o} for d, k, o in deps],
+            }
+
+        return {
+            "thin-rust-root": pkg(
+                "thin-rust-root",
+                "0.2.0",
+                [("thin-rust-leaf", None, False), ("thin-rust-test", "dev", False)],
+            ),
+            "thin-rust-leaf": pkg("thin-rust-leaf", "0.1.0", [("thin-rust-deep", None, False)]),
+            "thin-rust-deep": pkg("thin-rust-deep", "0.1.0"),
+            "thin-rust-test": pkg("thin-rust-test", "0.1.0", [("thin-rust-hidden", "dev", False)]),
+            "thin-rust-hidden": pkg("thin-rust-hidden", "0.1.0"),
+        }
+
+    def check(self, dependencies, releases=None):
+        packages = self.packages()
+
+        def inventory_of(_path, pkg, **_):
+            # Every other crate has a correct inventory, so only the root can fail.
+            if pkg["name"] == "thin-rust-root":
+                return None, dependencies
+            return None, {name: None for name in locked_names(packages, pkg["name"])}
+
+        with patch("provenance.inventory", side_effect=inventory_of):
+            verify_dependencies(packages, releases or {}, records=Path("."))
+
+    def test_the_lock_holds_the_root_dev_dependencies_and_no_dependency_dev_dependency(self):
+        names = locked_names(self.packages(), "thin-rust-root")
+        self.assertEqual(names, {"thin-rust-leaf", "thin-rust-deep", "thin-rust-test"})
+
+    def test_a_missing_or_extra_dependency_is_refused(self):
+        full = {"thin-rust-leaf": None, "thin-rust-deep": None, "thin-rust-test": None}
+        self.check(full)
+        with self.assertRaisesRegex(SystemExit, "lack \\['thin-rust-deep'\\]"):
+            self.check({"thin-rust-leaf": None, "thin-rust-test": None})
+        with self.assertRaisesRegex(SystemExit, "out of the lock file"):
+            self.check({**full, "thin-rust-hidden": None})
+
+    def test_a_checksum_of_a_recorded_release_must_match_it(self):
+        good = "a" * 64
+        releases = {"thin-rust-leaf": {"version": "0.1.0", "sha256": good}}
+        self.check({"thin-rust-leaf": good, "thin-rust-deep": None, "thin-rust-test": None}, releases)
+        with self.assertRaisesRegex(SystemExit, "thin-rust-leaf 0.1.0 has checksum"):
+            self.check(
+                {"thin-rust-leaf": "b" * 64, "thin-rust-deep": None, "thin-rust-test": None},
+                releases,
+            )
+
+    def test_a_released_crate_keeps_its_inventory(self):
+        packages = self.packages()
+        releases = {"thin-rust-root": {"version": "0.2.0", "sha256": "c" * 64}}
+        read = []
+
+        def inventory_of(_path, pkg, **_):
+            read.append(pkg["name"])
+            return None, {name: None for name in locked_names(packages, pkg["name"])}
+
+        with patch("provenance.inventory", side_effect=inventory_of):
+            verify_dependencies(packages, releases, records=Path("."))
+        self.assertNotIn("thin-rust-root", read)
+        self.assertIn("thin-rust-leaf", read)
