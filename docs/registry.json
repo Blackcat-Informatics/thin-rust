@@ -157,6 +157,7 @@
   },
   "thin-rust-time": null,
   "thin-rust-toml": null,
+  "thin-rust-x509": null,
   "thin-rust-xxh64": {
     "version": "0.1.2",
     "bytes": 23343,

@@ -1,0 +1,51 @@
+{
+  "crate": "thin-rust-x509",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The references are RFC 5280 for the certificate profile, RFC 5480 and RFC 5758 for the ECDSA key and signature identifiers, ITU-T X.520 for organizationIdentifier and ITU-T X.690 for DER, together with the acceptance criteria for this crate in this repository.",
+  "review": "The source is written from the contract and the named specifications. No source, table, test body or algorithm description of another certificate or ASN.1 implementation is used. The object identifiers, tags and field orders are facts of the specifications. The five certificates come from OpenSSL as a black box, and the tests compare the fields that the crate reads with the values that `openssl x509` prints. The other test certificates are built in the tests by replacing a part of the first one. The source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
+  "files": {
+    "Cargo.toml.orig": "17cd13ec121d972f22c5993b3d4021b6d0e565a137e529d8acc2acdab3302068",
+    "OPTIMIZATIONS.md": "c8f0b4927978ee94299794126e0478a0bd6e78bfdb6a94d532c5223b3cd9d8f5",
+    "README.md": "fdc0d9333cd78ad8d9b36ddaa41e0e18ef36d2ef1922e0ba6a7b0d9e20e42521",
+    "examples/thin-rust-x509-portable.rs": "32b0adeeba5767caa8b2626f217cdc197c8506690b6a3a39b8db49003157c32f",
+    "raf.ttl": "40c0996277b75e48a79c9ba9152e0691536b571f6e80457905fbf0de05b64807",
+    "src/certificate.rs": "7dd2f282250e598fd2baf2afa646fbcadf55bd79fb677afc0b1f9a10332e1cba",
+    "src/der.rs": "86cf68baa82020895c3045363c8bb84cd846bb4ac672c9f4c113f017169fe0f8",
+    "src/error.rs": "63663f7e9eacbe034fca637e7a2d8e87dade03003cc426848862b084ac1c484a",
+    "src/extensions.rs": "d572c6022de5ffb6f67c6cb94dd36ff6ba373b9c213ff45ca1a4b23255e8974e",
+    "src/lib.rs": "625b2ec28327b4b845950c969d6a47f9867a31b73ad13b9ccb60e2ac6b2789fa",
+    "src/name.rs": "12c873efb22dd7f4d79d99044abf8103336ddb2aac3c17ec0070ad185eebd04a",
+    "src/time.rs": "3d9336b9c56eb867d3b32a54a1c1917f70a03fb15ed9943446eddd5463a1de4c",
+    "tests/allocations.rs": "47db74b3c1ea946abe6a233ddf54c20bc7cd57bf7c83eacd6e4002f05bda444a",
+    "tests/built.rs": "ba519c346eecd6c51b8166549a8e6cfa43146110a3e2385ae659ee78642a1b79",
+    "tests/certificates.rs": "c5d23d1a2161bbdf221d7b55aba8ddca51ae6ab952d4ae6e5ad693499e4eb5f2",
+    "tests/fixtures/ca.rs": "0a963bd7aac6ad33be6dc4a215f6465cecb27f00e366e90e063672620d852490",
+    "tests/fixtures/p256.rs": "5b4b74091ef185437e012e5233dd35020695ba2a8aa556e6c040751d438a61ca",
+    "tests/fixtures/p384.rs": "af90e8acb0a05231679105fd0afd50738a0dbc3b623668ae4625764a8fa12564",
+    "tests/fixtures/p521.rs": "91bc4be2c3c7edb56ef4868c9618816f4255cf21ad0fc8a1e9b92f4ac075ba6a",
+    "tests/fixtures/rsa.rs": "5dc4c7132963024fa3aae66672d6af0e6a6e5f22aebb1a7d13b8c7baa0260170",
+    "tests/refusals.rs": "407ded8c46005fbe88498520732295c776d2d46241390f68a43d8c5a19012c2c",
+    "tests/structured_errors.rs": "cc13d5f3ddf2df0d960c9c6bc27eb7beaeb0f5fa6fce7d3b9a342909ea467715"
+  },
+  "generated": {
+    "tests/fixtures/ca.rs": "OpenSSL 4.1.1 wrote this certificate with `openssl req -x509` from a key generated for it and discarded. The names are fictitious. Its DER bytes are written as a Rust array.",
+    "tests/fixtures/p256.rs": "OpenSSL 4.1.1 wrote this certificate with `openssl req -x509` from a key generated for it and discarded. The names are fictitious. Its DER bytes are written as a Rust array.",
+    "tests/fixtures/p384.rs": "OpenSSL 4.1.1 wrote this certificate with `openssl req -x509` from a key generated for it and discarded. The names are fictitious. Its DER bytes are written as a Rust array.",
+    "tests/fixtures/p521.rs": "OpenSSL 4.1.1 wrote this certificate with `openssl req -x509` from a key generated for it and discarded. The names are fictitious. Its DER bytes are written as a Rust array.",
+    "tests/fixtures/rsa.rs": "OpenSSL 4.1.1 wrote this certificate with `openssl req -x509` from a key generated for it and discarded. The names are fictitious. Its DER bytes are written as a Rust array."
+  },
+  "dependencies": {
+    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-allocation": "4933113a2f3b0c64f87a7847951bab37f31d3329fee5a6300239d3083be23f83",
+    "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
+    "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
+    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-json": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d",
+    "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
+    "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
+    "thin-rust-testkit": "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a"
+  }
+}
