@@ -24,6 +24,7 @@
     "bytes": 19764,
     "sha256": "0fe7a5565e62450356e7edee683a36e5722ce9bbdc5f6fb6f449dbbbaa5b39c8"
   },
+  "thin-rust-binary": null,
   "thin-rust-blake3": {
     "version": "0.1.2",
     "bytes": 74813,

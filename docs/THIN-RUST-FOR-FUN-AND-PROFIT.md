@@ -27,6 +27,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Hold a computation under a memory limit and get an error at the limit | [`thin-rust-allocation`](#thin-rust-allocation) |
 | Report a failure whose fields a caller can read without parsing a message | [`thin-rust-error`](#thin-rust-error) |
 | Parse a command line and print its help from one declaration | [`thin-rust-args`](#thin-rust-args) |
+| Read counted fields and follow relative offsets across chunks | [`thin-rust-binary`](#thin-rust-binary) |
 | Find the first delimiter or member of a byte class | [`thin-rust-byte-search`](#thin-rust-byte-search) |
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
@@ -219,6 +220,28 @@ portable example. The others were not compiled or run for this guide.
 refusal.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-args/OPTIMIZATIONS.md)
+
+### `thin-rust-binary`
+
+**What it is.** A reader for dependent binary fields. Each occurrence
+has a declaration index, a repetition index, a bit offset and a width.
+
+**Why use it.** Follow a displacement or read a counted table without
+joining the chunks. The caller supplies the event slots, a work allowance
+and a cancellation check. The reader checks each run before reading it.
+
+**Where it came from.** Original Rust for counted tables and backward
+references in binary layouts. The
+[portable example](../crates/thin-rust-binary/examples/thin-rust-binary-portable.rs)
+reads an eight-byte displacement on native hosts and WebAssembly.
+
+**Alternative uses.** Match a marker at a byte boundary, extract a packed
+integer or check that a conditional region fits within the input.
+
+**Pairs with.** Use [`thin-rust-cbor-core`](#thin-rust-cbor-core) to read
+a CBOR item in a region once its extent is known.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-binary/OPTIMIZATIONS.md)
 
 ### `thin-rust-byte-search`
 
