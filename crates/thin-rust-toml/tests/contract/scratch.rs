@@ -200,9 +200,9 @@ fn reused_storage_does_not_lower_the_account_of_names() {
     }
 }
 
-/// INVARIANT: a freed name keeps its own bytes and no more. Its index slot is one for
-/// its length, not one for each byte of the longest name, so a document with one name of
-/// a million bytes reserves about the size of that name, and not eight times it.
+/// INVARIANT: a name reserves less than a quarter more than its own bytes, and the lists
+/// of freed names do not grow with the longest one, so a document with one name of a
+/// million bytes reserves about the size of that name, and not eight times it.
 #[test]
 fn a_freed_long_name_reserves_about_its_own_bytes() {
     let long = "k".repeat(1_000_000);
@@ -218,12 +218,17 @@ fn a_freed_long_name_reserves_about_its_own_bytes() {
 
 #[test]
 fn a_repeated_long_name_keeps_its_storage_flat() {
-    let long = "k".repeat(256);
-    let element = format!("[[a]]\n{long} = 1\n");
-    let capacity = |elements: usize| {
+    let capacity = |length: usize, elements: usize| {
+        let element = format!("[[a]]\n{} = 1\n", "k".repeat(length));
         let (_, error, scratch) = read_in(element.repeat(elements).as_bytes(), ReadScratch::new());
         assert!(error.is_none(), "{error:?}");
         scratch.capacity_bytes()
     };
-    assert_eq!(capacity(2000), capacity(1000));
+    for length in [63, 64, 65, 255, 256, 257] {
+        assert_eq!(
+            capacity(length, 2000),
+            capacity(length, 1000),
+            "{length} bytes"
+        );
+    }
 }

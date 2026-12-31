@@ -11,15 +11,27 @@
 //! by index, so that nothing walks them to release them.
 
 use crate::work::count;
-use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-/// The number of name lengths that keep a freed entry for reuse, from 0 to 255 bytes.
-const FREE_LENGTHS: usize = 256;
+/// The names shorter than this many bytes have one list of freed entries for each length.
+const EXACT: usize = 64;
 
-/// The steps charged for one search of the map of longer names. The search of a map
-/// with fewer than 2^32 keys takes at most 13 levels of at most 11 comparisons each.
-const MAP_STEPS: usize = 160;
+/// The number of lists of freed entries: one for each length below [`EXACT`], and four
+/// for each doubling of the length from there to the longest slice.
+const FREE_LISTS: usize = EXACT + 4 * usize::BITS as usize - 27;
+
+/// The list that takes a freed name of `length` bytes, and the bytes reserved for each
+/// name of that list. A name below [`EXACT`] reserves its own length. A longer one
+/// reserves less than a quarter more, so that every name of a list fits every slot.
+const fn size_class(length: usize) -> (usize, usize) {
+    if length < EXACT {
+        return (length, length);
+    }
+    let shift = length.ilog2() - 2;
+    let quarters = length.div_ceil(1 << shift);
+    let doublings = (shift - (EXACT.ilog2() - 2)) as usize;
+    (EXACT + 4 * doublings + quarters - 4, quarters << shift)
+}
 
 /// What a name stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,15 +106,10 @@ pub(crate) struct Tables {
     names: Vec<u8>,
     entries: Vec<Entry>,
     branches: Vec<Branch>,
-    /// The first freed entry for each length of a name below [`FREE_LENGTHS`]. A freed
-    /// entry keeps its name bytes, and its `children` give the next one. The table has
-    /// a fixed size, so that a lookup, a release and a reset each take the same steps
-    /// whatever the names are.
-    free_entries: [Link; FREE_LENGTHS],
-    /// The first freed entry for each length of a name of [`FREE_LENGTHS`] bytes or
-    /// more. A length whose entries are all in use keeps its key with an empty head,
-    /// so that a reset frees no node and the next document needs none.
-    free_long: BTreeMap<usize, Link>,
+    /// The first freed entry for each [`size_class`]. A freed entry keeps its name bytes,
+    /// and its `children` give the next one. The table has a fixed size, so that a
+    /// lookup, a release and a reset each take the same steps whatever the names are.
+    free_entries: [Link; FREE_LISTS],
     /// The first freed branch. Its first `next` gives the next one.
     free_branch: Link,
     /// The subtrees still to be freed, empty between calls.
@@ -122,8 +129,7 @@ impl Default for Tables {
             names: Vec::new(),
             entries: Vec::new(),
             branches: Vec::new(),
-            free_entries: [Link::Empty; FREE_LENGTHS],
-            free_long: BTreeMap::new(),
+            free_entries: [Link::Empty; FREE_LISTS],
             free_branch: Link::Empty,
             pending: Vec::new(),
             open_inline: 0,
@@ -141,11 +147,7 @@ impl Tables {
         self.names.clear();
         self.entries.clear();
         self.branches.clear();
-        self.free_entries = [Link::Empty; FREE_LENGTHS];
-        count(self.free_long.len());
-        for head in self.free_long.values_mut() {
-            *head = Link::Empty;
-        }
+        self.free_entries = [Link::Empty; FREE_LISTS];
         self.free_branch = Link::Empty;
         self.open_inline = 0;
         self.current = ROOT;
@@ -165,7 +167,6 @@ impl Tables {
             + self.entries.capacity() * size_of::<Entry>()
             + self.branches.capacity() * size_of::<Branch>()
             + self.pending.capacity() * size_of::<Link>()
-            + self.free_long.len() * size_of::<(usize, Link)>()
     }
 
     /// The table of the last header, or the root before the first one.
@@ -321,58 +322,30 @@ impl Tables {
         (created, true)
     }
 
-    /// Takes the first freed entry of names of `length` bytes out of its list, and gives
-    /// its index.
-    fn take_free(&mut self, length: usize) -> Option<usize> {
-        let head: &mut Link = if length < FREE_LENGTHS {
-            &mut self.free_entries[length]
-        } else {
-            count(MAP_STEPS);
-            self.free_long.get_mut(&length)?
-        };
-        let Link::Entry(index) = *head else {
-            return None;
-        };
-        let next = match self.entries[index].children {
-            Link::Entry(next) => Link::Entry(next),
-            Link::Empty | Link::Branch(_) => Link::Empty,
-        };
-        *head = next;
-        Some(index)
-    }
-
-    /// Makes `index` the first freed entry of names of `length` bytes, and gives the
-    /// entry that it replaces.
-    fn put_free(&mut self, length: usize, index: usize) -> Link {
-        if length < FREE_LENGTHS {
-            core::mem::replace(&mut self.free_entries[length], Link::Entry(index))
-        } else {
-            count(MAP_STEPS);
-            core::mem::replace(
-                self.free_long.entry(length).or_insert(Link::Empty),
-                Link::Entry(index),
-            )
-        }
-    }
-
     /// Adds an entry for `name` and gives its index. A freed entry whose name had
-    /// the same length is used again when no inline table is open.
+    /// the same [`size_class`] is used again when no inline table is open.
     fn push(&mut self, name: &[u8], kind: EntryKind) -> usize {
+        let (list, reserved) = size_class(name.len());
         count(name.len());
         if self.open_inline == 0
-            && let Some(index) = self.take_free(name.len())
+            && let Link::Entry(index) = self.free_entries[list]
         {
             let entry = &mut self.entries[index];
+            let start = entry.name.0;
+            let end = start + name.len();
+            self.free_entries[list] = core::mem::replace(&mut entry.children, Link::Empty);
+            entry.name = (start, end);
             entry.kind = kind;
-            entry.children = Link::Empty;
-            let (start, end) = entry.name;
             self.names[start..end].copy_from_slice(name);
             return index;
         }
+        count(reserved - name.len());
         let start = self.names.len();
+        self.names.reserve(reserved);
         self.names.extend_from_slice(name);
+        self.names.resize(start + reserved, 0);
         self.entries.push(Entry {
-            name: (start, self.names.len()),
+            name: (start, start + name.len()),
             kind,
             children: Link::Empty,
         });
@@ -388,9 +361,9 @@ impl Tables {
             match link {
                 Link::Empty => {}
                 Link::Entry(index) => {
-                    let length = self.entries[index].name.1 - self.entries[index].name.0;
-                    let next = self.put_free(length, index);
                     let entry = &mut self.entries[index];
+                    let (list, _) = size_class(entry.name.1 - entry.name.0);
+                    let next = core::mem::replace(&mut self.free_entries[list], link);
                     self.pending
                         .push(core::mem::replace(&mut entry.children, next));
                 }
@@ -485,7 +458,20 @@ mod tests {
     /// the rules without reuse.
     #[test]
     fn reused_storage_gives_the_answers_of_storage_that_only_grows() {
-        const NAMES: [&str; 9] = ["", "a", "b", "ab", "ba", "abc", "a\u{e9}", "zzzz", "zzzy"];
+        // The last two have different lengths and share one list of freed entries.
+        const NAMES: [&str; 11] = [
+            "",
+            "a",
+            "b",
+            "ab",
+            "ba",
+            "abc",
+            "a\u{e9}",
+            "zzzz",
+            "zzzy",
+            "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+            "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkzz",
+        ];
         let mut state = 0x2545_f491_4f6c_dd1d_u64;
         let mut pick = |bound: u64| {
             state ^= state << 13;
@@ -500,7 +486,7 @@ mod tests {
             grown.reset(4000);
             grown.open_inline = 1;
             for _ in 0..200 {
-                let path: Vec<&str> = (0..=pick(3)).map(|_| NAMES[pick(9)]).collect();
+                let path: Vec<&str> = (0..=pick(3)).map(|_| NAMES[pick(11)]).collect();
                 let names = || path.iter().copied();
                 let shape = |found: Result<Option<Excess>, usize>| {
                     found.map(|over| over.map(|over| (over.segment, over.total)))

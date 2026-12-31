@@ -37,7 +37,7 @@ mod counted {
 #[cfg(test)]
 mod tests {
     use super::measure;
-    use crate::{Event, Form, ReadLimits, Reader, ScalarKind, WriteLimits, Writer};
+    use crate::{Event, Form, ReadLimits, ReadScratch, Reader, ScalarKind, WriteLimits, Writer};
     use alloc::{format, string::String};
     use core::fmt::Write;
 
@@ -45,7 +45,7 @@ mod tests {
     /// `OPTIMIZATIONS.md` derives them. The same number is the fixed part. The
     /// bytes are those of the input of a reader, or those of the output of a writer
     /// with the source text of a refused event.
-    const STEPS: usize = 68;
+    const STEPS: usize = 67;
 
     const READ: ReadLimits = ReadLimits {
         input_bytes: u64::MAX,
@@ -167,6 +167,27 @@ mod tests {
         write!(found, "{name}: {steps} steps for {bytes} bytes").expect("a string takes text");
         assert!(steps >= bytes, "the count misses work: {found}");
         assert!(steps <= STEPS * bytes + STEPS, "{found}");
+    }
+
+    /// INVARIANT: a document pays for its own bytes and not for the names that an earlier
+    /// document left in the storage, here freed names of many lengths.
+    #[test]
+    fn earlier_names_add_no_work_to_the_next_document() {
+        let mut document = String::from("[[a]]\n");
+        for length in (1..2000).step_by(3) {
+            writeln!(document, "{} = 1", "k".repeat(length)).unwrap();
+        }
+        document.push_str(&"[[a]]\nb = 1\n".repeat(COUNT));
+        let mut scratch = ReadScratch::new();
+        for (name, text) in [("many lengths", document.as_str()), ("small", "a = 1")] {
+            let storage = core::mem::take(&mut scratch);
+            let steps = measure(|| {
+                let mut reader = Reader::new_in(text.as_bytes(), READ, storage);
+                while reader.next_event().expect(name).is_some() {}
+                scratch = reader.into_scratch();
+            });
+            check(name, steps, text.len());
+        }
     }
 
     /// INVARIANT: a refused event costs work in proportion to its own text, which
