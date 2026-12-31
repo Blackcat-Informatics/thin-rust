@@ -22,8 +22,8 @@ certificate and 8 certificates for a chain.
 
 - Keep the `Certificate` and read its fields again without another parse. Its
   accessors return stored values.
-- Read the names once and keep the text. `attributes` and `subject_alt_names`
-  walk and check their bytes on each iteration.
+- Read the names and statements once and keep what you need. `attributes`,
+  `subject_alt_names` and `qc_statements` walk and check their bytes on each iteration.
 - Pass a chain to `read_chain` and store what the visitor needs in place, with no
   list of certificates.
 

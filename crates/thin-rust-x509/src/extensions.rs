@@ -3,15 +3,18 @@
 
 //! The extensions of a certificate.
 //!
-//! Three extensions have their values decoded: `basicConstraints`, `keyUsage` and
-//! `subjectAltName`. Other extensions are checked for their structure and for duplicates,
-//! and a critical one of them is refused.
+//! Four extensions have their values decoded: `basicConstraints`, `keyUsage`,
+//! `subjectAltName` and `qcStatements`. Other extensions are checked for their structure
+//! and for duplicates, and a critical one of them is refused. So is a critical
+//! `qcStatements`, because each of its statements is then critical and the reader does not
+//! know them all.
 
 use crate::der::{
     BIT_STRING, BOOLEAN, Cursor, DNS_NAME, Element, INTEGER, OBJECT_IDENTIFIER, OCTET_STRING,
     SEQUENCE,
 };
 use crate::error::CertificateError;
+use crate::statements::QcStatements;
 
 /// The most extensions that one certificate may have. Each extension is compared with
 /// the earlier ones, so this bounds the work of the comparison.
@@ -23,6 +26,8 @@ const BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x13];
 const KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x0f];
 /// `subjectAltName`, 2.5.29.17.
 const SUBJECT_ALT_NAME: &[u8] = &[0x55, 0x1d, 0x11];
+/// `qcStatements`, 1.3.6.1.5.5.7.1.3.
+const QC_STATEMENTS: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x03];
 
 /// The `basicConstraints` extension: whether the subject is a CA, and how many CAs may
 /// follow it in a path.
@@ -187,6 +192,7 @@ pub(crate) struct Extensions<'a> {
     pub(crate) basic_constraints: Option<BasicConstraints>,
     pub(crate) key_usage: Option<KeyUsage>,
     pub(crate) subject_alt_names: Option<SubjectAltNames<'a>>,
+    pub(crate) qc_statements: Option<QcStatements<'a>>,
 }
 
 /// Reads the `[3]` element of a certificate: a SEQUENCE of extensions.
@@ -234,6 +240,7 @@ pub(crate) fn read(element: Element<'_>) -> Result<Extensions<'_>, CertificateEr
             BASIC_CONSTRAINTS => found.basic_constraints = Some(basic_constraints(value)?),
             KEY_USAGE => found.key_usage = Some(key_usage(value)?),
             SUBJECT_ALT_NAME => found.subject_alt_names = Some(subject_alt_names(value)?),
+            QC_STATEMENTS if !critical => found.qc_statements = Some(QcStatements::read(value)?),
             _ if critical => {
                 return Err(CertificateError::UnknownCriticalExtension {
                     offset: identifier.offset,

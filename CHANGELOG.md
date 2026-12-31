@@ -29,7 +29,8 @@
 
 - Add `thin-rust-x509`, a strict reader of X.509 version 3 certificates in DER with
   ECDSA keys on P-256, P-384 and P-521, alone or as a chain of up to 8. It gives the
-  signed bytes, names, validity and extensions without allocating.
+  signed bytes, names, validity and extensions without allocating. The extensions
+  include the `qcStatements` of RFC 3739 with the types of ETSI EN 319 412-5.
 
 - `thin-rust-binary` 0.1.0 — Read counted binary fields and follow
   relative offsets across borrowed chunks. Each event retains the

@@ -10,6 +10,7 @@ use crate::der::{
 use crate::error::CertificateError;
 use crate::extensions::{self, BasicConstraints, Extensions, KeyUsage, SubjectAltNames};
 use crate::name::Name;
+use crate::statements::QcStatements;
 use crate::time::Validity;
 
 /// The most bytes that one certificate may have.
@@ -220,6 +221,13 @@ impl<'a> Certificate<'a> {
     #[must_use]
     pub const fn subject_alt_names(&self) -> Option<SubjectAltNames<'a>> {
         self.extensions.subject_alt_names
+    }
+
+    /// The `qcStatements` extension, when the certificate has one. A certificate that
+    /// marks it critical is refused.
+    #[must_use]
+    pub const fn qc_statements(&self) -> Option<QcStatements<'a>> {
+        self.extensions.qc_statements
     }
 }
 

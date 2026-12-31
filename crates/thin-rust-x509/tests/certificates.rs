@@ -11,13 +11,14 @@
 
 use thin_rust_x509::{
     AttributeKind, Certificate, CertificateError, ChainError, GeneralName, MAX_CHAIN_CERTIFICATES,
-    Name, PublicKey, SignatureAlgorithm, Time, read_chain,
+    Name, PublicKey, QC_TYPE_PID, SignatureAlgorithm, Time, read_chain,
 };
 
 const P256: &[u8] = &include!("fixtures/p256.rs");
 const P384: &[u8] = &include!("fixtures/p384.rs");
 const P521: &[u8] = &include!("fixtures/p521.rs");
 const AUTHORITY: &[u8] = &include!("fixtures/ca.rs");
+const PID: &[u8] = &include!("fixtures/pid.rs");
 
 /// The bytes of a hexadecimal string of an even length.
 fn hex(text: &str) -> Vec<u8> {
@@ -28,6 +29,42 @@ fn hex(text: &str) -> Vec<u8> {
             u8::from_str_radix(digits, 16).expect("hexadecimal fixture")
         })
         .collect()
+}
+
+/// The first statement is `QcCompliance`, 0.4.0.1862.1.1, which has no information.
+#[test]
+fn a_pid_provider_certificate_declares_its_type() {
+    let statements = Certificate::parse(PID)
+        .expect("a certificate with statements")
+        .qc_statements()
+        .expect("the extension is present");
+    let read = statements
+        .iter()
+        .map(|statement| {
+            let statement = statement.expect("checked");
+            let types = statement.types().map(|types| {
+                types
+                    .iter()
+                    .collect::<Result<Vec<_>, _>>()
+                    .expect("checked")
+            });
+            (statement.identifier(), statement.info(), types)
+        })
+        .collect::<Vec<_>>();
+    let list = hex("3009060704008BEC4E0101");
+    assert_eq!(
+        read,
+        [
+            (hex("04008E460101").as_slice(), None, None),
+            (
+                hex("04008E460106").as_slice(),
+                Some(list.as_slice()),
+                Some(vec![QC_TYPE_PID])
+            ),
+        ]
+    );
+    let plain = Certificate::parse(P256).expect("P-256 certificate");
+    assert_eq!(plain.qc_statements(), None);
 }
 
 #[test]
