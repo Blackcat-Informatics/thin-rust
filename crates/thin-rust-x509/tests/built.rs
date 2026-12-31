@@ -10,7 +10,7 @@
     reason = "a certificate that the reader should accept fails the test"
 )]
 
-use thin_rust_x509::{Certificate, CertificateError, GeneralName, MAX_EXTENSIONS};
+use thin_rust_x509::{Certificate, CertificateError, GeneralName, MAX_EXTENSIONS, QC_TYPE_WALLET};
 
 const P256: &[u8] = &include!("fixtures/p256.rs");
 
@@ -111,6 +111,21 @@ fn extension(identifier: u8, critical: &[u8], value: &[u8]) -> Vec<u8> {
     let mut content = tlv(0x06, &[0x55, 0x1d, identifier]);
     content.extend_from_slice(critical);
     content.extend(tlv(0x04, value));
+    tlv(0x30, &content)
+}
+
+/// A certificate with one `qcStatements` extension, 1.3.6.1.5.5.7.1.3.
+fn with_statements(critical: &[u8], value: &[u8]) -> Parts {
+    let mut content = tlv(0x06, &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x03]);
+    content.extend_from_slice(critical);
+    content.extend(tlv(0x04, value));
+    with_extensions(&[tlv(0x30, &content)])
+}
+
+/// A statement with the identifier 0.4.0.1862.1.`number`.
+fn statement(number: u8, info: &[u8]) -> Vec<u8> {
+    let mut content = tlv(0x06, &[0x04, 0x00, 0x8e, 0x46, 0x01, number]);
+    content.extend_from_slice(info);
     tlv(0x30, &content)
 }
 
@@ -547,6 +562,160 @@ fn a_name_in_the_wrong_form_or_of_an_undefined_tag_is_refused() {
     ] {
         with_value(SUBJECT_ALT_NAME, &tlv(0x30, &name)).refused(&name, 0, malformed);
     }
+}
+
+#[test]
+fn statements_give_their_types_or_their_raw_information() {
+    // `QcRetentionPeriod` with 10 years, then `QcType` with two types.
+    let period = [0x02, 0x01, 0x0a];
+    let kinds = tlv(
+        0x30,
+        &[tlv(0x06, QC_TYPE_WALLET), tlv(0x06, &[0x2a, 0x03])].concat(),
+    );
+    let value = tlv(
+        0x30,
+        &[statement(3, &period), statement(6, &kinds)].concat(),
+    );
+    let der = with_statements(&[], &value).build();
+    let read = Certificate::parse(&der)
+        .expect("qcStatements")
+        .qc_statements()
+        .expect("the extension is present")
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .expect("checked statements");
+    let [retention, types] = read.as_slice() else {
+        panic!("two statements: {read:?}")
+    };
+    assert_eq!(retention.info(), Some(period.as_slice()));
+    assert_eq!(retention.types(), None);
+    assert_eq!(types.info(), Some(kinds.as_slice()));
+    let types = types.types().expect("a QcType");
+    assert_eq!(
+        types.iter().collect::<Vec<_>>(),
+        [Ok(QC_TYPE_WALLET), Ok(&[0x2a, 0x03][..])]
+    );
+
+    // RFC 3739 and EN 319 412-5 give neither list a least size.
+    for value in [tlv(0x30, &[]), tlv(0x30, &statement(6, &[0x30, 0x00]))] {
+        assert!(Certificate::parse(&with_statements(&[], &value).build()).is_ok());
+    }
+}
+
+/// INVARIANT: a `qcStatements` value that is not DER refuses the certificate. It never
+/// reads as a certificate without the extension.
+#[test]
+fn statements_that_are_not_der_are_refused() {
+    let tag = |expected, found| {
+        move |offset| CertificateError::UnexpectedTag {
+            offset,
+            expected,
+            found,
+        }
+    };
+    let trailing = |offset| CertificateError::Trailing { offset };
+    let truncated = |offset| CertificateError::Truncated { offset };
+    let list = |content: &[u8]| tlv(0x30, content);
+
+    // The value, a statement, its identifier, the list of types and one type.
+    with_statements(&[], &[0x05, 0x00]).refused(&[0x04, 0x02, 0x05, 0x00], 2, tag(0x30, 0x05));
+    let value = list(&[0x05, 0x00]);
+    with_statements(&[], &value).refused(&value, 2, tag(0x30, 0x05));
+    let value = list(&list(&[0x05, 0x00]));
+    with_statements(&[], &value).refused(&value, 4, tag(0x06, 0x05));
+    let value = statement(6, &[0x05, 0x00]);
+    with_statements(&[], &list(&value)).refused(&value, 10, tag(0x30, 0x05));
+    let value = statement(6, &list(&[0x05, 0x00]));
+    with_statements(&[], &list(&value)).refused(&value, 12, tag(0x06, 0x05));
+    let value = statement(6, &list(&tlv(0x06, &[0x80, 0x01])));
+    with_statements(&[], &list(&value)).refused(&value, 14, malformed);
+
+    // A QcType without its list, and bytes after each part.
+    let value = statement(6, &[]);
+    with_statements(&[], &list(&value)).refused(&value, 10, truncated);
+    for number in [1, 6] {
+        let value = statement(number, &[0x30, 0x00, 0x05, 0x00]);
+        with_statements(&[], &list(&value)).refused(&value, 12, trailing);
+    }
+    let value = [0x30, 0x00, 0x05, 0x00];
+    with_statements(&[], &value).refused(&value, 2, trailing);
+
+    // Information that runs past its statement.
+    let value = statement(1, &[0x02, 0x05, 0x01]);
+    with_statements(&[], &list(&value)).refused(&value, 10, truncated);
+}
+
+/// INVARIANT: the information of a statement that the reader does not decode is DER at
+/// every level.
+#[test]
+fn nested_statement_information_is_checked() {
+    let boolean = |offset| CertificateError::InvalidBoolean { offset };
+    let truncated = |offset| CertificateError::Truncated { offset };
+    let nested = |levels: usize| (0..levels).fold(vec![0x05, 0x00], |inner, _| tlv(0x30, &inner));
+    let read = |info: &[u8]| {
+        let value = tlv(0x30, &statement(1, info));
+        Certificate::parse(&with_statements(&[], &value).build()).map(drop)
+    };
+    // The information starts 10 bytes into its statement.
+    let refused = |info: &[u8], at: usize, expected: &dyn Fn(usize) -> CertificateError| {
+        let value = statement(1, info);
+        with_statements(&[], &tlv(0x30, &value)).refused(&value, 10 + at, expected);
+    };
+
+    // An indefinite length, a length past its container and a boolean that is not DER.
+    refused(&[0x30, 0x04, 0x30, 0x80, 0x00, 0x00], 3, &malformed);
+    refused(&[0x30, 0x03, 0x30, 0x7f, 0x00], 2, &truncated);
+    refused(&[0x30, 0x03, 0x01, 0x01, 0x05], 4, &boolean);
+    // Tag 0, a primitive SEQUENCE and a constructed OCTET STRING.
+    for info in [[0x00, 0x00], [0x10, 0x00], [0x24, 0x00]] {
+        refused(&info, 0, &malformed);
+    }
+    // An integer, a null, a bit string and an identifier that are not DER.
+    for info in [
+        &[0x02, 0x02, 0x00, 0x01][..],
+        &[0x05, 0x01, 0x00],
+        &[0x03, 0x02, 0x01, 0x01],
+        &[0x06, 0x02, 0x80, 0x01],
+    ] {
+        refused(info, 2, &malformed);
+    }
+    // The ninth SEQUENCE, after eight headers of two bytes.
+    refused(&nested(9), 16, &malformed);
+
+    // Each element is checked, not only the first, and a string is left to the caller.
+    refused(&[0x30, 0x05, 0x05, 0x00, 0x01, 0x01, 0x05], 6, &boolean);
+    let valid = [
+        nested(8),
+        vec![
+            0x30, 0x0b, 0x02, 0x02, 0x00, 0x80, 0x03, 0x02, 0x07, 0x80, 0x81, 0x01, 0xff,
+        ],
+    ];
+    for info in valid {
+        assert_eq!(read(&info), Ok(()), "{info:02x?}");
+    }
+
+    // A fault after a valid statement and after a valid type.
+    let second = statement(2, &[0x01, 0x01, 0x05]);
+    let value = tlv(0x30, &[statement(1, &[]), second.clone()].concat());
+    with_statements(&[], &value).refused(&second, 12, boolean);
+    let value = statement(6, &tlv(0x30, &[0x06, 0x01, 0x2a, 0x05, 0x00]));
+    with_statements(&[], &tlv(0x30, &value)).refused(&value, 15, |offset| {
+        CertificateError::UnexpectedTag {
+            offset,
+            expected: 0x06,
+            found: 0x05,
+        }
+    });
+}
+
+/// INVARIANT: each statement of a critical extension is critical, and the reader does not
+/// know them all.
+#[test]
+fn critical_statements_are_refused() {
+    let value = tlv(0x30, &statement(6, &[0x30, 0x00]));
+    with_statements(&[0x01, 0x01, 0xff], &value).refused(&[0x06, 0x08, 0x2b], 0, |offset| {
+        CertificateError::UnknownCriticalExtension { offset }
+    });
 }
 
 /// INVARIANT: the `[3]` element holds exactly one SEQUENCE, so bytes after the list

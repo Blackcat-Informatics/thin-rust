@@ -1442,8 +1442,8 @@ byte offset. Sizes and counts have fixed limits, so a hostile certificate cannot
 recurse or allocate. It contains no unsafe code and runs in WebAssembly. It reads and
 does not verify: the signature, the clock and the chain links stay with the caller.
 
-**Where it came from.** Written for this project from RFC 5280, RFC 5480, RFC 5758 and
-ITU-T X.690.
+**Where it came from.** Written for this project from RFC 5280, RFC 5480, RFC 5758,
+RFC 3739, ETSI EN 319 412-5 and ITU-T X.690.
 
 **Alternative uses.** They were not compiled or run for this guide.
 
@@ -1453,6 +1453,7 @@ ITU-T X.690.
   `OrganizationIdentifier`.
 - Refuse a certificate authority where a leaf is expected: `basic_constraints` and
   `is_ca`.
+- Check that a certificate declares the role of its signer: `qc_statements` and `types`.
 
 **Pairs with.** `thin-rust-ecdsa`, which verifies P-256 with SHA-256 over `tbs`, and
 `thin-rust-base64`, which decodes the body of a PEM file.

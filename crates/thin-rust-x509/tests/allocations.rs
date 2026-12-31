@@ -15,20 +15,29 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 const LEAF: &[u8] = &include!("fixtures/p256.rs");
 const AUTHORITY: &[u8] = &include!("fixtures/ca.rs");
+const PID: &[u8] = &include!("fixtures/pid.rs");
 
 #[test]
 fn a_chain_and_its_fields_and_a_refusal_allocate_nothing() {
-    let (mut attributes, mut names) = (0, 0);
+    let (mut attributes, mut names, mut types) = (0, 0, 0);
     let window = CurrentThreadWindow::open();
-    let read = read_chain(black_box(&[LEAF, AUTHORITY]), |_, certificate| {
+    let read = read_chain(black_box(&[LEAF, AUTHORITY, PID]), |_, certificate| {
         attributes += certificate.subject().attributes().count();
         names += certificate
             .subject_alt_names()
             .map_or(0, |names| names.iter().count());
+        types += certificate.qc_statements().map_or(0, |statements| {
+            statements
+                .iter()
+                .flatten()
+                .filter_map(|statement| statement.types())
+                .map(|types| types.iter().count())
+                .sum::<usize>()
+        });
     });
     let refused = Certificate::parse(black_box(&LEAF[..100])).is_err();
     assert_eq!(window.close(), Measurement::default());
     assert_eq!(read, Ok(()));
     assert!(refused);
-    assert_eq!((attributes, names), (7, 3));
+    assert_eq!((attributes, names, types), (10, 3, 1));
 }

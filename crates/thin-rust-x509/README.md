@@ -52,10 +52,18 @@ kind of field.
 | Subject and issuer | `subject`, `issuer` | Country, organization, organization identifier and common name, as `UTF8String`, `PrintableString` or `IA5String` |
 | Validity | `validity` | `UTCTime` to 2049, `GeneralizedTime` from 2050, in seconds and UTC |
 | Extensions | `basic_constraints`, `key_usage`, `subject_alt_names` | Decoded; alternative names that are not DNS names give their tag |
+| Statements of [RFC 3739](https://www.rfc-editor.org/rfc/rfc3739) | `qc_statements` | Each statement gives its identifier and its raw information; `QcType` of ETSI EN 319 412-5 also gives its types |
 
 Name attributes of other types, and other extensions that are not critical, are
 checked as DER and skipped. A critical extension that is not in the table is
-refused, `extendedKeyUsage` included.
+refused, `extendedKeyUsage` included. A critical `qcStatements` is refused too,
+because each of its statements is then critical and the reader decodes `QcType` alone.
+
+In the information of another statement the reader checks the tags and lengths at
+every level, the form of each universal type and the value of each boolean, integer,
+enumeration, null, bit string and object identifier. Strings, times and set order
+depend on the syntax of the statement and stay with the caller. Information nested
+more than 8 deep, or with a tag number of 31 or more, is refused.
 
 ## What it refuses
 
@@ -69,6 +77,34 @@ refused, `extendedKeyUsage` included.
   certificate over 16 KiB and a chain over 8 certificates.
 
 PEM text is not read. Decode it first.
+
+## Check the role of a certificate
+
+ETSI TS 119 412-6 requires a provider of person identification data to have the type
+`QC_TYPE_PID` in its certificate, and a wallet provider to have `QC_TYPE_WALLET`.
+A certificate with a malformed statement is refused when it is parsed, so a missing
+type means that the certificate does not declare it.
+
+```rust
+use thin_rust_x509::{Certificate, CertificateError};
+
+fn declares(certificate: &Certificate<'_>, wanted: &[u8]) -> Result<bool, CertificateError> {
+    let Some(statements) = certificate.qc_statements() else {
+        return Ok(false);
+    };
+    for statement in &statements {
+        let Some(types) = statement?.types() else {
+            continue;
+        };
+        for declared in &types {
+            if declared? == wanted {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+```
 
 ## What stays with the caller
 

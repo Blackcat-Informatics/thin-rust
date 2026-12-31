@@ -1,18 +1,37 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Read a chain of two certificates, take from the first what a verifier needs, and
-//! observe two refusals with their offsets.
+//! Read a chain of two certificates, take from the first what a verifier needs, check the
+//! role that a third one declares, and observe two refusals with their offsets.
 
 #![forbid(unsafe_code)]
 
 use thin_rust_x509::{
-    AttributeKind, Certificate, CertificateError, GeneralName, PublicKey, SignatureAlgorithm,
-    read_chain,
+    AttributeKind, Certificate, CertificateError, GeneralName, PublicKey, QC_TYPE_PID,
+    QC_TYPE_WALLET, SignatureAlgorithm, read_chain,
 };
 
 const LEAF: &[u8] = &include!("../tests/fixtures/p256.rs");
 const AUTHORITY: &[u8] = &include!("../tests/fixtures/ca.rs");
+const PID: &[u8] = &include!("../tests/fixtures/pid.rs");
+
+/// Whether a certificate declares the type `wanted` in its `QcType` statement.
+fn declares(certificate: &Certificate<'_>, wanted: &[u8]) -> Result<bool, CertificateError> {
+    let Some(statements) = certificate.qc_statements() else {
+        return Ok(false);
+    };
+    for statement in &statements {
+        let Some(types) = statement?.types() else {
+            continue;
+        };
+        for declared in &types {
+            if declared? == wanted {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
 
 fn main() {
     let mut authorities = [false; 2];
@@ -53,6 +72,13 @@ fn main() {
         names.iter().next(),
         Some(Ok(GeneralName::DnsName("leaf.example")))
     );
+
+    let Ok(provider) = Certificate::parse(PID) else {
+        unreachable!("the provider's certificate is strict")
+    };
+    assert_eq!(declares(&provider, QC_TYPE_PID), Ok(true));
+    assert_eq!(declares(&provider, QC_TYPE_WALLET), Ok(false));
+    assert_eq!(declares(&leaf, QC_TYPE_PID), Ok(false));
 
     let mut changed = [0; LEAF.len() + 1];
     changed[..LEAF.len()].copy_from_slice(LEAF);

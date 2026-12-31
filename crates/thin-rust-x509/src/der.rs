@@ -14,7 +14,9 @@ pub(crate) const BOOLEAN: u8 = 0x01;
 pub(crate) const INTEGER: u8 = 0x02;
 pub(crate) const BIT_STRING: u8 = 0x03;
 pub(crate) const OCTET_STRING: u8 = 0x04;
+pub(crate) const NULL: u8 = 0x05;
 pub(crate) const OBJECT_IDENTIFIER: u8 = 0x06;
+pub(crate) const ENUMERATED: u8 = 0x0a;
 pub(crate) const UTF8_STRING: u8 = 0x0c;
 pub(crate) const PRINTABLE_STRING: u8 = 0x13;
 pub(crate) const IA5_STRING: u8 = 0x16;
@@ -33,6 +35,14 @@ pub(crate) const SUBJECT_UNIQUE_ID: u8 = 0x82;
 /// The explicit tag `[3]` of the extensions.
 pub(crate) const EXTENSIONS: u8 = 0xa3;
 
+/// The most constructed elements, one inside another, that [`Element::check`] follows.
+const MAX_DEPTH: usize = 8;
+
+/// The bits of a tag that give its class, which are zero for a universal type.
+const CLASS: u8 = 0xc0;
+/// The bit of a tag that marks a constructed element.
+const CONSTRUCTED: u8 = 0x20;
+
 /// One element: the tag, the whole encoding and the content.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Element<'a> {
@@ -50,6 +60,106 @@ impl<'a> Element<'a> {
     /// A cursor over the elements that this element contains.
     pub(crate) const fn children(&self) -> Cursor<'a> {
         Cursor::new(self.content, self.content_offset)
+    }
+
+    /// Checks this element and each element inside it, for a syntax that the reader
+    /// does not know.
+    ///
+    /// The tags and lengths at every level are checked, with the form of each universal
+    /// type and the value of a boolean, integer, enumeration, null, bit string and
+    /// object identifier. The elements that are open are kept in a fixed array, so the
+    /// check does not recurse, and each byte of a header is read once.
+    pub(crate) fn check(self) -> Result<(), CertificateError> {
+        let mut open = [Cursor::new(&[], 0); MAX_DEPTH];
+        let mut depth = 0;
+        let mut element = self;
+        loop {
+            element.check_value()?;
+            if element.tag & CONSTRUCTED != 0 {
+                let level = open.get_mut(depth).ok_or(CertificateError::Malformed {
+                    offset: element.offset,
+                })?;
+                *level = element.children();
+                depth += 1;
+            }
+            element = loop {
+                let Some(top) = depth.checked_sub(1) else {
+                    return Ok(());
+                };
+                match open.get_mut(top) {
+                    Some(cursor) if !cursor.is_empty() => break cursor.next()?,
+                    _ => depth = top,
+                }
+            };
+        }
+    }
+
+    /// Checks the form and the value of a universal type. The meaning of another
+    /// class is not known here.
+    fn check_value(&self) -> Result<(), CertificateError> {
+        if self.tag & CLASS != 0 {
+            return Ok(());
+        }
+        let number = self.tag & 0x1f;
+        // EXTERNAL, EMBEDDED PDV, SEQUENCE, SET and CHARACTER STRING are constructed.
+        // DER gives each other type the primitive form.
+        let constructed = matches!(number, 8 | 11 | 16 | 17 | 29);
+        if number == 0 || constructed != (self.tag & CONSTRUCTED != 0) {
+            return Err(CertificateError::Malformed {
+                offset: self.offset,
+            });
+        }
+        let valid = match self.tag {
+            BOOLEAN => {
+                return match self.content {
+                    [0x00 | 0xff] => Ok(()),
+                    _ => Err(CertificateError::InvalidBoolean {
+                        offset: self.content_offset,
+                    }),
+                };
+            }
+            INTEGER | ENUMERATED => !matches!(
+                self.content,
+                [] | [0x00, 0x00..=0x7f, ..] | [0xff, 0x80..=0xff, ..]
+            ),
+            NULL => self.content.is_empty(),
+            BIT_STRING => match self.content {
+                [0] => true,
+                [unused @ 0..=7, .., last] => u32::from(*unused) <= last.trailing_zeros(),
+                _ => false,
+            },
+            OBJECT_IDENTIFIER => return self.check_arcs(),
+            _ => true,
+        };
+        if valid {
+            Ok(())
+        } else {
+            Err(CertificateError::Malformed {
+                offset: self.content_offset,
+            })
+        }
+    }
+
+    /// Checks the content of an object identifier.
+    ///
+    /// Each arc is a run of bytes whose last one is below 128. An arc with a first byte
+    /// of 128 has a superfluous leading zero, which DER does not allow.
+    fn check_arcs(&self) -> Result<(), CertificateError> {
+        let mut starts_arc = true;
+        for (index, &byte) in self.content.iter().enumerate() {
+            if starts_arc && byte == 0x80 {
+                return Err(CertificateError::Malformed {
+                    offset: self.content_offset + index,
+                });
+            }
+            starts_arc = byte < 0x80;
+        }
+        if self.content.is_empty() || !starts_arc {
+            return Err(CertificateError::Malformed {
+                offset: self.content_offset,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -155,25 +265,9 @@ impl<'a> Cursor<'a> {
     }
 
     /// The next element, which is an object identifier.
-    ///
-    /// Each arc is a run of bytes whose last one is below 128. An arc with a first byte
-    /// of 128 has a superfluous leading zero, which DER does not allow.
     pub(crate) fn identifier(&mut self) -> Result<Element<'a>, CertificateError> {
         let element = self.expect(OBJECT_IDENTIFIER)?;
-        let mut starts_arc = true;
-        for (index, &byte) in element.content.iter().enumerate() {
-            if starts_arc && byte == 0x80 {
-                return Err(CertificateError::Malformed {
-                    offset: element.content_offset + index,
-                });
-            }
-            starts_arc = byte < 0x80;
-        }
-        if element.content.is_empty() || !starts_arc {
-            return Err(CertificateError::Malformed {
-                offset: element.content_offset,
-            });
-        }
+        element.check_arcs()?;
         Ok(element)
     }
 
