@@ -45,7 +45,7 @@ mod tests {
     /// `OPTIMIZATIONS.md` derives them. The same number is the fixed part. The
     /// bytes are those of the input of a reader, or those of the output of a writer
     /// with the source text of a refused event.
-    const STEPS: usize = 65;
+    const STEPS: usize = 66;
 
     const READ: ReadLimits = ReadLimits {
         input_bytes: u64::MAX,

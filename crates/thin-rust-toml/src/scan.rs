@@ -55,6 +55,7 @@ pub(crate) fn admissible(input: &[u8]) -> &str {
     if found == 0 {
         text
     } else {
+        count(text.len());
         find_byte(text.as_bytes(), 0x7f).map_or(text, |end| slice(text, 0, end))
     }
 }

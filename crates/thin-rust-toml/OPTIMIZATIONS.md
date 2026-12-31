@@ -29,7 +29,7 @@ open containers under its own `retained_bytes` and `depth`.
 
 ### Bound on the work
 
-The work is at most 65 steps for each byte, plus 65. A reader counts the bytes of its
+The work is at most 66 steps for each byte, plus 66. A reader counts the bytes of its
 input. A writer counts the bytes of its output and, if it refuses an event, those of the
 source text of that event. A step is one byte examined, compared or copied,
 one branch of a name tree, one event or one call of a scanner. A unit test counts the
@@ -41,14 +41,14 @@ The bound follows from the most that one byte can cost:
 
 | Work of the reader | Steps for each byte |
 | --- | ---: |
-| The passes over the whole input: one for U+007F and one for UTF-8, or two if that fails | 3 |
+| The passes over the whole input: UTF-8, the U+007F test, a search when a U+007F is present, and a UTF-8 start when the input is not UTF-8 | 4 |
 | Steps and returned events, each of which has a byte of its own | 1 |
 | Blank space: one step for each blank, and at most two calls for each other byte | 3 |
 | The line and the column of an error, once | 2 |
 | Search in strings and comments | 34 |
 | Decoding of a string: one step to examine and one to copy | 2 |
 | Lookup and storage of a name | 20 |
-| Total | 65 |
+| Total | 66 |
 
 - **Search:** a call costs one step. If it starts at a plain byte it also costs the
   length of the run, and at most 64 more because the last block of 32 bytes is read
@@ -97,77 +97,76 @@ No comparison with another implementation is recorded.
 Measured with `cargo bench -p thin-rust-toml --bench thin-rust-toml-baseline` on an AMD
 Ryzen AI Max+ 395 with 32 logical CPUs, using rustc 1.103.0-nightly (47a8f579a,
 2026-12-20). The portable figures use the default target. The native figures come from a
-separate run with `RUSTFLAGS="-C target-cpu=native"`. The host load average was 52 to 77
-during the runs, so the ranges are wide and neighbouring rows overlap. Each time is the
-median per operation, with the low and high estimates in brackets. The allocation counts
-come from one counted call. Fresh storage is created for each call; prepared storage is
-the storage that the previous call left.
+separate run with `RUSTFLAGS="-C target-cpu=native"`, and the two runs are not interleaved.
+The host load average was between 60 and 80 in the readings taken during the runs, so the
+ranges are wide and neighbouring rows overlap. Each time is the median per operation, with
+the low and high estimates in brackets. The allocation counts come from one counted call.
+Fresh storage is created for each call; prepared storage is the storage that the previous
+call left.
 
 Documents, portable target:
 
 | Document and form | Fresh storage | Prepared storage |
 | --- | --- | --- |
-| Small service file, read | 2.14 µs [1.90, 2.27]; 8 alloc, 6 resize, 1,544 B peak | 1.84 µs [1.80, 1.92]; 1 alloc, 8 B peak |
-| Small, write, same output | 3.43 µs [3.31, 3.58]; 8 alloc, 6 resize, 1,416 B peak | 3.01 µs [2.87, 3.10]; 0 alloc |
-| Small, rewrite (fresh: new output; prepared: same output) | 7.59 µs [7.42, 7.68]; 17 alloc, 3,248 B peak | 6.63 µs [5.92, 7.24]; 1 alloc, 8 B peak |
-| 2,000 tables, read | 1.52 ms [1.50, 1.56]; 4 alloc, 34 resize, 590,016 B peak | 1.45 ms [1.44, 1.47]; 0 alloc |
-| 2,000 tables, write, same output | 2.09 ms [2.05, 2.13]; 5 alloc, 35 resize | 1.85 ms [1.82, 1.93]; 0 alloc |
-| 2,000 tables, rewrite (fresh: new output; prepared: same output) | 3.91 ms [3.85, 4.01]; 10 alloc, 83 resize | 3.68 ms [3.59, 3.76]; 0 alloc |
-| 2,000 repeated elements, read | 2.10 ms [2.07, 2.18]; 6 alloc, 3 resize, 864 B peak | 2.06 ms [2.02, 2.11]; 0 alloc |
-| 2,000 repeated elements, write, same output | 2.38 ms [2.29, 2.55]; 7 alloc, 712 B peak | 2.46 ms [2.25, 2.64]; 0 alloc |
-| 2,000 repeated elements, rewrite (fresh: new output; prepared: same output) | 4.78 ms [4.59, 4.96]; 14 alloc, 132,648 B peak | 4.27 ms [4.08, 4.53]; 0 alloc |
-| 50 long strings of 3.8 KB, read | 35.9 µs [34.6, 37.2]; 5 alloc, 488 B peak | 39.1 µs [38.3, 40.2]; 0 alloc |
-| 50 long strings, write, same output | 48.9 µs [47.7, 51.4]; 6 alloc, 336 B peak | 46.0 µs [44.7, 47.4]; 0 alloc |
-| 50 long strings, rewrite (fresh: new output; prepared: same output) | 95.8 µs [91.3, 96.9]; 12 alloc, 245,176 B peak | 88.4 µs [84.6, 93.3]; 0 alloc |
-| 25 long strings with an escape, read | 42.1 µs [40.6, 43.2]; 30 alloc, 50 resize, 15,688 B peak | 42.6 µs [40.8, 43.2]; 25 alloc, 15,200 B peak |
+| Small service file, read | 2.99 µs [2.92, 3.39]; 7 alloc, 6 resize, 1,480 B peak | 2.67 µs [2.50, 2.72]; 1 alloc, 8 B peak |
+| Small, write, same output | 2.85 µs [2.68, 3.00]; 7 alloc, 6 resize, 1,352 B peak | 2.54 µs [2.40, 3.37]; 0 alloc |
+| Small, rewrite (fresh: new output; prepared: same output) | 8.58 µs [8.22, 9.10]; 15 alloc, 3,120 B peak | 7.09 µs [6.12, 7.56]; 1 alloc, 8 B peak |
+| 2,000 tables, read | 1.45 ms [1.40, 1.59]; 4 alloc, 34 resize, 590,016 B peak | 1.27 ms [1.22, 1.33]; 0 alloc |
+| 2,000 tables, write, same output | 1.65 ms [1.50, 1.76]; 5 alloc, 35 resize | 1.23 ms [1.20, 1.37]; 0 alloc |
+| 2,000 tables, rewrite (fresh: new output; prepared: same output) | 2.92 ms [2.79, 3.04]; 10 alloc, 83 resize | 2.62 ms [2.57, 2.66]; 0 alloc |
+| 2,000 repeated elements, read | 1.57 ms [1.56, 1.59]; 5 alloc, 3 resize, 800 B peak | 1.56 ms [1.55, 1.56]; 0 alloc |
+| 2,000 repeated elements, write, same output | 1.64 ms [1.58, 1.88]; 6 alloc, 648 B peak | 1.72 ms [1.62, 1.90]; 0 alloc |
+| 2,000 repeated elements, rewrite (fresh: new output; prepared: same output) | 3.42 ms [3.32, 4.00]; 12 alloc, 132,520 B peak | 3.82 ms [3.48, 4.28]; 0 alloc |
+| 50 long strings of 3.8 KB, read | 30.2 µs [24.2, 31.7]; 4 alloc, 424 B peak | 25.5 µs [24.6, 28.8]; 0 alloc |
+| 50 long strings, write, same output | 25.6 µs [25.0, 30.3]; 5 alloc, 272 B peak | 25.0 µs [24.7, 25.7]; 0 alloc |
+| 50 long strings, rewrite (fresh: new output; prepared: same output) | 52.4 µs [50.0, 55.9]; 10 alloc, 245,048 B peak | 51.3 µs [50.1, 55.1]; 0 alloc |
+| 25 long strings with an escape, read | 22.9 µs [22.2, 23.6]; 29 alloc, 50 resize, 15,624 B peak | 24.1 µs [22.5, 24.6]; 25 alloc, 15,200 B peak |
 
-The prepared read of repeated elements makes no allocation. Its time and the fresh read's
-time overlap. The escaped strings allocate in both forms, because each decoded string with
+The prepared read of repeated elements makes no allocation, and its time overlaps the fresh
+read's time. The escaped strings allocate in both forms, because each decoded string with
 an escape is a new `String`.
 
-Scanning one string value, portable target, with no allocation in any row:
+Scanning one string value, with no allocation in any row:
 
-| Length | 32-byte blocks (used by the reader) | Byte by byte | 16 bytes one by one, then blocks |
-| --- | ---: | ---: | ---: |
-| 4 bytes | 11.87 ns [9.77, 12.69] | 3.29 ns [3.14, 3.52] | 5.37 ns [5.23, 5.63] |
-| 12 bytes | 12.43 ns [11.44, 12.89] | 6.70 ns [6.50, 7.66] | 12.81 ns [11.76, 14.18] |
-| 24 bytes | 25.52 ns [24.21, 26.63] | 13.60 ns [12.21, 14.60] | 22.99 ns [22.24, 24.56] |
-| 48 bytes | 15.50 ns [15.17, 16.63] | 23.08 ns [22.44, 24.23] | 12.05 ns [11.67, 12.59] |
-| 200 bytes | 11.07 ns [10.80, 11.59] | 81.78 ns [77.76, 87.43] | 21.88 ns [21.47, 22.31] |
-| 4,000 bytes | 163.0 ns [158.2, 167.7] | 1,237 ns [1,198, 1,278] | 175.1 ns [172.0, 181.5] |
+| Length | Portable: 32-byte blocks (used by the reader) | Portable: byte by byte | Portable: 16 bytes one by one, then blocks | Native: blocks | Native: byte by byte | Native: 16 bytes one by one, then blocks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 bytes | 6.00 ns [5.83, 6.92] | 4.19 ns [4.04, 4.58] | 6.33 ns [6.19, 7.19] | 6.15 ns [5.15, 7.43] | 3.29 ns [3.20, 3.44] | 5.05 ns [4.96, 5.13] |
+| 12 bytes | 12.43 ns [11.08, 15.38] | 7.77 ns [6.82, 8.93] | 15.17 ns [14.65, 16.63] | 10.46 ns [9.81, 13.65] | 7.22 ns [6.26, 9.25] | 12.47 ns [11.42, 15.27] |
+| 24 bytes | 18.65 ns [17.85, 19.46] | 14.02 ns [12.84, 14.89] | 23.80 ns [23.08, 26.00] | 14.92 ns [14.05, 19.68] | 12.96 ns [10.94, 13.39] | 20.46 ns [19.38, 23.22] |
+| 48 bytes | 14.46 ns [13.31, 17.34] | 37.19 ns [36.10, 37.62] | 26.36 ns [25.55, 28.25] | 12.31 ns [11.98, 15.08] | 26.48 ns [25.19, 28.68] | 19.53 ns [18.87, 20.85] |
+| 200 bytes | 20.19 ns [18.84, 22.02] | 134.5 ns [131.4, 138.6] | 44.39 ns [42.37, 46.88] | 17.20 ns [15.07, 18.87] | 138.1 ns [126.0, 153.3] | 43.17 ns [40.41, 47.73] |
+| 4,000 bytes | 264.0 ns [254.3, 275.6] | 2,197 ns [2,143, 2,260] | 303.0 ns [280.4, 321.5] | 350.2 ns [317.2, 360.3] | 2,411 ns [2,331, 2,613] | 273.7 ns [263.2, 342.3] |
 
-The blocks are faster than a byte loop from 48 bytes: by 1.5 times at 48 bytes and by about
-7 times at 200 and 4,000 bytes. Below 48 bytes the byte loop is faster, by 1.9 times at 12
-and 24 bytes and 3.6 times at 4 bytes. The 24-byte row takes longer than the 48-byte row.
-A string shorter than one block of 32 bytes is handled by its tail. That is the likely
-cause, and it was not measured separately. The 16-byte form is faster than the blocks at 4,
-24 and 48 bytes, and it is not faster at 12, 200 or 4,000 bytes. The reader does not use it.
+The blocks are faster than a byte loop from 48 bytes: by 2.6 times at 48 bytes and by 6 to
+8 times at 200 and 4,000 bytes, on both targets. Below 48 bytes the byte loop is faster,
+by 1.3 to 1.6 times at 12 and 24 bytes and by about 1.4 times at 4 bytes on the portable
+target. The 16-byte form is not established as better than the blocks: in this run the
+blocks are faster at every length on the portable target, and the earlier run had the
+16-byte form faster at some lengths. The ranges of the two forms overlap at 4 bytes. The
+reader uses the blocks. Within these ranges the native rows give the same order as the
+portable rows, and no native gain is claimed: the native 4,000-byte blocks row is 350 ns,
+against 264 ns in the portable run, and the runs were not interleaved.
 
 The reader checks every input for U+007F in one pass over all of its bytes, with no early
 end. It searches for the position only when a U+007F is present, so that the admissible
 start can end there. The table compares it with a search that stops at the first U+007F,
-in both orders. All rows are portable and use no allocation:
+in both orders. All rows use no allocation.
 
-| Input | Search, UTF-8 first | Search, U+007F first | Every byte, UTF-8 first (used by the reader) |
-| --- | ---: | ---: | ---: |
-| 64 bytes of ASCII | 39.08 ns [35.46, 40.01] | 39.62 ns [38.23, 41.05] | 16.68 ns [15.72, 17.19] |
-| ASCII, 60,000 bytes | 24.15 µs [23.39, 24.74] | 23.67 µs [22.80, 24.39] | 2.70 µs [2.65, 2.82] |
-| Mixed text | 70.27 µs [68.75, 71.47] | 72.50 µs [70.71, 73.86] | 59.41 µs [51.93, 67.17] |
-| ASCII, last character not ASCII | 19.54 µs [18.61, 20.93] | 18.24 µs [17.87, 19.21] | 1.82 µs [1.79, 1.96] |
+| Input | Portable: search, UTF-8 first | Portable: search, U+007F first | Portable: every byte, UTF-8 first (used by the reader) | Native: search, UTF-8 first | Native: search, U+007F first | Native: every byte, UTF-8 first |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 bytes of ASCII | 24.20 ns [22.06, 25.49] | 25.30 ns [22.34, 27.55] | 9.59 ns [7.86, 10.04] | 35.06 ns [30.67, 39.32] | 47.19 ns [45.43, 48.41] | 18.70 ns [18.26, 20.48] |
+| ASCII, 60,000 bytes | 15.85 µs [14.27, 17.08] | 17.86 µs [15.48, 18.72] | 1.84 µs [1.75, 1.92] | 23.95 µs [23.02, 24.84] | 21.61 µs [21.27, 23.81] | 2.18 µs [2.07, 2.28] |
+| Mixed text | 35.78 µs [32.63, 42.08] | 37.49 µs [34.11, 42.68] | 27.00 µs [24.70, 30.97] | 47.49 µs [43.07, 51.02] | 40.83 µs [37.20, 45.11] | 24.84 µs [22.76, 27.47] |
+| ASCII, last character not ASCII | 13.21 µs [12.63, 14.53] | 17.75 µs [17.03, 19.86] | 1.77 µs [1.75, 2.04] | 16.02 µs [14.10, 17.11] | 17.02 µs [14.53, 20.30] | 1.61 µs [1.55, 1.74] |
 
-The search for the first U+007F does not overlap the range of the every-byte check on the
-ASCII inputs. On mixed text the ranges of the two search orders overlap, and the every-byte
-check's range lies below both of them. The UTF-8 check is a separate pass: safe code must validate
-every byte to produce a `&str`, so no ASCII-only pass can replace it.
+On each ASCII input the every-byte check's range is below the search's range on both targets.
+On mixed text the ranges of the two search orders overlap, and the every-byte check's range
+lies below both. The UTF-8 check is a separate pass: safe code must validate every byte to
+produce a `&str`, so no ASCII-only pass can replace it.
 
-Native target (`-C target-cpu=native`, separate run at a higher load): the every-byte check
-takes 2.84 µs [2.69, 3.17] on the 60,000-byte ASCII input. The 4,000-byte blocks row takes
-356 ns [348, 376], against 163 ns in the portable run. The rows of the two runs are not
-comparable, and this run shows no gain from `target-cpu=native`.
-
-Capacity kept after one document, which `capacity_bytes` reports: reader 1,536 bytes for
-the small document, 590,016 for 2,000 tables, 864 for repeated elements and 488 for long
-strings; writer 1,416, 589,872, 712 and 336.
+Capacity kept after one document, which `capacity_bytes` reports: reader 1,472 bytes for
+the small document, 590,016 for 2,000 tables, 800 for repeated elements and 424 for long
+strings; writer 1,352, 589,872, 648 and 272.
 
 ## Minimum memory
 
@@ -188,6 +187,8 @@ strings; writer 1,416, 589,872, 712 and 336.
 
 ## Trade-offs
 
+- A name of 256 bytes or more is not reused. A repeated array of tables whose keys are that
+  long keeps the names of each later element, which count against `retained_bytes`.
 - The storage of an earlier element of an array of tables is reused by the next element,
   but the vectors keep their capacity until the reader, the writer or their scratch is
   dropped.
