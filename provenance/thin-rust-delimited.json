@@ -25,6 +25,6 @@
   "dependencies": {
     "thin-rust-alloc-probe": "8862555f1ab524e245616baaf7d9f0477fd9c4c6be19e04c652029e31b463c81",
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
-    "thin-rust-error": null
+    "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068"
   }
 }

@@ -49,7 +49,7 @@
     "thin-rust-allocation": "4933113a2f3b0c64f87a7847951bab37f31d3329fee5a6300239d3083be23f83",
     "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
-    "thin-rust-error": null,
+    "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068",
     "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
     "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
     "thin-rust-json": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d",
