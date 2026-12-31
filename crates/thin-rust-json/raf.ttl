@@ -8,7 +8,7 @@ PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
 <#thin-rust-json> raf:provider "thin-rust-json" ;
     raf:summary "Validate UTF-8 JSON, select raw fields or format a document while preserving number spellings" ;
     raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-json" ;
-    raf:entryPoint "thin_rust_json::validate", "thin_rust_json::validate_str", "thin_rust_json::Reader", "thin_rust_json::Formatter", "thin_rust_json::Writer", "thin_rust_json::format_into", "thin_rust_json::escape_into", "thin_rust_json::escape_pieces", "thin_rust_json::unescape_into", "thin_rust_json::unescape_into_with_memory", "thin_rust_json::unescape_with_memory", "thin_rust_json::RawText" ;
+    raf:entryPoint "thin_rust_json::validate", "thin_rust_json::validate_str", "thin_rust_json::Reader", "thin_rust_json::Formatter", "thin_rust_json::Writer", "thin_rust_json::format_into", "thin_rust_json::escape_into", "thin_rust_json::escape_pieces", "thin_rust_json::escape_controls_into", "thin_rust_json::escape_controls_pieces", "thin_rust_json::unescape_into", "thin_rust_json::unescape_into_with_memory", "thin_rust_json::unescape_with_memory", "thin_rust_json::RawText" ;
     raf:caveat "Ordered output keeps duplicate names. Sorted output rejects duplicates. Check whether the caller needs Serde traits, typed conversion or an owned value tree before replacing serde_json." ;
     raf:package "serde_json" .
 

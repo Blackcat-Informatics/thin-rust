@@ -106,7 +106,7 @@ using a new operation.
 | `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | [0.1.0](https://crates.io/crates/thin-rust-glob/0.1.0) | 38,210 |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
 | `hmac` | 0.1.1 | `error`, `sha2`, `stack` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-hmac/0.1.1) | 27,170 |
-| `json` | 0.1.3 | `allocation`, `byte-search`, `error`, `hex` | `std` | — | [0.1.3](https://crates.io/crates/thin-rust-json/0.1.3) | 60,350 |
+| `json` | 0.1.4 | `allocation`, `byte-search`, `error`, `hex` | `std` | — | [0.1.3](https://crates.io/crates/thin-rust-json/0.1.3) | 60,350 |
 | `json-pointer` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-json-pointer/0.1.0) | 18,722 |
 | `markdown` | 0.1.1 | `byte-search`, `error`, `regex` | — | — | — | — |
 | `md5` | 0.1.3 | `block` | — | — | [0.1.3](https://crates.io/crates/thin-rust-md5/0.1.3) | 22,083 |

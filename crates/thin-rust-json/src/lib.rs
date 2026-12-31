@@ -15,12 +15,14 @@ use core::fmt;
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 mod compare;
+mod controls;
 mod read;
 mod stack;
 mod stream;
 mod string;
 mod write;
 pub use compare::first_difference;
+pub use controls::{escape_controls_into, escape_controls_pieces};
 pub use read::{Located, RawEvent, RawLocated, RawText, Reader, validate, validate_str};
 pub use stream::{Fragment, FragmentReader, JsonLines, StreamReader};
 pub use string::{
