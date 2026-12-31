@@ -249,3 +249,40 @@ fn a_refused_decode_releases_what_it_admitted() {
     unescape_with_memory(&long, &mut memory).expect_err("the account refuses the growth");
     assert_eq!(memory.admitted_bytes(), 0);
 }
+
+/// INVARIANT: the control spelling escapes every `Cc` scalar as `\u00xx`, including the
+/// short forms that the default spelling writes, and writes every other scalar as itself.
+#[test]
+fn the_control_spelling_escapes_every_control_scalar_and_keeps_the_rest() {
+    use thin_rust_json::escape_controls_into;
+
+    let mut out = String::new();
+    escape_controls_into("tab\there\u{85}", &mut out).expect("encodes");
+    assert_eq!(out, "tab\\there\\u0085");
+
+    let mut out = String::new();
+    escape_controls_into("\u{8}\u{c}\u{7f}\u{9f}\u{1}", &mut out).expect("encodes");
+    assert_eq!(out, "\\u0008\\u000c\\u007f\\u009f\\u0001");
+
+    // U+00A0, U+2028, U+2029 and an astral scalar are not controls and are written raw.
+    let raw = "\u{a0}\u{2028}\u{2029}\u{1f600}/";
+    let mut out = String::new();
+    escape_controls_into(raw, &mut out).expect("encodes");
+    assert_eq!(out, raw);
+}
+
+/// INVARIANT: the control spelling decodes to the text it encodes, for every control
+/// scalar and for the quotation mark and backslash.
+#[test]
+fn the_control_spelling_round_trips_through_the_reader() {
+    use thin_rust_json::escape_controls_into;
+
+    let text: String = (0_u32..=0x9f)
+        .filter_map(char::from_u32)
+        .chain(['"', '\\'])
+        .collect();
+    let mut body = String::new();
+    escape_controls_into(&text, &mut body).expect("encodes");
+    assert!(body.bytes().all(|byte| byte >= 0x20 && byte != 0x7f));
+    assert_eq!(decode(&body).expect("decodes"), text);
+}

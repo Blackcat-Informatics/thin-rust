@@ -156,6 +156,10 @@ a string, use `unescape_into` to decode them. `escape_into` writes such a
 body, byte for byte as `Writer` does. Both append to a buffer that the
 caller owns and leave it unchanged after a refusal.
 
+`escape_controls_into` writes the same kind of body with every control scalar,
+DEL and the C1 controls included, as `\u00xx`. Use it where the output must
+carry no raw control.
+
 ```rust
 use thin_rust_json::{escape_into, unescape_into};
 
