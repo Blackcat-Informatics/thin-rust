@@ -235,8 +235,20 @@ references in binary layouts. The
 [portable example](../crates/thin-rust-binary/examples/thin-rust-binary-portable.rs)
 reads an eight-byte displacement on native hosts and WebAssembly.
 
-**Alternative uses.** Match a marker at a byte boundary, extract a packed
-integer or check that a conditional region fits within the input.
+**Alternative uses.** All three uses compiled and ran in the native
+[layout tests](../crates/thin-rust-binary/tests/layout.rs). Pass the input
+chunks, fields, `Event` buffer, work allowance and stop callback to `execute`.
+
+- Match a marker with `Field::once` and `Kind::Exact`. Supply a bit
+  offset divisible by eight and the expected bytes. The portable example
+  also ran this check on WebAssembly.
+- Extract a packed integer with `Field::once` and `Kind::Unsigned`. Supply
+  the starting bit, width and `Order`. The tests read across a chunk
+  boundary in both orders.
+- Check that a conditional region fits by giving a `Field` a starting
+  bit, a `Kind::Region` width in bits and a `Guard`. Supply the `Id` of an
+  earlier integer, a mask and the expected masked value. The tests cover
+  both taking and skipping the region.
 
 **Pairs with.** Use [`thin-rust-cbor-core`](#thin-rust-cbor-core) to read
 a CBOR item in a region once its extent is known.
