@@ -16,7 +16,7 @@
     "src/lib.rs": "f0c0c5b7ff4601fc635beedea26c7013eae3e45ff722d3fe8fd9b02b75bcb74d",
     "src/limits.rs": "877f73b860c7f07cbee38144f5513dc0b1c9012a60d253e61d128212f3f6040b",
     "src/schema.rs": "4fb371a5d114ef580323c7d04ab8e91dba6fc56e53e632bfdc5568a893a7ee05",
-    "src/stream.rs": "0d710d8eaddb78a6e766db4820cf54e0f12ae83775b9dfaa0fbd47f7a3309283",
+    "src/stream.rs": "c5176a44c9227769708c90e06af3624fd56ad3042918469e77cc51b9fb5f5029",
     "src/values.rs": "91e4000f19425d561952b9951190a18ad7c17b231c68610945dbb4dd3d133395",
     "tests/common/mod.rs": "7e7a820a1b23a5dd8e8a8e82789e1de2bc7f9168dfb4507b83874faf5cb32d4f",
     "tests/fixtures/compressed.rs": "54214f7f0ad8840d536cdc44ca4fbe2b9cce7c59885a28a993f87a5fbd30f2fd",
@@ -26,6 +26,7 @@
     "tests/fixtures/late-offsets.rs": "4db3b20900f0fbfe572469c12a8c6f9bcafca55ab0e09ce034f1f01eb4e1e460",
     "tests/fixtures/legacy.rs": "e0e5a73a32b0b6d5e2326ef1af1c9665159045bb5dc31db7384b48bccacf21e2",
     "tests/fixtures/parquet-schema.rs": "b5584a70b3fef6b59dd885d62d187d249954e89e887987186859c1e36f6a59d9",
+    "tests/fixtures/polars-parquet-schema.rs": "3fe0733ba7873b9abbae3de5194fc12ed7b02b2a81af96f5fa23caad8476cc34",
     "tests/fixtures/run-end.rs": "5aa1684c0ed4f1647d134fc58cabf4e9c989dea4c64cd4cfce44fbb60b409fee",
     "tests/fixtures/split-text.rs": "b57d240140ca6752db00265ca40530f91b2678ccb015861a3d64bd1db502f27f",
     "tests/fixtures/table.rs": "f740dfaad660e40370356ca9ba162d0b8528d84a04fe1357f11a9dcf29779220",
@@ -34,9 +35,9 @@
     "tests/fixtures/v4.rs": "6759a9ef96c93f337035fa11dd4eefcde4d2f0212592ab3bffd502b14f4ee6ed",
     "tests/fixtures/view.rs": "e0721a78a5e4cadaf5dd33aaa998cebcd61f6eca5355ef895b59a84b2355e114",
     "tests/fixtures/zero-rows.rs": "0413f96c54b4fa60a32834355e193165eb4a0b2bc4198823cc567165f7983819",
-    "tests/refusals.rs": "ad5a458a3481b125f28b9406e6d1cc7e815c6c05d00930c1ddca22cc8fda27e3",
+    "tests/refusals.rs": "ccab218e4bb8ec6f5fbf2f8c28420cdce548f1f16e706732a2960dd84c02ad69",
     "tests/structured_errors.rs": "d97b98b65822cbe3cf63099fa8bddc9e70f3869814a74fec20dfb5114e0ae835",
-    "tests/values.rs": "6f746da09293574915ff331e52933d88c421bfe87cf3462dcec00c2636b0114d"
+    "tests/values.rs": "3af3ad867a4efea12676d2af0596d9f1877b02a364e969ef4c3f481addd21d19"
   },
   "generated": {
     "tests/fixtures/compressed.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. Its buffers are compressed. Its bytes are written as a Rust array.",
@@ -46,6 +47,7 @@
     "tests/fixtures/late-offsets.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. Its arrays have offsets that start after zero and a byte that is not UTF-8 below a null. Its bytes are written as a Rust array.",
     "tests/fixtures/legacy.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. It has the framing without a continuation indicator. Its bytes are written as a Rust array.",
     "tests/fixtures/parquet-schema.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. It is the Arrow schema from the metadata of a Parquet file. Its bytes are written as a Rust array.",
+    "tests/fixtures/polars-parquet-schema.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. It is the Arrow schema from the metadata of a Parquet file that polars 2.2.0 wrote, with a size that is not a multiple of 8. Its bytes are written as a Rust array.",
     "tests/fixtures/run-end.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. Its column is run-end encoded. Its bytes are written as a Rust array.",
     "tests/fixtures/split-text.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. Its offsets divide a character. Its bytes are written as a Rust array.",
     "tests/fixtures/table.rs": "pyarrow 20.0.0 wrote this stream from values made for the test. It holds two batches with nulls, text, decimals, lists and a struct. Its bytes are written as a Rust array.",

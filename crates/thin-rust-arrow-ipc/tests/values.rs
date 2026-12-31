@@ -246,3 +246,14 @@ fn the_schema_that_a_parquet_file_carries_is_read_alone() -> Result<(), ArrowErr
     assert_eq!(&stored, reader.schema());
     Ok(())
 }
+
+/// Polars writes the schema of a Parquet file with a metadata size that is not a multiple
+/// of 8. A stored schema is read as written, while a stream keeps the padding.
+#[test]
+fn a_stored_schema_from_polars_is_read_unpadded() -> Result<(), ArrowError> {
+    const POLARS: &[u8] = &include!("fixtures/polars-parquet-schema.rs");
+    let schema = read_schema(POLARS, WIDE)?;
+    let names: Vec<_> = schema.fields().map(|field| field.name()).collect();
+    assert_eq!(names, ["a", "s", "l", "st", "b"]);
+    Ok(())
+}

@@ -82,7 +82,7 @@ impl<'a> StreamReader<'a> {
     /// the schema exceeds a limit.
     pub fn new(input: &'a [u8], limits: Limits, ending: Ending) -> Result<Self, ArrowError> {
         let mut meter = Meter::new(limits);
-        let (schema, position) = first_message(input, &mut meter)?;
+        let (schema, position) = first_message(input, &mut meter, true)?;
         let mut arrays = Vec::new();
         reserve(
             &mut arrays,
@@ -149,7 +149,7 @@ impl<'a> StreamReader<'a> {
         if offset == self.input.len() {
             return Err(ArrowError::MissingEnd { offset });
         }
-        let Some(message) = read_message(self.input, offset)? else {
+        let Some(message) = read_message(self.input, offset, true)? else {
             // The marker has eight bytes.
             let offset = offset + 8;
             if offset != self.input.len() {
@@ -199,7 +199,7 @@ impl<'a> StreamReader<'a> {
 /// [`ArrowError`] when the input is not one valid schema message, or when the schema
 /// exceeds a limit.
 pub fn read_schema(input: &[u8], limits: Limits) -> Result<Schema<'_>, ArrowError> {
-    let (schema, offset) = first_message(input, &mut Meter::new(limits))?;
+    let (schema, offset) = first_message(input, &mut Meter::new(limits), false)?;
     match input.get(offset..) {
         None | Some([] | [0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0]) => Ok(schema),
         Some(_) => Err(ArrowError::Trailing { offset }),
@@ -210,6 +210,7 @@ pub fn read_schema(input: &[u8], limits: Limits) -> Result<Schema<'_>, ArrowErro
 fn first_message<'a>(
     input: &'a [u8],
     meter: &mut Meter,
+    padded: bool,
 ) -> Result<(Schema<'a>, usize), ArrowError> {
     let limit = meter.limits.input_bytes;
     if input.len() > limit {
@@ -223,7 +224,7 @@ fn first_message<'a>(
         return Err(ArrowError::FileFormat);
     }
     let unexpected = |kind| ArrowError::UnexpectedMessage { offset: 0, kind };
-    let message = read_message(input, 0)?.ok_or(unexpected(0))?;
+    let message = read_message(input, 0, padded)?.ok_or(unexpected(0))?;
     if message.kind != 1 || !message.body.is_empty() {
         return Err(unexpected(message.kind));
     }
@@ -234,7 +235,13 @@ fn first_message<'a>(
 
 /// Reads the frame and the metadata of the message at `offset`, or gives none for the
 /// end-of-stream marker.
-fn read_message(input: &[u8], offset: usize) -> Result<Option<Message<'_>>, ArrowError> {
+/// A stored schema may leave its metadata unpadded, as writers of Parquet metadata do.
+/// `padded` requires a multiple of 8, as a stream does.
+fn read_message(
+    input: &[u8],
+    offset: usize,
+    padded: bool,
+) -> Result<Option<Message<'_>>, ArrowError> {
     let truncated = |offset| ArrowError::Truncated { offset };
     let frame = input.get(offset..).unwrap_or_default();
     let (continuation, frame) = frame.split_first_chunk::<4>().ok_or(truncated(offset))?;
@@ -249,7 +256,7 @@ fn read_message(input: &[u8], offset: usize) -> Result<Option<Message<'_>>, Arro
     if size == 0 {
         return Ok(None);
     }
-    if !size.is_multiple_of(8) {
+    if padded && !size.is_multiple_of(8) {
         return Err(ArrowError::Misaligned { offset });
     }
     let start = offset + 8;

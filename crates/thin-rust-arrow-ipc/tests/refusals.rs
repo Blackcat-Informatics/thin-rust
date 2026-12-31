@@ -269,3 +269,17 @@ fn offsets_and_null_counts_must_agree_with_the_data() {
         assert_eq!(refused(&input), Some((0, fault)), "{value}");
     }
 }
+
+/// Kind 27 is not a type of the format. The refusal names the field and the kind. Byte 171
+/// of the fixture is the kind of field 31.
+#[test]
+fn a_type_number_that_the_format_does_not_define_is_refused() {
+    let input = changed(TYPES, 171, &[27]);
+    assert_eq!(
+        read(&input, WIDE),
+        Err(ArrowError::UnknownType {
+            field: 31,
+            kind: 27
+        })
+    );
+}
