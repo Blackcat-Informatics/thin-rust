@@ -419,6 +419,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-x509"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-xxh64"
 version = "0.1.2"
 dependencies = [

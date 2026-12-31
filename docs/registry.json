@@ -194,6 +194,7 @@
     "sha256": "7ad4b096c44c08a95c0839984a2dd5af72e628fb9e8abcbe304e1e68263f443d"
   },
   "thin-rust-toml": null,
+  "thin-rust-x509": null,
   "thin-rust-xxh64": {
     "version": "0.1.2",
     "bytes": 23343,

@@ -66,6 +66,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Compare two sets of rows that change all the time, in any order | [`thin-rust-multiset`](#thin-rust-multiset) |
 | Sign bytes and check signatures, or agree on a secret with another party | [`thin-rust-ed25519`](#thin-rust-ed25519) |
 | Encrypt a buffer in place and refuse it if anyone changed it | [`thin-rust-aes`](#thin-rust-aes) |
+| Read the key, names, validity and signed bytes of an X.509 certificate | [`thin-rust-x509`](#thin-rust-x509) |
 | Find, take apart or replace text by a pattern that a user may supply | [`thin-rust-regex`](#thin-rust-regex) |
 | Refuse input that nests too deeply before the stack overflows | [`thin-rust-stack`](#thin-rust-stack) |
 | Share a computation among threads and keep the result of a plain loop | [`thin-rust-par`](#thin-rust-par) |
@@ -1423,6 +1424,35 @@ fixtures of the AT Protocol. The others were not compiled or run for this guide.
 writes keys and signatures as text.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-ecdsa/OPTIMIZATIONS.md)
+
+### `thin-rust-x509`
+
+**What it is.** A strict reader of X.509 version 3 certificates in DER by RFC 5280, one
+at a time or as a chain of up to 8. It takes ECDSA certificates on P-256, P-384 and
+P-521.
+
+**Why use it.** A verifier needs the exact bytes that were signed and no doubt about how
+they were read. Each result borrows from the input, and each refusal names its cause and
+byte offset. Sizes and counts have fixed limits, so a hostile certificate cannot make it
+recurse or allocate. It contains no unsafe code and runs in WebAssembly. It reads and
+does not verify: the signature, the clock and the chain links stay with the caller.
+
+**Where it came from.** Written for this project from RFC 5280, RFC 5480, RFC 5758 and
+ITU-T X.690.
+
+**Alternative uses.** They were not compiled or run for this guide.
+
+- List the certificates in a store that expire soon: `Certificate::parse` and
+  `validity`, whose times compare in order.
+- Name the organization behind a seal: `subject` and the attribute
+  `OrganizationIdentifier`.
+- Refuse a certificate authority where a leaf is expected: `basic_constraints` and
+  `is_ca`.
+
+**Pairs with.** `thin-rust-ecdsa`, which verifies P-256 with SHA-256 over `tbs`, and
+`thin-rust-base64`, which decodes the body of a PEM file.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-x509/OPTIMIZATIONS.md)
 
 ### `thin-rust-regex`
 
