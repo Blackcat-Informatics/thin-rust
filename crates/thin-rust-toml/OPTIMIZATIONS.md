@@ -62,6 +62,9 @@ The bound follows from the most that one byte can cost:
   name at most `9L`, and the copy `L`. The sum is `20L + 3`. A quoted segment has
   two bytes more than its name, which cover the 3. A bare segment has none of the 36
   steps for strings, which cover it and the two steps for each byte of its scan.
+- **Release:** a name takes at most three steps when it is freed, and a header one. The two
+  bytes that a quoted name adds, or the steps for strings that a bare name does not use,
+  cover them too.
 - **Unused bytes:** a name of 64 bytes or more reserves its length rounded up to one of
   four sizes for each doubling, which adds less than a quarter of the name.
 - **Other scalars:** each byte is examined a small fixed number of times and has none of
@@ -129,7 +132,7 @@ The prepared read of repeated elements makes no allocation, and its time overlap
 read's time. The escaped strings allocate in both forms, because each decoded string with
 an escape is a new `String`. A repeated array of tables with one key of 256 bytes keeps the
 same storage after 1,000 elements as after 2,000, as the contract test
-`a_repeated_long_name_keeps_its_storage_flat` checks. It also checks 63, 64, 65, 255 and
+`a_repeated_element_keeps_its_storage_flat` checks. It also checks 63, 64, 65, 255 and
 257 bytes.
 
 Scanning one string value, with no allocation in any row:
@@ -196,7 +199,8 @@ strings; writer 1,352, 589,872, 648 and 272.
 
 - A freed name makes room for a later one of the same length below 64 bytes, and of the
   same size class from there on. The lists of freed names are a table of fixed size in
-  each reader, writer and scratch: 293 entries, or 4,688 bytes on a 64-bit host. No
+  each reader, writer and scratch: 293 entries, or 4,688 bytes on a 64-bit host. It
+  lies inside the value and not in an allocation, so `capacity_bytes` leaves it out. No
   choice of names makes it grow, and a reset takes the same time for all of them.
 - The storage of an earlier element of an array of tables is reused by the next element,
   but the vectors keep their capacity until the reader, the writer or their scratch is

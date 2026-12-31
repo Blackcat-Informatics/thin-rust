@@ -33,6 +33,8 @@ const fn size_class(length: usize) -> (usize, usize) {
     (EXACT + 4 * doublings + quarters - 4, quarters << shift)
 }
 
+const _: () = assert!(size_class(isize::MAX as usize).0 == FREE_LISTS - 1);
+
 /// What a name stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EntryKind {
@@ -114,8 +116,9 @@ pub(crate) struct Tables {
     free_branch: Link,
     /// The subtrees still to be freed, empty between calls.
     pending: Vec<Link>,
-    /// The inline tables that are open. Storage is reused only while none is, so
-    /// that [`Tables::close_inline`] never truncates a slot that is in use.
+    /// The inline tables that are open. Storage is reused only while none is, because
+    /// [`Tables::close_inline`] drops the slots after its mark and frees none before it:
+    /// a freed slot that a name of an inline table took would be lost.
     open_inline: usize,
     /// The table of the last header.
     current: usize,

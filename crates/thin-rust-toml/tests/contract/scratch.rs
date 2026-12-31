@@ -216,19 +216,24 @@ fn a_freed_long_name_reserves_about_its_own_bytes() {
     );
 }
 
+/// INVARIANT: a repeated element takes the storage of the one before. It holds for names of
+/// every length, for several freed names of one length, for names that an open inline table
+/// has too, and for names below a dotted key.
 #[test]
-fn a_repeated_long_name_keeps_its_storage_flat() {
-    let capacity = |length: usize, elements: usize| {
-        let element = format!("[[a]]\n{} = 1\n", "k".repeat(length));
+fn a_repeated_element_keeps_its_storage_flat() {
+    let capacity = |body: &str, elements: usize| {
+        let element = format!("[[a]]\n{body}\n");
         let (_, error, scratch) = read_in(element.repeat(elements).as_bytes(), ReadScratch::new());
         assert!(error.is_none(), "{error:?}");
         scratch.capacity_bytes()
     };
-    for length in [63, 64, 65, 255, 256, 257] {
-        assert_eq!(
-            capacity(length, 2000),
-            capacity(length, 1000),
-            "{length} bytes"
-        );
+    let long = [63, 64, 65, 255, 256, 257].map(|length| format!("{} = 1", "k".repeat(length)));
+    let shapes = [
+        "ab = 1\ncd = 1\nef = 1",
+        "y = {x = 1, z = 2}\nx = 1\nz = 1",
+        "c.d = 1\nc.e.f = 1",
+    ];
+    for body in long.iter().map(String::as_str).chain(shapes) {
+        assert_eq!(capacity(body, 2000), capacity(body, 1000), "{body}");
     }
 }
