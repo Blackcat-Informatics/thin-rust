@@ -29,8 +29,16 @@
   },
   "generated": {},
   "dependencies": {
+    "thin-rust-allocation": "4933113a2f3b0c64f87a7847951bab37f31d3329fee5a6300239d3083be23f83",
+    "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
     "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
-    "thin-rust-testkit": "b33bf83084fd99e923ee4b6e7beb6c0aab29b27eefbcd66d5b18713698806f68"
+    "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
+    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
+    "thin-rust-json": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d",
+    "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
+    "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
+    "thin-rust-testkit": "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a",
+    "thin-rust-time": "7ad4b096c44c08a95c0839984a2dd5af72e628fb9e8abcbe304e1e68263f443d"
   }
 }
