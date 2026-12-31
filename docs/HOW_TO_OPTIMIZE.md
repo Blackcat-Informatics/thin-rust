@@ -44,6 +44,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-allocation`](../crates/thin-rust-allocation/OPTIMIZATIONS.md) | Reserve the known size once with `Memory::reserve` or `Memory::collect`. Build an ordered table from increasing keys with `OrderedTable::from_sorted`. |
 | [`thin-rust-error`](../crates/thin-rust-error/OPTIMIZATIONS.md) | Stop a visit with `inspect` once the answer is known, and enter a cause only when its code calls for it. Keep the structured value beside a bounded message with `render_into`. |
 | [`thin-rust-args`](../crates/thin-rust-args/OPTIMIZATIONS.md) | Use `parse_spec` once or keep a prepared workspace for repeated borrowed parses. |
+| [`thin-rust-binary`](../crates/thin-rust-binary/OPTIMIZATIONS.md) | Reuse the event buffer and read nearby regions together to limit chunk crossings. |
 | [`thin-rust-byte-search`](../crates/thin-rust-byte-search/OPTIMIZATIONS.md) | Search for two delimiters and an optional control range together. Reuse a table for a custom byte class. |
 | [`thin-rust-delimited`](../crates/thin-rust-delimited/OPTIMIZATIONS.md) | Borrow fields with `Reader` or `StreamReader`, take long fields in pieces with `FragmentReader` and size the next write with `Writer::prepare`. |
 | [`thin-rust-json`](../crates/thin-rust-json/OPTIMIZATIONS.md) | Select fields with `Reader`, partition JSON Lines, stream large strings with `FragmentReader` and drain ordered output. |
@@ -84,6 +85,7 @@ Review both the index and the snapshot before committing them.
 | [`thin-rust-aes`](../crates/thin-rust-aes/OPTIMIZATIONS.md) | Reuse a cipher with `new`. For a fresh key per message take `Aes256Gcm::encrypt_once_detached`. CBC encryption is serial. Decrypt whole records together. |
 | [`thin-rust-hmac`](../crates/thin-rust-hmac/OPTIMIZATIONS.md) | Keep one `Hmac` for all messages under a key and end each with `finalize_reset`. Ask `pbkdf2` for no more than 32 bytes. |
 | [`thin-rust-ecdsa`](../crates/thin-rust-ecdsa/OPTIMIZATIONS.md) | Parse a public key once with `VerifyingKey::from_bytes` and keep it. Hash a message yourself and use `sign_digest` only where its digest exists already. |
+| [`thin-rust-x509`](../crates/thin-rust-x509/OPTIMIZATIONS.md) | Parse a certificate once with `Certificate::parse` and keep it. Give a chain to `read_chain` and store only what the visitor needs. |
 | [`thin-rust-regex`](../crates/thin-rust-regex/OPTIMIZATIONS.md) | Compile a pattern once and share it. Ask for `is_match` or `find` where groups do not matter, and reuse `CaptureLocations` where they do. Share `MatchLimits` across bounded searches and replacements. |
 | [`thin-rust-stack`](../crates/thin-rust-stack/OPTIMIZATIONS.md) | Call `check_margin` once for each level of a recursion. Run one `on_stack` around a whole pass that needs more stack than the thread has. |
 | [`thin-rust-par`](../crates/thin-rust-par/OPTIMIZATIONS.md) | Create one `Pool` and run whole phases inside `install`. Set a minimum chunk with `chunk_len_for_threads`, and call short work directly, outside the pool. |

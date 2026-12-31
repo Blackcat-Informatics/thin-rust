@@ -1,0 +1,20 @@
+{
+  "crate": "thin-rust-binary",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "origin": "Original Blackcat Informatics implementation from the requirements for counted binary tables, relative offsets, packed integers and located events. The input bytes and expected results are original examples.",
+  "review": "The reader uses the Rust core library alone. The source and examples contain no imported code or third-party data. The signature and contribution terms in CONTRIBUTING.md govern the license offer.",
+  "files": {
+    "Cargo.toml.orig": "59ba1f48925faf75f2609f9ed79ef2c5e75a58329f3ce86db4e1a655a1c63a9e",
+    "OPTIMIZATIONS.md": "99dda3bb2967d859650745586014e6fd2639f2fca9f56ba37204dd3e9de50cc0",
+    "README.md": "557b2e116778bd4e6587a2759925842f43ab7b40d5796a8b2b8662a28eb4e6c6",
+    "examples/thin-rust-binary-portable.rs": "2e7d004929637cd938e7afab14cf80884308a51aec6fca1ffb1b9cbee52c1096",
+    "raf.ttl": "641f9bb6b847354bd5bf0f3a80634bc483585b4d092382289ad45283c8c3a256",
+    "skills/thin-rust-binary/SKILL.md": "a9098733a4be4fe027f59784a50c2aab95b505db5f886fbb423518294cdd225f",
+    "src/lib.rs": "bfd48203949aa6973088d8ff00dff9c608264661196f46d2fd932263ebf1ba6f",
+    "src/read.rs": "1b54c40bdedf1a66bc5fa3a96b024446cb996e508e987bc6fd1a10fe561c7531",
+    "tests/layout.rs": "bed09f32bd410e467469afb208ae5e77019a0565318326d83abfb359bf74a158"
+  },
+  "generated": {},
+  "dependencies": {}
+}

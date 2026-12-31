@@ -5,6 +5,14 @@
 
 ## Unreleased
 
+- Add `thin-rust-x509`, a strict reader of X.509 version 3 certificates in DER with
+  ECDSA keys on P-256, P-384 and P-521, alone or as a chain of up to 8. It gives the
+  signed bytes, names, validity and extensions without allocating.
+
+- `thin-rust-binary` 0.1.0 — Read counted binary fields and follow
+  relative offsets across borrowed chunks. Each event retains the
+  original bit offset and width of its occurrence.
+
 - `thin-rust-base64` 0.1.2 — Write and strictly read the URL and filename safe
   alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`
   and `decode_url_to_slice` and their sizing functions.

@@ -123,8 +123,69 @@ def inventory(path, pkg, *, checkout=False):
         f"{path}: a crate with Unicode tables, and no other, records its data files"
         " and generated tables",
     )
-    dependencies = digests(path, "dependency", record.get("dependencies"))
+    dependencies = record.get("dependencies")
+    require(isinstance(dependencies, dict), f"{path}: missing dependency checksums")
+    for name, digest in dependencies.items():
+        require(
+            digest is None or (isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)),
+            f"{path}: expected a SHA-256 checksum, or null until crates.io serves it, for {name}",
+        )
     return (sources if checkout else files), dependencies
+
+
+def locked_names(packages, name):
+    """Return the names that the lock file of a packaged crate holds.
+
+    Cargo locks the development dependencies of the crate itself, and every
+    normal and build dependency below it. It leaves out the development
+    dependencies of a dependency, and an optional dependency that no feature
+    of the workspace selects.
+    """
+    found = {dep["name"] for dep in packages[name]["dependencies"]}
+    waiting = list(found)
+    while waiting:
+        dep = waiting.pop()
+        if dep not in packages:
+            continue
+        for inner in packages[dep]["dependencies"]:
+            if inner["kind"] == "dev" or inner["optional"]:
+                continue
+            if inner["name"] not in found and inner["name"] != name:
+                found.add(inner["name"])
+                waiting.append(inner["name"])
+    found.discard(name)
+    return found
+
+
+def verify_dependencies(packages, releases, *, records=Path("provenance")):
+    """Match the dependency list of each unreleased crate to its lock file.
+
+    `releases` maps a library to its newest record in the registry snapshot. A
+    crate whose version it records is released, and its inventory stays as it
+    was. For any other crate, the inventory names every locked dependency. A
+    dependency whose version the snapshot records must carry that checksum.
+    Any other checksum is verified against crates.io when the crate is released.
+    """
+    for name, pkg in packages.items():
+        if (releases.get(name) or {}).get("version") == pkg["version"]:
+            continue
+        record = records / f"{name}.json"
+        _, reviewed = inventory(record, pkg, checkout=True)
+        expected = locked_names(packages, name)
+        missing = sorted(expected - reviewed.keys())
+        extra = sorted(reviewed.keys() - expected)
+        require(
+            not missing and not extra,
+            f"{record}: dependencies lack {missing}; list only {extra} out of the lock file",
+        )
+        for dep in expected:
+            known = releases.get(dep) or {}
+            if known.get("version") == packages[dep]["version"]:
+                require(
+                    reviewed[dep] == known["sha256"],
+                    f"{record}: {dep} {known['version']} has checksum {known['sha256']}"
+                    " in docs/registry.json",
+                )
 
 
 def verify_sources(pkg, paths, *, records=Path("provenance")):

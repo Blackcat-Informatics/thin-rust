@@ -182,6 +182,7 @@ cargo raf-census check \
   --registry-features thin-rust-aes=default,std \
   --registry-features thin-rust-hmac=default,std \
   --registry-features thin-rust-ecdsa=default,std \
+  --registry-features thin-rust-x509= \
   --registry-features thin-rust-regex=default,std \
   --registry-features thin-rust-allocation=default,std \
   --registry-features thin-rust-stack= \
@@ -232,6 +233,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-aes` | `aes`, `aes-gcm`, `aes-gcm-siv`, `aes-soft`, `aesni`, `cbc`, `ghash`, `polyval` |
 | `thin-rust-hmac` | `fastpbkdf2`, `hmac`, `hmac-sha256`, `pbkdf2` |
 | `thin-rust-ecdsa` | `ecdsa`, `k256`, `libsecp256k1`, `p256`, `rfc6979`, `secp256k1`, `secp256k1-sys` |
+| `thin-rust-x509` | `x509-cert`, `x509-certificate`, `x509-parser` |
 | `thin-rust-regex` | `fancy-regex`, `onig`, `pcre2`, `regex`, `regex-automata`, `regex-lite`, `regex-syntax` |
 | `thin-rust-stack` | `psm`, `recursive`, `stacker` |
 | `thin-rust-par` | `rayon`, `rayon-core`, `scoped_threadpool`, `threadpool` |
