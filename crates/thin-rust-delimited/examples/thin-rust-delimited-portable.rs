@@ -7,7 +7,8 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_delimited::{
-    Dialect, End, Error, Kind, Limits, Quote, Reader, StreamReader, Summary, Width, Writer, lines,
+    Dialect, End, Error, FragmentReader, Kind, Limits, Quote, Reader, StreamReader, Summary,
+    VisitError, Width, Writer, lines,
 };
 
 fn replay(input: &[u8], dialect: Dialect) -> Result<(), Error> {
@@ -100,6 +101,30 @@ fn streaming() -> Result<(), Error> {
     Ok(())
 }
 
+/// Only the first mark is stripped. The one inside quotes is text.
+fn fragments() -> Result<(), VisitError<()>> {
+    let input = "\u{feff}\"\u{feff}\"\"é\"\r\n".as_bytes();
+    let mut reader = FragmentReader::new(Dialect::PERMISSIVE, Limits::UNBOUNDED, Width::First)?;
+    let mut at = 3;
+    let mut text = "\u{feff}\"é".bytes();
+    let mut visit = |part: thin_rust_delimited::Fragment<'_>| {
+        assert_eq!(part.range().start, at);
+        assert_eq!(part.raw().as_bytes(), &input[part.range()]);
+        at = part.range().end;
+        for byte in part.text().bytes() {
+            assert_eq!(text.next(), Some(byte));
+        }
+        Ok(())
+    };
+    for byte in input.chunks(1) {
+        reader.feed(byte, &mut visit)?;
+    }
+    let summary = reader.finish(visit)?;
+    assert_eq!((at, text.next()), (input.len() - 2, None));
+    assert_eq!((summary.records, summary.width), (1, Some(1)));
+    Ok(())
+}
+
 fn check() -> Result<(), Error> {
     replay(b"a,\"b\"\r\n\"c\"\"d\",\n\"\",e", Dialect::CSV)?;
     replay(b"a\t\"b\"\r\n\"c\"\"d\"\t\n\"\"\te", Dialect::TSV)?;
@@ -130,4 +155,5 @@ fn check() -> Result<(), Error> {
 fn main() {
     assert_eq!(check(), Ok(()));
     assert_eq!(streaming(), Ok(()));
+    assert_eq!(fragments(), Ok(()));
 }
