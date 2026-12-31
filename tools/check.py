@@ -7,6 +7,7 @@ import argparse
 import ast
 import hashlib
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -399,6 +400,9 @@ def check_requirements(packages, declared):
 # approved by name. An approval covers one package and none of its dependencies.
 APPROVED = frozenset()
 
+# The registry that the fuzz crate's outside packages come from.
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
+
 # The outside packages that a fuzz crate may use, and nothing else: libfuzzer-sys
 # and every package its lock file resolves for it. A fuzz crate lives at
 # crates/<name>/fuzz, sets publish = false and joins no workspace, so no member,
@@ -454,9 +458,20 @@ def check_fuzz_crates(paths):
         for spec_path, spec in fuzz_dependency_specs(data):
             name = spec.get("package", spec_path[-1]) if isinstance(spec, dict) else spec_path[-1]
             declared.add(name)
-            local = isinstance(spec, dict) and "path" in spec
+            if isinstance(spec, dict) and "path" in spec:
+                # A local dependency is the workspace crate of that name, and no other.
+                target = posixpath.normpath(posixpath.join(Path(path).parent.as_posix(), spec["path"]))
+                require(
+                    target == f"crates/{name}",
+                    f"{path}: {name} is a path dependency outside crates/{name}",
+                )
+                continue
             require(
-                local or name in FUZZ_APPROVED,
+                not isinstance(spec, dict) or not {"git", "registry", "registry-index"} & spec.keys(),
+                f"{path}: {name} names a git or alternative registry source",
+            )
+            require(
+                name in FUZZ_APPROVED,
                 f"{path}: {name} is an outside package that FUZZ_APPROVED does not name",
             )
         lock = Path(path).with_name("Cargo.lock")
@@ -475,11 +490,21 @@ def check_fuzz_crates(paths):
             " manifest, so refresh the lock file",
         )
         for package in lock_data.get("package", []):
-            require(
-                "source" not in package or package["name"] in FUZZ_APPROVED,
-                f"{lock}: outside package {package['name']} {package['version']}"
-                " that FUZZ_APPROVED does not name",
-            )
+            if package is roots[0]:
+                continue
+            if "source" in package:
+                require(
+                    package["source"] == CRATES_IO and package["name"] in FUZZ_APPROVED,
+                    f"{lock}: outside package {package['name']} {package['version']}"
+                    " from a source other than crates.io, or one that FUZZ_APPROVED"
+                    " does not name",
+                )
+            else:
+                require(
+                    Path("crates", package["name"], "Cargo.toml").is_file(),
+                    f"{lock}: {package['name']} has no source and is no crate of this"
+                    " repository",
+                )
 
 
 def fuzz_dependency_specs(data):

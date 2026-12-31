@@ -36,19 +36,12 @@
     "tests/conformance/round_trips.rs": "629332078d1766c8319ca94031d854f53c89e2f28be5c57d327c14492a8971de",
     "tests/conformance/stream_io.rs": "5cbe88e05d3781abac30865f6eff4f708d3756b12f35d513f69916de450838a5",
     "tests/conformance/structured_errors.rs": "e31a6563ae5f4bfff6df99464cf217485da59a2d565de202a2247b3becf57f99",
-    "tests/conformance/support.rs": "14c6438b998a618caa31e338d846a4564ad5b84c6d12eef5153249d92c3a3524",
-    "tests/fuzz_corpus.rs": "f197f089271394c399d29631abc1333c18c1bf108d7c0b4de41c02f5e28684b0"
+    "tests/conformance/support.rs": "14c6438b998a618caa31e338d846a4564ad5b84c6d12eef5153249d92c3a3524"
   },
   "generated": {},
   "dependencies": {
     "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
     "thin-rust-crc32": "26c944460aa75865b85e83ec295ce5f162383d64dbbb4a79649e529517e57525",
     "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
-  },
-  "unshipped": {
-    "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
-    "fuzz/Cargo.lock": "ed77fa012872ef22f1baa4ac3dbdf9a9b51eb84610b0988fa99040a50170eed5",
-    "fuzz/Cargo.toml": "3262cc4a26cc5b0382d2bbeb58ee0c9b6b48dc24f6a3f01fd68637d42973f4ef",
-    "fuzz/fuzz_targets/decode.rs": "7560344dace05c156289517be7d89028dcfe688780706e85c274827d84a45329"
   }
 }

@@ -9,10 +9,10 @@
     "OPTIMIZATION.md": "b20f98ef03aeb860b6454d1b6cb60066e3c08b30658408b26e592501c4921c7d",
     "OPTIMIZATIONS.md": "ce6cb6ce393f7015ce3d0ea51fb6ed5ce72e6260d30c9cd6b24218ac5e99c0ef",
     "README.md": "f558d511d0a6c493b11eb8fd99a56982e4cb470348690f10bd8442ac46e0e0e9",
+    "raf.ttl": "e3de87911588f1ecfb2c823346695257e60326ac3b76f16473a5cd36e6276ffe",
     "benches/thin-rust-json-baseline.rs": "78fd6b7cf1c025573605133aedeb629734fe33c9b3f34b2889ecb9a87011f1f7",
     "examples/located-values.rs": "66a9e230945de64d10fbe6ecd82953bdafa2b40acdb357c2b94994dbcca9080d",
     "examples/thin-rust-json-portable.rs": "90a0b93f3fb9ea80aaccdc4e1fb884ad63933d8d756fb56fffd1cd19cdcdef41",
-    "raf.ttl": "e3de87911588f1ecfb2c823346695257e60326ac3b76f16473a5cd36e6276ffe",
     "skills/thin-rust-json-lines/SKILL.md": "299f3c0f05a52f7cec2b5b6990713a9fbad46b311f70ef8a88d92ca147c3c57d",
     "skills/thin-rust-json-streaming/SKILL.md": "f93c9b1aa8efba0ece9f813f3eae9b6c57a68239cd1984241c4edd96590756a4",
     "skills/thin-rust-json-streaming/references/fragments.md": "81455bd282db0760b90b72139919830ce859f87de6a7f104da2115817c3973a8",
@@ -25,7 +25,6 @@
     "src/string.rs": "b1ab9ca95f32ecf7447408082c725c381fd0d6fcbf3bf88bbac8f214ed0b1b2c",
     "src/write.rs": "31709749fbbf626296ccb20d627a17c0b6c3ab7a0b78ba22d30b07194825cb4a",
     "tests/contract.rs": "ec1ab63e6dd17353e76b76c47d3ebad3cb68c6181f071377b5e34e550f36d46d",
-    "tests/fuzz_corpus.rs": "25c9840e01d1a288104d06976dc90a2de9c35194a50b918ab83d3af2854896c6",
     "tests/located.rs": "f44a154d5c606aef3320b7deb2311153526206e06382d911b999ddf2dc5ef0ca",
     "tests/raw.rs": "d8e2e00bc8112e705e897d02841abbdfee42a5e2058b73f32a7ad844d7d9d950",
     "tests/stream.rs": "68d59fb03823311449e621c4a74ab00f1f63c5828bbeaa94d6f88a5cbe599d72",
@@ -39,10 +38,6 @@
     "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755"
   },
   "unshipped": {
-    "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
-    "fuzz/Cargo.lock": "71de29fa7468ebd8ab1f42bd6fe4ca218233b15b1119eb136f3a323bd9d633aa",
-    "fuzz/Cargo.toml": "3fc26c2ff8166377dc5bcb668377e7c5e08942899e924d699226158764bf52aa",
-    "fuzz/fuzz_targets/read.rs": "8ddf118704f75c551556fd7acb8a3d6d58456cf56a12a88e04a0faf557bd6a23",
     "measurements/large_file.rs": "1ed924165c7e1901fe95b2d79173df8c67af2c78c38e57e832b81d73473c5ac5"
   }
 }

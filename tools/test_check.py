@@ -505,6 +505,7 @@ class FuzzCrates(unittest.TestCase):
             "[workspace]\n"
         )
         self.lock.write_text(LOCK)
+        (self.root / "crates/thin-rust-a/Cargo.toml").write_text("[package]\nname = \"thin-rust-a\"\n")
 
     def run_check(self):
         with contextlib.chdir(self.root):
@@ -532,6 +533,26 @@ class FuzzCrates(unittest.TestCase):
         self.lock.write_text(LOCK + '\n[[package]]\nname = "serde"\nversion = "1.0.0"\n'
                              'source = "registry+https://github.com/rust-lang/crates.io-index"\n')
         with self.assertRaisesRegex(SystemExit, "outside package serde 1.0.0"):
+            self.run_check()
+
+    def test_an_approved_name_from_another_place_is_refused(self):
+        text = self.manifest.read_text()
+        for dependency, reason in (
+            ('libc = { path = "../../../../outside/libc" }\n', "path dependency outside"),
+            ('libc = { git = "https://example.invalid/libc" }\n', "git or alternative"),
+        ):
+            with self.subTest(reason=reason):
+                self.manifest.write_text(
+                    text.replace('libfuzzer-sys = "0.4"\n', 'libfuzzer-sys = "0.4"\n' + dependency)
+                )
+                with self.assertRaisesRegex(SystemExit, reason):
+                    self.run_check()
+        self.manifest.write_text(text)
+        self.lock.write_text(
+            LOCK + '\n[[package]]\nname = "libc"\nversion = "0.2.192"\n'
+            'source = "registry+https://example.invalid/index"\n'
+        )
+        with self.assertRaisesRegex(SystemExit, "from a source other than crates.io"):
             self.run_check()
 
     def test_a_fuzz_crate_commits_its_lock_file(self):
