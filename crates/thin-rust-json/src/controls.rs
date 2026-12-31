@@ -1,34 +1,32 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The writer's second spelling of a JSON string body, which escapes every control
-//! scalar.
-//!
-//! The spelling writes `\"`, `\\`, `\n`, `\r` and `\t`, and writes every other scalar
-//! of the Unicode general category `Cc` as `\u` and four lowercase hexadecimal digits.
-//! That covers the C0 controls, which include BACKSPACE and FORM FEED, and DEL and the
-//! C1 controls. Every other scalar, U+2028 and U+2029 included, is written as itself.
+//! The control spelling of a JSON string body: every control scalar is escaped.
 
 use alloc::string::String;
 
 use crate::Error;
 
-/// The lowercase hexadecimal digits, one per piece, so an escape is written without
-/// formatting.
-const HEX_DIGITS: [&str; 16] = [
-    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
-];
+/// The lowercase hexadecimal digits of the `\u00xx` escape, in ASCII.
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 /// Writes the body of a JSON string that encodes `text` in the control spelling to
-/// `emit`, one piece at a time, without the quotation marks.
+/// `emit`, without the quotation marks.
 ///
-/// The pieces concatenate to the body that [`escape_controls_into`] writes. A piece is
-/// never empty.
+/// The spelling writes `\"`, `\\`, `\n`, `\r` and `\t` as the short escapes. It writes
+/// every other scalar of the Unicode general category `Cc` as `\u` and four lowercase
+/// hexadecimal digits, so BACKSPACE and FORM FEED take the `\u0008` and `\u000c` forms,
+/// and DEL and the C1 controls (U+0080 to U+009F) are escaped too. Every other scalar is
+/// written as itself, U+2028 and U+2029 included, and `/` is never escaped.
+///
+/// Each escape is passed to `emit` as one piece, and each run of other text as one piece.
+/// A piece is never empty. The pieces concatenate to the body that
+/// [`escape_controls_into`] appends.
 ///
 /// # Errors
 ///
-/// Returns the first error that `emit` returns. Pieces already passed to `emit` are
-/// not taken back.
+/// Returns the first error that `emit` returns. Pieces already passed to `emit` are not
+/// taken back.
 pub fn escape_controls_pieces<E>(
     text: &str,
     mut emit: impl FnMut(&str) -> Result<(), E>,
@@ -50,17 +48,7 @@ pub fn escape_controls_pieces<E>(
             '\n' => emit("\\n")?,
             '\r' => emit("\\r")?,
             '\t' => emit("\\t")?,
-            _ => {
-                // Proof: a control scalar is at most U+009F, so each nibble is below 16.
-                let code = u32::from(ch);
-                let high = usize::try_from((code >> 4) & 0xf)
-                    .unwrap_or_else(|_| unreachable!("a masked nibble fits usize"));
-                let low = usize::try_from(code & 0xf)
-                    .unwrap_or_else(|_| unreachable!("a masked nibble fits usize"));
-                emit("\\u00")?;
-                emit(HEX_DIGITS[high])?;
-                emit(HEX_DIGITS[low])?;
-            }
+            _ => emit(control_escape(ch).as_str())?,
         }
         rest = after;
     }
@@ -72,8 +60,31 @@ fn needs_escape(ch: char) -> bool {
     matches!(ch, '"' | '\\') || ch.is_control()
 }
 
+/// The six-byte `\u00xx` escape of a control scalar, which is at most U+009F.
+fn control_escape(ch: char) -> ControlEscape {
+    let code = u32::from(ch);
+    // Proof: the scalar is a control, so it is at most U+009F and both nibbles are
+    // below 16, and every byte written is ASCII.
+    let high = usize::try_from((code >> 4) & 0xf)
+        .unwrap_or_else(|_| unreachable!("a masked nibble fits usize"));
+    let low =
+        usize::try_from(code & 0xf).unwrap_or_else(|_| unreachable!("a masked nibble fits usize"));
+    let (high, low) = (HEX_DIGITS[high], HEX_DIGITS[low]);
+    ControlEscape([b'\\', b'u', b'0', b'0', high, low])
+}
+
+/// One `\u00xx` escape as bytes, which [`ControlEscape::as_str`] reads as text.
+struct ControlEscape([u8; 6]);
+
+impl ControlEscape {
+    fn as_str(&self) -> &str {
+        // Proof: every byte of the array is ASCII, so it is valid UTF-8.
+        core::str::from_utf8(&self.0).unwrap_or_else(|_| unreachable!("an ASCII escape"))
+    }
+}
+
 /// Appends the body of a JSON string that encodes `text` in the control spelling to
-/// `out`, without the quotation marks.
+/// `out`, without the quotation marks. See [`escape_controls_pieces`] for the spelling.
 ///
 /// # Errors
 ///

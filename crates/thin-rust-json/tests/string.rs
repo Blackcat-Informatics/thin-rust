@@ -9,8 +9,8 @@ use std::borrow::Cow;
 
 use thin_rust_allocation::{Ceiling, Memory, StorageError};
 use thin_rust_json::{
-    AccountedError, Error, Kind, Options, Writer, escape_into, escape_pieces, unescape_into,
-    unescape_into_with_memory, unescape_with_memory,
+    AccountedError, Error, Kind, Options, Writer, escape_controls_into, escape_controls_pieces,
+    escape_into, escape_pieces, unescape_into, unescape_into_with_memory, unescape_with_memory,
 };
 
 fn decode(body: &str) -> Result<String, Error> {
@@ -250,39 +250,64 @@ fn a_refused_decode_releases_what_it_admitted() {
     assert_eq!(memory.admitted_bytes(), 0);
 }
 
-/// INVARIANT: the control spelling escapes every `Cc` scalar as `\u00xx`, including the
-/// short forms that the default spelling writes, and writes every other scalar as itself.
+/// INVARIANT: the control spelling writes the short forms `\"`, `\\`, `\n`, `\r` and `\t`,
+/// writes every other control scalar as `\u00xx`, and writes every other scalar as itself.
 #[test]
 fn the_control_spelling_escapes_every_control_scalar_and_keeps_the_rest() {
-    use thin_rust_json::escape_controls_into;
+    let mut out = String::new();
+    escape_controls_into(
+        "\"\\\n\r\t\u{8}\u{c}\u{1}\u{7f}\u{85}\u{9f}\u{a0}/\u{2028}",
+        &mut out,
+    )
+    .expect("encodes");
+    assert_eq!(
+        out,
+        "\\\"\\\\\\n\\r\\t\\u0008\\u000c\\u0001\\u007f\\u0085\\u009f\u{a0}/\u{2028}"
+    );
 
     let mut out = String::new();
-    escape_controls_into("tab\there\u{85}", &mut out).expect("encodes");
-    assert_eq!(out, "tab\\there\\u0085");
+    escape_controls_into("\u{1f600}\u{10ffff}", &mut out).expect("encodes");
+    assert_eq!(out, "\u{1f600}\u{10ffff}");
+}
 
-    let mut out = String::new();
-    escape_controls_into("\u{8}\u{c}\u{7f}\u{9f}\u{1}", &mut out).expect("encodes");
-    assert_eq!(out, "\\u0008\\u000c\\u007f\\u009f\\u0001");
+/// INVARIANT: every C0 and C1 control scalar, other than the short forms, has the escape
+/// `\u00xx` with lowercase digits, and the output carries no raw control scalar.
+#[test]
+fn every_control_scalar_is_escaped_and_the_output_has_no_raw_control() {
+    let controls = (0_u32..0x20)
+        .filter(|code| !matches!(code, 0x09 | 0x0a | 0x0d))
+        .chain(0x7f..=0x9f);
+    for code in controls {
+        let ch = char::from_u32(code).expect("a scalar");
+        let mut out = String::new();
+        escape_controls_into(&ch.to_string(), &mut out).expect("encodes");
+        assert_eq!(out, format!("\\u00{code:02x}"), "U+{code:04X}");
+        assert!(!out.chars().any(char::is_control));
+    }
+}
 
-    // U+00A0, U+2028, U+2029 and an astral scalar are not controls and are written raw.
-    let raw = "\u{a0}\u{2028}\u{2029}\u{1f600}/";
-    let mut out = String::new();
-    escape_controls_into(raw, &mut out).expect("encodes");
-    assert_eq!(out, raw);
+/// INVARIANT: each escape of the control spelling is passed to the sink as one piece, so
+/// a sink that refuses partway never holds half an escape.
+#[test]
+fn each_control_escape_is_one_piece() {
+    let mut pieces = Vec::new();
+    escape_controls_pieces("a\u{1}\u{7f}b", |piece| {
+        pieces.push(piece.to_owned());
+        Ok::<(), core::convert::Infallible>(())
+    })
+    .expect("encodes");
+    assert_eq!(pieces, ["a", "\\u0001", "\\u007f", "b"]);
 }
 
 /// INVARIANT: the control spelling decodes to the text it encodes, for every control
 /// scalar and for the quotation mark and backslash.
 #[test]
 fn the_control_spelling_round_trips_through_the_reader() {
-    use thin_rust_json::escape_controls_into;
-
     let text: String = (0_u32..=0x9f)
         .filter_map(char::from_u32)
         .chain(['"', '\\'])
         .collect();
     let mut body = String::new();
     escape_controls_into(&text, &mut body).expect("encodes");
-    assert!(body.bytes().all(|byte| byte >= 0x20 && byte != 0x7f));
     assert_eq!(decode(&body).expect("decodes"), text);
 }

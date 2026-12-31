@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- `thin-rust-json` 0.1.4 — `escape_controls_into` and `escape_controls_pieces` write a
+  string body that escapes every control scalar as `\u00xx`, including DEL and the C1
+  controls. The existing writer keeps its output.
+
 - `thin-rust-toml` — Read and write one document after the other in the same storage
   with `ReadScratch` and `WriteScratch`, which `Reader::new_in` and `Writer::new_in`
   take. A repeated array of tables reuses the names and index entries of an earlier
