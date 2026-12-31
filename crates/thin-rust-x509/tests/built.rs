@@ -645,6 +645,69 @@ fn statements_that_are_not_der_are_refused() {
     with_statements(&[], &list(&value)).refused(&value, 10, truncated);
 }
 
+/// INVARIANT: the information of a statement that the reader does not decode is DER at
+/// every level.
+#[test]
+fn nested_statement_information_is_checked() {
+    let boolean = |offset| CertificateError::InvalidBoolean { offset };
+    let truncated = |offset| CertificateError::Truncated { offset };
+    let nested = |levels: usize| (0..levels).fold(vec![0x05, 0x00], |inner, _| tlv(0x30, &inner));
+    let read = |info: &[u8]| {
+        let value = tlv(0x30, &statement(1, info));
+        Certificate::parse(&with_statements(&[], &value).build()).map(drop)
+    };
+    // The information starts 10 bytes into its statement.
+    let refused = |info: &[u8], at: usize, expected: &dyn Fn(usize) -> CertificateError| {
+        let value = statement(1, info);
+        with_statements(&[], &tlv(0x30, &value)).refused(&value, 10 + at, expected);
+    };
+
+    // An indefinite length, a length past its container and a boolean that is not DER.
+    refused(&[0x30, 0x04, 0x30, 0x80, 0x00, 0x00], 3, &malformed);
+    refused(&[0x30, 0x03, 0x30, 0x7f, 0x00], 2, &truncated);
+    refused(&[0x30, 0x03, 0x01, 0x01, 0x05], 4, &boolean);
+    // Tag 0, a primitive SEQUENCE and a constructed OCTET STRING.
+    for info in [[0x00, 0x00], [0x10, 0x00], [0x24, 0x00]] {
+        refused(&info, 0, &malformed);
+    }
+    // An integer, a null, a bit string and an identifier that are not DER.
+    for info in [
+        &[0x02, 0x02, 0x00, 0x01][..],
+        &[0x05, 0x01, 0x00],
+        &[0x03, 0x02, 0x01, 0x01],
+        &[0x06, 0x02, 0x80, 0x01],
+    ] {
+        refused(info, 2, &malformed);
+    }
+    // The ninth SEQUENCE, after eight headers of two bytes.
+    refused(&nested(9), 16, &malformed);
+
+    // Each element is checked, not only the first, and a string is left to the caller.
+    refused(&[0x30, 0x05, 0x05, 0x00, 0x01, 0x01, 0x05], 6, &boolean);
+    let valid = [
+        nested(8),
+        vec![
+            0x30, 0x0b, 0x02, 0x02, 0x00, 0x80, 0x03, 0x02, 0x07, 0x80, 0x81, 0x01, 0xff,
+        ],
+    ];
+    for info in valid {
+        assert_eq!(read(&info), Ok(()), "{info:02x?}");
+    }
+
+    // A fault after a valid statement and after a valid type.
+    let second = statement(2, &[0x01, 0x01, 0x05]);
+    let value = tlv(0x30, &[statement(1, &[]), second.clone()].concat());
+    with_statements(&[], &value).refused(&second, 12, boolean);
+    let value = statement(6, &tlv(0x30, &[0x06, 0x01, 0x2a, 0x05, 0x00]));
+    with_statements(&[], &tlv(0x30, &value)).refused(&value, 15, |offset| {
+        CertificateError::UnexpectedTag {
+            offset,
+            expected: 0x06,
+            found: 0x05,
+        }
+    });
+}
+
 /// INVARIANT: each statement of a critical extension is critical, and the reader does not
 /// know them all.
 #[test]

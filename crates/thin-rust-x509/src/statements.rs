@@ -116,7 +116,9 @@ impl<'a> QcStatement<'a> {
         let info = if fields.is_empty() {
             None
         } else {
-            Some(fields.next()?.whole)
+            let element = fields.next()?;
+            element.check()?;
+            Some(element.whole)
         };
         fields.finish()?;
         Ok(Self {
@@ -134,8 +136,16 @@ impl<'a> QcStatement<'a> {
     }
 
     /// The information of the statement as one DER element with its tag and length, when
-    /// the statement has any. The reader checks the content of a `QcType` and no other:
-    /// for each other statement it checks that this is one element and not what it holds.
+    /// the statement has any.
+    ///
+    /// The reader decodes a `QcType` and no other. In the information of another
+    /// statement it checks the tags and lengths at every level, the form of each
+    /// universal type and the value of each boolean, integer, enumeration, null, bit
+    /// string and object identifier. It does not check the characters of a string, a
+    /// time, the order of a set or the content of an element of another class, which
+    /// depend on the syntax of the statement. A certificate is refused when this
+    /// information nests more than 8 constructed elements or has a tag number of 31 or
+    /// more.
     #[must_use]
     pub const fn info(&self) -> Option<&'a [u8]> {
         self.info

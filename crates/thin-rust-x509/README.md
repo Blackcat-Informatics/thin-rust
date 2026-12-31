@@ -59,6 +59,12 @@ checked as DER and skipped. A critical extension that is not in the table is
 refused, `extendedKeyUsage` included. A critical `qcStatements` is refused too,
 because each of its statements is then critical and the reader decodes `QcType` alone.
 
+In the information of another statement the reader checks the tags and lengths at
+every level, the form of each universal type and the value of each boolean, integer,
+enumeration, null, bit string and object identifier. Strings, times and set order
+depend on the syntax of the statement and stay with the caller. Information nested
+more than 8 deep, or with a tag number of 31 or more, is refused.
+
 ## What it refuses
 
 - BER: indefinite and non-minimal lengths, integers and identifiers that are not
@@ -76,7 +82,7 @@ PEM text is not read. Decode it first.
 
 ETSI TS 119 412-6 requires a provider of person identification data to have the type
 `QC_TYPE_PID` in its certificate, and a wallet provider to have `QC_TYPE_WALLET`.
-A certificate whose statements are not DER is refused when it is parsed, so a missing
+A certificate with a malformed statement is refused when it is parsed, so a missing
 type means that the certificate does not declare it.
 
 ```rust

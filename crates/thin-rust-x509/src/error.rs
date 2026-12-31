@@ -35,7 +35,8 @@ pub enum CertificateError {
         offset: usize,
     },
     /// A tag, a length or a value is not in the DER encoding, a set is not in the order
-    /// of DER, or an element is empty where its type requires content.
+    /// of DER, an element is empty where its type requires content, or the information
+    /// of a statement nests too deeply.
     Malformed {
         /// The offset of the byte that is not DER.
         offset: usize,
