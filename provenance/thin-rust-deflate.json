@@ -37,7 +37,7 @@
     "tests/conformance/stream_io.rs": "5cbe88e05d3781abac30865f6eff4f708d3756b12f35d513f69916de450838a5",
     "tests/conformance/structured_errors.rs": "e31a6563ae5f4bfff6df99464cf217485da59a2d565de202a2247b3becf57f99",
     "tests/conformance/support.rs": "14c6438b998a618caa31e338d846a4564ad5b84c6d12eef5153249d92c3a3524",
-    "tests/fuzz_corpus.rs": "3b2c448db246dabfe4ae0484e813697ed7c8d96a4fe1794d21cd4873625640b2"
+    "tests/fuzz_corpus.rs": "f197f089271394c399d29631abc1333c18c1bf108d7c0b4de41c02f5e28684b0"
   },
   "generated": {},
   "dependencies": {

@@ -7,18 +7,10 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::Write as _;
-
-use thin_rust_deflate::gzip::decompress_with_limit;
-use thin_rust_deflate::{GzipWriter, Level};
+use thin_rust_deflate::Level;
+use thin_rust_deflate::gzip::{compress, decompress_with_limit};
 
 const LIMIT: u64 = 1 << 20;
-
-fn member(data: &[u8]) -> Vec<u8> {
-    let mut writer = GzipWriter::new(Vec::new(), Level::new(6).unwrap());
-    writer.write_all(data).unwrap();
-    writer.finish().unwrap()
-}
 
 /// Inputs that cover an empty member, a literal run, a long repeat and a
 /// pseudo-random block.
@@ -37,7 +29,7 @@ fn inputs() -> Vec<Vec<u8>> {
 #[test]
 fn a_member_round_trips_and_a_cut_short_member_is_refused_at_every_byte() {
     for data in inputs() {
-        let bytes = member(&data);
+        let bytes = compress(&data, Level::DEFAULT);
         assert_eq!(decompress_with_limit(&bytes, LIMIT).unwrap(), data);
         for cut in 0..bytes.len() {
             let first = decompress_with_limit(&bytes[..cut], LIMIT);
@@ -58,7 +50,7 @@ fn a_member_round_trips_and_a_cut_short_member_is_refused_at_every_byte() {
 #[test]
 fn an_altered_member_never_panics_and_stays_within_its_limit() {
     for data in inputs() {
-        let bytes = member(&data);
+        let bytes = compress(&data, Level::DEFAULT);
         for at in 0..bytes.len() {
             for bit in 0..8 {
                 let mut altered = bytes.clone();
