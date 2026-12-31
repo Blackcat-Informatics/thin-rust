@@ -283,3 +283,19 @@ fn a_type_number_that_the_format_does_not_define_is_refused() {
         })
     );
 }
+
+/// The null column of `types.rs` has three slots, all null. Its node is the first of the
+/// batch, at byte 2888, and its null count is the second number of that node. A null count
+/// below the length is refused, since every slot of a null array is null.
+#[test]
+fn a_null_array_with_a_count_of_valid_slots_is_refused() {
+    let input = changed(TYPES, 2888 + 8, &[2]);
+    assert_eq!(
+        read(&input, WIDE),
+        Err(ArrowError::InvalidArray {
+            field: 0,
+            fault: ArrayFault::NullCount,
+            offset: 2888,
+        })
+    );
+}

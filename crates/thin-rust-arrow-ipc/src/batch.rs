@@ -218,7 +218,12 @@ impl<'a> BatchReader<'_, 'a> {
             base: 0,
             values: Stored::Bytes(&[]),
         };
-        if data_type != DataType::Null {
+        if data_type == DataType::Null {
+            // Every slot of a null array is null.
+            if null_count != length {
+                return Err(wrong_nulls);
+            }
+        } else {
             let bitmap = self.buffer(field)?;
             array.validity = Self::validity(field, bitmap, length, null_count, wrong_nulls)?;
         }

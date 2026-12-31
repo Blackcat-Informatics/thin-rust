@@ -489,7 +489,7 @@ fn read_field<'a>(
         type_ids: Some(ids),
         ..
     } = data_type
-        && ids.len() != children.len()
+        && !valid_type_ids(ids, children.len())
     {
         return Err(ArrowError::InvalidType { field });
     }
@@ -504,22 +504,64 @@ fn read_field<'a>(
     for index in 0..children.len() {
         read_field(&children.table(index)?, records, meter)?;
     }
-    if matches!(data_type, DataType::Map { .. }) {
-        let entries = records.get(field + 1);
-        let members = Fields {
-            rest: records.get(field + 2..).unwrap_or_default(),
-        };
-        if entries.is_none_or(|entries| entries.data_type != DataType::Struct)
-            || members.count() != 2
-        {
-            return Err(ArrowError::InvalidType { field });
-        }
-    }
+    // The children are now in `records`, so their shapes can be checked. A map's entries
+    // are a non-nullable struct of a non-nullable key and a value. Run ends are a signed
+    // integer of 16, 32 or 64 bits.
     let below = records.len() - field - 1;
+    let child = |index| records.get(field + 1 + index);
+    match data_type {
+        DataType::Map { .. } => {
+            let entries = child(0);
+            let subtree = entries.map_or(&[][..], |entries| {
+                records
+                    .get(field + 2..field + 2 + entries.below)
+                    .unwrap_or_default()
+            });
+            let shaped = entries.is_some_and(|entries| {
+                entries.data_type == DataType::Struct
+                    && !entries.nullable
+                    && Fields { rest: subtree }.count() == 2
+                    && subtree.first().is_some_and(|key| !key.nullable)
+            });
+            if !shaped {
+                return Err(ArrowError::InvalidType { field });
+            }
+        }
+        DataType::RunEndEncoded => {
+            let runs = child(0).map(|run_ends| run_ends.data_type);
+            if !matches!(
+                runs,
+                Some(DataType::Int16 | DataType::Int32 | DataType::Int64)
+            ) {
+                return Err(ArrowError::InvalidType { field });
+            }
+        }
+        _ => {}
+    }
     if let Some(record) = records.get_mut(field) {
         record.below = below;
     }
     Ok(())
+}
+
+/// Whether a union's type numbers are one for each child, each from 0 to 127 and each
+/// different from the others.
+fn valid_type_ids(ids: Fixed<'_, i32>, children: usize) -> bool {
+    if ids.len() != children {
+        return false;
+    }
+    let mut seen: u128 = 0;
+    ids.iter().all(|id| {
+        let Ok(bit) = u32::try_from(id) else {
+            return false;
+        };
+        let Some(mask) = 1_u128.checked_shl(bit) else {
+            return false;
+        };
+        let fresh = bit < 128 && seen & mask == 0;
+        seen |= mask;
+        fresh
+    })
 }
 
 fn read_dictionary(
