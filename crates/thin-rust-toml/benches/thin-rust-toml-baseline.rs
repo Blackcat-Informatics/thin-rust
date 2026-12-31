@@ -93,7 +93,9 @@ fn rewrite(
     Ok((reader.into_scratch(), write))
 }
 
-fn document(c: &mut Bench, name: &str, input: &str) -> Result<(), Failure> {
+/// Gives the events of `input`. It checks the results before timing, so that a reader or
+/// writer that returns less than the document cannot produce a successful measurement.
+fn checked_events<'i>(name: &str, input: &'i str) -> Result<Vec<Event<'i>>, Failure> {
     let mut events = Vec::new();
     let mut total = 0;
     let mut reader = Reader::new(input.as_bytes(), READ);
@@ -102,8 +104,6 @@ fn document(c: &mut Bench, name: &str, input: &str) -> Result<(), Failure> {
         total += 1 + located.text.map_or(0, |text| text.len());
     }
 
-    // Check the results before timing, so that a reader or writer that returns less than
-    // the document would cannot produce a successful measurement.
     // The expected count comes from the text, not from the reader: each key and its value
     // are separated by " = ", and each key emits one key-value event, also inside an
     // inline table. A reader that returns no events fails this check.
@@ -131,7 +131,11 @@ fn document(c: &mut Bench, name: &str, input: &str) -> Result<(), Failure> {
         echoed.push(located.event);
     }
     assert_eq!(echoed, events, "{name}: the writer reproduces the events");
+    Ok(events)
+}
 
+fn document(c: &mut Bench, name: &str, input: &str) -> Result<(), Failure> {
+    let events = checked_events(name, input)?;
     let mut kept = ReadScratch::new();
     compare(
         c,
