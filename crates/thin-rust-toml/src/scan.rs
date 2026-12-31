@@ -46,7 +46,18 @@ pub(crate) fn admissible(input: &[u8]) -> &str {
         count(input.len());
         input.utf8_chunks().next().map_or("", |first| first.valid())
     });
-    find_byte(text.as_bytes(), 0x7f).map_or(text, |end| slice(text, 0, end))
+    // One test of every byte, with no early end, is faster than a search that stops at
+    // the first U+007F on the measured inputs. The search runs only when a U+007F is
+    // present, to find where the admissible start ends.
+    let found = text
+        .bytes()
+        .fold(0, |found, byte| found | u8::from(byte == 0x7f));
+    if found == 0 {
+        text
+    } else {
+        count(text.len());
+        find_byte(text.as_bytes(), 0x7f).map_or(text, |end| slice(text, 0, end))
+    }
 }
 
 #[expect(

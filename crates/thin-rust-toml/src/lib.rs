@@ -23,9 +23,9 @@ mod work;
 mod write;
 
 pub use error::{Kind, Limit, Place, ReadError, WriteError};
-pub use read::{Located, ReadLimits, Reader};
+pub use read::{Located, ReadLimits, ReadScratch, Reader};
 pub use spell::{push_key, push_string};
-pub use write::{WriteLimits, Writer};
+pub use write::{WriteLimits, WriteScratch, Writer};
 
 /// One part of a document.
 ///

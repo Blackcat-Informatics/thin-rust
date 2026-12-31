@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
 //! List the links of a document with the source of each, under limits that the
-//! caller sets.
+//! caller sets and in storage that serves one document after the other.
 
 #![forbid(unsafe_code)]
 
-use thin_rust_markdown::{Event, Limits, MarkdownError, Tag, parse};
+use thin_rust_markdown::{Event, Limits, MarkdownError, Scratch, Tag, parse_in};
 
 const SOURCE: &str = "\
 # Reading list
@@ -17,12 +17,15 @@ const SOURCE: &str = "\
 [Guide]: /guide 'Start &copy; here'
 ";
 
+/// The nodes of the source.
+const NODES: usize = 64;
+
 fn main() -> Result<(), MarkdownError> {
     let limits = Limits {
         length: 1024,
         depth: 8,
         definitions: 4,
-        nodes: 64,
+        nodes: NODES,
     };
     // The caller chooses the named character references.
     let reference = |name: &str| match name {
@@ -31,7 +34,25 @@ fn main() -> Result<(), MarkdownError> {
         _ => None,
     };
 
-    let document = parse(SOURCE, limits, reference)?;
+    let mut scratch = Scratch::new();
+    // The smallest node limit that reads the source. One fewer is refused, and the
+    // storage then serves the next document.
+    let needed = (1..=NODES)
+        .find(|&nodes| {
+            let few = Limits { nodes, ..limits };
+            parse_in(SOURCE, few, reference, &mut scratch).is_ok()
+        })
+        .unwrap_or(NODES);
+    let few = Limits {
+        nodes: needed - 1,
+        ..limits
+    };
+    let refusal = parse_in(SOURCE, few, reference, &mut scratch).err();
+    assert!(matches!(refusal, Some(MarkdownError::TooManyNodes { .. })));
+    let document = parse_in(SOURCE, limits, reference, &mut scratch)?;
+    // A link of this document does not find the definition of the one before.
+    let other = parse_in("[guide]", limits, reference, &mut scratch)?;
+    assert_eq!(other.events().count(), 3);
     let mut links = 0;
     let mut done = 0;
     for (event, range) in document.events() {
@@ -58,7 +79,7 @@ fn main() -> Result<(), MarkdownError> {
     assert_eq!((links, done), (2, 1));
 
     let narrow = Limits { depth: 3, ..limits };
-    let refusal = parse(SOURCE, narrow, reference).err();
+    let refusal = parse_in(SOURCE, narrow, reference, &mut scratch).err();
     assert_eq!(
         refusal,
         Some(MarkdownError::TooDeep {
@@ -66,5 +87,7 @@ fn main() -> Result<(), MarkdownError> {
             limit: 3
         })
     );
+    scratch.release_capacity();
+    assert_eq!(scratch.capacity_bytes(), 0);
     Ok(())
 }

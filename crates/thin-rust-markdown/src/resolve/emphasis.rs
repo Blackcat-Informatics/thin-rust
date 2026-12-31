@@ -9,7 +9,6 @@
 //! length modulo 3. One stack per such combination therefore finds the nearest
 //! opener by looking at stack tops, with no search.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use super::brackets::Link;
@@ -67,20 +66,48 @@ impl Delimiter {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Opener {
     item: usize,
     remaining: usize,
 }
 
-/// Span nesting depth, tracked over the outermost spans formed so far.
-struct Depth {
-    limit: usize,
+/// The storage of [`spans`], which one call leaves to the next.
+#[derive(Debug, Default)]
+pub(crate) struct Matching {
+    /// Which items open a link or image.
+    link_opens: Vec<bool>,
+    stacks: [Vec<Opener>; STACKS],
+    /// Opening items of the links around the current item (rule 17).
+    floors: Vec<usize>,
     /// Opening item and depth of each span that no other span contains yet.
     outer: Vec<(usize, usize)>,
 }
 
-impl Depth {
+impl Matching {
+    fn clear(&mut self) {
+        self.link_opens.clear();
+        self.stacks.iter_mut().for_each(Vec::clear);
+        self.floors.clear();
+        self.outer.clear();
+    }
+
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        let openers: usize = self.stacks.iter().map(Vec::capacity).sum();
+        self.link_opens.capacity()
+            + openers * size_of::<Opener>()
+            + self.floors.capacity() * size_of::<usize>()
+            + self.outer.capacity() * size_of::<(usize, usize)>()
+    }
+}
+
+/// Span nesting depth, tracked over the outermost spans formed so far.
+struct Depth<'m> {
+    limit: usize,
+    outer: &'m mut Vec<(usize, usize)>,
+}
+
+impl Depth<'_> {
     /// Records a new span. It contains exactly the earlier spans that open at
     /// or after its opening item, because spans form from the inside out.
     fn enclose(&mut self, open: usize) -> Result<(), Error> {
@@ -115,24 +142,28 @@ fn discard_after(stacks: &mut [Vec<Opener>], item: usize) {
 )]
 pub(crate) fn spans<T>(
     items: &[Item],
-    links: Vec<Link<T>>,
+    links: &mut Vec<Link<T>>,
     depth_limit: usize,
-) -> Result<Vec<Span<T>>, Error> {
-    // Which items open a link or image.
-    let mut link_opens = vec![false; items.len()];
-    for link in &links {
+    matching: &mut Matching,
+    spans: &mut Vec<Span<T>>,
+) -> Result<(), Error> {
+    matching.clear();
+    spans.clear();
+    let Matching {
+        link_opens,
+        stacks,
+        floors,
+        outer,
+    } = matching;
+    link_opens.resize(items.len(), false);
+    for link in &*links {
         link_opens[link.open] = true;
     }
-    let mut links = links.into_iter().peekable();
-
-    let mut stacks: [Vec<Opener>; STACKS] = Default::default();
-    // Opening items of the links around the current item (rule 17).
-    let mut floors: Vec<usize> = Vec::new();
+    let mut links = links.drain(..).peekable();
     let mut depth = Depth {
         limit: depth_limit,
-        outer: Vec::new(),
+        outer,
     };
-    let mut spans = Vec::new();
     let mut next = 0;
 
     while let Some(item) = items.get(next) {
@@ -144,7 +175,7 @@ pub(crate) fn spans<T>(
                 let Some(link) = links.next_if(|link| link.close == index) else {
                     continue;
                 };
-                discard_after(&mut stacks, link.open);
+                discard_after(stacks, link.open);
                 floors.pop();
                 depth.enclose(link.open)?;
                 spans.push(Span {
@@ -178,7 +209,7 @@ pub(crate) fn spans<T>(
                     let Some((open, stack)) = nearest else {
                         break;
                     };
-                    discard_after(&mut stacks, open);
+                    discard_after(stacks, open);
                     let Some(opener) = stacks[stack].last_mut() else {
                         break;
                     };
@@ -216,5 +247,5 @@ pub(crate) fn spans<T>(
             Item::Text | Item::Open { .. } => {}
         }
     }
-    Ok(spans)
+    Ok(())
 }

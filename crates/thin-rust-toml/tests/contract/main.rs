@@ -13,6 +13,7 @@ mod errors;
 mod events;
 mod limits;
 mod mutation;
+mod scratch;
 mod tables;
 mod writer;
 

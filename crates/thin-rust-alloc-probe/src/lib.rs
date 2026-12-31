@@ -166,6 +166,20 @@ pub struct DetailedMeasurement {
     pub reallocations: u64,
 }
 
+/// The counts of a report line: allocations, resizes, requested bytes and the peak.
+impl core::fmt::Display for DetailedMeasurement {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            out,
+            "{} allocations, {} resizes, {} bytes requested, {} at the peak",
+            self.fresh_allocations,
+            self.reallocations,
+            self.measurement.requested_bytes,
+            self.measurement.peak_working_bytes,
+        )
+    }
+}
+
 /// Another window already holds this ledger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowBusy;
@@ -863,6 +877,25 @@ pub fn try_measure_process<T>(
     Ok((value, window.close_detailed()))
 }
 
+/// Run `work` twice on this thread and measure the second run.
+///
+/// The first run prepares the storage that `work` keeps, so the figures are those
+/// of a repeated call. The value of the second run is returned with them.
+///
+/// # Panics
+/// If the two values differ, or if a [`CurrentThreadWindow`] is already open on
+/// this thread.
+pub fn measure_repeat<T: PartialEq + core::fmt::Debug>(
+    mut work: impl FnMut() -> T,
+) -> (T, DetailedMeasurement) {
+    let expected = work();
+    let window = CurrentThreadWindow::open();
+    let value = work();
+    let counted = window.close_detailed();
+    assert_eq!(value, expected, "a repeated run gives the same value");
+    (value, counted)
+}
+
 /// Read the resident set in KiB with the host page size in bytes.
 ///
 /// # Errors
@@ -1019,6 +1052,22 @@ mod tests {
         assert_eq!(resized.measurement.peak_working_bytes, 32);
         drop(black_box(bytes));
         assert_eq!(window.close_detailed().measurement.retained_bytes, -16);
+    }
+
+    #[test]
+    fn a_repeat_counts_only_the_second_run() {
+        let _exclusive = exclusive();
+        let mut kept = Vec::new();
+        let (length, counted) = super::measure_repeat(|| {
+            kept.clear();
+            kept.extend_from_slice(black_box(&[1_u8; 64]));
+            black_box(vec![2_u8; 16]).len() + kept.len()
+        });
+        assert_eq!(length, 80);
+        assert_eq!(
+            counted.to_string(),
+            "1 allocations, 0 resizes, 16 bytes requested, 16 at the peak"
+        );
     }
 
     #[test]

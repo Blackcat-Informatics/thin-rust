@@ -8,6 +8,7 @@
 //! marks form, and strikethrough takes its place among them. The marks become nodes,
 //! and what lies between them is text.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp::Reverse;
 use core::ops::Range;
@@ -16,8 +17,7 @@ use thin_rust_byte_search::find_byte_in;
 
 use crate::blocks::content::{Content, Names, Str, is_escape, reference, slice};
 use crate::blocks::definitions::label;
-use crate::blocks::labels::{Definitions, normalize};
-use crate::blocks::tree::NodeId;
+use crate::blocks::labels::{Labels, normalize};
 use crate::classes::{is_punctuation, is_whitespace};
 use crate::document::{Data, Target};
 use crate::html::{self, Missing, count};
@@ -119,12 +119,9 @@ struct Bracket {
     links: usize,
 }
 
-/// The link reference definitions of a document, and the storage that its leaf blocks share.
+/// The storage that the leaf blocks share.
+#[derive(Debug, Default)]
 pub(crate) struct Inlines {
-    definitions: Definitions,
-    /// The node of each definition in document order. Its place is the index of
-    /// the target.
-    defined: Vec<NodeId>,
     marks: Vec<Mark>,
     items: Vec<Item>,
     /// The nodes that the marks form, by their last mark and from the inside out.
@@ -135,21 +132,38 @@ pub(crate) struct Inlines {
     /// Every backtick string as its length and its start, in ascending order.
     backticks: Vec<(usize, usize)>,
     missing: Missing,
+    /// The matching form of a label.
+    key: String,
+    resolution: resolve::Storage<(LinkKind, usize)>,
+    strike: Strike,
+}
+
+/// The storage of [`strike`].
+#[derive(Debug, Default)]
+struct Strike {
+    starts: Vec<usize>,
+    /// The first marks of the spans around the current mark.
+    around: Vec<usize>,
+    /// The runs of one tilde and of two that can still begin a span.
+    waiting: [Vec<usize>; 2],
 }
 
 impl Inlines {
-    pub(crate) fn new(definitions: Definitions, defined: Vec<NodeId>) -> Self {
-        Self {
-            definitions,
-            defined,
-            marks: Vec::new(),
-            items: Vec::new(),
-            spans: Vec::new(),
-            openings: Vec::new(),
-            brackets: Vec::new(),
-            backticks: Vec::new(),
-            missing: Missing::default(),
-        }
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        let Strike {
+            starts,
+            around,
+            waiting: [one, two],
+        } = &self.strike;
+        let indices = [&self.openings, starts, around, one, two];
+        indices.map(Vec::capacity).iter().sum::<usize>() * size_of::<usize>()
+            + self.marks.capacity() * size_of::<Mark>()
+            + self.items.capacity() * size_of::<Item>()
+            + self.spans.capacity() * size_of::<Span>()
+            + self.brackets.capacity() * size_of::<Bracket>()
+            + self.backticks.capacity() * size_of::<(usize, usize)>()
+            + self.key.capacity()
+            + self.resolution.capacity_bytes()
     }
 
     /// Adds the inlines of a text from `start` on.
@@ -158,23 +172,26 @@ impl Inlines {
         content: &Content,
         start: usize,
         (source, names): (&str, Names<'_>),
+        labels: &Labels,
         out: &mut Document<'_>,
     ) -> Result<(), MarkdownError> {
         self.marks.clear();
         self.brackets.clear();
         self.backticks.clear();
-        self.missing.clear();
         let mut scan = Scan {
             text: content.text(source),
             start,
             content,
             outside: (source, names),
+            labels,
             work: self,
             out,
             links: 0,
             bad_domain: 0,
         };
         scan.run();
+        // A set gives its storage back when it is emptied, so none is left between texts.
+        scan.work.missing.clear();
         scan.resolve()?;
         scan.emit()
     }
@@ -198,6 +215,7 @@ pub(crate) struct Scan<'t, 'w, 'a> {
     pub(crate) start: usize,
     pub(crate) content: &'t Content,
     pub(crate) outside: (&'t str, Names<'t>),
+    labels: &'t Labels,
     pub(crate) work: &'w mut Inlines,
     pub(crate) out: &'w mut Document<'a>,
     /// How many links end before the scan. Images do not count.
@@ -348,7 +366,7 @@ impl Scan<'_, '_, '_> {
             self.out.targets.push(target);
             return Some((LinkKind::Inline, self.out.targets.len() - 1, end));
         }
-        if self.work.defined.is_empty() {
+        if self.labels.is_empty() {
             return None;
         }
         if bytes.get(after) == Some(&b'[')
@@ -368,10 +386,12 @@ impl Scan<'_, '_, '_> {
         })
     }
 
-    fn labelled(&self, label: Range<usize>) -> Option<usize> {
-        let key = normalize(slice(self.text, label));
-        let node = self.work.definitions.get(&key)?;
-        self.work.defined.binary_search(&node).ok()
+    /// The target of a label. The targets of the definitions come first, in the same
+    /// order.
+    fn labelled(&mut self, label: Range<usize>) -> Option<usize> {
+        self.work.key.clear();
+        normalize(slice(self.text, label), &mut self.work.key);
+        self.labels.get(&self.work.key)
     }
 
     /// Finds the nodes that the marks form.
@@ -381,6 +401,8 @@ impl Scan<'_, '_, '_> {
             items,
             spans,
             openings,
+            resolution,
+            strike: storage,
             ..
         } = &mut *self.work;
         items.clear();
@@ -391,7 +413,7 @@ impl Scan<'_, '_, '_> {
             items: self.out.limits.length,
             depth: usize::MAX,
         };
-        let found = resolve(items, limits, |close| match marks[close].what {
+        resolve(items, limits, resolution, |close| match marks[close].what {
             What::Close(Some(target)) => Some(Found { target, skip: 0 }),
             _ => None,
         })
@@ -406,7 +428,7 @@ impl Scan<'_, '_, '_> {
             },
         })?;
         spans.clear();
-        spans.extend(found.spans.into_iter().map(|span| Span {
+        spans.extend(resolution.spans.drain(..).map(|span| Span {
             data: match span.kind {
                 Kind::Emphasis => Data::Emphasis,
                 Kind::Strong => Data::Strong,
@@ -427,7 +449,7 @@ impl Scan<'_, '_, '_> {
             )
         };
         if marks.iter().any(is_tilde) {
-            strike(marks, spans);
+            strike(marks, spans, storage);
         }
         openings.clear();
         openings.extend(0..spans.len());
@@ -594,20 +616,24 @@ fn run_from<T>(entries: &[T], start: usize, test: impl Fn(&T) -> bool) -> Range<
 /// Its runs follow the flanking rules of `*`. A run ends at the nearest run of the
 /// same length before it that can begin one, and that stands directly inside the same
 /// span, so that no two spans cross.
-fn strike(marks: &[Mark], spans: &mut Vec<Span>) {
+fn strike(marks: &[Mark], spans: &mut Vec<Span>, storage: &mut Strike) {
     let resolved = spans.len();
-    let mut starts: Vec<usize> = spans.iter().map(|span| span.open).collect();
+    let Strike {
+        starts,
+        around,
+        waiting,
+    } = storage;
+    starts.clear();
+    around.clear();
+    waiting.iter_mut().for_each(Vec::clear);
+    starts.extend(spans.iter().map(|span| span.open));
     starts.sort_unstable();
-    let mut starts = starts.into_iter().peekable();
-    // The first marks of the spans around the current mark.
-    let mut around: Vec<usize> = Vec::new();
-    // The runs of one tilde and of two that can still begin a span.
-    let mut waiting = [Vec::new(), Vec::new()];
+    let mut starts = starts.drain(..).peekable();
     let mut closed = 0;
     for (index, mark) in marks.iter().enumerate() {
         while closed < resolved && spans[closed].close == index {
             around.pop();
-            drop_after(&mut waiting, spans[closed].open);
+            drop_after(waiting, spans[closed].open);
             closed += 1;
         }
         if let What::Run {
@@ -626,7 +652,7 @@ fn strike(marks: &[Mark], spans: &mut Vec<Span>) {
                 && flanks(before, after)
             {
                 waiting[width - 1].pop();
-                drop_after(&mut waiting, open);
+                drop_after(waiting, open);
                 spans.push(Span {
                     data: Data::Strikethrough,
                     open,

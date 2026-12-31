@@ -37,7 +37,7 @@ mod counted {
 #[cfg(test)]
 mod tests {
     use super::measure;
-    use crate::{Event, Form, ReadLimits, Reader, ScalarKind, WriteLimits, Writer};
+    use crate::{Event, Form, ReadLimits, ReadScratch, Reader, ScalarKind, WriteLimits, Writer};
     use alloc::{format, string::String};
     use core::fmt::Write;
 
@@ -45,7 +45,7 @@ mod tests {
     /// `OPTIMIZATIONS.md` derives them. The same number is the fixed part. The
     /// bytes are those of the input of a reader, or those of the output of a writer
     /// with the source text of a refused event.
-    const STEPS: usize = 65;
+    const STEPS: usize = 67;
 
     const READ: ReadLimits = ReadLimits {
         input_bytes: u64::MAX,
@@ -64,14 +64,19 @@ mod tests {
     const COUNT: usize = 4000;
 
     /// Documents of which each line has a name of its own.
-    fn numbered_documents() -> [String; 5] {
+    fn numbered_documents() -> [String; 6] {
         let shared = "k".repeat(500);
-        let mut documents = [const { String::new() }; 5];
-        let [keys, tables, prefixed, extending, escaped] = &mut documents;
+        let mut documents = [const { String::new() }; 6];
+        let [keys, tables, prefixed, extending, escaped, elements] = &mut documents;
         for i in 0..COUNT {
             writeln!(keys, "k{i} = 1").unwrap();
             writeln!(tables, "[t.k{i}]").unwrap();
             writeln!(escaped, "\"\\n{i}\\t\" = 1").unwrap();
+        }
+        // Each element frees the names of the one before, which have other lengths.
+        for i in 0..COUNT {
+            let long = "e".repeat(i % 40);
+            writeln!(elements, "[[t]]\ne{long}.k{i} = 1\n\"\" = 1").unwrap();
         }
         for i in 0..100 {
             writeln!(prefixed, "{shared}{i} = 1").unwrap();
@@ -87,11 +92,12 @@ mod tests {
     /// a key or a walk over open containers would break it on these documents.
     #[test]
     fn work_stays_in_proportion_to_the_bytes() {
-        let [keys, tables, prefixed, extending, escaped] = numbered_documents();
+        let [keys, tables, prefixed, extending, escaped, elements] = numbered_documents();
         let documents = [
             ("many keys", keys),
             ("many tables", tables),
             ("table elements", "[[t]]\na.b = 1\n".repeat(COUNT)),
+            ("elements with names of many lengths", elements),
             ("long dotted key", format!("{}k = 1", "k.".repeat(COUNT))),
             ("keys with one long prefix", prefixed),
             (
@@ -161,6 +167,27 @@ mod tests {
         write!(found, "{name}: {steps} steps for {bytes} bytes").expect("a string takes text");
         assert!(steps >= bytes, "the count misses work: {found}");
         assert!(steps <= STEPS * bytes + STEPS, "{found}");
+    }
+
+    /// INVARIANT: a document pays for its own bytes and not for the names that an earlier
+    /// document left in the storage, here freed names of many lengths.
+    #[test]
+    fn earlier_names_add_no_work_to_the_next_document() {
+        let mut document = String::from("[[a]]\n");
+        for length in (1..2000).step_by(3) {
+            writeln!(document, "{} = 1", "k".repeat(length)).unwrap();
+        }
+        document.push_str(&"[[a]]\nb = 1\n".repeat(COUNT));
+        let mut scratch = ReadScratch::new();
+        for (name, text) in [("many lengths", document.as_str()), ("small", "a = 1")] {
+            let storage = core::mem::take(&mut scratch);
+            let steps = measure(|| {
+                let mut reader = Reader::new_in(text.as_bytes(), READ, storage);
+                while reader.next_event().expect(name).is_some() {}
+                scratch = reader.into_scratch();
+            });
+            check(name, steps, text.len());
+        }
     }
 
     /// INVARIANT: a refused event costs work in proportion to its own text, which

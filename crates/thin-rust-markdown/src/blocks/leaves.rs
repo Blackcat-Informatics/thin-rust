@@ -41,7 +41,7 @@ pub(crate) fn setext_underline(text: &str) -> Option<u8> {
     line.chars().all(|c| c == first).then_some(level)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Fence {
     marker: char,
     length: usize,
@@ -73,7 +73,7 @@ pub(crate) fn closes_fence(fence: Fence, text: &str) -> bool {
 }
 
 /// Start condition number of an HTML block.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HtmlKind(u8);
 
 impl HtmlKind {

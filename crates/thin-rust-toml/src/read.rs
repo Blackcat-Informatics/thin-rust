@@ -4,7 +4,7 @@
 use crate::tables::{Mark, Tables};
 use crate::work::count;
 use crate::{Event, Form, Kind, Limit, Place, ReadError, ScalarKind, scan};
-use alloc::{borrow::Cow, vec::Vec};
+use alloc::{borrow::Cow, string::String, vec::Vec};
 
 /// The limits of a [`Reader`]. A count equal to its limit is accepted.
 /// The type has no `Default`, so a caller states each field.
@@ -80,7 +80,7 @@ pub struct Reader<'a> {
     events: u64,
     /// The segments of the last header or key. Those from `returned` on are
     /// still to be returned, and then the end of a header.
-    segments: Vec<Segment<'a>>,
+    segments: Vec<Segment>,
     returned: usize,
     header_end: Option<usize>,
     failure: Option<ReadError>,
@@ -108,11 +108,21 @@ enum Container {
 }
 
 #[derive(Debug)]
-struct Segment<'a> {
+struct Segment {
     form: Form,
     start: usize,
     end: usize,
-    name: Cow<'a, str>,
+    /// The decoded name if the source has an escape.
+    owned: Option<String>,
+}
+
+impl Segment {
+    /// The name in `text` if the source has no escape: the source without its
+    /// quotes.
+    fn borrowed<'a>(&self, text: &'a str) -> &'a str {
+        let quote = usize::from(self.form != Form::Bare);
+        scan::slice(text, self.start + quote, self.end - quote)
+    }
 }
 
 /// A refusal before its place is known.
@@ -172,6 +182,38 @@ fn admit(
     Ok(())
 }
 
+/// Storage that a reader uses for its names, its open containers and the segments of
+/// a key. A reader takes it with [`Reader::new_in`] and gives it back with
+/// [`Reader::into_scratch`]. The next document then uses the same storage. Decoded
+/// text goes to the caller in [`Located::text`] and is no part of it.
+#[derive(Debug, Default)]
+pub struct ReadScratch {
+    open: Vec<Container>,
+    tables: Tables,
+    segments: Vec<Segment>,
+}
+
+impl ReadScratch {
+    /// Empty storage. The first document that uses it allocates.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The bytes of capacity that the storage holds, whether in use or not.
+    #[must_use]
+    pub fn capacity_bytes(&self) -> usize {
+        self.tables.capacity_bytes()
+            + self.open.capacity() * size_of::<Container>()
+            + self.segments.capacity() * size_of::<Segment>()
+    }
+
+    /// Gives back all of the storage. The next document allocates again.
+    pub fn release_capacity(&mut self) {
+        *self = Self::default();
+    }
+}
+
 impl<'a> Reader<'a> {
     /// Read `input` under `limits`.
     ///
@@ -182,6 +224,21 @@ impl<'a> Reader<'a> {
     /// character when it reaches it.
     #[must_use]
     pub fn new(input: &'a [u8], limits: ReadLimits) -> Self {
+        Self::new_in(input, limits, ReadScratch::new())
+    }
+
+    /// Read `input` under `limits`, in the storage of `scratch`. The names of an
+    /// earlier document in it are forgotten.
+    #[must_use]
+    pub fn new_in(input: &'a [u8], limits: ReadLimits, scratch: ReadScratch) -> Self {
+        let ReadScratch {
+            mut open,
+            mut tables,
+            mut segments,
+        } = scratch;
+        open.clear();
+        tables.reset(limits.retained_bytes);
+        segments.clear();
         let failure = excess(limits.input_bytes, input.len()).map(|offset| ReadError {
             kind: Kind::Limit {
                 limit: Limit::InputBytes,
@@ -201,13 +258,27 @@ impl<'a> Reader<'a> {
             limits,
             at: 0,
             state: State::Statement,
-            open: Vec::new(),
-            tables: Tables::new(limits.retained_bytes),
+            open,
+            tables,
             events: 0,
-            segments: Vec::new(),
+            segments,
             returned: 0,
             header_end: None,
             failure,
+        }
+    }
+
+    /// Gives back the storage of this reader for the next document, and drops
+    /// the reader.
+    #[must_use]
+    pub fn into_scratch(self) -> ReadScratch {
+        let mut segments = self.segments;
+        // The decoded names that the caller did not take are no scratch.
+        segments.clear();
+        ReadScratch {
+            open: self.open,
+            tables: self.tables,
+            segments,
         }
     }
 
@@ -256,12 +327,16 @@ impl<'a> Reader<'a> {
             let Segment {
                 form, start, end, ..
             } = *segment;
+            let name = match segment.owned.take() {
+                Some(name) => Cow::Owned(name),
+                None => Cow::Borrowed(segment.borrowed(self.text)),
+            };
             return Some(Located {
                 event: Event::KeySegment {
                     form,
                     source: scan::slice(self.text, start, end),
                 },
-                text: Some(core::mem::take(&mut segment.name)),
+                text: Some(name),
                 start,
                 end,
             });
@@ -426,7 +501,11 @@ impl<'a> Reader<'a> {
         let end = self.at;
 
         let segments = &self.segments;
-        let names = segments.iter().map(|segment| &*segment.name);
+        let text = self.text;
+        let names = segments.iter().map(|segment| {
+            let owned = segment.owned.as_deref();
+            owned.unwrap_or_else(|| segment.borrowed(text))
+        });
         let defined = if header {
             self.tables.header(names, array)
         } else {
@@ -482,7 +561,10 @@ impl<'a> Reader<'a> {
             form: item.kind,
             start,
             end,
-            name: item.text.unwrap_or_default(),
+            owned: match item.text {
+                Some(Cow::Owned(name)) => Some(name),
+                Some(Cow::Borrowed(_)) | None => None,
+            },
         });
         self.at = end;
         Ok(())

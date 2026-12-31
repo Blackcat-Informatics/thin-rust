@@ -12,7 +12,8 @@
 
 use std::fmt::Write;
 use thin_rust_toml::{
-    Event, Kind, Limit, ReadError, ReadLimits, Reader, WriteLimits, Writer, push_key, push_string,
+    Event, Kind, Limit, ReadError, ReadLimits, ReadScratch, Reader, WriteLimits, WriteScratch,
+    Writer, push_key, push_string,
 };
 
 const READ: ReadLimits = ReadLimits {
@@ -68,11 +69,15 @@ stops = [{ at = 0x1F, near = -1.5e3 }, # first
 
 /// The events of a document, one for each line, and what the writer makes of
 /// them.
-fn list(input: &str) -> Result<String, Box<dyn std::error::Error>> {
+fn list(
+    input: &str,
+    scratch: &mut (ReadScratch, WriteScratch),
+) -> Result<String, Box<dyn std::error::Error>> {
     let mut listing = String::new();
     let mut out = String::new();
-    let mut reader = Reader::new(input.as_bytes(), READ);
-    let mut writer = Writer::new(&mut out, WRITE);
+    let (read, write) = core::mem::take(scratch);
+    let mut reader = Reader::new_in(input.as_bytes(), READ, read);
+    let mut writer = Writer::new_in(&mut out, WRITE, write);
     while let Some(located) = reader.next_event()? {
         write!(
             listing,
@@ -85,20 +90,24 @@ fn list(input: &str) -> Result<String, Box<dyn std::error::Error>> {
         listing.push('\n');
         writer.event(located.event)?;
     }
-    writer.finish()?;
+    let (finished, write) = writer.finish_into();
+    finished?;
+    *scratch = (reader.into_scratch(), write);
     write!(listing, "written:\n{out}")?;
     Ok(listing)
 }
 
-fn refusal(input: &[u8]) -> Option<ReadError> {
-    let mut reader = Reader::new(input, READ);
-    loop {
+/// The first refusal of `input`, read in `scratch`, which the reader gives back.
+fn refusal_in(input: &[u8], scratch: ReadScratch) -> (Option<ReadError>, ReadScratch) {
+    let mut reader = Reader::new_in(input, READ, scratch);
+    let error = loop {
         match reader.next_event() {
             Ok(Some(_)) => {}
-            Ok(None) => return None,
-            Err(error) => return Some(error),
+            Ok(None) => break None,
+            Err(error) => break Some(error),
         }
-    }
+    };
+    (error, reader.into_scratch())
 }
 
 #[expect(
@@ -106,10 +115,16 @@ fn refusal(input: &[u8]) -> Option<ReadError> {
     reason = "the listing is the result of this example"
 )]
 fn main() {
-    let listing = list(DOCUMENT).map_err(|error| error.to_string());
-    assert_eq!(listing.as_deref(), Ok(LISTING));
+    let mut scratch = Default::default();
+    // The second pass reads and writes in the storage of the first one.
+    for _ in 0..2 {
+        let listing = list(DOCUMENT, &mut scratch).map_err(|error| error.to_string());
+        assert_eq!(listing.as_deref(), Ok(LISTING));
+    }
+    assert!(scratch.0.capacity_bytes() > 0 && scratch.1.capacity_bytes() > 0);
     print!("{LISTING}");
 
+    // A refusal leaves its storage in a state that reads the next document correctly.
     for (input, kind, offset) in [
         (&b"a = 2023-02-29"[..], Kind::Syntax, 13),
         (b"a = 0x8000000000000000", Kind::Range, 4),
@@ -123,9 +138,16 @@ fn main() {
             6,
         ),
     ] {
-        let found = refusal(input).map(|error| (error.kind, error.offset));
+        let (error, read) = refusal_in(input, core::mem::take(&mut scratch.0));
+        scratch.0 = read;
+        let found = error.map(|error| (error.kind, error.offset));
         assert_eq!(found, Some((kind, offset)));
+        let listing = list(DOCUMENT, &mut scratch).map_err(|error| error.to_string());
+        assert_eq!(listing.as_deref(), Ok(LISTING));
     }
+    scratch.0.release_capacity();
+    scratch.1.release_capacity();
+    assert_eq!(scratch.0.capacity_bytes() + scratch.1.capacity_bytes(), 0);
 
     let mut out = String::new();
     push_key(&mut out, "two words");

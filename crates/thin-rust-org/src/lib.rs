@@ -5,7 +5,8 @@
 //!
 //! [`parse`] reads a document into [`Event`] values under [`Limits`] that the
 //! caller sets. The ranges of the events cover every byte of the source once, in
-//! order. The crate writes no Org, evaluates nothing and checks no calendar.
+//! order. [`Reader::visit`] gives the same events to a visitor one by one, without the
+//! list. The crate writes no Org, evaluates nothing and checks no calendar.
 //!
 //! The README defines the profile of Org that the crate reads. A spelling that the
 //! profile leaves undecided is refused with its offset, and no events are returned.
@@ -45,12 +46,14 @@ mod reader;
 mod scan;
 mod tags;
 
-pub use error::OrgError;
+pub use error::{OrgError, VisitError};
 pub use event::{Checkbox, Event, EventKind, PlanningKeyword, Priority};
+pub use reader::Reader;
 
 use alloc::vec::Vec;
+use core::convert::Infallible;
 
-/// The bounds of one call to [`parse`]. The crate sets no default.
+/// The bounds of one document. The crate sets no default.
 ///
 /// Every bound is inclusive: a value equal to it is accepted and the next value
 /// is refused.
@@ -97,13 +100,14 @@ pub fn parse<S: AsRef<str>>(
     task_words: &[S],
     limits: Limits,
 ) -> Result<Vec<Event>, OrgError> {
-    if source.len() > limits.source_bytes {
-        return Err(OrgError::SourceTooLong {
-            length: source.len(),
-            limit: limits.source_bytes,
-            offset: limits.source_bytes,
-        });
+    reader::check_length(source, limits)?;
+    let mut events = Vec::new();
+    let visited = Reader::new(task_words, limits)?.visit(source, |event| {
+        events.push(event);
+        Ok::<(), Infallible>(())
+    });
+    match visited {
+        Ok(()) => Ok(events),
+        Err(VisitError::Input(error)) => Err(error),
     }
-    let words = reader::task_words(task_words, limits)?;
-    reader::Reader::new(source, words, limits).read()
 }

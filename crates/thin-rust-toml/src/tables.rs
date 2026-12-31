@@ -13,6 +13,28 @@
 use crate::work::count;
 use alloc::vec::Vec;
 
+/// The names shorter than this many bytes have one list of freed entries for each length.
+const EXACT: usize = 64;
+
+/// The number of lists of freed entries: one for each length below [`EXACT`], and four
+/// for each doubling of the length from there to the longest slice.
+const FREE_LISTS: usize = EXACT + 4 * usize::BITS as usize - 27;
+
+/// The list that takes a freed name of `length` bytes, and the bytes reserved for each
+/// name of that list. A name below [`EXACT`] reserves its own length. A longer one
+/// reserves less than a quarter more, so that every name of a list fits every slot.
+const fn size_class(length: usize) -> (usize, usize) {
+    if length < EXACT {
+        return (length, length);
+    }
+    let shift = length.ilog2() - 2;
+    let quarters = length.div_ceil(1 << shift);
+    let doublings = (shift - (EXACT.ilog2() - 2)) as usize;
+    (EXACT + 4 * doublings + quarters - 4, quarters << shift)
+}
+
+const _: () = assert!(size_class(isize::MAX as usize).0 == FREE_LISTS - 1);
+
 /// What a name stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EntryKind {
@@ -86,24 +108,68 @@ pub(crate) struct Tables {
     names: Vec<u8>,
     entries: Vec<Entry>,
     branches: Vec<Branch>,
+    /// The first freed entry for each [`size_class`]. A freed entry keeps its name bytes,
+    /// and its `children` give the next one. The table has a fixed size, so that a
+    /// lookup, a release and a reset each take the same steps whatever the names are.
+    free_entries: [Link; FREE_LISTS],
+    /// The first freed branch. Its first `next` gives the next one.
+    free_branch: Link,
+    /// The subtrees still to be freed, empty between calls.
+    pending: Vec<Link>,
+    /// The inline tables that are open. Storage is reused only while none is, because
+    /// [`Tables::close_inline`] drops the slots after its mark and frees none before it:
+    /// a freed slot that a name of an inline table took would be lost.
+    open_inline: usize,
     /// The table of the last header.
     current: usize,
     retained: u64,
     limit: u64,
 }
 
-impl Tables {
-    pub(crate) fn new(limit: u64) -> Self {
-        let mut tables = Self {
+impl Default for Tables {
+    fn default() -> Self {
+        Self {
             names: Vec::new(),
             entries: Vec::new(),
             branches: Vec::new(),
+            free_entries: [Link::Empty; FREE_LISTS],
+            free_branch: Link::Empty,
+            pending: Vec::new(),
+            open_inline: 0,
             current: ROOT,
             retained: 0,
-            limit,
-        };
-        tables.open_inline();
-        tables
+            limit: 0,
+        }
+    }
+}
+
+impl Tables {
+    /// Forgets every name and sets the limit, and keeps the capacity of the vectors
+    /// for the next document.
+    pub(crate) fn reset(&mut self, limit: u64) {
+        self.names.clear();
+        self.entries.clear();
+        self.branches.clear();
+        self.free_entries = [Link::Empty; FREE_LISTS];
+        self.free_branch = Link::Empty;
+        self.open_inline = 0;
+        self.current = ROOT;
+        self.retained = 0;
+        self.limit = limit;
+        // The root is the first entry. It never closes, so it does not count as open.
+        self.entries.push(Entry {
+            name: (0, 0),
+            kind: EntryKind::Header,
+            children: Link::Empty,
+        });
+    }
+
+    /// The bytes that the vectors hold in capacity, whether or not they are in use.
+    pub(crate) fn capacity_bytes(&self) -> usize {
+        self.names.capacity()
+            + self.entries.capacity() * size_of::<Entry>()
+            + self.branches.capacity() * size_of::<Branch>()
+            + self.pending.capacity() * size_of::<Link>()
     }
 
     /// The table of the last header, or the root before the first one.
@@ -118,6 +184,7 @@ impl Tables {
             branches: self.branches.len(),
             names: self.names.len(),
         };
+        self.open_inline += 1;
         self.entries.push(Entry {
             name: (mark.names, mark.names),
             kind: EntryKind::Header,
@@ -129,6 +196,7 @@ impl Tables {
     /// Forget the names of an inline table. Only names inside it came after its
     /// mark, and none of them can be used again.
     pub(crate) fn close_inline(&mut self, mark: Mark) {
+        self.open_inline -= 1;
         self.entries.truncate(mark.entries);
         self.branches.truncate(mark.branches);
         self.names.truncate(mark.names);
@@ -160,7 +228,11 @@ impl Tables {
                     (false, EntryKind::Closed) => return Err(index),
                     (false, _) => {}
                     (true, EntryKind::Implicit) if !array => found.kind = EntryKind::Header,
-                    (true, EntryKind::Array) if array => found.children = Link::Empty,
+                    (true, EntryKind::Array) if array => {
+                        // The tables of the previous element can no longer be named.
+                        let old = core::mem::replace(&mut found.children, Link::Empty);
+                        self.release(old);
+                    }
                     (true, _) => return Err(index),
                 }
             }
@@ -210,9 +282,8 @@ impl Tables {
     /// Find `name` in `table`, or create it with `kind`. Give its entry and
     /// whether it is new.
     fn enter(&mut self, table: usize, name: &[u8], kind: EntryKind) -> (usize, bool) {
-        let created = self.entries.len();
         let Some(sample) = self.nearest(table, name) else {
-            self.push(name, kind);
+            let created = self.push(name, kind);
             self.entries[table].children = Link::Entry(created);
             return (created, true);
         };
@@ -226,7 +297,7 @@ impl Tables {
             (Some(a), Some(b)) => start + 1 + u64::from((a ^ b).leading_zeros()),
             _ => start,
         };
-        self.push(name, kind);
+        let created = self.push(name, kind);
         // The names below a later branch agree at the new position, so the new
         // branch belongs above that one.
         let mut parent = None;
@@ -242,12 +313,11 @@ impl Tables {
         let side = usize::from(bit(name, position));
         let mut next = [link; 2];
         next[side] = Link::Entry(created);
-        let branch = Link::Branch(self.branches.len());
-        self.branches.push(Branch {
+        let branch = Link::Branch(self.alloc_branch(Branch {
             position,
             sample: created,
             next,
-        });
+        }));
         match parent {
             Some((index, side)) => self.branches[index].next[side] = branch,
             None => self.entries[table].children = branch,
@@ -255,15 +325,73 @@ impl Tables {
         (created, true)
     }
 
-    fn push(&mut self, name: &[u8], kind: EntryKind) {
+    /// Adds an entry for `name` and gives its index. A freed entry whose name had
+    /// the same [`size_class`] is used again when no inline table is open.
+    fn push(&mut self, name: &[u8], kind: EntryKind) -> usize {
+        let (list, reserved) = size_class(name.len());
         count(name.len());
+        if self.open_inline == 0
+            && let Link::Entry(index) = self.free_entries[list]
+        {
+            let entry = &mut self.entries[index];
+            let start = entry.name.0;
+            let end = start + name.len();
+            self.free_entries[list] = core::mem::replace(&mut entry.children, Link::Empty);
+            entry.name = (start, end);
+            entry.kind = kind;
+            self.names[start..end].copy_from_slice(name);
+            return index;
+        }
+        count(reserved - name.len());
         let start = self.names.len();
+        self.names.reserve(reserved);
         self.names.extend_from_slice(name);
+        self.names.resize(start + reserved, 0);
         self.entries.push(Entry {
-            name: (start, self.names.len()),
+            name: (start, start + name.len()),
             kind,
             children: Link::Empty,
         });
+        self.entries.len() - 1
+    }
+
+    /// Frees the entries and branches below `link`, which no name reaches any
+    /// more. Each one is freed once for each time that a name made it.
+    fn release(&mut self, link: Link) {
+        self.pending.push(link);
+        while let Some(link) = self.pending.pop() {
+            count(1);
+            match link {
+                Link::Empty => {}
+                Link::Entry(index) => {
+                    let entry = &mut self.entries[index];
+                    let (list, _) = size_class(entry.name.1 - entry.name.0);
+                    let next = core::mem::replace(&mut self.free_entries[list], link);
+                    self.pending
+                        .push(core::mem::replace(&mut entry.children, next));
+                }
+                Link::Branch(index) => {
+                    let first = core::mem::replace(&mut self.free_branch, link);
+                    let below =
+                        core::mem::replace(&mut self.branches[index].next, [first, Link::Empty]);
+                    self.pending.extend(below);
+                }
+            }
+        }
+    }
+
+    /// Stores `branch` in a freed slot when no inline table is open, and
+    /// otherwise at the end. Gives the index.
+    fn alloc_branch(&mut self, branch: Branch) -> usize {
+        if self.open_inline == 0
+            && let Link::Branch(index) = self.free_branch
+        {
+            self.free_branch = self.branches[index].next[0];
+            self.branches[index] = branch;
+            return index;
+        }
+        self.branches.push(branch);
+        self.branches.len() - 1
     }
 
     /// An entry of `table` that is `name` if the table has it, and otherwise
@@ -300,5 +428,94 @@ fn bit(name: &[u8], position: u64) -> bool {
         (None, _) => false,
         (Some(_), 0) => true,
         (Some(byte), bit) => byte >> (8 - bit) & 1 == 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each element of a repeated array of tables replaces the names of the one before,
+    /// so the storage of names and index entries stops growing after the first elements.
+    #[test]
+    fn a_repeated_array_of_tables_keeps_its_storage_fixed() {
+        let mut tables = Tables::default();
+        tables.reset(u64::MAX);
+        let mut sizes = Vec::new();
+        for _ in 0..200 {
+            tables.header(["items"].into_iter(), true).unwrap();
+            let table = tables.current();
+            tables.key(table, ["alpha"].into_iter()).unwrap();
+            tables.key(table, ["beta"].into_iter()).unwrap();
+            sizes.push((
+                tables.names.len(),
+                tables.entries.len(),
+                tables.branches.len(),
+            ));
+        }
+        assert!(sizes[2..].iter().all(|size| *size == sizes[2]), "{sizes:?}");
+    }
+
+    /// INVARIANT: reuse of storage changes no answer. The second index counts one
+    /// inline table as open throughout, so it never reuses a slot and stands for
+    /// the rules without reuse.
+    #[test]
+    fn reused_storage_gives_the_answers_of_storage_that_only_grows() {
+        // The last two have different lengths and share one list of freed entries.
+        const NAMES: [&str; 11] = [
+            "",
+            "a",
+            "b",
+            "ab",
+            "ba",
+            "abc",
+            "a\u{e9}",
+            "zzzz",
+            "zzzy",
+            "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+            "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkzz",
+        ];
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut pick = |bound: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from(state % bound).unwrap()
+        };
+        let mut reused = Tables::default();
+        for _ in 0..400 {
+            let mut grown = Tables::default();
+            reused.reset(4000);
+            grown.reset(4000);
+            grown.open_inline = 1;
+            for _ in 0..200 {
+                let path: Vec<&str> = (0..=pick(3)).map(|_| NAMES[pick(11)]).collect();
+                let names = || path.iter().copied();
+                let shape = |found: Result<Option<Excess>, usize>| {
+                    found.map(|over| over.map(|over| (over.segment, over.total)))
+                };
+                let (left, right) = match pick(5) {
+                    0 | 1 => (reused.header(names(), true), grown.header(names(), true)),
+                    2 => (reused.header(names(), false), grown.header(names(), false)),
+                    3 => (
+                        reused.key(reused.current(), names()),
+                        grown.key(grown.current(), names()),
+                    ),
+                    _ => {
+                        let marks = (reused.open_inline(), grown.open_inline());
+                        let found = (
+                            reused.key(marks.0.table(), names()),
+                            grown.key(marks.1.table(), names()),
+                        );
+                        reused.close_inline(marks.0);
+                        grown.close_inline(marks.1);
+                        found
+                    }
+                };
+                assert_eq!(shape(left), shape(right), "{path:?}");
+                assert_eq!(reused.retained, grown.retained);
+            }
+            assert!(reused.entries.len() <= grown.entries.len());
+        }
     }
 }

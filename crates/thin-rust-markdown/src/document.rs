@@ -236,13 +236,15 @@ pub struct Document<'a> {
 }
 
 impl<'a> Document<'a> {
-    pub(crate) const fn new(source: &'a str, limits: Limits) -> Self {
+    /// A document without nodes, with room for `blocks` of them and for the parts of
+    /// `definitions`.
+    pub(crate) fn new(source: &'a str, limits: Limits, blocks: usize, definitions: usize) -> Self {
         Self {
             source,
             extra: String::new(),
-            nodes: Vec::new(),
-            targets: Vec::new(),
-            labels: Vec::new(),
+            nodes: Vec::with_capacity(blocks),
+            targets: Vec::with_capacity(definitions),
+            labels: Vec::with_capacity(definitions),
             limits,
             current: ROOT,
             depth: 0,

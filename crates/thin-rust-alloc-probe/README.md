@@ -73,6 +73,11 @@ or `close_detailed` to separate fresh allocations from successful resizes.
 The process window drains admitted operations at close. A live sample can
 observe concurrent work in progress.
 
+`measure_repeat` runs a closure twice on the calling thread and measures the
+second run, so storage that the closure keeps is ready. It panics if the two
+results differ. `DetailedMeasurement` displays as one line of counts. Both are
+new in version 0.1.4.
+
 `try_measure_process` returns the result and a `DetailedMeasurement`.
 A busy process window returns `WindowBusy` before the closure runs.
 `measure_process` returns the result and a `Measurement`. Use
