@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Schema-only streams that pyarrow writes with the fault, and their controls. Each control
-//! differs from its fault only in the value that the reader must accept.
+//! Schema-only streams that the `flatbuffers` package writes. The map, run-end and union
+//! faults have a control that the reader accepts.
 
 #![forbid(unsafe_code)]
 
@@ -26,8 +26,15 @@ const FEATURE: &[u8] = &include!("fixtures/schema-feature.rs");
 const MAP_ENTRIES: &[u8] = &include!("fixtures/schema-map-entries.rs");
 const MAP_NULLABLE_ENTRIES: &[u8] = &include!("fixtures/schema-map-nullable-entries.rs");
 const MAP_NULLABLE_KEY: &[u8] = &include!("fixtures/schema-map-nullable-key.rs");
+const MAP_ONE_CHILD: &[u8] = &include!("fixtures/schema-map-one-child.rs");
+const MAP_THREE_CHILDREN: &[u8] = &include!("fixtures/schema-map-three-children.rs");
+const RUN_END_INT8: &[u8] = &include!("fixtures/schema-run-end-int8.rs");
+const RUN_END_UINT32: &[u8] = &include!("fixtures/schema-run-end-uint32.rs");
 const RUN_END_INT32: &[u8] = &include!("fixtures/schema-run-end-int32.rs");
 const RUN_END_UTF8: &[u8] = &include!("fixtures/schema-run-end-utf8.rs");
+const UNION_127: &[u8] = &include!("fixtures/schema-union-127.rs");
+const UNION_128: &[u8] = &include!("fixtures/schema-union-128.rs");
+const UNION_ID_NEGATIVE: &[u8] = &include!("fixtures/schema-union-id-negative.rs");
 const UNION_IDS: &[u8] = &include!("fixtures/schema-union-ids.rs");
 const UNION_ID_256: &[u8] = &include!("fixtures/schema-union-id-256.rs");
 const UNION_IDS_REPEATED: &[u8] = &include!("fixtures/schema-union-ids-repeated.rs");
@@ -56,22 +63,39 @@ fn a_map_whose_key_is_nullable_is_refused() {
 }
 
 #[test]
+fn a_map_whose_entries_are_not_a_key_and_a_value_is_refused() {
+    for input in [MAP_ONE_CHILD, MAP_THREE_CHILDREN] {
+        assert_eq!(schema_of(input), Err(ArrowError::InvalidType { field: 0 }));
+    }
+}
+
+#[test]
 fn run_ends_of_another_type_are_refused_and_signed_integers_read() {
     assert!(matches!(
         schema_of(RUN_END_INT32),
         Ok(DataType::RunEndEncoded)
     ));
-    assert_eq!(
-        schema_of(RUN_END_UTF8),
-        Err(ArrowError::InvalidType { field: 0 })
-    );
+    for input in [RUN_END_UTF8, RUN_END_INT8, RUN_END_UINT32] {
+        assert_eq!(schema_of(input), Err(ArrowError::InvalidType { field: 0 }));
+    }
 }
 
 #[test]
-fn a_union_type_number_above_127_is_refused_and_a_valid_one_reads() {
+fn a_union_type_number_outside_0_to_127_is_refused_and_a_valid_one_reads() {
     assert!(matches!(schema_of(UNION_IDS), Ok(DataType::Union { .. })));
+    for input in [UNION_ID_256, UNION_ID_NEGATIVE] {
+        assert_eq!(schema_of(input), Err(ArrowError::InvalidType { field: 0 }));
+    }
+}
+
+#[test]
+fn a_union_of_127_children_reads_and_one_of_128_is_refused() {
+    assert!(matches!(
+        schema_of(UNION_127),
+        Ok(DataType::Union { type_ids: None, .. })
+    ));
     assert_eq!(
-        schema_of(UNION_ID_256),
+        schema_of(UNION_128),
         Err(ArrowError::InvalidType { field: 0 })
     );
 }

@@ -190,7 +190,8 @@ impl<'a> StreamReader<'a> {
 }
 
 /// Reads a schema that is stored alone as one message, as in the metadata of a Parquet
-/// file. An end-of-stream marker can follow it.
+/// file. An end-of-stream marker can follow it. The size of the metadata need not be a
+/// multiple of 8, which a stream requires.
 ///
 /// Of the limits, those for the input, memory, depth, fields, text and work apply.
 ///

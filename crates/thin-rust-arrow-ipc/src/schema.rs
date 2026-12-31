@@ -137,7 +137,7 @@ pub enum DataType<'a> {
         /// Whether the keys of each value are sorted.
         keys_sorted: bool,
     },
-    /// A value of one of the children.
+    /// A value of one of the children, of which there are at most 127.
     Union {
         /// Whether each child holds only its own values.
         dense: bool,
@@ -175,7 +175,10 @@ impl DataType<'_> {
     /// Whether the type can have this number of children.
     const fn takes_children(&self, count: usize) -> bool {
         match self {
-            Self::Struct | Self::Union { .. } => true,
+            Self::Struct => true,
+            // The type numbers of a union are the signed bytes from 0 to 127, and the format
+            // limits a union to 127 types.
+            Self::Union { .. } => count <= 127,
             Self::List
             | Self::LargeList
             | Self::ListView

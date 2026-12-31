@@ -170,7 +170,8 @@ pub enum ArrayFault {
     /// The length is negative, too large for the target, or not the length that the
     /// parent requires.
     Length,
-    /// The null count is negative or is not the number of zeros in the validity bitmap.
+    /// The null count is negative, is not the number of zeros in the validity bitmap, or is
+    /// not the length of an array of the null type.
     NullCount,
     /// The range of a buffer is not inside the body of the message.
     BufferRange,
