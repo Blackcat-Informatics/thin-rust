@@ -17,6 +17,10 @@
     "examples/model/record.rs": "The portable example emits the model for its literal record schema with generate and checks the compiled source after the license header."
   },
   "dependencies": {
-    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+    "thin-rust-cbor-core": null,
+    "thin-rust-cbor-derive": null,
+    "thin-rust-cbor-typed": null,
+    "thin-rust-cddl": null,
+    "thin-rust-error": null
   }
 }

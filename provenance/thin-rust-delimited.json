@@ -1,11 +1,11 @@
 {
   "crate": "thin-rust-delimited",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "The field grammar in src/read.rs and src/write.rs comes from token and append in crates/isotrip-columnar/src/delimited.rs of Isotrip (https://github.com/Blackcat-Informatics/isotrip) at revision 79a7dffcd3e100f328057aa15587f5b85f3fd714, SHA-256 5fa5b44bf0dba6886441324ead787192a481ca1893be49a8cd9acea64ee7e05e. Blackcat Informatics Inc. holds the copyright and offers the source under MIT OR Apache-2.0 OR MulanPSL-2.0. The line interface in src/lines.rs adapts the separator-inclusive ranges, leading mark check and four line forms of crates/isotrip-octets/src/operation/framing.rs in the same repository at cccd3898a19893e6712eeff025f43a61979a6724, SHA-256 3f2d4daaaa6a266c59ae281389ad379bf09f8fa8639685ffe9af0fe9b89acd2c. The iterator also reports the ending slice. All three source files keep the notice and license choice. The field scan, quote decision and doubling use caller buffers, bounds and stream positions. Typed cell interpretation and date rendering stay in Isotrip. The rest of the library, tests, example, benchmark, manifest and documents are original. The documents are available under CC-BY-4.0.",
   "review": "Each donor file carries the first-party copyright notice and the three code licenses. Its history through the named revision has one author. The notices, license inventory, provenance records and source show no outside implementation, port or data table for either file. RFC 4180 section 2 defines the base grammar. The library adds selectable ASCII controls, UTF-8, null spelling, line ending policy, treatment of a leading mark, per-field quoting, byte ranges, width checks, cancellation and typed errors. PurRDF supplies an external comparison through its public CSV interface only. No source or test body comes from that comparison. The incremental reader and fallible prepared writer are original additions. The fragment reader is an original addition. The three readers share the grammar, byte counts and cancellation checks. Tests compare the resulting fields and refusals across chunk boundaries.",
   "files": {
-    "Cargo.toml.orig": "3b4d9ff6a343db9525c9dc7a281efd0517820aaa5cd3b33c1ebc079728d41d7a",
+    "Cargo.toml.orig": "3a81c0fe6e97eae6fada720f5e3ca0cf25b2a77b43cc6b00056de2149c2e39ae",
     "OPTIMIZATION.md": "6703e4ff0f154ae74b3b1e621d777a5302658227053ee8a06ba51183257c1505",
     "OPTIMIZATIONS.md": "d15af13e01736e26077d5ba685e52515022c9fce61d4c4f8d6cd2a334bb88a3e",
     "README.md": "10a1ba4c846f7979e640f76359e74b939a52bcbe11c97a9f13691985c8596435",
@@ -23,8 +23,8 @@
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
+    "thin-rust-alloc-probe": null,
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
-    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+    "thin-rust-error": null
   }
 }

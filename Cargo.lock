@@ -45,6 +45,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-binary"
+version = "0.1.0"
+
+[[package]]
 name = "thin-rust-blake3"
 version = "0.1.2"
 dependencies = [
@@ -133,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-delimited"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-byte-search",
@@ -254,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-markdown"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-byte-search",
@@ -415,6 +419,15 @@ dependencies = [
  "thin-rust-error",
  "thin-rust-testkit",
  "thin-rust-time",
+]
+
+[[package]]
+name = "thin-rust-x509"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-error",
+ "thin-rust-testkit",
 ]
 
 [[package]]

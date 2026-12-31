@@ -35,7 +35,7 @@ hook and CI check the file against the checkout before release.
 | `unshipped` | An optional object mapping each reviewed package file excluded from the archive to its lowercase SHA-256 digest, including excluded tests and benchmarks |
 | `generated` | An object mapping each generated source path to evidence of its inputs, terms and generator. Use `{}` when there are none. |
 | `data` | For a crate with tables from Unicode data, an object mapping each tracked data file, by its path in the repository, to its lowercase SHA-256 digest. Absent for every other crate |
-| `dependencies` | An object mapping direct and transitive crate names to verified archive digests. Use `{}` for a leaf. Add each dependency's SHA-256 digest when published. Release checks require an exact match to the packaged lockfile. |
+| `dependencies` | An object mapping every crate in the packaged lockfile, direct and transitive, to its archive digest. Use `{}` for a leaf. The value is `null` while crates.io does not serve that version. Before an unreleased crate is released, its entries are the locked closure of its manifest: the gate in `tools/check.py` fails on a missing, extra or mismatched entry. Release checks require an exact match to the packaged lockfile. |
 
 Use paths relative to the package root. List `Cargo.toml.orig` with the
 digest of the original manifest, `README.md` and all packaged Rust and

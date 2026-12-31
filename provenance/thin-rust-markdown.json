@@ -1,11 +1,11 @@
 {
   "crate": "thin-rust-markdown",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "(MIT OR Apache-2.0 OR MulanPSL-2.0) AND Unicode-3.0",
   "origin": "Written for thin-rust, not moved. Blackcat Informatics® Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved references are the CommonMark specification 0.31.2 and sections 4.10, 5.3, 6.5, 6.9 and 6.11 of the GitHub Flavored Markdown specification 0.29. The fold table in src/folds.rs is generated from Unicode data, which generated and data record.",
   "review": "Exposure: a first version of the crate was written by an author who had read the appendix of the CommonMark specification 0.31.2, which describes a delimiter-stack parsing algorithm. Its block layer (block.rs, content.rs) and table helpers were replaced and deleted. The block layer in src/blocks/ was written by a separate author from written contracts and from independently written block cases. The contracts are written from the normative prose of CommonMark 0.31.2 and GitHub Flavored Markdown 0.29; decisions where that prose is silent were made by the coordinating session and recorded in the contract decisions. That author received no appendix text and no earlier source. An integrator connected the block layer to the inline layer and read the deleted files of the earlier version in order to remove them. The following parts were written in the earlier version and are retained, so they carry its exposure: src/document.rs, src/emit.rs, src/html.rs, src/link.rs, src/autolink.rs, src/classes.rs, src/error.rs, and in src/inline.rs the bracket stack, the rule against nested links, the target and label lookup, the strikethrough matching and the scanning of constructs. src/resolve/ (emphasis, strong emphasis, link and image pairing) was written from the normative emphasis and link-text prose of CommonMark 0.31.2 alone by an author who received that prose and the interface, and no test cases and no other material. The author may know the CommonMark parsing algorithm from general training, which cannot be excluded. The fold table in src/folds.rs is generated from Unicode data. The general categories come from thin-rust-regex. No source, table, test body or algorithm description from another Markdown implementation is used. The specification examples were run outside the repository with separate renderers, which are not included, and the tests use inputs written for this crate. The list of elements that begin an HTML block and the tag filter names are facts of the specifications. The labels of definitions are kept in a binary radix tree written for this crate (src/blocks/labels.rs), so the crate has no hash table. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
   "files": {
-    "Cargo.toml.orig": "779555d36d87d6b3ace787d6cd652002c28a976a849a52131a567a25f630b929",
+    "Cargo.toml.orig": "e2845178cb4645aff10e98abc3163a68e8608ad10db0425a7980dc72e10ba97a",
     "OPTIMIZATIONS.md": "e39b1fc7460fca64ceb2c5d2227d9b51f266a9679044397bf803c1dde2498c66",
     "README.md": "0e6108c63007db18f358ec7994670407093250fd4e7040f18edf7a59b260b9f7",
     "benches/thin-rust-markdown-baseline.rs": "964af81de09a66ba83d6771e066af10133231a84d01eda162356efba728fc2b4",
@@ -45,9 +45,17 @@
     "tools/unicode/16.0.0/CaseFolding.txt": "6f1f9c588eb4a5c718d9e8f93b782685e5c7fec872cf05e8e6878053599e09bb"
   },
   "dependencies": {
+    "thin-rust-alloc-probe": null,
+    "thin-rust-allocation": "4933113a2f3b0c64f87a7847951bab37f31d3329fee5a6300239d3083be23f83",
+    "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
-    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-error": null,
+    "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
     "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
-    "thin-rust-regex": "84f5cb3edcca41280215b157c135c24a9d731790b4c702966993a67cb960316a"
+    "thin-rust-json": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d",
+    "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
+    "thin-rust-regex": "a1cc058aaaeaf561002fe491ad0caa8ecf0ddbc04321c5c0af557dda709ffbd6",
+    "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
+    "thin-rust-testkit": "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a"
   }
 }

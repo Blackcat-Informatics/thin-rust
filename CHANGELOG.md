@@ -11,7 +11,7 @@
   element once no statement can name them. The name bytes, entries and branches of a
   document with many elements stop growing; the limit on retained bytes counts as before.
 
-- `thin-rust-markdown` — Read one document after the other in the same working
+- `thin-rust-markdown` 0.1.1 — Read one document after the other in the same working
   storage with `parse_in` and `Scratch`. Each `Document` stays valid while the
   storage serves the next one. The first pass keeps its lines and nodes in flat
   lists. A large document holds less memory after the change, and each parse makes
@@ -27,6 +27,14 @@
 - `thin-rust-alloc-probe` 0.1.4 — Measure a repeated run on prepared storage with
   `measure_repeat`, and show a `DetailedMeasurement` as one line.
 
+- Add `thin-rust-x509`, a strict reader of X.509 version 3 certificates in DER with
+  ECDSA keys on P-256, P-384 and P-521, alone or as a chain of up to 8. It gives the
+  signed bytes, names, validity and extensions without allocating.
+
+- `thin-rust-binary` 0.1.0 — Read counted binary fields and follow
+  relative offsets across borrowed chunks. Each event retains the
+  original bit offset and width of its occurrence.
+
 - `thin-rust-base64` 0.1.2 — Write and strictly read the URL and filename safe
   alphabet of RFC 4648 section 5 without padding, with `encode_url_to_slice`
   and `decode_url_to_slice` and their sizing functions.
@@ -39,7 +47,7 @@
   and `cover_stack`. The new default feature `std` holds every other item; without it
   the crate links `core` only and has no dependency.
 
-- `thin-rust-delimited` — Read split fields in pieces with `FragmentReader`,
+- `thin-rust-delimited` 0.1.3 — Read split fields in pieces with `FragmentReader`,
   which keeps at most four bytes of input between chunks. A fallible visitor
   receives the raw spelling and the decoded text of each fragment. All readers
   search long fields in blocks of 32 bytes.
