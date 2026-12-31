@@ -11,8 +11,19 @@
 //! by index, so that nothing walks them to release them.
 
 use crate::work::count;
-use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
+
+/// Makes `index` the first freed entry of `length` in `free` and gives the entry that
+/// it replaces, or [`Link::Empty`] when the length had none.
+fn take_free_head(free: &mut Vec<(usize, usize)>, length: usize, index: usize) -> Link {
+    match free.binary_search_by_key(&length, |&(known, _)| known) {
+        Ok(slot) => Link::Entry(core::mem::replace(&mut free[slot].1, index)),
+        Err(slot) => {
+            free.insert(slot, (length, index));
+            Link::Empty
+        }
+    }
+}
 
 /// What a name stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,11 +98,12 @@ pub(crate) struct Tables {
     names: Vec<u8>,
     entries: Vec<Entry>,
     branches: Vec<Branch>,
-    /// The first freed entry for each length of a name. A freed entry keeps its
-    /// name bytes, and its `children` give the next one. A length with no freed
-    /// entry has no key, so the map holds one key for each length that is freed,
-    /// and never one slot for each byte of the longest name.
-    free_entries: BTreeMap<usize, usize>,
+    /// The first freed entry for each length of a name, as `(length, entry)` pairs
+    /// sorted by length. A freed entry keeps its name bytes, and its `children` give
+    /// the next one. A length with no freed entry has no pair, so the list holds one
+    /// pair for each length that is freed, and never one slot for each byte of the
+    /// longest name. Its capacity is kept by `reset`, as the other vectors keep theirs.
+    free_entries: Vec<(usize, usize)>,
     /// The first freed branch. Its first `next` gives the next one.
     free_branch: Link,
     /// The subtrees still to be freed, empty between calls.
@@ -111,7 +123,7 @@ impl Default for Tables {
             names: Vec::new(),
             entries: Vec::new(),
             branches: Vec::new(),
-            free_entries: BTreeMap::new(),
+            free_entries: Vec::new(),
             free_branch: Link::Empty,
             pending: Vec::new(),
             open_inline: 0,
@@ -148,7 +160,7 @@ impl Tables {
         self.names.capacity()
             + self.entries.capacity() * size_of::<Entry>()
             + self.branches.capacity() * size_of::<Branch>()
-            + self.free_entries.len() * size_of::<(usize, usize)>()
+            + self.free_entries.capacity() * size_of::<(usize, usize)>()
             + self.pending.capacity() * size_of::<Link>()
     }
 
@@ -310,15 +322,16 @@ impl Tables {
     fn push(&mut self, name: &[u8], kind: EntryKind) -> usize {
         count(name.len());
         if self.open_inline == 0
-            && let Some(&index) = self.free_entries.get(&name.len())
+            && let Ok(slot) = self
+                .free_entries
+                .binary_search_by_key(&name.len(), |&(length, _)| length)
         {
+            let index = self.free_entries[slot].1;
             let entry = &mut self.entries[index];
             match entry.children {
-                Link::Entry(next) => {
-                    self.free_entries.insert(name.len(), next);
-                }
+                Link::Entry(next) => self.free_entries[slot].1 = next,
                 Link::Empty | Link::Branch(_) => {
-                    self.free_entries.remove(&name.len());
+                    self.free_entries.remove(slot);
                 }
             }
             entry.kind = kind;
@@ -348,10 +361,7 @@ impl Tables {
                 Link::Entry(index) => {
                     let entry = &mut self.entries[index];
                     let length = entry.name.1 - entry.name.0;
-                    let next = self
-                        .free_entries
-                        .insert(length, index)
-                        .map_or(Link::Empty, Link::Entry);
+                    let next = take_free_head(&mut self.free_entries, length, index);
                     self.pending
                         .push(core::mem::replace(&mut entry.children, next));
                 }

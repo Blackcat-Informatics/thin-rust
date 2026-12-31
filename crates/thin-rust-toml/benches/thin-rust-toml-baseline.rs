@@ -104,10 +104,24 @@ fn document(c: &mut Bench, name: &str, input: &str) -> Result<(), Failure> {
 
     // Check the results before timing, so that a reader or writer that returns less than
     // the document would cannot produce a successful measurement.
+    // The expected count comes from the text, not from the reader: each key and its value
+    // are separated by " = ", and each key emits one key-value event, also inside an
+    // inline table. A reader that returns no events fails this check.
+    let key_values = events
+        .iter()
+        .filter(|event| matches!(event, Event::KeyValue))
+        .count();
     assert_eq!(
-        read(input, ReadScratch::new())?.0,
+        key_values,
+        input.matches(" = ").count(),
+        "{name}: one key-value event per separator"
+    );
+    let (fresh, warm) = read(input, ReadScratch::new())?;
+    assert_eq!(fresh, total, "{name}: the fresh read's events");
+    assert_eq!(
+        read(input, warm)?.0,
         total,
-        "{name}: the reader's events"
+        "{name}: the prepared read's events"
     );
     let mut written = String::new();
     write(&events, &mut written, WriteScratch::new())?;
