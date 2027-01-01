@@ -4,7 +4,7 @@
 [package]
 name = "thin-rust-markdown"
 description = "Syntax events with source ranges for CommonMark 0.31.2 and the GitHub extensions, under limits that the caller sets"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license = "(MIT OR Apache-2.0 OR MulanPSL-2.0) AND Unicode-3.0"

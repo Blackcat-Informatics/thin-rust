@@ -8,6 +8,7 @@ use core::ops::Range;
 
 use crate::blocks::content::{Content, Names, Str, slice};
 use crate::link::Parts;
+use crate::nodes::Blocks;
 use crate::{Limits, MarkdownError};
 
 /// The alignment of a column of a table.
@@ -222,7 +223,7 @@ pub struct Document<'a> {
     source: &'a str,
     /// The decoded texts that do not stand in the source.
     pub(crate) extra: String,
-    nodes: Vec<Node>,
+    nodes: Blocks<Node>,
     /// The targets of links. The first ones belong to `labels`.
     pub(crate) targets: Vec<Target>,
     /// The label of each link reference definition.
@@ -242,7 +243,7 @@ impl<'a> Document<'a> {
         Self {
             source,
             extra: String::new(),
-            nodes: Vec::with_capacity(blocks),
+            nodes: Blocks::with_capacity(blocks),
             targets: Vec::with_capacity(definitions),
             labels: Vec::with_capacity(definitions),
             limits,
