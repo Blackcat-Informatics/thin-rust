@@ -13,7 +13,7 @@ mod text;
 
 use common::WIDE;
 use text::{column, schema};
-use thin_rust_parquet::{LimitKind, Limits, ParquetError, ParquetFile};
+use thin_rust_parquet::{Event, LimitKind, Limits, ParquetError, ParquetFile};
 
 /// A value of the compact protocol.
 #[derive(Clone)]
@@ -415,7 +415,8 @@ fn a_page_with_other_values_than_its_header_states_is_refused() {
     let body = page(0, 3, &[1, 0, 0, 0, 0xff]);
     assert!(matches!(
         first(&page_file(6, REQUIRED, &string, &body, 1, &[])),
-        Err(ParquetError::InvalidText { .. })
+        // The page starts at byte 4, and the text is its last byte.
+        Err(ParquetError::InvalidText { offset }) if offset == 4 + body.len() - 1
     ));
 }
 
@@ -663,6 +664,18 @@ fn a_refusal_ends_the_parts_of_its_reader() -> Result<(), ParquetError> {
     let short = page_file(1, REQUIRED, &[], &page(0, 3, &[7, 0]), 1, &[]);
     let mut file = ParquetFile::open(&short, WIDE)?;
     let mut parts = file.column(0, 0)?;
+    assert!(matches!(
+        parts.next(),
+        Some(Err(ParquetError::InvalidPage { .. }))
+    ));
+    assert_eq!(parts.next(), None);
+
+    // The second of three values is cut, after one that is given.
+    let cut = page_of(3, 0, 3, &[7, 0, 0, 0, 8, 0]);
+    let cut = page_file(1, REQUIRED, &[], &cut, 3, &[]);
+    let mut file = ParquetFile::open(&cut, WIDE)?;
+    let mut parts = file.column(0, 0)?;
+    assert_eq!(parts.next(), Some(Ok(Event::Int32(7))));
     assert!(matches!(
         parts.next(),
         Some(Err(ParquetError::InvalidPage { .. }))

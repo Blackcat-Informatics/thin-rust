@@ -23,7 +23,8 @@ use crate::limits::{LimitKind, wide};
 /// `parquet-malformed-metadata`, `parquet-invalid-text`, `parquet-unknown-type`,
 /// `parquet-invalid-type`, `parquet-wrong-name`, `parquet-external-data`,
 /// `parquet-invalid-arrow-schema`, `parquet-wrong-value`, `parquet-wrong-rows`,
-/// `parquet-inconsistent-column`, `parquet-missing-column`, `parquet-no-column`, `parquet-unsupported-compression`, `parquet-unsupported-encoding`,
+/// `parquet-inconsistent-column`, `parquet-missing-column`, `parquet-no-column`,
+/// `parquet-unsupported-compression`, `parquet-unsupported-encoding`,
 /// `parquet-unsupported-page` and `parquet-invalid-page`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

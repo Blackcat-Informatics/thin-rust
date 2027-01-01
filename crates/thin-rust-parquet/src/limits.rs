@@ -156,6 +156,7 @@ impl Meter {
     }
 
     /// Adds `amount` to one total, and refuses a total beyond its limit.
+    #[inline]
     pub(crate) fn charge(
         &mut self,
         total: Total,

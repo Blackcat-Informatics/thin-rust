@@ -21,6 +21,8 @@ column at a time.
 - A column without lists or nulls reads no levels.
 - A column is read without regard to the others, so an unread column costs nothing after
   the footer.
+- A column that is a field of the schema itself is read and written without the steps
+  that lists and groups need.
 - A run of eight equal levels or more is written as one run, so a column without nulls
   states them in a few bytes.
 
@@ -36,7 +38,9 @@ column at a time.
 
 ## Maximum throughput
 
-No time has been measured for this crate, so none is stated.
+Make a column a field of the schema itself where the data allows it, and take its parts in
+one loop. Mark it `required` where it has no nulls: no level is then read or written.
+No time is stated here, because it depends on the machine and the data.
 
 ## Minimum memory
 
@@ -48,6 +52,8 @@ groups hold less. For the column that it writes it holds the values in their sto
 four bytes for each slot and the coded levels. It also holds the slots of the column
 before, to compare the lists and groups that both are in. These buffers are kept from one
 column to the next within `WriteLimits::memory_bytes`, and given back after the row group.
+A buffer that grows counts twice while its contents move, once with its old size and once
+with its new one, so give the limit room for that.
 
 ## Trade-offs
 

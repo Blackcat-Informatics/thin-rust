@@ -154,6 +154,7 @@ struct Used {
 }
 
 /// Adds `amount` to a total, and refuses a total beyond its limit.
+#[inline]
 fn add(
     used: &mut u64,
     amount: u64,
@@ -231,8 +232,9 @@ impl<'a> ParquetWriter<'a> {
     /// # Errors
     ///
     /// [`ParquetError::InvalidType`] where a field has a type that the format does not
-    /// allow, [`ParquetError::WrongName`] where the format fixes another name for it, and [`ParquetError::Limit`] where the schema or the metadata exceed a limit.
-    /// The vector then is as it was.
+    /// allow, [`ParquetError::WrongName`] where the format fixes another name for it, and
+    /// [`ParquetError::Limit`] where the schema or the metadata exceed a limit. The vector
+    /// then is as it was.
     pub fn new(
         fields: &'a [FieldSpec<'a>],
         metadata: &'a [(&'a str, Option<&'a str>)],
@@ -680,6 +682,7 @@ impl State {
         self.held.release(&mut self.coded);
     }
 
+    #[inline]
     fn work(&mut self, amount: u64, offset: usize) -> Result<(), ParquetError> {
         let limit = self.limits.work;
         add(&mut self.used.work, amount, limit, LimitKind::Work, offset)
@@ -871,6 +874,29 @@ impl Parts {
         }
     }
 
+    /// Takes one part of the column of `plan`, which is a field of the schema itself and holds
+    /// no lists.
+    #[inline]
+    fn take_flat(
+        &mut self,
+        state: &mut State,
+        plan: &Plan,
+        event: Event<'_>,
+        wrong: ParquetError,
+        offset: usize,
+    ) -> Result<(), ParquetError> {
+        cell(state, offset)?;
+        let definition = match event {
+            Event::Null { depth: 0 } if plan.definition > 0 => 0,
+            _ => {
+                plain(state, plan, event, &mut self.booleans, wrong, offset)?;
+                plan.definition
+            }
+        };
+        self.rows += 1;
+        slot(state, (0, definition), offset)
+    }
+
     /// Takes one part of the column of `plan`.
     fn take(
         &mut self,
@@ -1033,6 +1059,8 @@ impl RowGroupWriter<'_, '_> {
             rows: 0,
             booleans: 0,
         };
+        // A column with lists has a step for the list and one for its value.
+        let flat = plan.length == 1;
         let mut count = 0_usize;
         for event in events {
             let wrong = ParquetError::WrongValue {
@@ -1041,7 +1069,11 @@ impl RowGroupWriter<'_, '_> {
             };
             count += 1;
             state.work(1, offset)?;
-            parts.take(state, plan, event, wrong, offset)?;
+            if flat {
+                parts.take_flat(state, plan, event, wrong, offset)?;
+            } else {
+                parts.take(state, plan, event, wrong, offset)?;
+            }
         }
         if parts.open != 0 {
             return Err(ParquetError::WrongValue {
@@ -1127,12 +1159,14 @@ fn footer_length(bytes: u64, offset: usize) -> Result<u32, ParquetError> {
 }
 
 /// Counts one slot of a column.
+#[inline]
 fn cell(state: &mut State, offset: usize) -> Result<(), ParquetError> {
     let limit = state.limits.cells;
     add(&mut state.used.cells, 1, limit, LimitKind::Cells, offset)
 }
 
 /// Notes the levels of a slot that is counted.
+#[inline]
 fn slot(state: &mut State, levels: (u16, u16), offset: usize) -> Result<(), ParquetError> {
     state.held.push(&mut state.levels, levels, offset)
 }
@@ -1167,6 +1201,7 @@ fn section(
 }
 
 /// Appends one value in the `PLAIN` form of the column, or refuses it.
+#[inline]
 fn plain(
     state: &mut State,
     plan: &Plan,
