@@ -86,6 +86,31 @@ pub enum ParquetError {
         /// The position of the byte of the encoded text that is refused.
         offset: usize,
     },
+    /// A part of a column to write does not fit its field.
+    WrongValue {
+        /// The position of the column.
+        column: usize,
+        /// The position of the part among those of the column.
+        event: usize,
+    },
+    /// A column to write has another number of rows than its row group.
+    WrongRows {
+        /// The position of the column.
+        column: usize,
+        /// The rows that it has.
+        rows: u64,
+    },
+    /// A column to write states other lengths or nulls of a list or a group than the
+    /// column before it.
+    InconsistentColumn {
+        /// The position of the column.
+        column: usize,
+    },
+    /// A row group to write ends before a column.
+    MissingColumn {
+        /// The position of the column.
+        column: usize,
+    },
     /// The file has no such row group or column.
     NoColumn {
         /// The row group.
@@ -160,6 +185,19 @@ impl fmt::Display for ParquetError {
                     "the Arrow schema is not Base64 at byte {offset} of its text"
                 )
             }
+            Self::WrongValue { column, event } => {
+                write!(f, "part {event} of column {column} does not fit its field")
+            }
+            Self::WrongRows { column, rows } => {
+                write!(
+                    f,
+                    "column {column} has {rows} rows, which is not what its row group has"
+                )
+            }
+            Self::InconsistentColumn { column } => {
+                write!(f, "column {column} disagrees with the column before it")
+            }
+            Self::MissingColumn { column } => write!(f, "column {column} is not written"),
             Self::NoColumn { group, column } => {
                 write!(f, "the file has no column {column} in row group {group}")
             }
@@ -220,6 +258,20 @@ impl StructuredError for ParquetError {
         },
         InvalidArrowSchema { offset } => "parquet-invalid-arrow-schema" {
             "offset" => Unsigned(u128::from(wide(*offset))),
+        },
+        WrongValue { column, event } => "parquet-wrong-value" {
+            "column" => Unsigned(u128::from(wide(*column))),
+            "event" => Unsigned(u128::from(wide(*event))),
+        },
+        WrongRows { column, rows } => "parquet-wrong-rows" {
+            "column" => Unsigned(u128::from(wide(*column))),
+            "rows" => Unsigned(u128::from(*rows)),
+        },
+        InconsistentColumn { column } => "parquet-inconsistent-column" {
+            "column" => Unsigned(u128::from(wide(*column))),
+        },
+        MissingColumn { column } => "parquet-missing-column" {
+            "column" => Unsigned(u128::from(wide(*column))),
         },
         NoColumn { group, column } => "parquet-no-column" {
             "group" => Unsigned(u128::from(wide(*group))),

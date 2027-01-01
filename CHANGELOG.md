@@ -5,10 +5,12 @@
 
 ## Unreleased
 
-- Add `thin-rust-parquet`, a bounded reader of Parquet files. It gives the schema before
-  any value, then one column of one row group at a time with its nulls and lists. The
-  caller sets every limit. It reads plain data pages of versions 1 and 2, and refuses
-  compression, dictionary pages, other encodings and encryption by name.
+- Add `thin-rust-parquet`, a bounded reader and writer of Parquet files. The reader gives
+  the schema before any value, then one column of one row group at a time with its nulls
+  and lists. It reads plain data pages of versions 1 and 2, and refuses compression,
+  dictionary pages, other encodings and encryption by name. The writer takes the same parts
+  and writes plain data pages of version 1, with the same bytes for the same input. The
+  caller sets every limit.
 - Add `thin-rust-arrow-ipc`, a bounded reader and writer of Arrow IPC streams. The reader
   gives the schema before any value, then one record batch at a time as borrowed columns.
   The writer appends batches to a vector from iterators, and the same values always give

@@ -53,6 +53,9 @@ pub struct Limits {
 pub enum LimitKind {
     /// [`Limits::input_bytes`].
     Input,
+    /// [`WriteLimits::output_bytes`](crate::WriteLimits::output_bytes), or what the format
+    /// holds where that is lower.
+    Output,
     /// [`Limits::decoded_bytes`].
     Decoded,
     /// [`Limits::memory_bytes`].
@@ -77,6 +80,7 @@ impl LimitKind {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Input => "input",
+            Self::Output => "output",
             Self::Decoded => "decoded",
             Self::Memory => "memory",
             Self::Depth => "depth",
