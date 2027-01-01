@@ -10,9 +10,9 @@ definitions, and the second reads the inlines of each leaf block.
 
 The first pass holds one record for each block and one for each line that a leaf
 block keeps, in flat lists. The document holds one record for each node, in blocks of
-1,024 records. A new block leaves the others in place, so a growing document is never
-held twice, and it has room for less than one block of nodes that it does not use. Only
-the text that differs from the source is copied. It contains no unsafe code. The caller limits the length,
+1,024 records. The first block grows as a vector does. Once it is full, a growing
+document copies no node, and it has room for less than one block of nodes that it does
+not use. Only the text that differs from the source is copied. It contains no unsafe code. The caller limits the length,
 the nesting, the definitions and the nodes.
 
 ## Automatic
@@ -50,16 +50,19 @@ read the same document before. `One list` is the same reader with the nodes in o
 contiguous list, which doubles when it is full.
 
 The allocation probe of the benchmark counts one call. The peak is the most bytes that
-are live at once. For a prepared call it is the size of the document.
+are live at once. For a prepared call it is the size of the document. The probe counts a
+resize as if it took place where the storage stands. When the allocator moves the
+storage, the old bytes are live during the copy and are not in these figures. With one
+list that can be all of the nodes, and with blocks it is at most the first block.
 
-| Document | Allocations and resizes, fresh | Prepared | Peak bytes, fresh, one list to blocks | Document bytes, one list to blocks | Kept by `Scratch` |
+| Document | Allocations and resizes, fresh, one list to blocks | Prepared, one list to blocks | Peak bytes, fresh, one list to blocks | Document bytes, one list to blocks | Kept by `Scratch` |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Short note, 81 bytes | 24 + 4 | 4 + 2 | 4,960 to 4,984 | 1,992 to 2,016 | 2,968 |
-| 1,000 references and 1,000 definitions, 84,450 bytes | 38 + 74 | 15 + 3 | 1,572,952 to 1,335,768 | 1,096,000 to 858,816 | 476,952 |
-| Table of 2,000 rows, 38,024 bytes | 39 + 34 | 22 + 24 | 2,180,960 to 1,395,296 | 2,113,536 to 1,327,872 | 67,424 |
-| 100 nested lists of 20 items, 61,100 bytes | 28 + 31 | 13 + 3 | 2,300,968 to 1,577,128 | 1,510,656 to 786,816 | 790,312 |
-| Large document, 412,000 bytes | 89 + 41 | 69 + 16 | 8,308,872 to 6,558,856 | 6,340,608 to 4,590,592 | 1,968,264 |
-| Unfinished delimiters, 68,000 bytes | 17 + 74 | 2 + 1 | 2,307,392 to 2,307,480 | 256 to 344 | 2,307,136 |
+| Short note, 81 bytes | 23 + 4 to 24 + 4 | 3 + 2 to 4 + 2 | 4,960 to 4,984 | 1,992 to 2,016 | 2,968 |
+| 1,000 references and 1,000 definitions, 84,450 bytes | 26 + 74 to 38 + 74 | 3 + 3 to 15 + 3 | 1,572,952 to 1,335,768 | 1,096,000 to 858,816 | 476,952 |
+| Table of 2,000 rows, 38,024 bytes | 19 + 35 to 39 + 34 | 2 + 25 to 22 + 24 | 2,180,960 to 1,395,296 | 2,113,536 to 1,327,872 | 67,424 |
+| 100 nested lists of 20 items, 61,100 bytes | 16 + 30 to 28 + 31 | 1 + 2 to 13 + 3 | 2,300,968 to 1,577,128 | 1,510,656 to 786,816 | 790,312 |
+| Large document, 412,000 bytes | 22 + 38 to 89 + 41 | 2 + 13 to 69 + 16 | 8,308,872 to 6,558,856 | 6,340,608 to 4,590,592 | 1,968,264 |
+| Unfinished delimiters, 68,000 bytes | 16 + 74 to 17 + 74 | 1 + 1 to 2 + 1 | 2,307,392 to 2,307,416 | 256 to 280 | 2,307,136 |
 
 The times are for a parse and a walk that visits each event and reads its text or
 destination, on one thread of an AMD Ryzen AI Max+ 395 with Rust 1.103.0-nightly, the
@@ -88,10 +91,13 @@ for the largest document that it served: `Scratch::capacity_bytes` counts it, an
 
 ## Trade-offs
 
-- The blocks save memory and cost time. The parse of a document with many nodes takes 3%
-  to 6% more instructions than with one list, and a walk takes 9% to 12% more. glibc
+- The blocks save memory and cost time. A parse with one walk takes 3% to 6% more
+  instructions than with one list for a document with many nodes, and the walk alone
+  takes 9% to 12% more. Each block is an allocation. A document of less than one block
+  takes one allocation and 24 bytes more on a 64-bit target and saves nothing. glibc
   also gives the freed blocks back to the system after each document, so the next one
   takes them again: about 1,000 page faults for the large document in place of about 100.
+  The median time of that document is then 19% higher fresh and 28% higher prepared.
   With `MALLOC_MMAP_THRESHOLD_` and `MALLOC_TRIM_THRESHOLD_` set high, both forms have
   almost no faults and the median time of the large document is 7% above that of one list.
 - The document is whole before the first event, because a definition at the end of the

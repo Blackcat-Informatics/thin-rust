@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! A list that grows in blocks, so that what it holds is never copied as a whole.
+//! A list that grows in blocks. Once the first block is full, growth copies no entry.
 
 use alloc::vec::Vec;
 use core::ops::{Index, IndexMut};
@@ -35,9 +35,10 @@ impl<T> Blocks<T> {
         match self.blocks.last_mut() {
             Some(last) if last.len() < BLOCK => {
                 if last.len() == last.capacity() {
-                    // The first block can be small. It doubles, and not beyond its size.
-                    let room = last.len().max(4).min(BLOCK - last.len());
-                    last.reserve_exact(room);
+                    // The first block can be small. It doubles as a vector does, and not
+                    // beyond its size.
+                    let size = (2 * last.len()).clamp(4, BLOCK);
+                    last.reserve_exact(size - last.len());
                 }
                 last.push(entry);
             }
