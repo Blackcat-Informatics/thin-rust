@@ -35,7 +35,7 @@
     "tests/fixtures/nested.rs": "acdb8dd69981269cb4639fe9e6c9e2f32c435693ec4cbc69dc301ea8fb0b3b96",
     "tests/fixtures/split.rs": "dadd68c1a9b7b652ea1354ce0171571aea00cd6de643dc370be6fd9fc411fe53",
     "tests/refusals.rs": "d31742f30f307e3d328916dacfac9830f7a443708824c7d39ab556664136ad32",
-    "tests/shapes.rs": "7ab0595ff93ac7007e1af4d83833de3c14716f2e3546e8cd943872ab1dd81109",
+    "tests/shapes.rs": "8d706342f642b0e214d42c07e169368ec888f4abc97f7e0bb62523c88028bad1",
     "tests/structured_errors.rs": "79a9324127ab952190b30d4e472f11360786751b0a9901dc4ff82422b71d1a3d",
     "tests/values.rs": "3cb2095c651734f19c57c835f28372f3c63ba4fc466e77d2452c6bfad167932a"
   },

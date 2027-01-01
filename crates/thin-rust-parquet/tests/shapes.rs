@@ -725,7 +725,7 @@ fn the_rows_of_a_file_its_groups_and_its_columns_agree() {
 #[test]
 fn a_level_beyond_the_schema_and_an_item_of_no_open_list_are_refused() {
     // Two bits hold the definition levels 0 to 2 of an optional list of required items.
-    let levels = |repetition: [u8; 2], definition: [u8; 2]| {
+    let levels = |repetition: [u8; 2], definition: [u8; 2], rows: i64| {
         let mut body = Vec::new();
         for run in [repetition, definition] {
             body.extend_from_slice(&[2, 0, 0, 0]);
@@ -742,13 +742,14 @@ fn a_level_beyond_the_schema_and_an_item_of_no_open_list_are_refused() {
             (9, I64(4)),
         ]);
         let chunk = Structure(vec![(3, metadata)]);
-        let rows = Structure(vec![(1, List(vec![chunk])), (3, I64(1))]);
-        first(&file(1, elements, &page, 1, vec![rows]))
+        let only = Structure(vec![(1, List(vec![chunk])), (3, I64(rows))]);
+        first(&file(1, elements, &page, rows, vec![only]))
     };
-    assert_eq!(levels([2, 0], [2, 2]), Ok("[ 7 ]".to_owned()));
-    for (repetition, definition) in [([2, 0], [2, 3]), ([2, 1], [2, 2])] {
+    assert_eq!(levels([2, 0], [2, 2], 1), Ok("[ 7 ]".to_owned()));
+    // The item starts no row, so a file of no rows leaves only the list to refuse it.
+    for (repetition, definition, rows) in [([2, 0], [2, 3], 1), ([2, 1], [2, 2], 0)] {
         assert!(matches!(
-            levels(repetition, definition),
+            levels(repetition, definition, rows),
             Err(ParquetError::InvalidPage { .. })
         ));
     }
