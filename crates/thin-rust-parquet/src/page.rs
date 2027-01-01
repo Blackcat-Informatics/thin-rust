@@ -307,18 +307,19 @@ impl<'a> Sections<'a> {
     /// A section in runs that states its length in four bytes. A column whose levels are
     /// all zero stores none.
     fn prefixed(&mut self, most: u16, encoding: Option<i32>) -> Result<&'a [u8], ParquetError> {
-        if most == 0 {
-            return Ok(&[]);
-        }
         let invalid = ParquetError::InvalidPage {
             offset: self.offset,
         };
+        // The header names the encoding of every section, even one with no levels in it.
         let encoding = encoding.ok_or(invalid)?;
         if encoding != RLE {
             return Err(ParquetError::UnsupportedEncoding {
                 column: self.column,
                 encoding,
             });
+        }
+        if most == 0 {
+            return Ok(&[]);
         }
         let length = self.take(4)?.try_into().map_err(|_| invalid)?;
         let length = usize::try_from(u32::from_le_bytes(length)).map_err(|_| invalid)?;

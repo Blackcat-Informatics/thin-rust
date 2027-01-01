@@ -16,7 +16,7 @@
     "src/hybrid.rs": "3a1985e052ed0206f82bdafb643c8b1a30b204068146d1062c0edf50fccf5ef6",
     "src/lib.rs": "df57b058d9e90e98a502c33ccf85e036a517f204a4ddb62fd5ba6f6252bc48f5",
     "src/limits.rs": "7b7272722675b2c5e13fb64559236e68edb060881f7594eca4f0150dcda8eedc",
-    "src/page.rs": "3a0a082bf67b2f8cb2ff0e23e1905d7eb820530a3d883642351fe3a86e32a631",
+    "src/page.rs": "ca76260a0a4dafccc11c5a55467d4206d0048e10ec6fd49d5a688e3335dbc0c9",
     "src/schema.rs": "f4cf0a69483b400aa5555aac9ab4a41a53eb6ab450934faaeecff14e2ebd5f90",
     "src/thrift.rs": "41d0b13b1b56800b8e111003da89ee968f07855ffaf45a67539d5d9381869ac7",
     "tests/common/mod.rs": "29a31656d76ac3d40d09b869f29efa134986ebe7cba20faa5699a73197966df5",
@@ -35,7 +35,7 @@
     "tests/fixtures/nested.rs": "acdb8dd69981269cb4639fe9e6c9e2f32c435693ec4cbc69dc301ea8fb0b3b96",
     "tests/fixtures/split.rs": "dadd68c1a9b7b652ea1354ce0171571aea00cd6de643dc370be6fd9fc411fe53",
     "tests/refusals.rs": "74b76632727c1f8cef7d8b2e3e16fa840b52fd12fb2d02e22903b6f0c95ea592",
-    "tests/shapes.rs": "f38c5204adefa871fbabe93d2a7504de685dd60aa709e9349465be7bbf8d044f",
+    "tests/shapes.rs": "4a20ebaa8fc4d6c586d63b7a5cb66228e38e18989906428d7051d882549f2ed2",
     "tests/structured_errors.rs": "79a9324127ab952190b30d4e472f11360786751b0a9901dc4ff82422b71d1a3d",
     "tests/values.rs": "3cb2095c651734f19c57c835f28372f3c63ba4fc466e77d2452c6bfad167932a"
   },

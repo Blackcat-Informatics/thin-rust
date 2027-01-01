@@ -839,3 +839,16 @@ fn an_index_page_before_the_data_is_refused_by_name() {
         Err(ParquetError::UnsupportedPage { offset: 4, kind: 1 })
     ));
 }
+
+#[test]
+fn a_level_encoding_that_is_not_rle_is_refused_even_where_no_levels_are_stored() {
+    // A required column has no levels, but its header still names their encoding.
+    let bit_packed = page(0, 4, &7_i32.to_le_bytes());
+    assert_eq!(
+        first(&page_file(1, REQUIRED, &[], &bit_packed, 1, &[])),
+        Err(ParquetError::UnsupportedEncoding {
+            column: 0,
+            encoding: 4
+        })
+    );
+}
