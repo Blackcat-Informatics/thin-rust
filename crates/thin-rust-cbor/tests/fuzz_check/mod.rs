@@ -48,8 +48,11 @@ fn sequence(data: &[u8], options: Options, width: usize) -> Items {
 
 /// A reading is the same when it is repeated and for every width of its chunks. A
 /// document is accepted if and only if a sequence holds it as its one item. An
-/// accepted document has one deterministic encoding, which is read and written as it
-/// stands, and a refused one writes nothing.
+/// accepted document has one deterministic encoding, and a refused one writes nothing.
+///
+/// The encoding is read and written as it stands, unless it exceeds the input limit. The
+/// order of its keys can need more work than the document did, so the second reading has
+/// a higher limit for that.
 ///
 /// # Panics
 ///
@@ -105,8 +108,15 @@ pub fn check(data: &[u8]) {
     let bytes = out.split_off(1);
     assert!(bytes.len() <= LIMITS.output);
     if bytes.len() <= LIMITS.input {
-        assert_eq!(validate(&bytes, strict), Ok(()));
-        assert_eq!(transcode_into(&bytes, strict, strict, &mut out), Ok(()));
+        let sorted = Options {
+            profile: Profile::Deterministic,
+            limits: Limits {
+                work: LIMITS.output,
+                ..LIMITS
+            },
+        };
+        assert_eq!(validate(&bytes, sorted), Ok(()));
+        assert_eq!(transcode_into(&bytes, sorted, sorted, &mut out), Ok(()));
         assert_eq!(out[1..], bytes);
     }
 }

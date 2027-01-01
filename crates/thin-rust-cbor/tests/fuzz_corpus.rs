@@ -56,3 +56,25 @@ fn nesting_and_length_are_read_up_to_their_limits() {
         check(&input);
     }
 }
+
+#[test]
+fn sorted_keys_can_need_more_work_than_the_document() {
+    // The first value is a map. In the deterministic order it follows all other keys, so
+    // its keys are held together with them.
+    let count = 1_730_u16;
+    let keys = |out: &mut Vec<u8>| {
+        for key in 0..count {
+            out.push(0x19);
+            out.extend((key + 256).to_be_bytes());
+            out.push(0);
+        }
+    };
+    let mut input = vec![0xb9];
+    input.extend((count + 1).to_be_bytes());
+    input.extend(b"\x61a\xb9");
+    input.extend(count.to_be_bytes());
+    keys(&mut input);
+    keys(&mut input);
+    assert_eq!(validate(&input, Options::default()), Ok(()));
+    check(&input);
+}

@@ -77,8 +77,9 @@ fn written(data: &[u8], mut formatter: Formatter) -> Result<String, Kind> {
 /// reader of a whole document accepts the same documents with the same events.
 ///
 /// An accepted document has a compact form. Its indented form is refused only where it
-/// exceeds the output limit. Either form is written again as it stands. A refused
-/// document is not written, and every refusal leaves the output as it was.
+/// exceeds the output limit. Either form is written again as it stands, unless it exceeds
+/// the input limit. A refused document is not written, and every refusal leaves the
+/// output as it was.
 ///
 /// Input above its limit is refused by every reader. The reader of chunks can meet
 /// another fault before the limit, so the refusals may differ.
@@ -90,6 +91,7 @@ pub fn check(data: &[u8]) {
     let (events, refusal) = whole(data);
     assert_eq!((&events, &refusal), (&whole(data).0, &whole(data).1));
     assert_eq!(validate(data, LIMITS).is_ok(), refusal.is_none());
+    assert!(data.len() <= LIMITS.input || refusal.is_some());
 
     let stream = chunked(data, 1);
     for width in [2, 7, 64, data.len().max(1)] {
@@ -108,7 +110,6 @@ pub fn check(data: &[u8]) {
     let compact = written(data, Formatter::default().compact());
     let indented = written(data, Formatter::default());
     if refusal.is_some() {
-        assert!(data.len() <= LIMITS.input || stream.1.is_some());
         assert!(compact.is_err() && indented.is_err());
         return;
     }
