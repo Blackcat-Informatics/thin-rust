@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+VERSION "1.2"
+PREFIX raf: <https://blackcatinformatics.ca/raf/report/1#>
+<> raf:schema "raf-providers-1" .
+
+<#thin-rust-parquet> raf:provider "thin-rust-parquet" ;
+    raf:summary "Read a Parquet file under limits that the caller sets: the schema first, then one column of one row group at a time with its nulls and lists" ;
+    raf:guide "https://github.com/Blackcat-Informatics/thin-rust/blob/main/docs/THIN-RUST-FOR-FUN-AND-PROFIT.md#thin-rust-parquet" ;
+    raf:entryPoint "thin_rust_parquet::ParquetFile" ;
+    raf:caveat "Reads from one slice in memory and does not write. Compressed pages, dictionary pages, delta and byte-stream-split encodings and encryption are refused with a typed error. Page checksums are not verified." ;
+    raf:package "parquet" .

@@ -1,0 +1,378 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Rules and refusals for footers that no available writer makes: the list and map shapes
+//! of older writers, types outside the format and pages that are not data pages. The
+//! footers are coded here from `parquet.thrift` and the compact protocol.
+
+#![forbid(unsafe_code)]
+
+mod common;
+#[path = "common/text.rs"]
+mod text;
+
+use common::WIDE;
+use text::{column, schema};
+use thin_rust_parquet::{LimitKind, Limits, ParquetError, ParquetFile};
+
+/// A value of the compact protocol.
+#[derive(Clone)]
+enum Value {
+    I32(i32),
+    I64(i64),
+    Bytes(Vec<u8>),
+    Structure(Vec<(i16, Value)>),
+    List(Vec<Value>),
+}
+
+use Value::{Bytes, I32, I64, List, Structure};
+
+impl Value {
+    const fn kind(&self) -> u8 {
+        match self {
+            I32(_) => 5,
+            I64(_) => 6,
+            Bytes(_) => 8,
+            List(_) => 9,
+            Structure(_) => 12,
+        }
+    }
+
+    fn write(&self, out: &mut Vec<u8>) {
+        match self {
+            I32(value) => varint(out, zigzag(i64::from(*value))),
+            I64(value) => varint(out, zigzag(*value)),
+            Bytes(bytes) => {
+                varint(out, bytes.len() as u64);
+                out.extend_from_slice(bytes);
+            }
+            Structure(fields) => {
+                let mut last = 0;
+                for (id, value) in fields {
+                    let delta = u8::try_from(id - last)
+                        .ok()
+                        .filter(|delta| (1..16).contains(delta));
+                    if let Some(delta) = delta {
+                        out.push((delta << 4) | value.kind());
+                    } else {
+                        out.push(value.kind());
+                        varint(out, zigzag(i64::from(*id)));
+                    }
+                    last = *id;
+                    value.write(out);
+                }
+                out.push(0);
+            }
+            List(items) => {
+                let kind = items.first().map_or(12, Value::kind);
+                if let Some(count) = u8::try_from(items.len()).ok().filter(|&count| count < 15) {
+                    out.push((count << 4) | kind);
+                } else {
+                    out.push(0xf0 | kind);
+                    varint(out, items.len() as u64);
+                }
+                for item in items {
+                    item.write(out);
+                }
+            }
+        }
+    }
+}
+
+fn zigzag(value: i64) -> u64 {
+    ((value << 1) ^ (value >> 63)).cast_unsigned()
+}
+
+fn varint(out: &mut Vec<u8>, mut value: u64) {
+    while value >= 0x80 {
+        out.push(value.to_le_bytes()[0] | 0x80);
+        value >>= 7;
+    }
+    out.push(value.to_le_bytes()[0]);
+}
+
+const REQUIRED: i32 = 0;
+const OPTIONAL: i32 = 1;
+const REPEATED: i32 = 2;
+
+fn text_of(name: &str) -> Value {
+    Bytes(name.as_bytes().to_vec())
+}
+
+/// A primitive element, with further fields after its name.
+fn leaf(physical: i32, repetition: i32, name: &str, more: &[(i16, Value)]) -> Value {
+    let mut fields = vec![(1, I32(physical)), (3, I32(repetition)), (4, text_of(name))];
+    fields.extend_from_slice(more);
+    Structure(fields)
+}
+
+/// A group element with `children` elements after it.
+fn group(repetition: i32, name: &str, children: i32, converted: Option<i32>) -> Value {
+    let mut fields = vec![(3, I32(repetition)), (4, text_of(name)), (5, I32(children))];
+    fields.extend(converted.map(|converted| (6, I32(converted))));
+    Structure(fields)
+}
+
+const LIST: Option<i32> = Some(3);
+
+/// A file with the elements of `elements` below its root, which has `fields` of them,
+/// with `pages` from its fifth byte and with the row groups of `groups`.
+fn file(fields: i32, elements: Vec<Value>, pages: &[u8], rows: i64, groups: Vec<Value>) -> Vec<u8> {
+    let mut schema = vec![Structure(vec![(4, text_of("root")), (5, I32(fields))])];
+    schema.extend(elements);
+    let footer = Structure(vec![
+        (1, I32(2)),
+        (2, List(schema)),
+        (3, I64(rows)),
+        (4, List(groups)),
+    ]);
+    let mut out = b"PAR1".to_vec();
+    out.extend_from_slice(pages);
+    let start = out.len();
+    footer.write(&mut out);
+    let length = u32::try_from(out.len() - start).unwrap_or(u32::MAX);
+    out.extend_from_slice(&length.to_le_bytes());
+    out.extend_from_slice(b"PAR1");
+    out
+}
+
+fn schema_file(fields: i32, elements: Vec<Value>) -> Vec<u8> {
+    file(fields, elements, &[], 0, Vec::new())
+}
+
+#[test]
+fn the_list_and_map_shapes_of_older_writers_are_resolved() -> Result<(), ParquetError> {
+    let number = |repetition, name| leaf(1, repetition, name, &[]);
+    let elements = vec![
+        // A repeated value directly below the list.
+        group(OPTIONAL, "a", 1, LIST),
+        number(REPEATED, "element"),
+        // A repeated group of one field that is named for the item.
+        group(OPTIONAL, "b", 1, LIST),
+        group(REPEATED, "array", 1, None),
+        number(REQUIRED, "x"),
+        group(OPTIONAL, "c", 1, LIST),
+        group(REPEATED, "c_tuple", 1, None),
+        number(REQUIRED, "x"),
+        // A repeated group of two fields.
+        group(REQUIRED, "d", 1, LIST),
+        group(REPEATED, "pairs", 2, None),
+        number(REQUIRED, "x"),
+        number(OPTIONAL, "y"),
+        // The three levels of the format under other names.
+        group(REQUIRED, "e", 1, LIST),
+        group(REPEATED, "bag", 1, None),
+        number(OPTIONAL, "item"),
+        // A repeated field without an annotation.
+        number(REPEATED, "f"),
+        // A map under its older annotation.
+        group(OPTIONAL, "g", 1, Some(2)),
+        group(REPEATED, "map", 2, None),
+        number(REQUIRED, "str"),
+        number(OPTIONAL, "num"),
+    ];
+    let bytes = schema_file(7, elements);
+    assert_eq!(
+        schema(&ParquetFile::open(&bytes, WIDE)?),
+        [
+            "a list<Int32>?",
+            "b list<struct<x:Int32>>?",
+            "c list<struct<x:Int32>>?",
+            "d list<struct<x:Int32,y:Int32?>>",
+            "e list<Int32?>",
+            "f list<Int32>",
+            "g map<Int32,Int32?>?",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn the_older_annotations_give_their_logical_types() -> Result<(), ParquetError> {
+    let converted = |number| (6, I32(number));
+    let elements = vec![
+        leaf(2, REQUIRED, "a", &[converted(14)]),
+        leaf(2, REQUIRED, "b", &[converted(10)]),
+        leaf(2, REQUIRED, "c", &[converted(5), (7, I32(2)), (8, I32(18))]),
+        leaf(1, REQUIRED, "d", &[converted(7)]),
+    ];
+    let bytes = schema_file(4, elements);
+    assert_eq!(
+        schema(&ParquetFile::open(&bytes, WIDE)?),
+        [
+            "a Int64:Integer { bits: 64, signed: false }",
+            "b Int64:Timestamp { unit: Microsecond, utc: true }",
+            "c Int64:decimal(18,2)",
+            "d Int32:Time { unit: Millisecond, utc: true }",
+        ]
+    );
+    Ok(())
+}
+
+fn open(bytes: &[u8]) -> Result<(), ParquetError> {
+    ParquetFile::open(bytes, WIDE).map(|_| ())
+}
+
+#[test]
+fn a_type_outside_the_format_is_refused() {
+    let logical = |member| (10, Structure(vec![(member, Structure(Vec::new()))]));
+    // Member 1 of the union is a string, and member 9 is not used.
+    for element in [
+        leaf(8, REQUIRED, "a", &[]),
+        leaf(1, REQUIRED, "a", &[(6, I32(99))]),
+        leaf(1, REQUIRED, "a", &[logical(9)]),
+    ] {
+        assert_eq!(
+            open(&schema_file(1, vec![element])),
+            Err(ParquetError::UnknownType { field: 1 })
+        );
+    }
+    let decimal = [(6, I32(5)), (8, I32(10))];
+    for elements in [
+        vec![leaf(1, REQUIRED, "a", &[logical(1)])],
+        vec![leaf(1, REQUIRED, "a", &decimal)],
+        vec![leaf(7, REQUIRED, "a", &[])],
+        vec![Structure(vec![(3, I32(REQUIRED)), (4, text_of("a"))])],
+        vec![
+            group(REQUIRED, "a", 2, LIST),
+            leaf(1, REPEATED, "x", &[]),
+            leaf(1, REPEATED, "y", &[]),
+        ],
+    ] {
+        assert_eq!(
+            open(&schema_file(1, elements)),
+            Err(ParquetError::InvalidType { field: 1 })
+        );
+    }
+}
+
+#[test]
+fn a_name_that_is_not_text_and_a_field_stated_twice_are_refused() {
+    let unreadable = Structure(vec![
+        (1, I32(1)),
+        (3, I32(REQUIRED)),
+        (4, Bytes(vec![0xff])),
+    ]);
+    assert!(matches!(
+        open(&schema_file(1, vec![unreadable])),
+        Err(ParquetError::InvalidText { .. })
+    ));
+    let twice = leaf(1, REQUIRED, "a", &[(4, text_of("b"))]);
+    assert!(matches!(
+        open(&schema_file(1, vec![twice])),
+        Err(ParquetError::MalformedMetadata { .. })
+    ));
+}
+
+#[test]
+fn nesting_beyond_what_the_reader_follows_is_refused_whatever_the_caller_allows() {
+    let mut elements = vec![group(REQUIRED, "a", 1, None); 64];
+    elements.push(leaf(1, REQUIRED, "a", &[]));
+    let limits = Limits {
+        depth: 1000,
+        ..WIDE
+    };
+    assert!(matches!(
+        ParquetFile::open(&schema_file(1, elements), limits),
+        Err(ParquetError::Limit {
+            kind: LimitKind::Depth,
+            limit: 64,
+            ..
+        })
+    ));
+}
+
+/// A file of one column `a` whose only chunk is `page` and holds `slots` values.
+fn page_file(
+    physical: i32,
+    repetition: i32,
+    converted: &[(i16, Value)],
+    page: &[u8],
+    slots: i64,
+    more: &[(i16, Value)],
+) -> Vec<u8> {
+    let length = i64::try_from(page.len()).unwrap_or(i64::MAX);
+    let metadata = Structure(vec![
+        (1, I32(physical)),
+        (4, I32(0)),
+        (5, I64(slots)),
+        (7, I64(length)),
+        (9, I64(4)),
+    ]);
+    let mut chunk = more.to_vec();
+    chunk.push((3, metadata));
+    let group = Structure(vec![(1, List(vec![Structure(chunk)])), (3, I64(slots))]);
+    let element = leaf(physical, repetition, "a", converted);
+    file(1, vec![element], page, slots, vec![group])
+}
+
+/// A page of the kind `kind` whose data header states one `PLAIN` value and the encoding
+/// `levels` for its levels.
+fn page(kind: i32, levels: i32, body: &[u8]) -> Vec<u8> {
+    let size = i32::try_from(body.len()).unwrap_or(i32::MAX);
+    let data = Structure(vec![
+        (1, I32(1)),
+        (2, I32(0)),
+        (3, I32(levels)),
+        (4, I32(levels)),
+    ]);
+    let mut out = Vec::new();
+    Structure(vec![
+        (1, I32(kind)),
+        (2, I32(size)),
+        (3, I32(size)),
+        (5, data),
+    ])
+    .write(&mut out);
+    out.extend_from_slice(body);
+    out
+}
+
+fn first(bytes: &[u8]) -> Result<String, ParquetError> {
+    column(&mut ParquetFile::open(bytes, WIDE)?, 0, 0)
+}
+
+#[test]
+fn a_page_that_is_not_read_is_refused_by_name() {
+    let data = page(0, 3, &7_i32.to_le_bytes());
+    assert_eq!(
+        first(&page_file(1, REQUIRED, &[], &data, 1, &[])),
+        Ok("7".to_owned())
+    );
+    let index = page(1, 3, &[]);
+    assert!(matches!(
+        first(&page_file(1, REQUIRED, &[], &index, 1, &[])),
+        Err(ParquetError::UnsupportedPage { kind: 1, .. })
+    ));
+    let packed = page(0, 4, &[1, 7, 0, 0, 0]);
+    assert_eq!(
+        first(&page_file(1, OPTIONAL, &[], &packed, 1, &[])),
+        Err(ParquetError::UnsupportedEncoding {
+            column: 0,
+            encoding: 4
+        })
+    );
+    let elsewhere = [(1, text_of("other.parquet"))];
+    assert!(matches!(
+        first(&page_file(1, REQUIRED, &[], &data, 1, &elsewhere)),
+        Err(ParquetError::ExternalData { .. })
+    ));
+}
+
+#[test]
+fn a_page_with_other_values_than_its_header_states_is_refused() {
+    let long = page(0, 3, &[7, 0, 0, 0, 8, 0, 0, 0]);
+    let short = page(0, 3, &[7, 0]);
+    for body in [long, short] {
+        assert!(matches!(
+            first(&page_file(1, REQUIRED, &[], &body, 1, &[])),
+            Err(ParquetError::InvalidPage { .. })
+        ));
+    }
+    let string = [(6, I32(0))];
+    let body = page(0, 3, &[1, 0, 0, 0, 0xff]);
+    assert!(matches!(
+        first(&page_file(6, REQUIRED, &string, &body, 1, &[])),
+        Err(ParquetError::InvalidText { .. })
+    ));
+}

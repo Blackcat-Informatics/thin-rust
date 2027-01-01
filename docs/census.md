@@ -160,6 +160,7 @@ cargo raf-census check \
   --registry-features thin-rust-base64= \
   --registry-features thin-rust-json-pointer= \
   --registry-features thin-rust-cbor= \
+  --registry-features thin-rust-parquet= \
   --registry-features thin-rust-quoted-printable= \
   --registry-features thin-rust-mime-transfer= \
   --registry-features thin-rust-time= \
@@ -213,6 +214,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-json-pointer` | `jsonptr`, `json-pointer` |
 | `thin-rust-time` | `chrono`, `jiff`, `time` |
 | `thin-rust-base64` | `base64`, `base64-simd`, `base64ct`, `data-encoding` |
+| `thin-rust-parquet` | `parquet` |
 | `thin-rust-quoted-printable` | `quoted_printable` |
 | `thin-rust-mime-transfer` | `rfc2047-decoder` |
 | `thin-rust-markdown` | `comrak`, `markdown`, `markdown-it`, `pulldown-cmark` |
