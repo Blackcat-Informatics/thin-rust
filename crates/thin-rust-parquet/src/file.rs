@@ -48,6 +48,8 @@ pub struct ParquetFile<'a> {
     /// One chunk for each column of each row group.
     chunks: Vec<Chunk>,
     metadata: Vec<(&'a str, Option<&'a str>)>,
+    /// The encoded Arrow schema of the metadata.
+    arrow_schema: Option<&'a str>,
 }
 
 /// A position in the footer with the type of the field that starts there.
@@ -115,6 +117,7 @@ impl<'a> ParquetFile<'a> {
             groups: Vec::new(),
             chunks: Vec::new(),
             metadata: Vec::new(),
+            arrow_schema: None,
         };
         let (mut place, kind) = groups;
         file.read_groups(&mut place, kind, start)?;
@@ -224,18 +227,19 @@ impl<'a> ParquetFile<'a> {
     /// # Errors
     ///
     /// [`ParquetError::InvalidArrowSchema`] where the value is not Base64, and
-    /// [`ParquetError::Limit`] where the decoded bytes or the memory would pass a limit.
+    /// [`ParquetError::Limit`] where the work, the decoded bytes or the memory would pass a
+    /// limit.
     pub fn arrow_schema(&mut self) -> Result<Option<Vec<u8>>, ParquetError> {
-        let value = self.metadata.iter().find(|(key, _)| *key == ARROW_SCHEMA);
-        let Some(text) = value.and_then(|&(_, value)| value) else {
+        let Some(text) = self.arrow_schema else {
             return Ok(None);
         };
         let refused = |error: Base64Error| ParquetError::InvalidArrowSchema {
             offset: error.offset(),
         };
-        let length = decoded_len(text.as_bytes(), Whitespace::Refuse).map_err(refused)?;
         // The text lies in the input, so its position there is known.
         let offset = text.as_ptr().addr() - self.bytes.as_ptr().addr();
+        self.meter.charge(Total::Work, wide(text.len()), offset)?;
+        let length = decoded_len(text.as_bytes(), Whitespace::Refuse).map_err(refused)?;
         self.meter.charge(Total::Decoded, wide(length), offset)?;
         let mut decoded = Vec::new();
         self.meter.reserve(&mut decoded, length, offset)?;
@@ -316,6 +320,8 @@ impl<'a> ParquetFile<'a> {
             let key = key.ok_or(ParquetError::MalformedMetadata { offset })?;
             self.metadata.push((key, value));
         }
+        let entry = self.metadata.iter().find(|(key, _)| *key == ARROW_SCHEMA);
+        self.arrow_schema = entry.and_then(|&(_, value)| value);
         Ok(())
     }
 }
@@ -368,6 +374,7 @@ struct ChunkMetadata {
     length: Option<u64>,
     data: Option<u64>,
     dictionary: Option<u64>,
+    index: Option<u64>,
 }
 
 fn read_chunk(
@@ -407,11 +414,13 @@ fn read_chunk(
     ) else {
         return Err(malformed);
     };
-    // A dictionary page comes before the data pages. Some writers state zero for none.
-    let first = match metadata.dictionary {
-        Some(dictionary) if dictionary > 0 => dictionary.min(data),
-        _ => data,
-    };
+    // A dictionary or index page can come before the data pages. Some writers state zero
+    // for none.
+    let first = [metadata.dictionary, metadata.index]
+        .into_iter()
+        .flatten()
+        .filter(|&offset| offset > 0)
+        .fold(data, u64::min);
     let start = usize::try_from(first).map_err(|_| malformed)?;
     let length = usize::try_from(length).map_err(|_| malformed)?;
     let inside = start >= MAGIC.len() && start.checked_add(length).is_some_and(|end| end <= footer);
@@ -438,6 +447,7 @@ fn read_chunk_metadata(
             5 => metadata.slots = Some(decoder.count(kind)?),
             7 => metadata.length = Some(decoder.count(kind)?),
             9 => metadata.data = Some(decoder.count(kind)?),
+            10 => metadata.index = Some(decoder.count(kind)?),
             11 => metadata.dictionary = Some(decoder.count(kind)?),
             _ => return Ok(false),
         }

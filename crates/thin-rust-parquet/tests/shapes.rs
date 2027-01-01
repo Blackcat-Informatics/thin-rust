@@ -167,6 +167,10 @@ fn the_list_and_map_shapes_of_older_writers_are_resolved() -> Result<(), Parquet
         group(REQUIRED, "e", 1, LIST),
         group(REPEATED, "bag", 1, None),
         number(OPTIONAL, "item"),
+        // A repeated group whose only field is repeated is itself the item.
+        group(OPTIONAL, "h", 1, LIST),
+        group(REPEATED, "bag", 1, None),
+        number(REPEATED, "x"),
         // A repeated field without an annotation.
         number(REPEATED, "f"),
         // A map under its older annotation.
@@ -175,7 +179,7 @@ fn the_list_and_map_shapes_of_older_writers_are_resolved() -> Result<(), Parquet
         number(REQUIRED, "str"),
         number(OPTIONAL, "num"),
     ];
-    let bytes = schema_file(7, elements);
+    let bytes = schema_file(8, elements);
     assert_eq!(
         schema(&ParquetFile::open(&bytes, WIDE)?),
         [
@@ -184,6 +188,7 @@ fn the_list_and_map_shapes_of_older_writers_are_resolved() -> Result<(), Parquet
             "c list<struct<x:Int32>>?",
             "d list<struct<x:Int32,y:Int32?>>",
             "e list<Int32?>",
+            "h list<struct<x:list<Int32>>>?",
             "f list<Int32>",
             "g map<Int32,Int32?>?",
         ]
@@ -232,9 +237,12 @@ fn a_type_outside_the_format_is_refused() {
         );
     }
     let decimal = [(6, I32(5)), (8, I32(10))];
+    // The precision is stated without the scale, which a logical type requires.
+    let unscaled = Structure(vec![(5, Structure(vec![(2, I32(5))]))]);
     for elements in [
         vec![leaf(1, REQUIRED, "a", &[logical(1)])],
         vec![leaf(1, REQUIRED, "a", &decimal)],
+        vec![leaf(1, REQUIRED, "a", &[(10, unscaled)])],
         vec![leaf(7, REQUIRED, "a", &[])],
         vec![Structure(vec![(3, I32(REQUIRED)), (4, text_of("a"))])],
         vec![
@@ -331,12 +339,16 @@ fn list_file(rows: i64, group_rows: i64, slots: i64, pages: &[u8]) -> Vec<u8> {
     )
 }
 
-/// A page of the kind `kind` whose data header states one `PLAIN` value and the encoding
+/// A page of the kind `kind` whose data header states one `PLAIN` slot and the encoding
 /// `levels` for its levels.
 fn page(kind: i32, levels: i32, body: &[u8]) -> Vec<u8> {
+    page_of(1, kind, levels, body)
+}
+
+fn page_of(slots: i32, kind: i32, levels: i32, body: &[u8]) -> Vec<u8> {
     let size = i32::try_from(body.len()).unwrap_or(i32::MAX);
     let data = Structure(vec![
-        (1, I32(1)),
+        (1, I32(slots)),
         (2, I32(0)),
         (3, I32(levels)),
         (4, I32(levels)),
@@ -532,6 +544,27 @@ fn a_page_of_version_2_starts_at_the_start_of_a_row() {
         first(&file_of(split)),
         Err(ParquetError::InvalidPage { .. })
     ));
+    // A page of version 1 can continue a row of a page of its version, and not one of a
+    // page of version 2, whether or not an empty page lies between them.
+    let old = |repetition: u8, value: i32| {
+        let run = |level: u8| [2, 0, 0, 0, 2, level];
+        let value = value.to_le_bytes();
+        page(0, 3, &[&run(repetition)[..], &run(1), &value].concat())
+    };
+    let new = page2([1, 0, 1], &[2, 0], &[2, 1], 1);
+    let empty = page_of(0, 0, 3, &[0; 8]);
+    for pages in [
+        vec![old(0, 7), old(1, 8)],
+        vec![old(0, 7), empty.clone(), old(1, 8)],
+    ] {
+        assert_eq!(first(&file_of(pages.concat())), Ok("[ 7 8 ]".to_owned()));
+    }
+    for pages in [vec![new.clone(), old(1, 8)], vec![new, empty, old(1, 8)]] {
+        assert!(matches!(
+            first(&file_of(pages.concat())),
+            Err(ParquetError::InvalidPage { .. })
+        ));
+    }
 }
 
 #[test]
@@ -753,4 +786,26 @@ fn a_level_beyond_the_schema_and_an_item_of_no_open_list_are_refused() {
             Err(ParquetError::InvalidPage { .. })
         ));
     }
+}
+
+#[test]
+fn an_index_page_before_the_data_is_refused_by_name() {
+    let index = page(1, 3, &[]);
+    let pages = [index.clone(), page(0, 3, &7_i32.to_le_bytes())].concat();
+    let data = 4 + i64::try_from(index.len()).unwrap_or(0);
+    let metadata = Structure(vec![
+        (1, I32(1)),
+        (4, I32(0)),
+        (5, I64(1)),
+        (7, I64(i64::try_from(pages.len()).unwrap_or(i64::MAX))),
+        (9, I64(data)),
+        (10, I64(4)),
+    ]);
+    let chunk = Structure(vec![(3, metadata)]);
+    let rows = Structure(vec![(1, List(vec![chunk])), (3, I64(1))]);
+    let bytes = file(1, vec![leaf(1, REQUIRED, "a", &[])], &pages, 1, vec![rows]);
+    assert!(matches!(
+        first(&bytes),
+        Err(ParquetError::UnsupportedPage { offset: 4, kind: 1 })
+    ));
 }

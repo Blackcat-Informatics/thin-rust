@@ -608,9 +608,10 @@ impl<'a> Builder<'a, '_> {
             && element.converted.is_none()
             && element.logical.is_none()
             && name != "array"
-            && !tuple;
-        // The repeated group of three levels holds the item, and any other repeated
-        // element is the item.
+            && !tuple
+            && Self::repetition(self.element(self.next)?, self.next)? != Repetition::Repeated;
+        // The repeated group of three levels holds the item, which is not repeated itself.
+        // Any other repeated element is the item.
         if wrapper {
             return self.field(item, meter);
         }
@@ -826,7 +827,9 @@ fn read_logical(
                     }
                     Ok(true)
                 })?;
-                value(decimal(scale, precision, field)?)
+                // The scale is required here, and only the older annotation leaves it out.
+                let scale = scale.ok_or(ParquetError::InvalidType { field })?;
+                value(decimal(Some(scale), precision, field)?)
             }
             6 => value(Logical::Date),
             7 | 8 => {

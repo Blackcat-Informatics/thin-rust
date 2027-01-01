@@ -87,7 +87,9 @@ absent and a value that is absent within a group are thereby told apart.
 
 ## What it refuses
 
-- Compressed pages, dictionary pages and every encoding but those above. Some writers,
+- Columns that state a compression codec, even where a page of version 2 in them is not
+  compressed. They are refused before any of their pages is read.
+- Dictionary pages, index pages and every encoding but those above. Some writers,
   polars among them, use a dictionary unless told otherwise, and their files are then
   refused.
 - Encrypted footers and columns, and column chunks in other files.

@@ -47,6 +47,8 @@ pub(crate) struct Page<'a> {
     /// The position of the first byte of the values in the file.
     position: usize,
     length: usize,
+    /// Whether the next slot has to start a row.
+    pub(crate) starts_row: bool,
     /// What a page of version 2 states about its slots.
     stated: Option<Stated>,
 }
@@ -58,8 +60,6 @@ struct Stated {
     /// more nulls and not fewer.
     nulls: u64,
     rows: u64,
-    /// Whether no slot has been taken. Such a page starts at the start of a row.
-    first: bool,
 }
 
 /// A value as a page stores it.
@@ -120,7 +120,6 @@ impl<'a> Page<'a> {
             Some(Stated {
                 nulls: wide(length(header.nulls).ok_or(invalid)?),
                 rows: wide(length(header.rows).ok_or(invalid)?),
-                first: true,
             })
         } else {
             None
@@ -164,9 +163,15 @@ impl<'a> Page<'a> {
             values: stored,
             position: offset + header_length + size - values.len(),
             length: values.len(),
+            starts_row: version2,
             stated,
         };
         Ok((page, rest))
+    }
+
+    /// Whether the page holds whole rows, as each page of version 2 does.
+    pub(crate) const fn whole_rows(&self) -> bool {
+        self.stated.is_some()
     }
 
     /// The levels of the next slot, as repetition and definition.
@@ -186,10 +191,10 @@ impl<'a> Page<'a> {
         };
         let repetition = level(&mut self.repetition, shape.repetition)?;
         let definition = level(&mut self.definition, shape.definition)?;
+        if core::mem::take(&mut self.starts_row) && repetition != 0 {
+            return Err(invalid);
+        }
         if let Some(stated) = &mut self.stated {
-            if core::mem::take(&mut stated.first) && repetition != 0 {
-                return Err(invalid);
-            }
             if repetition == 0 {
                 stated.rows = stated.rows.checked_sub(1).ok_or(invalid)?;
             }

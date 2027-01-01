@@ -165,6 +165,36 @@ fn an_arrow_schema_that_is_not_base64_is_refused() -> Result<(), ParquetError> {
     Ok(())
 }
 
+#[test]
+fn the_arrow_schema_counts_as_work_each_time_it_is_decoded() -> Result<(), ParquetError> {
+    let reads = |work, count| {
+        let mut file = ParquetFile::open(FLAT, Limits { work, ..WIDE })?;
+        for _ in 0..count {
+            file.arrow_schema()?;
+        }
+        Ok::<_, ParquetError>(())
+    };
+    let needed = |count| {
+        let (mut refused, mut read) = (0, WIDE.work);
+        while read - refused > 1 {
+            let middle = u64::midpoint(refused, read);
+            if reads(middle, count).is_ok() {
+                read = middle;
+            } else {
+                refused = middle;
+            }
+        }
+        read
+    };
+    // Each byte of the encoded text, which is four for three that are decoded.
+    let mut file = ParquetFile::open(FLAT, WIDE)?;
+    let decoded = file.arrow_schema()?.map_or(0, |bytes| bytes.len() as u64);
+    let text = decoded.div_ceil(3) * 4;
+    assert_eq!(needed(1) - needed(0), text);
+    assert_eq!(needed(2) - needed(1), text);
+    Ok(())
+}
+
 /// A changed byte can leave a file that still reads, so what is required is an answer:
 /// neither a panic nor a step beyond a limit.
 #[test]

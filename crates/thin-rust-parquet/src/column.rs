@@ -133,6 +133,8 @@ pub struct ColumnReader<'a, 'm> {
     logical: Option<Logical>,
     meter: &'m mut Meter,
     page: Option<Page<'a>>,
+    /// Whether the last page with slots held whole rows, so that the next one starts a row.
+    whole_rows: bool,
     /// The slots that the pages not read yet hold.
     slots: u64,
     /// The rows that are not yet started.
@@ -166,6 +168,7 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
             logical: start.logical,
             meter,
             page: None,
+            whole_rows: false,
             slots: start.slots,
             rows: start.rows,
             open: 0,
@@ -214,10 +217,14 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
                 self.closing = core::mem::take(&mut self.open);
                 return Ok(false);
             }
-            let (page, rest) = Page::read(self.chunk, self.offset, self.shape, self.meter)?;
+            let (mut page, rest) = Page::read(self.chunk, self.offset, self.shape, self.meter)?;
             self.offset += self.chunk.len() - rest.len();
             self.chunk = rest;
             self.slots = self.slots.checked_sub(page.left).ok_or(invalid)?;
+            page.starts_row |= self.whole_rows;
+            if page.left > 0 {
+                self.whole_rows = page.whole_rows();
+            }
             self.page = Some(page);
         }
         let shape = self.shape;
