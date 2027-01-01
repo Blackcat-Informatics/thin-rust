@@ -16,7 +16,7 @@
     "src/hybrid.rs": "3a1985e052ed0206f82bdafb643c8b1a30b204068146d1062c0edf50fccf5ef6",
     "src/lib.rs": "df57b058d9e90e98a502c33ccf85e036a517f204a4ddb62fd5ba6f6252bc48f5",
     "src/limits.rs": "7b7272722675b2c5e13fb64559236e68edb060881f7594eca4f0150dcda8eedc",
-    "src/page.rs": "2db0539c2757831f346b2511261710401eb9be7b03e4c705c7cf5e7c451bbccf",
+    "src/page.rs": "85561bb87df3cbc1f4aa21032a57a9d9dc154d493e4f059e8b3347cb8be68bb5",
     "src/schema.rs": "f4cf0a69483b400aa5555aac9ab4a41a53eb6ab450934faaeecff14e2ebd5f90",
     "src/thrift.rs": "41d0b13b1b56800b8e111003da89ee968f07855ffaf45a67539d5d9381869ac7",
     "tests/common/mod.rs": "29a31656d76ac3d40d09b869f29efa134986ebe7cba20faa5699a73197966df5",

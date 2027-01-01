@@ -310,10 +310,11 @@ impl<'a> Sections<'a> {
         let invalid = ParquetError::InvalidPage {
             offset: self.offset,
         };
+        // A section that the column stores no levels for is skipped, whatever encoding its
+        // header names, because writers such as parquet-mr name `BIT_PACKED` for it.
         if most == 0 {
             return Ok(&[]);
         }
-        // The header names the encoding of every section, even one with no levels in it.
         let encoding = encoding.ok_or(invalid)?;
         if encoding != RLE {
             return Err(ParquetError::UnsupportedEncoding {
