@@ -154,6 +154,7 @@
   },
   "thin-rust-org": null,
   "thin-rust-par": null,
+  "thin-rust-parquet": null,
   "thin-rust-quoted-printable": {
     "version": "0.1.0",
     "bytes": 17497,
