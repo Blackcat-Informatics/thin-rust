@@ -176,7 +176,8 @@ impl<'a> ParquetFile<'a> {
     ///
     /// [`ParquetError::NoColumn`] where the file has no such group or column,
     /// [`ParquetError::UnsupportedCompression`] where the pages of the column are
-    /// compressed, and [`ParquetError::Limit`] where the work would pass its limit. The reader reports the refusals of the pages as it reaches them.
+    /// compressed, and [`ParquetError::Limit`] where the work would pass its limit. The
+    /// reader reports the refusals of the pages as it reaches them.
     pub fn column(
         &mut self,
         group: usize,

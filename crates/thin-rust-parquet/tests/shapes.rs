@@ -310,6 +310,27 @@ fn page_file(
     file(1, vec![element], page, slots, vec![group])
 }
 
+/// A file of one list column `a` of 32-bit integers. It states `rows`, and its only group
+/// states `group_rows` and holds `slots` slots in `pages`.
+fn list_file(rows: i64, group_rows: i64, slots: i64, pages: &[u8]) -> Vec<u8> {
+    let metadata = Structure(vec![
+        (1, I32(1)),
+        (4, I32(0)),
+        (5, I64(slots)),
+        (7, I64(i64::try_from(pages.len()).unwrap_or(i64::MAX))),
+        (9, I64(4)),
+    ]);
+    let chunk = Structure(vec![(3, metadata)]);
+    let group = Structure(vec![(1, List(vec![chunk])), (3, I64(group_rows))]);
+    file(
+        1,
+        vec![leaf(1, REPEATED, "a", &[])],
+        pages,
+        rows,
+        vec![group],
+    )
+}
+
 /// A page of the kind `kind` whose data header states one `PLAIN` value and the encoding
 /// `levels` for its levels.
 fn page(kind: i32, levels: i32, body: &[u8]) -> Vec<u8> {
@@ -475,7 +496,7 @@ fn page2(counts: [i32; 3], repetition: &[u8], definition: &[u8], values: i32) ->
 }
 
 #[test]
-fn a_page_of_version_2_has_the_rows_that_it_states() {
+fn a_page_of_version_2_has_the_rows_and_no_fewer_nulls_than_it_states() {
     let read = |page: &[u8]| first(&page_file(1, OPTIONAL, &[], page, 2, &[]));
     // A run of one defined slot and a run of one null.
     let definition = [2, 1, 2, 0];
@@ -486,7 +507,7 @@ fn a_page_of_version_2_has_the_rows_that_it_states() {
             Ok("0 _0".to_owned())
         );
     }
-    for (nulls, rows) in [(3, 2), (-1, 2), (1, 1), (1, 3), (1, -1)] {
+    for (nulls, rows) in [(2, 2), (3, 2), (-1, 2), (1, 1), (1, 3), (1, -1)] {
         let refusal = read(&page2([2, nulls, rows], &[], &definition, 1));
         assert!(
             matches!(refusal, Err(ParquetError::InvalidPage { .. })),
@@ -499,19 +520,7 @@ fn a_page_of_version_2_has_the_rows_that_it_states() {
 fn a_page_of_version_2_starts_at_the_start_of_a_row() {
     // One row with a list of two values, and its second value in a page of its own. A run
     // of one level is its length shifted by one and then the level.
-    let element = leaf(1, REPEATED, "a", &[]);
-    let file_of = |pages: Vec<u8>| {
-        let metadata = Structure(vec![
-            (1, I32(1)),
-            (4, I32(0)),
-            (5, I64(2)),
-            (7, I64(i64::try_from(pages.len()).unwrap_or(i64::MAX))),
-            (9, I64(4)),
-        ]);
-        let chunk = Structure(vec![(3, metadata)]);
-        let rows = Structure(vec![(1, List(vec![chunk])), (3, I64(1))]);
-        file(1, vec![element.clone()], &pages, 1, vec![rows])
-    };
+    let file_of = |pages: Vec<u8>| list_file(1, 1, 2, &pages);
     let whole = page2([2, 0, 1], &[2, 0, 2, 1], &[4, 1], 2);
     assert_eq!(first(&file_of(whole)), Ok("[ 0 1 ]".to_owned()));
     let split = [
@@ -528,6 +537,12 @@ fn a_page_of_version_2_starts_at_the_start_of_a_row() {
 #[test]
 fn nothing_but_an_empty_page_follows_the_last_slot() {
     let value = page(0, 3, &7_i32.to_le_bytes());
+    let empty = page2([0, 0, 0], &[], &[], 0);
+    let ended = [value.clone(), empty].concat();
+    assert_eq!(
+        first(&page_file(1, REQUIRED, &[], &ended, 1, &[])),
+        Ok("7".to_owned())
+    );
     let two = [value.clone(), value].concat();
     assert!(matches!(
         first(&page_file(1, REQUIRED, &[], &two, 1, &[])),
@@ -688,4 +703,53 @@ fn a_column_is_opened_without_passing_the_columns_before_it() -> Result<(), Parq
         })
     ));
     Ok(())
+}
+
+#[test]
+fn the_rows_of_a_file_its_groups_and_its_columns_agree() {
+    let whole = page2([2, 0, 1], &[2, 0, 2, 1], &[4, 1], 2);
+    assert_eq!(first(&list_file(1, 1, 2, &whole)), Ok("[ 0 1 ]".to_owned()));
+    assert!(matches!(
+        open(&list_file(2, 1, 2, &whole)),
+        Err(ParquetError::MalformedMetadata { .. })
+    ));
+    // The chunk ends before the rows of its group, or goes beyond them.
+    for rows in [2, 0] {
+        assert!(matches!(
+            first(&list_file(rows, rows, 2, &whole)),
+            Err(ParquetError::InvalidPage { .. })
+        ));
+    }
+}
+
+#[test]
+fn a_level_beyond_the_schema_and_an_item_of_no_open_list_are_refused() {
+    // Two bits hold the definition levels 0 to 2 of an optional list of required items.
+    let levels = |repetition: [u8; 2], definition: [u8; 2]| {
+        let mut body = Vec::new();
+        for run in [repetition, definition] {
+            body.extend_from_slice(&[2, 0, 0, 0]);
+            body.extend_from_slice(&run);
+        }
+        body.extend_from_slice(&7_i32.to_le_bytes());
+        let elements = vec![group(OPTIONAL, "a", 1, LIST), leaf(1, REPEATED, "x", &[])];
+        let page = page(0, 3, &body);
+        let metadata = Structure(vec![
+            (1, I32(1)),
+            (4, I32(0)),
+            (5, I64(1)),
+            (7, I64(i64::try_from(page.len()).unwrap_or(i64::MAX))),
+            (9, I64(4)),
+        ]);
+        let chunk = Structure(vec![(3, metadata)]);
+        let rows = Structure(vec![(1, List(vec![chunk])), (3, I64(1))]);
+        first(&file(1, elements, &page, 1, vec![rows]))
+    };
+    assert_eq!(levels([2, 0], [2, 2]), Ok("[ 7 ]".to_owned()));
+    for (repetition, definition) in [([2, 0], [2, 3]), ([2, 1], [2, 2])] {
+        assert!(matches!(
+            levels(repetition, definition),
+            Err(ParquetError::InvalidPage { .. })
+        ));
+    }
 }

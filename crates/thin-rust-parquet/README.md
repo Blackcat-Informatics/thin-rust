@@ -103,9 +103,10 @@ The reader does not check that a time is within a day, that a decimal has no mor
 than its precision, that an integer fits its stated width or that the keys of a map are
 unique.
 
-Two statements of a file are not compared with its contents. The chunks of a row group
-belong to the columns by their order, whatever path each one states. The nulls of a column
-follow from its levels, because pyarrow states too few nulls in some pages of version 2.
+Two statements of a file are not held to its contents. The chunks of a row group
+belong to the columns by their order, whatever path each one states. A page of version 2
+can hold more nulls than it states, because pyarrow leaves some null and empty lists out of
+that count. It cannot hold fewer.
 
 ## Limits
 

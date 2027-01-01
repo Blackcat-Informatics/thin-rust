@@ -47,13 +47,16 @@ pub(crate) struct Page<'a> {
     /// The position of the first byte of the values in the file.
     position: usize,
     length: usize,
-    /// What a page of version 2 states about its rows.
+    /// What a page of version 2 states about its slots.
     stated: Option<Stated>,
 }
 
-/// The rows of a page of version 2 that its slots have yet to account for.
+/// The counts of a page of version 2 that its slots have yet to account for.
 #[derive(Clone, Copy, Debug)]
 struct Stated {
+    /// pyarrow leaves some null and empty lists out of this count, so the levels can give
+    /// more nulls and not fewer.
+    nulls: u64,
     rows: u64,
     /// Whether no slot has been taken. Such a page starts at the start of a row.
     first: bool,
@@ -114,12 +117,8 @@ impl<'a> Page<'a> {
             column: shape.column,
         };
         let stated = if version2 {
-            // pyarrow leaves some null and empty lists out of the nulls that it states. The
-            // levels give the nulls, so the count is not compared with them.
-            if length(header.nulls).is_none_or(|nulls| nulls > slots) {
-                return Err(invalid);
-            }
             Some(Stated {
+                nulls: wide(length(header.nulls).ok_or(invalid)?),
                 rows: wide(length(header.rows).ok_or(invalid)?),
                 first: true,
             })
@@ -194,6 +193,9 @@ impl<'a> Page<'a> {
             if repetition == 0 {
                 stated.rows = stated.rows.checked_sub(1).ok_or(invalid)?;
             }
+            if definition < shape.definition {
+                stated.nulls = stated.nulls.saturating_sub(1);
+            }
         }
         self.left -= 1;
         Ok((repetition, definition))
@@ -247,7 +249,7 @@ impl<'a> Page<'a> {
     }
 
     /// Refuses a page that holds levels or values beyond those of its slots, or whose
-    /// slots are not the rows that it states.
+    /// slots hold other rows or fewer nulls than it states.
     pub(crate) const fn finish(&self) -> Result<(), ParquetError> {
         let values = match self.values {
             Stored::Plain { rest, bit } => {
@@ -260,7 +262,7 @@ impl<'a> Page<'a> {
             Stored::Runs(runs) => runs.spent(),
         };
         let counted = match self.stated {
-            Some(stated) => stated.rows == 0,
+            Some(stated) => stated.rows == 0 && stated.nulls == 0,
             None => true,
         };
         if values && counted && self.repetition.spent() && self.definition.spent() {
