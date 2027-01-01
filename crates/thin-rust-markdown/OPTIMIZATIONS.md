@@ -49,8 +49,11 @@ The documents are those of the Markdown benchmark. `fresh` is `parse_in` with a 
 read the same document before. `One list` is the same reader with the nodes in one
 contiguous list, which doubles when it is full.
 
-The allocation probe of the benchmark counts one call. The peak is the most bytes that
-are live at once. For a prepared call it is the size of the document. The probe counts a
+The allocation probe of the benchmark counts one call. The peak is the most bytes of the
+call that are live at once. For a fresh call this includes the `Scratch`. A prepared call
+adds the bytes of the document to a `Scratch` that is already live, so a caller needs room
+for both: the document and the bytes kept by `Scratch`. For the large document the sum is
+6,558,856 bytes, the same as the fresh peak. The probe counts a
 resize as if it took place where the storage stands. When the allocator moves the
 storage, the old bytes are live during the copy and are not in these figures. With one
 list that can be all of the nodes, and with blocks it is at most the first block.
