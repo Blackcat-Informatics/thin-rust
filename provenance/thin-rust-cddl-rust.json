@@ -21,6 +21,6 @@
     "thin-rust-cbor-derive": null,
     "thin-rust-cbor-typed": null,
     "thin-rust-cddl": null,
-    "thin-rust-error": null
+    "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068"
   }
 }
