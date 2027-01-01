@@ -55,6 +55,9 @@ same example runs on a native host and as a freestanding WebAssembly
 executable. The Node.js runner calls the exported `main` and fails on
 missing imports, traps and nonzero status.
 
+Give a crate that reads untrusted input a [fuzz target](docs/fuzzing.md) and a
+corpus test with the same checks. Name every crate in that guide.
+
 Keep the library free of unsafe code. The one exception is code that the
 [kernel rule](GOALS.md#maximal-performance) allows. Name the
 kernel module in `KERNELS` in the [policy check](tools/check.py), with the

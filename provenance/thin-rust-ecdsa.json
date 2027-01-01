@@ -28,11 +28,17 @@
     "src/tests.rs": "0c7d120597820d6d9e6e8f0004fe1903b0455130aa4d67c18696786201861573",
     "src/variable_time.rs": "4e7006710be9b8dda305939abf4e05cab248aa71d1081fffb4e9c8b913b8bd65",
     "tests/allocations.rs": "040945e225188614b703242bac3625124e63034bc7c571d6c85f0a8ee0654f98",
+    "tests/fuzz_check/mod.rs": "ddeab279b81e3455e8583b9ddff0b19c3cc3000d1e0220cec48e1ff947155177",
+    "tests/fuzz_corpus.rs": "242999d2baaf7da7225cf4408aebc4500d18266a7f36726f3259224e5b5a2ff2",
     "tests/published_vectors.rs": "387823a08884d330ba2eb1f0011665c099f206169bf72b8afc3276dea046df8e",
     "tests/refusals.rs": "bba4bb54130bdd9fa68626086aab4742cc611666a4b76319f9ad2dfbf1380a79",
     "tests/support/mod.rs": "53936d1e2dca21c49bce65ef25ef7520ae0e5a2ccb6ddf0ed64f3ffc52b0b428"
   },
   "unshipped": {
+    "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
+    "fuzz/Cargo.lock": "46f2236bd5eecfe43c4c19a1b72292116c9d745436ff5598930f201fb636a68a",
+    "fuzz/Cargo.toml": "0c0a1806d617b10ac7988bc27935160732fcfd25b0f269513cf59a4d49e67ec6",
+    "fuzz/fuzz_targets/verify.rs": "19de54361182aba61e904c470eb1500e201c78e773e0325a173afaa6f7e7b4ba",
     "tests/external_vectors.rs": "fe9eb398540a93c24d24d00f9b8dcf7fd3d1096b29c12396e1e71310714140e6"
   },
   "generated": {

@@ -27,9 +27,17 @@
     "src/tables.rs": "3578790d7d9440962e325a2d89bd79213aff7ab6c5884fcb03ea314a1fb773e6",
     "src/x25519.rs": "95c39668f47d0fb51d90d20641c33c7faed0e58c8193c422f076758d9b1d7c3a",
     "tests/allocations.rs": "228df2452dd0f0233f348df3e5d65a77654ab4dd96f6fb9bca69d36e8f6be712",
+    "tests/fuzz_check/mod.rs": "418be4e3c3a4195d5e2abd19a3f15f276ac7ceedf951ed15292f21ffc8e1caf6",
+    "tests/fuzz_corpus.rs": "e79fe7eab960384433a70099c985c40ec96abf852b152d1e81e4f45ede7eb6c6",
     "tests/generated.rs": "d3975c20f5889ba2062898dfdebfeb6bc717dce3b51e716453de61be19cad576",
     "tests/published_vectors.rs": "a5cb9a19b38f97d1ffa9a7ce8c8bd9f313787e0533bdd257735ef0f6b0620cb7",
     "tests/refusals.rs": "0e465e30ef0d648db58689db9f041d85b931e76de579975ca00937d75df56183"
+  },
+  "unshipped": {
+    "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
+    "fuzz/Cargo.lock": "e0d401b3ff5bc7359d9a3d266c645b182262fc8f9fea653d081c2ba2f9f9c6b7",
+    "fuzz/Cargo.toml": "06014b757fbf4b5aae32bd9234cefce538a5b93e7aa2e13a2512d659706ce747",
+    "fuzz/fuzz_targets/verify.rs": "877056ad10c4bd99e3f387f97b6bb168f3289e11f060a73b99999c52778bb815"
   },
   "generated": {},
   "dependencies": {

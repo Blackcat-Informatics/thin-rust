@@ -22,6 +22,7 @@ CHAPTERS = {
     "docs/GENERAL_OPTIMIZATIONS_AND_STRUCTURE.md": "General optimizations and crate structure",
     "docs/census.md": "One copy with Census",
     "docs/measurements.md": "Performance baselines",
+    "docs/fuzzing.md": "Fuzz targets",
     "docs/compatibility.md": "Compatibility",
     "CONTRIBUTING.md": "Contributing",
     "CODE_OF_CONDUCT.md": "Code of conduct",
