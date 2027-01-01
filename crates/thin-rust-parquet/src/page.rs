@@ -310,6 +310,9 @@ impl<'a> Sections<'a> {
         let invalid = ParquetError::InvalidPage {
             offset: self.offset,
         };
+        if most == 0 {
+            return Ok(&[]);
+        }
         // The header names the encoding of every section, even one with no levels in it.
         let encoding = encoding.ok_or(invalid)?;
         if encoding != RLE {
@@ -317,9 +320,6 @@ impl<'a> Sections<'a> {
                 column: self.column,
                 encoding,
             });
-        }
-        if most == 0 {
-            return Ok(&[]);
         }
         let length = self.take(4)?.try_into().map_err(|_| invalid)?;
         let length = usize::try_from(u32::from_le_bytes(length)).map_err(|_| invalid)?;

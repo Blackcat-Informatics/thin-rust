@@ -841,14 +841,20 @@ fn an_index_page_before_the_data_is_refused_by_name() {
 }
 
 #[test]
-fn a_level_encoding_that_is_not_rle_is_refused_even_where_no_levels_are_stored() {
-    // A required column has no levels, but its header still names their encoding.
+fn a_level_encoding_is_ignored_where_a_column_has_no_levels_of_that_kind() {
+    // parquet-mr names `BIT_PACKED` for the levels that a required column does not store.
     let bit_packed = page(0, 4, &7_i32.to_le_bytes());
     assert_eq!(
         first(&page_file(1, REQUIRED, &[], &bit_packed, 1, &[])),
+        Ok("7".to_owned())
+    );
+    // A nullable column stores its definition levels, so those must be RLE.
+    let stored = page(0, 4, &[2, 0, 0, 0, 2, 1, 7, 0, 0, 0]);
+    assert!(matches!(
+        first(&page_file(1, OPTIONAL, &[], &stored, 1, &[])),
         Err(ParquetError::UnsupportedEncoding {
             column: 0,
             encoding: 4
         })
-    );
+    ));
 }

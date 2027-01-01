@@ -7,7 +7,7 @@
   "files": {
     "Cargo.toml.orig": "4ad35bde1bb88b7fe2b4988a4bfb3eba99970cf42c90e5d245d9bef2cea2feff",
     "OPTIMIZATIONS.md": "1cc6d71617ce2609be0410e5a86afe406ad9f52804413b34588039755d2962c1",
-    "README.md": "88abaa145410404d9aced49cac2b75ebbf5b7df00332d38624fc8b2cc891c920",
+    "README.md": "6b9421798e1c601cc7d4926b7c6a02d1018147a47b04596f9ad65116c125784e",
     "examples/thin-rust-parquet-portable.rs": "cfb17d1ef4d84096c9e7333f0fa8f1c576ad8549ab5fd8ad2598d7299dfb56c9",
     "raf.ttl": "7a54d461825970a9be857c8bb5e80473cbdbc8a1fec719df0ed15e32ca7cad33",
     "src/column.rs": "5d0c962036d9ce1987e2e6e137ad3103efbe68462444c9a07b2dbc059e2c4a35",
@@ -16,7 +16,7 @@
     "src/hybrid.rs": "3a1985e052ed0206f82bdafb643c8b1a30b204068146d1062c0edf50fccf5ef6",
     "src/lib.rs": "df57b058d9e90e98a502c33ccf85e036a517f204a4ddb62fd5ba6f6252bc48f5",
     "src/limits.rs": "7b7272722675b2c5e13fb64559236e68edb060881f7594eca4f0150dcda8eedc",
-    "src/page.rs": "ca76260a0a4dafccc11c5a55467d4206d0048e10ec6fd49d5a688e3335dbc0c9",
+    "src/page.rs": "2db0539c2757831f346b2511261710401eb9be7b03e4c705c7cf5e7c451bbccf",
     "src/schema.rs": "f4cf0a69483b400aa5555aac9ab4a41a53eb6ab450934faaeecff14e2ebd5f90",
     "src/thrift.rs": "41d0b13b1b56800b8e111003da89ee968f07855ffaf45a67539d5d9381869ac7",
     "tests/common/mod.rs": "29a31656d76ac3d40d09b869f29efa134986ebe7cba20faa5699a73197966df5",
@@ -35,7 +35,7 @@
     "tests/fixtures/nested.rs": "acdb8dd69981269cb4639fe9e6c9e2f32c435693ec4cbc69dc301ea8fb0b3b96",
     "tests/fixtures/split.rs": "dadd68c1a9b7b652ea1354ce0171571aea00cd6de643dc370be6fd9fc411fe53",
     "tests/refusals.rs": "74b76632727c1f8cef7d8b2e3e16fa840b52fd12fb2d02e22903b6f0c95ea592",
-    "tests/shapes.rs": "4a20ebaa8fc4d6c586d63b7a5cb66228e38e18989906428d7051d882549f2ed2",
+    "tests/shapes.rs": "ca94c5cd217f9bf69aafbbbe75727b9ce4e9651548b8fbddfed9180eb0a1565e",
     "tests/structured_errors.rs": "79a9324127ab952190b30d4e472f11360786751b0a9901dc4ff82422b71d1a3d",
     "tests/values.rs": "3cb2095c651734f19c57c835f28372f3c63ba4fc466e77d2452c6bfad167932a"
   },

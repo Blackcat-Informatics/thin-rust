@@ -104,7 +104,8 @@ Page checksums, statistics, page indexes, Bloom filters, sorting columns, field
 identifiers, sizes of row groups and the metadata of a single column are not read. Nor are
 the encodings, the path, the uncompressed size and the `file_offset` that a column chunk
 states, even where they are wrong or missing. The chunks of a row group belong to the
-columns by their order.
+columns by their order. The encoding that a header names for the levels of a column that has
+none of that kind is ignored, as parquet-mr writes `BIT_PACKED` for them.
 
 Where an element has both a logical type and an older converted type, the logical type
 counts. A page is read by the header that belongs to its kind, and a second one is ignored.
