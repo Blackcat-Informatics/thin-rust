@@ -341,6 +341,11 @@ impl<'a> ParquetWriter<'a> {
             LimitKind::Rows,
             out.offset(),
         )?;
+        // Every row group needs these records, so a refused one leaves as much room for the
+        // next as it had.
+        let columns = state.plans.len();
+        state.held.grow(&mut state.chunks, columns, out.offset())?;
+        state.held.grow(&mut state.groups, 1, out.offset())?;
         let mut group = RowGroupWriter {
             state,
             out,
@@ -369,8 +374,8 @@ impl<'a> ParquetWriter<'a> {
     ///
     /// # Errors
     ///
-    /// [`ParquetError::Limit`] where the footer would pass the limit of the output or the
-    /// work. The vector then is as it was before the call, without a footer.
+    /// [`ParquetError::Limit`] where the footer would pass the limit of the output. The
+    /// vector then is as it was before the call, without a footer.
     pub fn finish(mut self, output: &mut Vec<u8>) -> Result<(), ParquetError> {
         let start = output.len();
         let result = self.footer(output);
@@ -383,7 +388,6 @@ impl<'a> ParquetWriter<'a> {
     fn footer(&mut self, output: &mut Vec<u8>) -> Result<(), ParquetError> {
         let state = &mut self.state;
         let mut out = Output::new(output, state.used.bytes, state.limits.output_bytes);
-        state.work(wide(state.chunks.len()), out.offset())?;
         let begin = out.position();
         let fields = self.fields;
         let metadata = self.metadata;
@@ -1001,6 +1005,7 @@ impl RowGroupWriter<'_, '_> {
             group: self.state.used.groups,
             column,
         })?;
+        self.state.work(1, self.out.offset())?;
         self.collect(&plan, column, events)?;
         if !self.state.agrees(&plan) {
             return Err(ParquetError::InconsistentColumn { column });

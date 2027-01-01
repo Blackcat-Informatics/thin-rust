@@ -103,3 +103,35 @@ fn a_smaller_row_group_is_written_after_one_that_the_memory_refused() -> Result<
     group(&mut writer, &mut file, 1000)?;
     writer.finish(&mut file)
 }
+
+#[test]
+fn a_row_group_that_the_caller_stops_leaves_the_room_that_it_had() -> Result<(), ParquetError> {
+    let fields = &FIELDS[..1];
+    let part = |row| {
+        if row % 3 == 0 {
+            Event::Null { depth: 0 }
+        } else {
+            Event::Int64(7)
+        }
+    };
+    let least = (0..60_000)
+        .find(|&memory| {
+            let mut file = Vec::new();
+            ParquetWriter::new(fields, &[], limits(memory), &mut file)
+                .and_then(|mut writer| {
+                    writer.row_group(&mut file, 1000, |group| group.column((0..1000).map(part)))
+                })
+                .is_ok()
+        })
+        .unwrap_or_default();
+    let mut file = Vec::new();
+    let mut writer = ParquetWriter::new(fields, &[], limits(least), &mut file)?;
+    let stop = ParquetError::MissingColumn { column: 0 };
+    let stopped = writer.row_group(&mut file, 1000, |group| {
+        group.column((0..1000).map(part))?;
+        Err(stop)
+    });
+    assert_eq!(stopped, Err(stop));
+    writer.row_group(&mut file, 1000, |group| group.column((0..1000).map(part)))?;
+    writer.finish(&mut file)
+}

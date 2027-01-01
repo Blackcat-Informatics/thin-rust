@@ -625,6 +625,30 @@ fn each_limit_admits_what_it_states_and_refuses_one_less() -> Result<(), Parquet
 }
 
 #[test]
+fn a_row_group_without_rows_takes_work_before_it_is_written() -> Result<(), ParquetError> {
+    // The field takes one step and each column chunk another.
+    let mut file = Vec::new();
+    let limits = narrowed(LimitKind::Work, 3);
+    let mut writer = ParquetWriter::new(&[NUMBER], &[], limits, &mut file)?;
+    let mut empty = |file: &mut Vec<u8>| writer.row_group(file, 0, |group| group.column([]));
+    empty(&mut file)?;
+    empty(&mut file)?;
+    let before = file.clone();
+    assert!(matches!(
+        empty(&mut file),
+        Err(ParquetError::Limit {
+            kind: LimitKind::Work,
+            limit: 3,
+            ..
+        })
+    ));
+    assert_eq!(file, before);
+    writer.finish(&mut file)?;
+    assert_eq!(ParquetFile::open(&file, WIDE)?.row_groups(), 2);
+    Ok(())
+}
+
+#[test]
 fn every_output_and_memory_limit_ends_in_a_file_or_a_refusal_without_a_trace()
 -> Result<(), ParquetError> {
     let fields = [NUMBER, TEXT];

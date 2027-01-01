@@ -20,7 +20,7 @@
     "src/page.rs": "85561bb87df3cbc1f4aa21032a57a9d9dc154d493e4f059e8b3347cb8be68bb5",
     "src/schema.rs": "86ec645a9df0551d0a90ab493525046e3839870a2927f94df151bbfbd16a8be4",
     "src/thrift.rs": "41d0b13b1b56800b8e111003da89ee968f07855ffaf45a67539d5d9381869ac7",
-    "src/write.rs": "5e2eb514c973c7b877386f42f7c65b6879798fc9924df8277edcf9bdea8bb2eb",
+    "src/write.rs": "4abc91d6a86df8111cdf20722de08409f2b9efe0d2171f64f78fdc010e36d2b5",
     "tests/common/mod.rs": "29a31656d76ac3d40d09b869f29efa134986ebe7cba20faa5699a73197966df5",
     "tests/common/text.rs": "845cb14825da0f1a557881d79bfb7293f8ec0b8deeece5a9e5a79d01f1c0caf1",
     "tests/fixtures/booleans-v2.rs": "47c7235d95365125f2a84c9fd34be48ef6082e40e4bb027a530a7c9409326e28",
@@ -36,12 +36,12 @@
     "tests/fixtures/nested-v2.rs": "ea271de79361c2dd116db04c68963f0cb92e10ae7772d54f75f72b8e8a2d80a6",
     "tests/fixtures/nested.rs": "acdb8dd69981269cb4639fe9e6c9e2f32c435693ec4cbc69dc301ea8fb0b3b96",
     "tests/fixtures/split.rs": "dadd68c1a9b7b652ea1354ce0171571aea00cd6de643dc370be6fd9fc411fe53",
-    "tests/memory.rs": "17a7fcc4e73de031f99fdddddd21fb3c213fdf94981ffae2465910ac39f42057",
+    "tests/memory.rs": "38a01367db51c39a4dded2c26f1c0fde586c377bc9b4f321c307f64589fea970",
     "tests/refusals.rs": "74b76632727c1f8cef7d8b2e3e16fa840b52fd12fb2d02e22903b6f0c95ea592",
     "tests/shapes.rs": "ca94c5cd217f9bf69aafbbbe75727b9ce4e9651548b8fbddfed9180eb0a1565e",
     "tests/structured_errors.rs": "2a6379e628ca563c14d2a78856573bf36591bc0eea99bc99552d5d7dcc84dabf",
     "tests/values.rs": "3cb2095c651734f19c57c835f28372f3c63ba4fc466e77d2452c6bfad167932a",
-    "tests/writer.rs": "4e6d6dc2028c91fc196b38e89c3175ccddd19cb8e4e46ca5b42d404f75a7b773"
+    "tests/writer.rs": "4eb2ea0404f078233b977bbbca20d52ea85d1dbf5611c3328a6e62484d9be109"
   },
   "generated": {
     "tests/fixtures/booleans-v2.rs": "pyarrow 20.0.0 wrote this file from values made for the test. Its booleans are in runs. Its bytes are written as a Rust array.",
