@@ -59,22 +59,26 @@ fn nesting_and_length_are_read_up_to_their_limits() {
 
 #[test]
 fn sorted_keys_can_need_more_work_than_the_document() {
-    // The first value is a map. In the deterministic order it follows all other keys, so
-    // its keys are held together with them.
-    let count = 1_730_u16;
-    let keys = |out: &mut Vec<u8>| {
-        for key in 0..count {
-            out.push(0x19);
-            out.extend((key + 256).to_be_bytes());
-            out.push(0);
+    // Each map is the first value of the one around it, and is closed before the other
+    // keys of that one. In the deterministic order it follows them, so the keys of all
+    // maps are held together.
+    for (maps, count) in [(2, 1_730_u16), (5, 2_760)] {
+        let mut input = Vec::new();
+        for _ in 1..maps {
+            input.push(0xb9);
+            input.extend((count + 1).to_be_bytes());
+            input.extend(b"\x61a");
         }
-    };
-    let mut input = vec![0xb9];
-    input.extend((count + 1).to_be_bytes());
-    input.extend(b"\x61a\xb9");
-    input.extend(count.to_be_bytes());
-    keys(&mut input);
-    keys(&mut input);
-    assert_eq!(validate(&input, Options::default()), Ok(()));
-    check(&input);
+        input.push(0xb9);
+        input.extend(count.to_be_bytes());
+        for _ in 0..maps {
+            for key in 0..count {
+                input.push(0x19);
+                input.extend((key + 256).to_be_bytes());
+                input.push(0);
+            }
+        }
+        assert_eq!(validate(&input, Options::default()), Ok(()));
+        check(&input);
+    }
 }

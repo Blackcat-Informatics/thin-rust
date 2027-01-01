@@ -52,7 +52,7 @@ fn sequence(data: &[u8], options: Options, width: usize) -> Items {
 ///
 /// The encoding is read and written as it stands, unless it exceeds the input limit. The
 /// order of its keys can need more work than the document did, so the second reading has
-/// a higher limit for that.
+/// no limit for that.
 ///
 /// # Panics
 ///
@@ -111,7 +111,7 @@ pub fn check(data: &[u8]) {
         let sorted = Options {
             profile: Profile::Deterministic,
             limits: Limits {
-                work: LIMITS.output,
+                work: usize::MAX,
                 ..LIMITS
             },
         };
