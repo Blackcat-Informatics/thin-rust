@@ -326,6 +326,11 @@ fn page_file(
 /// A file of one list column `a` of 32-bit integers. It states `rows`, and its only group
 /// states `group_rows` and holds `slots` slots in `pages`.
 fn list_file(rows: i64, group_rows: i64, slots: i64, pages: &[u8]) -> Vec<u8> {
+    rows_file(REPEATED, [rows, group_rows, slots], pages)
+}
+
+/// The same for a column of `repetition`, with the rows, the rows of the group and the slots.
+fn rows_file(repetition: i32, [rows, group_rows, slots]: [i64; 3], pages: &[u8]) -> Vec<u8> {
     let metadata = Structure(vec![
         (1, I32(1)),
         (4, I32(0)),
@@ -337,7 +342,7 @@ fn list_file(rows: i64, group_rows: i64, slots: i64, pages: &[u8]) -> Vec<u8> {
     let group = Structure(vec![(1, List(vec![chunk])), (3, I64(group_rows))]);
     file(
         1,
-        vec![leaf(1, REPEATED, "a", &[])],
+        vec![leaf(1, repetition, "a", &[])],
         pages,
         rows,
         vec![group],
@@ -418,6 +423,26 @@ fn a_page_with_other_values_than_its_header_states_is_refused() {
         // The page starts at byte 4, and the text is its last byte.
         Err(ParquetError::InvalidText { offset }) if offset == 4 + body.len() - 1
     ));
+    // A limit that the text passes states the same position.
+    let body = page(0, 3, &[1, 0, 0, 0, b'x']);
+    let bytes = page_file(6, REQUIRED, &string, &body, 1, &[]);
+    let refusal = |narrow: fn(&mut Limits, u64)| {
+        (0..1000).rev().find_map(|value| {
+            let mut limits = WIDE;
+            narrow(&mut limits, value);
+            let mut file = ParquetFile::open(&bytes, limits).ok()?;
+            column(&mut file, 0, 0).err()
+        })
+    };
+    let text = refusal(|limits, value| limits.text_bytes = value);
+    let work = refusal(|limits, value| limits.work = value);
+    for (error, expected) in [(text, LimitKind::Text), (work, LimitKind::Work)] {
+        assert!(
+            matches!(error, Some(ParquetError::Limit { kind, offset, .. })
+                if kind == expected && offset == 4 + body.len() - 1),
+            "{error:?}"
+        );
+    }
 }
 
 #[test]
@@ -785,6 +810,13 @@ fn a_column_is_opened_without_passing_the_columns_before_it() -> Result<(), Parq
 fn the_rows_of_a_file_its_groups_and_its_columns_agree() {
     let whole = page2([2, 0, 1], &[2, 0, 2, 1], &[4, 1], 2);
     assert_eq!(first(&list_file(1, 1, 2, &whole)), Ok("[ 0 1 ]".to_owned()));
+    // A column without lists has one row for each slot.
+    let flat = page_of(2, 0, 3, &[7, 0, 0, 0, 8, 0, 0, 0]);
+    let flat = |rows| first(&rows_file(REQUIRED, [rows, rows, 2], &flat));
+    assert_eq!(flat(2), Ok("7 8".to_owned()));
+    for rows in [1, 3] {
+        assert!(matches!(flat(rows), Err(ParquetError::InvalidPage { .. })));
+    }
     assert!(matches!(
         open(&list_file(2, 1, 2, &whole)),
         Err(ParquetError::MalformedMetadata { .. })

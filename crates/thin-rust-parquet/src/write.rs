@@ -885,10 +885,14 @@ impl Parts {
         wrong: ParquetError,
         offset: usize,
     ) -> Result<(), ParquetError> {
-        cell(state, offset)?;
         let definition = match event {
-            Event::Null { depth: 0 } if plan.definition > 0 => 0,
+            Event::Null { depth: 0 } if plan.definition > 0 => {
+                cell(state, offset)?;
+                0
+            }
+            Event::Null { .. } | Event::Open | Event::Close => return Err(wrong),
             _ => {
+                cell(state, offset)?;
                 plain(state, plan, event, &mut self.booleans, wrong, offset)?;
                 plan.definition
             }
