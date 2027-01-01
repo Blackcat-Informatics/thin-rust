@@ -41,7 +41,7 @@
     "tests/shapes.rs": "ca94c5cd217f9bf69aafbbbe75727b9ce4e9651548b8fbddfed9180eb0a1565e",
     "tests/structured_errors.rs": "2a6379e628ca563c14d2a78856573bf36591bc0eea99bc99552d5d7dcc84dabf",
     "tests/values.rs": "3cb2095c651734f19c57c835f28372f3c63ba4fc466e77d2452c6bfad167932a",
-    "tests/writer.rs": "8c6f7c0cd1e70f5f9098830a3a19f6993052904ac98645881094dc4c7b113556"
+    "tests/writer.rs": "4e6d6dc2028c91fc196b38e89c3175ccddd19cb8e4e46ca5b42d404f75a7b773"
   },
   "generated": {
     "tests/fixtures/booleans-v2.rs": "pyarrow 20.0.0 wrote this file from values made for the test. Its booleans are in runs. Its bytes are written as a Rust array.",

@@ -653,9 +653,9 @@ fn every_output_and_memory_limit_ends_in_a_file_or_a_refusal_without_a_trace()
             .map_err(|error| (error, file == before))?;
         Ok(file.split_off(6))
     };
-    let (mut refused, mut written) = (0, 0);
-    for bytes in 0..4096 {
-        for kind in [LimitKind::Output, LimitKind::Memory] {
+    for kind in [LimitKind::Output, LimitKind::Memory] {
+        let (mut refused, mut written) = (0, 0);
+        for bytes in 0..4096 {
             match run(narrowed(kind, bytes)) {
                 Ok(file) => {
                     assert_eq!(file, whole);
@@ -668,13 +668,15 @@ fn every_output_and_memory_limit_ends_in_a_file_or_a_refusal_without_a_trace()
                     true,
                 )) => {
                     assert_eq!((found, limit), (kind, u64::from(bytes)));
+                    // A limit admits all that a lower one does.
+                    assert_eq!(written, 0, "{kind:?} of {bytes}");
                     refused += 1;
                 }
                 Err(other) => panic!("{kind:?} of {bytes}: {other:?}"),
             }
         }
+        assert!(refused > 0 && written > 0, "{kind:?}");
     }
-    assert!(refused > 0 && written > 0);
     Ok(())
 }
 
