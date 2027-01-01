@@ -26,10 +26,19 @@
     "src/string.rs": "b1ab9ca95f32ecf7447408082c725c381fd0d6fcbf3bf88bbac8f214ed0b1b2c",
     "src/write.rs": "31709749fbbf626296ccb20d627a17c0b6c3ab7a0b78ba22d30b07194825cb4a",
     "tests/contract.rs": "ec1ab63e6dd17353e76b76c47d3ebad3cb68c6181f071377b5e34e550f36d46d",
+    "tests/fuzz_check/mod.rs": "69d2dea18c6397edbef3da8307d398695d5ff2861dcfe9aebab96bc864eec7b4",
+    "tests/fuzz_corpus.rs": "4b5cd54557e29057fb7b927d25e42d9ea02edc40f4eb4a9081090a2fa6dff369",
     "tests/located.rs": "f44a154d5c606aef3320b7deb2311153526206e06382d911b999ddf2dc5ef0ca",
     "tests/raw.rs": "d8e2e00bc8112e705e897d02841abbdfee42a5e2058b73f32a7ad844d7d9d950",
     "tests/stream.rs": "68d59fb03823311449e621c4a74ab00f1f63c5828bbeaa94d6f88a5cbe599d72",
     "tests/string.rs": "dd2b15bf464d9a1a0ea28f7ad09d84794e5da84f23ec45756f9940d26cf42e60"
+  },
+  "unshipped": {
+    "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
+    "fuzz/Cargo.lock": "fa000730207ca200ca735f3864755d15895f94361132ed722f399d3902a38885",
+    "fuzz/Cargo.toml": "4cab6d007a24016e438a5e0a234fb80bc49b1785e2cb4d0f7d7561bfa0735ba2",
+    "fuzz/fuzz_targets/read.rs": "c663df75fde6970cadb2bf37adfffb6d4f1f12f4c54a3429e7f8c516ade30650",
+    "measurements/large_file.rs": "1ed924165c7e1901fe95b2d79173df8c67af2c78c38e57e832b81d73473c5ac5"
   },
   "generated": {},
   "dependencies": {
@@ -37,8 +46,5 @@
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
     "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068",
     "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755"
-  },
-  "unshipped": {
-    "measurements/large_file.rs": "1ed924165c7e1901fe95b2d79173df8c67af2c78c38e57e832b81d73473c5ac5"
   }
 }

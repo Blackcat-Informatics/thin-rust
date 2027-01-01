@@ -16,9 +16,17 @@
     "tests/cases.jsonl": "7aa2f9f8c560f2bd2222190af9402f01a3f1c1d0d00bc55b479cdfbc8aab4139",
     "tests/cases.rs": "6cf09aa50bef06445b7dc5dc937a94bdc85f46efd4a74ad0fbe7a182eb6d508f",
     "tests/contract.rs": "f61a99736ed5d5809c228193fc09d6fe76128a08fd9174b58589f34aef89a2e7",
+    "tests/fuzz_check/mod.rs": "fb1df61a3d16691b1e8696a690bb20457daee6a5f14928d775bfdb8b8909c86e",
+    "tests/fuzz_corpus.rs": "144a643c9dd35de5649e8973d320b775b39b0a684d290f3c971a2d3b2620a524",
     "tests/keys.jsonl": "9530ccbe14e5e5757aa8f4619b99127e8b1192efda924504bc4e941b4df80a4e",
     "tests/resources.rs": "ae41e70b837ea2063a0192ab435d5129a0371f041b5051c97d57d816dd70c8ae",
     "tests/structured_errors.rs": "f827da173e14502e6ed5ed34005fca8c9c4e756af601591314867f6fe73b9139"
+  },
+  "unshipped": {
+    "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
+    "fuzz/Cargo.lock": "d3b1438b9282a8a82f9372efe55120ea01701ae9a8a38fff5e634b7d0a1b172f",
+    "fuzz/Cargo.toml": "c7c545805efc2be783026cf6fa2656f11c5d92aa49730ff7f65109bb1a700e62",
+    "fuzz/fuzz_targets/read.rs": "159d15f7abc387684071cfc976b29e22f669a84d4ebc33434fbddac5e568aee4"
   },
   "generated": {},
   "dependencies": {
