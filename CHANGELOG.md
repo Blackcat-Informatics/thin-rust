@@ -28,6 +28,11 @@
   element once no statement can name them. The name bytes, entries and branches of a
   document with many elements stop growing; the limit on retained bytes counts as before.
 
+- `thin-rust-markdown` 0.1.2 — Keep the nodes of a `Document` in blocks, so that a
+  growing document is never held twice and keeps little unused room. A large document
+  takes less memory at its peak and after the parse. A parse and a walk take more
+  instructions, which the crate's optimization guide states.
+
 - `thin-rust-markdown` 0.1.1 — Read one document after the other in the same working
   storage with `parse_in` and `Scratch`. Each `Document` stays valid while the
   storage serves the next one. The first pass keeps its lines and nodes in flat

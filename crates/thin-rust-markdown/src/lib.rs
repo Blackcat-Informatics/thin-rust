@@ -47,6 +47,7 @@ mod folds;
 mod html;
 mod inline;
 mod link;
+mod nodes;
 mod resolve;
 
 pub use document::{Alignment, Document, Event, Events, LinkKind, Tag};
