@@ -130,6 +130,11 @@ fn file(fields: i32, elements: Vec<Value>, pages: &[u8], rows: i64, groups: Vec<
         (3, I64(rows)),
         (4, List(groups)),
     ]);
+    sealed(pages, &footer)
+}
+
+/// A file of `pages` and `footer`, with its length and the magic numbers.
+fn sealed(pages: &[u8], footer: &Value) -> Vec<u8> {
     let mut out = b"PAR1".to_vec();
     out.extend_from_slice(pages);
     let start = out.len();
@@ -432,6 +437,31 @@ fn a_map_key_is_required_and_a_map_value_is_not_repeated() {
             Err(ParquetError::InvalidType { .. })
         ));
     }
+}
+
+#[test]
+fn a_list_or_a_map_is_not_repeated_and_the_root_has_a_name() {
+    for annotation in [1, 2, 3] {
+        let elements = vec![
+            group(REPEATED, "a", 1, Some(annotation)),
+            group(REPEATED, "entry", 1, None),
+            leaf(1, REQUIRED, "key", &[]),
+        ];
+        assert_eq!(
+            open(&schema_file(1, elements)),
+            Err(ParquetError::InvalidType { field: 1 })
+        );
+    }
+    let footer = Structure(vec![
+        (1, I32(2)),
+        (2, List(vec![Structure(vec![(5, I32(0))])])),
+        (3, I64(0)),
+        (4, List(Vec::new())),
+    ]);
+    assert_eq!(
+        open(&sealed(&[], &footer)),
+        Err(ParquetError::InvalidType { field: 0 })
+    );
 }
 
 #[test]

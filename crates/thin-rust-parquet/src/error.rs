@@ -93,7 +93,7 @@ pub enum ParquetError {
         /// The column.
         column: usize,
     },
-    /// The pages of a column are compressed.
+    /// A column states a compression codec.
     UnsupportedCompression {
         /// The column.
         column: usize,
@@ -164,7 +164,7 @@ impl fmt::Display for ParquetError {
                 write!(f, "the file has no column {column} in row group {group}")
             }
             Self::UnsupportedCompression { column, codec } => {
-                write!(f, "column {column} is compressed by codec {codec}")
+                write!(f, "column {column} states the compression codec {codec}")
             }
             Self::UnsupportedEncoding { column, encoding } => {
                 write!(

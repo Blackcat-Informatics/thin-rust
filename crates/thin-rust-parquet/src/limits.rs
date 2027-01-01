@@ -39,11 +39,11 @@ pub struct Limits {
     pub cells: u64,
     /// The bytes of names, metadata and UTF-8 columns.
     pub text_bytes: u64,
-    /// The steps of the reader: one for each field of a metadata structure and for each
-    /// element of a list in it, for each slot, for each byte of a UTF-8 column and of an
-    /// Arrow schema that is decoded and, when a column is opened, for each field on the path
-    /// to it. The schema, the row groups and
-    /// the metadata of a footer are passed over once and then read, and so count twice.
+    /// The steps of the reader: one for each field of a metadata structure, each element of a
+    /// list in it, each slot and each byte of a UTF-8 column. Opening a column takes one for
+    /// each field on the path to it, and decoding the Arrow schema takes one for each byte
+    /// of its Base64 text. The schema, the row groups and the metadata of a footer are
+    /// passed over once and then read, and so count twice.
     pub work: u64,
 }
 

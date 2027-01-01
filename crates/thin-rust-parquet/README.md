@@ -95,20 +95,27 @@ absent and a value that is absent within a group are thereby told apart.
 - Encrypted footers and columns, and column chunks in other files.
 - A physical type, logical type or time unit that the format 2.10.0 does not name.
 - A value in a column of the `UNKNOWN` type, which is always null.
-- Every length, offset, count, level or text that is not valid.
+- A column chunk without its metadata.
+- Every length, offset, count, level or text that the reader uses and that is not valid.
 
-Page checksums are not verified, and statistics and page indexes are not read.
+## What it does not check
+
+Page checksums, statistics, page indexes, Bloom filters, sorting columns, field
+identifiers, sizes of row groups and the metadata of a single column are not read. Nor are
+the encodings, the path, the uncompressed size and the `file_offset` that a column chunk
+states, even where they are wrong or missing. The chunks of a row group belong to the
+columns by their order.
+
+Where an element has both a logical type and an older converted type, the logical type
+counts. A page is read by the header that belongs to its kind, and a second one is ignored.
+A page of version 2 can hold more nulls than it states, because pyarrow leaves some null and
+empty lists out of that count. It cannot hold fewer.
 
 ## What stays with the caller
 
 The reader does not check that a time is within a day, that a decimal has no more digits
 than its precision, that an integer fits its stated width or that the keys of a map are
 unique.
-
-Two statements of a file are not held to its contents. The chunks of a row group
-belong to the columns by their order, whatever path each one states. A page of version 2
-can hold more nulls than it states, because pyarrow leaves some null and empty lists out of
-that count. It cannot hold fewer.
 
 ## Limits
 

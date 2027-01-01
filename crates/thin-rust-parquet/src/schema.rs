@@ -371,6 +371,7 @@ impl<'a> Schema<'a> {
         meter.reserve(&mut builder.schema.nodes, records, offset)?;
         meter.reserve(&mut builder.schema.columns, fields, offset)?;
         let root = builder.element(0)?;
+        Builder::name(root, 0)?;
         if root.physical.is_some() {
             return Err(ParquetError::InvalidType { field: 0 });
         }
@@ -495,6 +496,10 @@ impl<'a> Builder<'a, '_> {
         let repetition = Self::repetition(element, index)?;
         self.next += 1;
         if repetition == Repetition::Repeated {
+            // A list or a map is required or optional.
+            if let Some(Annotation::List | Annotation::Map) = annotation(element, index)? {
+                return Err(ParquetError::InvalidType { field: index });
+            }
             let name = Self::name(element, index)?;
             let list = self.push(name, false, NodeKind::List, levels, meter)?;
             let item = levels.repeated().below(false);
