@@ -320,8 +320,9 @@ impl<'a> ParquetWriter<'a> {
             self.state.used = before;
             self.state.chunks.truncate(before.chunks);
             self.state.groups.truncate(before.groups);
-            self.state.release();
         }
+        // The next row group then needs the same memory after any outcome of this one.
+        self.state.release();
         result
     }
 
@@ -341,8 +342,7 @@ impl<'a> ParquetWriter<'a> {
             LimitKind::Rows,
             out.offset(),
         )?;
-        // Every row group needs these records, so a refused one leaves as much room for the
-        // next as it had.
+        // Every row group needs these records, so a refused one can leave them reserved.
         let columns = state.plans.len();
         state.held.grow(&mut state.chunks, columns, out.offset())?;
         state.held.grow(&mut state.groups, 1, out.offset())?;

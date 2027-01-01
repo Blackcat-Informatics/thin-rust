@@ -47,7 +47,7 @@ The memory of the writer depends on the longest column of a row group, so smalle
 groups hold less. For the column that it writes it holds the values in their stored form,
 four bytes for each slot and the coded levels. It also holds the slots of the column
 before, to compare the lists and groups that both are in. These buffers are kept from one
-column to the next, within `WriteLimits::memory_bytes`.
+column to the next within `WriteLimits::memory_bytes`, and given back after the row group.
 
 ## Trade-offs
 

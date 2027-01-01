@@ -104,34 +104,57 @@ fn a_smaller_row_group_is_written_after_one_that_the_memory_refused() -> Result<
     writer.finish(&mut file)
 }
 
-#[test]
-fn a_row_group_that_the_caller_stops_leaves_the_room_that_it_had() -> Result<(), ParquetError> {
-    let fields = &FIELDS[..1];
-    let part = |row| {
-        if row % 3 == 0 {
-            Event::Null { depth: 0 }
-        } else {
-            Event::Int64(7)
-        }
-    };
-    let least = (0..60_000)
-        .find(|&memory| {
-            let mut file = Vec::new();
-            ParquetWriter::new(fields, &[], limits(memory), &mut file)
-                .and_then(|mut writer| {
-                    writer.row_group(&mut file, 1000, |group| group.column((0..1000).map(part)))
-                })
-                .is_ok()
-        })
-        .unwrap_or_default();
-    let mut file = Vec::new();
-    let mut writer = ParquetWriter::new(fields, &[], limits(least), &mut file)?;
+/// Writes `before` row groups, stops one more after its last column and gives it again. It
+/// gives `None` where the limit refuses a step before the stop.
+fn stopped_and_given_again(
+    memory: usize,
+    fields: &[FieldSpec<'_>],
+    rows: usize,
+    before: usize,
+) -> Option<Result<(), ParquetError>> {
     let stop = ParquetError::MissingColumn { column: 0 };
-    let stopped = writer.row_group(&mut file, 1000, |group| {
-        group.column((0..1000).map(part))?;
-        Err(stop)
-    });
-    assert_eq!(stopped, Err(stop));
-    writer.row_group(&mut file, 1000, |group| group.column((0..1000).map(part)))?;
-    writer.finish(&mut file)
+    let mut file = Vec::new();
+    let limits = WriteLimits {
+        fields: fields.len(),
+        ..limits(memory)
+    };
+    let mut writer = ParquetWriter::new(fields, &[], limits, &mut file).ok()?;
+    let mut group = |end: Result<(), ParquetError>| {
+        writer.row_group(&mut file, rows, |group| {
+            for _ in fields {
+                group.column((0..rows).map(|row| match row % 3 {
+                    0 => Event::Null { depth: 0 },
+                    _ => Event::Int64(7),
+                }))?;
+            }
+            end
+        })
+    };
+    for _ in 0..before {
+        group(Ok(())).ok()?;
+    }
+    (group(Err(stop)) == Err(stop)).then(|| group(Ok(())))
+}
+
+#[test]
+fn a_row_group_that_the_caller_stops_can_be_given_again() {
+    let fields = [FieldSpec::new("n", Physical::Int64, None); 5];
+    // In the last two cases the records of the row groups take a part of the memory that
+    // matters.
+    for (columns, rows, before, most, step) in [
+        (1, 1000, 0, 40_000, 37),
+        (5, 1000, 1, 40_000, 37),
+        (1, 0, 0, 1_000, 1),
+        (1, 9, 4, 1_000, 1),
+    ] {
+        let mut again = 0;
+        for memory in (0..most).step_by(step) {
+            let fields = &fields[..columns];
+            if let Some(result) = stopped_and_given_again(memory, fields, rows, before) {
+                assert_eq!(result, Ok(()), "{columns} columns in {memory} bytes");
+                again += 1;
+            }
+        }
+        assert!(again > 0);
+    }
 }
