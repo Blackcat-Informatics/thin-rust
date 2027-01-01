@@ -75,7 +75,7 @@
   receives the raw spelling and the decoded text of each fragment. All readers
   search long fields in blocks of 32 bytes.
 
-- `thin-rust-zstd` — Send encoder output to a fallible sink one block at a
+- `thin-rust-zstd` 0.1.2 — Send encoder output to a fallible sink one block at a
   time with `Encoder::write_to`, `flush_frame_to` and `finish_to`. The bytes
   match the vector encoder, and `SinkError` keeps the error of the sink apart
   from the encoder's own.
