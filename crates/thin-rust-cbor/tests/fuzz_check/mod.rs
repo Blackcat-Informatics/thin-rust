@@ -83,11 +83,8 @@ pub fn check(data: &[u8]) {
         for width in [2, 7, 64, data.len().max(1)] {
             assert_eq!(sequence(data, options, width), split, "chunks of {width}");
         }
-        // The structural profile gives its verdict on validity beside the items.
-        if profile != Profile::Structural {
-            let one = split.1.is_none() && split.0.len() == 1;
-            assert_eq!(one, refusal.is_none(), "{refusal:?} {split:?}");
-        }
+        let one = split.1.is_none() && split.0.len() == 1;
+        assert_eq!(one, refusal.is_none(), "{refusal:?} {split:?}");
     }
 
     let general = Options {
@@ -99,11 +96,12 @@ pub fn check(data: &[u8]) {
         limits: LIMITS,
     };
     let mut out = vec![0xaa];
-    if transcode_into(data, general, strict, &mut out).is_err() {
+    let encoded = transcode_into(data, general, strict, &mut out);
+    assert_eq!(encoded.is_ok(), validate(data, general).is_ok());
+    if encoded.is_err() {
         assert_eq!(out, [0xaa], "a refusal restores the output");
         return;
     }
-    assert!(validate(data, general).is_ok());
     let bytes = out.split_off(1);
     assert!(bytes.len() <= LIMITS.output);
     if bytes.len() <= LIMITS.input {

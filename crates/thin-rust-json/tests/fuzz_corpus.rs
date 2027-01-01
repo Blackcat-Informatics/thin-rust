@@ -43,4 +43,13 @@ fn nesting_and_length_are_read_up_to_their_limits() {
     for length in [(1 << 16) - 2, (1 << 16) - 1] {
         check(format!("\"{}\"", "a".repeat(length - 1)).as_bytes());
     }
+    // One fault before the limit and none, in input that exceeds it.
+    for start in ["]", "1"] {
+        check(format!("{start}{}", " ".repeat(1 << 16)).as_bytes());
+    }
+    // An indented form above the output limit, and one below it.
+    for depth in [1, 31] {
+        let items = format!("1{}", ",1".repeat(1 << 14));
+        check(format!("{}{items}{}", "[".repeat(depth), "]".repeat(depth)).as_bytes());
+    }
 }

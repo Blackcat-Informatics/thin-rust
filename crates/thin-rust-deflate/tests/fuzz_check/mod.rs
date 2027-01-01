@@ -69,10 +69,10 @@ fn gunzip_chunks(data: &[u8], width: usize, room: usize) -> Decoded {
     Ok(out)
 }
 
-/// A decode gives the same bytes or the same refusal when it is repeated and for
-/// every division of its input and output. It stays within its limit, a lower limit
-/// refuses it, and a refused zlib stream leaves the output of the caller as it was.
-/// What is compressed is given back.
+/// A decode gives the same bytes or the same refusal when it is repeated. Raw DEFLATE
+/// and gzip do so for every division of their input and output. A decode stays within
+/// its limit, a lower limit refuses it, and a refused zlib stream leaves the output of
+/// the caller as it was. What is compressed is given back.
 ///
 /// # Panics
 ///

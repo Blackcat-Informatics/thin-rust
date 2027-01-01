@@ -26,6 +26,10 @@ they apply to the crate:
 - The output stays within the limit of the caller.
 - An operation that promises to change nothing on a refusal leaves the output as it was.
 
+A check compares the results of one crate with each other. It does not see a fault that
+all of them share, such as a checksum that no reader compares. The published vectors and
+the tests of refusals cover those.
+
 Keep each input that a run finds as a named test of the crate, in its shortest form.
 
 ## Run a target
@@ -46,7 +50,7 @@ with `cargo metadata` in the `fuzz` folder.
 | Crate | Target | Input |
 | --- | --- | --- |
 | `thin-rust-cbor` | `read` | One CBOR item, and a sequence in chunks, in each profile. This also covers the reader of `thin-rust-cbor-core`. |
-| `thin-rust-deflate` | `decode` | Raw DEFLATE, zlib and gzip, whole and in chunks |
+| `thin-rust-deflate` | `decode` | Raw DEFLATE and gzip, whole and in chunks, and zlib as a whole |
 | `thin-rust-ecdsa` | `verify` | A public key, a signature and a message on each curve |
 | `thin-rust-ed25519` | `verify` | A public key, a signature and a message |
 | `thin-rust-json` | `read` | A JSON document, whole and in chunks |
@@ -70,7 +74,8 @@ These crates have no unsafe code and read no untrusted input format:
 `thin-rust-gcd`, `thin-rust-hmac`, `thin-rust-md5`, `thin-rust-mix`,
 `thin-rust-multiset`, `thin-rust-sha3` and `thin-rust-xxh64`.
 
-These crates read no input format and have unsafe code in a named module:
+These crates read no input format and have unsafe code. It is in a named module, and in
+`thin-rust-alloc-probe`, a development tool, at the root of the library:
 `thin-rust-aes`, `thin-rust-alloc-probe`, `thin-rust-allocation`, `thin-rust-blake3`,
 `thin-rust-crc32`, `thin-rust-fixed-hash`, `thin-rust-par`, `thin-rust-sha1`,
 `thin-rust-sha2`, `thin-rust-stack` and `thin-rust-testkit`. Their tests compare each

@@ -7,7 +7,8 @@
 
 pub mod fuzz_check;
 
-use fuzz_check::check;
+use fuzz_check::{ORDER, check};
+use thin_rust_ed25519::{EncodedVerificationError, Signature, VerifyingKey};
 
 /// The little-endian bytes of a number, from its upper and its lower half.
 fn number(upper: u128, lower: u128) -> [u8; 32] {
@@ -19,18 +20,18 @@ fn number(upper: u128, lower: u128) -> [u8; 32] {
 
 #[test]
 fn keys_and_signatures_are_read_or_refused_at_their_edges() {
-    // The field has 2^255 - 19 elements. The order of the group is 2^252 and a rest.
-    let (field, order) = (u128::MAX >> 1, 1 << 124);
-    let rest = 0x14de_f9de_a2f7_9cd6_5812_631a_5cf5_d3ed;
+    // The field has 2^255 - 19 elements. The first five points have small order.
+    let field = u128::MAX >> 1;
     let points = [
         number(0, 0),
         number(0, 1),
-        number(0, 2),
         number(field, u128::MAX - 19),
         number(field, u128::MAX - 18),
         number(field, u128::MAX - 17),
+        number(0, 2),
         number(field, u128::MAX),
     ];
+    let (order, rest) = ORDER;
     let scalars = [
         number(0, 0),
         number(0, 1),
@@ -39,9 +40,18 @@ fn keys_and_signatures_are_read_or_refused_at_their_edges() {
         number(order, rest + 1),
         number(u128::MAX, u128::MAX),
     ];
-    for mut point in points {
+    for (place, mut point) in points.into_iter().enumerate() {
         for sign in [0, 0x80] {
             point[31] = point[31] & 0x7f | sign;
+            // The equation holds for some of these with `S` of zero.
+            let signature =
+                Signature::from_bytes(&[point, [0; 32]].concat().try_into().unwrap_or([1; 64]));
+            let refusal = VerifyingKey::verify_encoded_strict(&point, b"message", &signature);
+            assert_eq!(
+                refusal == Err(EncodedVerificationError::SmallOrderKey),
+                place < 5,
+                "{point:x?}"
+            );
             for scalar in scalars {
                 check(&[&point[..], &point, &scalar, &[0, 0], b"message"].concat());
             }

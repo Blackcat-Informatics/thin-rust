@@ -27,8 +27,8 @@
     "src/tables.rs": "3578790d7d9440962e325a2d89bd79213aff7ab6c5884fcb03ea314a1fb773e6",
     "src/x25519.rs": "95c39668f47d0fb51d90d20641c33c7faed0e58c8193c422f076758d9b1d7c3a",
     "tests/allocations.rs": "228df2452dd0f0233f348df3e5d65a77654ab4dd96f6fb9bca69d36e8f6be712",
-    "tests/fuzz_check/mod.rs": "418be4e3c3a4195d5e2abd19a3f15f276ac7ceedf951ed15292f21ffc8e1caf6",
-    "tests/fuzz_corpus.rs": "e79fe7eab960384433a70099c985c40ec96abf852b152d1e81e4f45ede7eb6c6",
+    "tests/fuzz_check/mod.rs": "be5a75d15902a10e1f9529208d9c9e899ce55c619db4dd35f252dac6fbd49701",
+    "tests/fuzz_corpus.rs": "8f7dd82da1f3a22985ab7acc08afb9f314faebb173c585dba1330f8706cf1811",
     "tests/generated.rs": "d3975c20f5889ba2062898dfdebfeb6bc717dce3b51e716453de61be19cad576",
     "tests/published_vectors.rs": "a5cb9a19b38f97d1ffa9a7ce8c8bd9f313787e0533bdd257735ef0f6b0620cb7",
     "tests/refusals.rs": "0e465e30ef0d648db58689db9f041d85b931e76de579975ca00937d75df56183"

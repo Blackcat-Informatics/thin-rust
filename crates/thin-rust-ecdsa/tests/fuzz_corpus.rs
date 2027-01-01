@@ -7,7 +7,7 @@
 
 pub mod fuzz_check;
 
-use fuzz_check::check;
+use fuzz_check::{P256_ORDER, SECP256K1_ORDER, check};
 use thin_rust_ecdsa::{p256, secp256k1};
 
 /// The big-endian bytes of a number, from its upper and its lower half.
@@ -48,16 +48,13 @@ fn keys_and_signatures_are_read_or_refused_at_their_edges() {
     let key = p256::SigningKey::from_bytes(&secret).map(|key| key.verifying_key().to_bytes());
     edges(
         (0xffff_ffff_0000_0001_0000_0000_0000_0000, u128::MAX >> 32),
-        (
-            0xffff_ffff_0000_0000_ffff_ffff_ffff_ffff,
-            0xbce6_faad_a717_9e84_f3b9_cac2_fc63_2551,
-        ),
+        P256_ORDER,
         &key.unwrap_or_else(|error| panic!("{error:?}")),
     );
     let key = secp256k1::SigningKey::from_bytes(&secret).map(|key| key.verifying_key().to_bytes());
     edges(
         (u128::MAX, 0xffff_ffff_ffff_ffff_ffff_fffe_ffff_fc2f),
-        (u128::MAX - 1, 0xbaae_dce6_af48_a03b_bfd2_5e8c_d036_4141),
+        SECP256K1_ORDER,
         &key.unwrap_or_else(|error| panic!("{error:?}")),
     );
     // A signature that the crate makes, with each of its bytes changed.

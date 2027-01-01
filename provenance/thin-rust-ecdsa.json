@@ -28,8 +28,8 @@
     "src/tests.rs": "0c7d120597820d6d9e6e8f0004fe1903b0455130aa4d67c18696786201861573",
     "src/variable_time.rs": "4e7006710be9b8dda305939abf4e05cab248aa71d1081fffb4e9c8b913b8bd65",
     "tests/allocations.rs": "040945e225188614b703242bac3625124e63034bc7c571d6c85f0a8ee0654f98",
-    "tests/fuzz_check/mod.rs": "ddeab279b81e3455e8583b9ddff0b19c3cc3000d1e0220cec48e1ff947155177",
-    "tests/fuzz_corpus.rs": "242999d2baaf7da7225cf4408aebc4500d18266a7f36726f3259224e5b5a2ff2",
+    "tests/fuzz_check/mod.rs": "3d3141443dc7c3b1569e4ad81c5e9b4315567e54b10caa9a3f26c15fbb1940a6",
+    "tests/fuzz_corpus.rs": "c00ad6552365bbaab224220b475852a38e61346b8bec82fd0eb56038e18bfb41",
     "tests/published_vectors.rs": "387823a08884d330ba2eb1f0011665c099f206169bf72b8afc3276dea046df8e",
     "tests/refusals.rs": "bba4bb54130bdd9fa68626086aab4742cc611666a4b76319f9ad2dfbf1380a79",
     "tests/support/mod.rs": "53936d1e2dca21c49bce65ef25ef7520ae0e5a2ccb6ddf0ed64f3ffc52b0b428"

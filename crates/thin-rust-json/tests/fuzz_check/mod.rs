@@ -4,7 +4,7 @@
 //! What holds for the JSON readers on any bytes. The fuzz target and the corpus
 //! test both call it.
 
-use thin_rust_json::{Error, Limits, Options, Reader, StreamReader, format, validate};
+use thin_rust_json::{Error, Formatter, Kind, Limits, Options, Reader, StreamReader, validate};
 
 const LIMITS: Limits = Limits {
     input: 1 << 16,
@@ -52,10 +52,36 @@ fn chunked(data: &[u8], width: usize) -> Reading {
     }
 }
 
+/// Writes the document after other text, which a refusal leaves alone.
+fn written(data: &[u8], mut formatter: Formatter) -> Result<String, Kind> {
+    let options = Options {
+        limits: LIMITS,
+        ..Options::default()
+    };
+    let mut out = String::from("before");
+    match formatter.format_into(data, options, &mut out) {
+        Ok(()) => {
+            let text = out.split_off("before".len());
+            assert_eq!(out, "before");
+            assert!(text.len() <= LIMITS.output);
+            Ok(text)
+        }
+        Err(error) => {
+            assert_eq!(out, "before", "a refusal restores the output");
+            Err(error.kind)
+        }
+    }
+}
+
 /// A reading is the same when it is repeated and for every width of its chunks. The
 /// reader of a whole document accepts the same documents with the same events.
-/// Accepted text is written within the output limit, and its compact form is written
-/// as it stands.
+///
+/// An accepted document has a compact form. Its indented form is refused only where it
+/// exceeds the output limit. Either form is written again as it stands. A refused
+/// document is not written, and every refusal leaves the output as it was.
+///
+/// Input above its limit is refused by every reader. The reader of chunks can meet
+/// another fault before the limit, so the refusals may differ.
 ///
 /// # Panics
 ///
@@ -67,29 +93,38 @@ pub fn check(data: &[u8]) {
 
     let stream = chunked(data, 1);
     for width in [2, 7, 64, data.len().max(1)] {
-        assert_eq!(chunked(data, width), stream, "chunks of {width}");
-    }
-    assert_eq!(
-        stream.1.is_none(),
-        refusal.is_none(),
-        "{refusal:?} {:?}",
-        stream.1
-    );
-
-    let options = Options {
-        limits: LIMITS,
-        ..Options::default()
-    };
-    if refusal.is_none() {
-        assert_eq!(stream.0, events);
-        if let Ok(text) = format(data, options) {
-            assert!(text.len() <= LIMITS.output);
-            assert_eq!(format(text.as_str(), options).as_deref(), Ok(text.as_str()));
+        let other = chunked(data, width);
+        if data.len() <= LIMITS.input {
+            assert_eq!(other, stream, "chunks of {width}");
         }
-    } else {
-        assert!(
-            format(data, options).is_err(),
-            "a refused document was written"
+        assert_eq!(
+            other.1.is_none(),
+            refusal.is_none(),
+            "{refusal:?} {:?}",
+            other.1
         );
+    }
+
+    let compact = written(data, Formatter::default().compact());
+    let indented = written(data, Formatter::default());
+    if refusal.is_some() {
+        assert!(data.len() <= LIMITS.input || stream.1.is_some());
+        assert!(compact.is_err() && indented.is_err());
+        return;
+    }
+    assert_eq!(stream, (events, None));
+    assert!(compact.is_ok(), "no compact form: {compact:?}");
+    let text = compact.as_deref().unwrap_or_default();
+    assert_eq!(
+        written(text.as_bytes(), Formatter::default().compact()),
+        compact
+    );
+    match &indented {
+        // The indented form can be longer than the input limit.
+        Ok(text) if text.len() <= LIMITS.input => {
+            assert_eq!(written(text.as_bytes(), Formatter::default()), indented);
+        }
+        Ok(_) => {}
+        Err(kind) => assert_eq!(*kind, Kind::Output),
     }
 }
