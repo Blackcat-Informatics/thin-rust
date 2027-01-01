@@ -8,6 +8,7 @@
 pub mod fuzz_check;
 
 use fuzz_check::check;
+use thin_rust_json::{Limits, validate};
 
 /// Checks the input, each of its prefixes and each of its bytes replaced by one that has
 /// a meaning in JSON, by a control character or by a part of a UTF-8 sequence.
@@ -25,12 +26,17 @@ fn vary(input: &[u8]) {
 
 #[test]
 fn documents_their_prefixes_and_their_changes_are_read_or_refused() {
-    for input in [
-        r#"{"a":[1,-0.5e+10,true,false,null],"b":{"\u0041":"\ud83d\udc08\n"},"\u{e9}":""}"#,
-        " [ 1 , [ ] , { } ] \r\n",
-        "-0",
-        "\u{feff}null",
+    for (input, accepted) in [
+        (
+            r#"{"a":[1,-0.5e+10,true,false,null],"b":{"\u0041":"\ud83d\udc08\n"},"\u00e9é":""}"#,
+            true,
+        ),
+        (" [ 1 , [ ] , { } ] \r\n", true),
+        ("-0", true),
+        ("\u{feff}null", false),
     ] {
+        let verdict = validate(input.as_bytes(), Limits::default());
+        assert_eq!(verdict.is_ok(), accepted, "{input}: {verdict:?}");
         vary(input.as_bytes());
     }
 }

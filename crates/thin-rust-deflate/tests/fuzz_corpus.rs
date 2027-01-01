@@ -34,6 +34,7 @@ fn streams_their_prefixes_and_their_changes_are_read_or_refused() {
         (b"abcabcabcabd".repeat(6), Level::default()),
     ] {
         vary(&deflate::compress(&data, level));
+        check(&[deflate::compress(&data, level), b"more".to_vec()].concat());
         vary(&zlib::compress(&data, level));
         vary(&gzip::compress(&data, level));
     }

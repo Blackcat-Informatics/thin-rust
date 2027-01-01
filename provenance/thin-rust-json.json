@@ -27,7 +27,7 @@
     "src/write.rs": "31709749fbbf626296ccb20d627a17c0b6c3ab7a0b78ba22d30b07194825cb4a",
     "tests/contract.rs": "ec1ab63e6dd17353e76b76c47d3ebad3cb68c6181f071377b5e34e550f36d46d",
     "tests/fuzz_check/mod.rs": "db7429c87c6074722cd41233d7a0f99d56ddc3e2ea81afbd83cda4e411832e72",
-    "tests/fuzz_corpus.rs": "d1a51caa2333c329248e0eedd389a69dc2bf1f2c63b3c42fc6821537ffe97e9c",
+    "tests/fuzz_corpus.rs": "4b5cd54557e29057fb7b927d25e42d9ea02edc40f4eb4a9081090a2fa6dff369",
     "tests/located.rs": "f44a154d5c606aef3320b7deb2311153526206e06382d911b999ddf2dc5ef0ca",
     "tests/raw.rs": "d8e2e00bc8112e705e897d02841abbdfee42a5e2058b73f32a7ad844d7d9d950",
     "tests/stream.rs": "68d59fb03823311449e621c4a74ab00f1f63c5828bbeaa94d6f88a5cbe599d72",

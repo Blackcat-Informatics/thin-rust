@@ -28,16 +28,18 @@ fn inflate_chunks(data: &[u8], width: usize, room: usize) -> Decoded {
                 Status::NeedsInput => break,
                 Status::OutputFull => {}
                 Status::StreamEnd => {
-                    // What follows the stream is refused by the reader of a whole one.
                     let end = taken - inflater.trailing_bytes().len();
-                    return if end == data.len() {
-                        Ok(out)
-                    } else {
-                        inflate::decompress_with_limit(&data[..end], LIMIT).and_then(|whole| {
-                            assert_eq!(whole, out);
-                            inflate::decompress_with_limit(data, LIMIT)
-                        })
-                    };
+                    if end == data.len() {
+                        return Ok(out);
+                    }
+                    // The reader of a whole stream refuses the bytes that follow it.
+                    assert_eq!(inflate::decompress_with_limit(&data[..end], LIMIT), Ok(out));
+                    let refusal = inflate::decompress_with_limit(data, LIMIT);
+                    assert_eq!(
+                        refusal.as_ref().map_err(Error::kind),
+                        Err(ErrorKind::TrailingData)
+                    );
+                    return refusal;
                 }
             }
         }

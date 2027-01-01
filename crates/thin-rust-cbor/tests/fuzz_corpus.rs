@@ -8,6 +8,7 @@
 pub mod fuzz_check;
 
 use fuzz_check::check;
+use thin_rust_cbor::{Options, validate};
 
 /// Checks the input, each of its prefixes and each of its bytes replaced by a head of
 /// each major type, with each form of the argument that follows a head.
@@ -35,7 +36,10 @@ fn documents_their_prefixes_and_their_changes_are_read_or_refused() {
         b"\x01\xf6\xe0\xf8\x20",
         b"\x9b\xff\xff\xff\xff\xff\xff\xff\xff",
     ];
-    for input in inputs {
+    for (place, input) in inputs.into_iter().enumerate() {
+        // The first two are documents. The others are refused.
+        let verdict = validate(input, Options::default());
+        assert_eq!(verdict.is_ok(), place < 2, "{input:x?}: {verdict:?}");
         vary(input);
     }
 }
