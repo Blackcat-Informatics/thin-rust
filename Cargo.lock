@@ -345,6 +345,7 @@ dependencies = [
 name = "thin-rust-parquet"
 version = "0.1.0"
 dependencies = [
+ "thin-rust-alloc-probe",
  "thin-rust-allocation",
  "thin-rust-base64",
  "thin-rust-error",

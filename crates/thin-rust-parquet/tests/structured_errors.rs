@@ -10,7 +10,33 @@ use thin_rust_parquet::{LimitKind, ParquetError};
 use thin_rust_testkit::error_capture::{Capture, Event};
 
 /// Every refusal that has no cause, with its code and the names of its fields.
-const REFUSALS: [(ParquetError, &str); 15] = [
+const REFUSALS: [(ParquetError, &str); 20] = [
+    (
+        ParquetError::WrongName {
+            field: 1,
+            name: "element",
+        },
+        "parquet-wrong-name: field name",
+    ),
+    (
+        ParquetError::WrongValue {
+            column: 1,
+            event: 2,
+        },
+        "parquet-wrong-value: column event",
+    ),
+    (
+        ParquetError::WrongRows { column: 1, rows: 2 },
+        "parquet-wrong-rows: column rows",
+    ),
+    (
+        ParquetError::InconsistentColumn { column: 1 },
+        "parquet-inconsistent-column: column",
+    ),
+    (
+        ParquetError::MissingColumn { column: 1 },
+        "parquet-missing-column: column",
+    ),
     (
         ParquetError::Limit {
             kind: LimitKind::Rows,

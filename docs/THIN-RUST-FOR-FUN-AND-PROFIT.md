@@ -46,7 +46,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Validate records against compiled CDDL | [`thin-rust-cddl`](#thin-rust-cddl) |
 | Generate a typed Rust record from CDDL | [`thin-rust-cddl-rust`](#thin-rust-cddl-rust) |
 | Read or write an Arrow IPC stream under limits | [`thin-rust-arrow-ipc`](#thin-rust-arrow-ipc) |
-| Read the schema and columns of a Parquet file under limits | [`thin-rust-parquet`](#thin-rust-parquet) |
+| Read or write a Parquet file under limits | [`thin-rust-parquet`](#thin-rust-parquet) |
 | Read CBOR strictly, or write the one deterministic encoding of a value | [`thin-rust-cbor`](#thin-rust-cbor) |
 | Read or write an RFC 3339 timestamp, or count calendar days | [`thin-rust-time`](#thin-rust-time) |
 | Find the greatest common divisor of two unsigned integers | [`thin-rust-gcd`](#thin-rust-gcd) |
@@ -463,15 +463,15 @@ Parquet file, and `thin-rust-delimited`, which writes the columns as CSV.
 
 ### `thin-rust-parquet`
 
-**What it is.** A reader of Parquet files by the Parquet format 2.10.0. It gives the
-schema from the footer, then one column of one row group at a time as values, nulls and
-ends of lists.
+**What it is.** A reader and writer of Parquet files by the Parquet format 2.10.0. It gives
+the schema from the footer, then one column of one row group at a time as values, nulls and
+ends of lists. It writes a file from the same parts.
 
 **Why use it.** A file from another program comes with its types, and the caller can
 refuse it by its schema before any page is read. The caller sets each limit, so a
 hostile file cannot make it reserve or work beyond them. Reading a column reserves
-nothing. It contains no unsafe code and runs in WebAssembly. It reads uncompressed
-plain pages and does not write.
+nothing. It contains no unsafe code and runs in WebAssembly. It reads and writes
+uncompressed plain pages.
 
 **Where it came from.** Written for this project from the Parquet format, its definition
 file and the compact protocol of Apache Thrift.
@@ -481,6 +481,8 @@ file and the compact protocol of Apache Thrift.
 - Print the columns of a file that you did not write: `ParquetFile::schema`.
 - Count the rows without reading a page: `ParquetFile::rows`.
 - Total a decimal column exactly from its stored integers, with the scale from the type.
+- Keep only some row groups of a file: pass the parts of each to
+  `ParquetWriter::row_group`.
 
 **Pairs with.** `thin-rust-arrow-ipc`, whose `read_schema` reads the bytes that
 `ParquetFile::arrow_schema` gives, and `thin-rust-delimited`, which writes the columns as

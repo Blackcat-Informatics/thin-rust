@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The refusals of the reader.
+//! The refusals of the reader and the writer.
 
 use core::fmt;
 
@@ -10,17 +10,20 @@ use thin_rust_error::{StructuredError, error_sources, error_visit};
 
 use crate::limits::{LimitKind, wide};
 
-/// Why a file is refused.
+/// Why a file or a write is refused.
 ///
-/// An `offset` is a position in the file. A `field` is the position of an element in the
-/// schema of the file, where the root is 0 and each element is counted before its
-/// children.
+/// An `offset` is a position in the file. Where a file is read, a `field` is the position of
+/// an element in the schema of the file: the root is 0 and each element is counted before
+/// its children. Where a file is written, it is the position of a
+/// [`FieldSpec`](crate::FieldSpec): the first field of the schema is 0 and each field is
+/// counted before those below it.
 ///
 /// Structured inspection reports the codes `parquet-limit`, `parquet-storage`,
 /// `parquet-not-parquet`, `parquet-truncated`, `parquet-encrypted`,
 /// `parquet-malformed-metadata`, `parquet-invalid-text`, `parquet-unknown-type`,
-/// `parquet-invalid-type`, `parquet-external-data`, `parquet-invalid-arrow-schema`,
-/// `parquet-no-column`, `parquet-unsupported-compression`, `parquet-unsupported-encoding`,
+/// `parquet-invalid-type`, `parquet-wrong-name`, `parquet-external-data`,
+/// `parquet-invalid-arrow-schema`, `parquet-wrong-value`, `parquet-wrong-rows`,
+/// `parquet-inconsistent-column`, `parquet-missing-column`, `parquet-no-column`, `parquet-unsupported-compression`, `parquet-unsupported-encoding`,
 /// `parquet-unsupported-page` and `parquet-invalid-page`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -70,6 +73,13 @@ pub enum ParquetError {
         /// The element of the schema.
         field: usize,
     },
+    /// A field to write has another name than the format fixes for it.
+    WrongName {
+        /// The field of the schema.
+        field: usize,
+        /// The name that the format fixes.
+        name: &'static str,
+    },
     /// An element of the schema has annotations, parameters or children that the format
     /// does not allow together.
     InvalidType {
@@ -85,6 +95,31 @@ pub enum ParquetError {
     InvalidArrowSchema {
         /// The position of the byte of the encoded text that is refused.
         offset: usize,
+    },
+    /// A part of a column to write does not fit its field.
+    WrongValue {
+        /// The position of the column.
+        column: usize,
+        /// The position of the part among those of the column.
+        event: usize,
+    },
+    /// A column to write has another number of rows than its row group.
+    WrongRows {
+        /// The position of the column.
+        column: usize,
+        /// The rows that it has.
+        rows: u64,
+    },
+    /// A column to write states other lengths or nulls of a list or a group than the
+    /// column before it.
+    InconsistentColumn {
+        /// The position of the column.
+        column: usize,
+    },
+    /// A row group to write ends before a column.
+    MissingColumn {
+        /// The position of the column.
+        column: usize,
     },
     /// The file has no such row group or column.
     NoColumn {
@@ -150,6 +185,9 @@ impl fmt::Display for ParquetError {
             Self::InvalidType { field } => {
                 write!(f, "the type of element {field} of the schema is not valid")
             }
+            Self::WrongName { field, name } => {
+                write!(f, "field {field} of the schema has to have the name {name}")
+            }
             Self::ExternalData { offset } => write!(
                 f,
                 "the column chunk at byte {offset} keeps its data in another file"
@@ -160,6 +198,19 @@ impl fmt::Display for ParquetError {
                     "the Arrow schema is not Base64 at byte {offset} of its text"
                 )
             }
+            Self::WrongValue { column, event } => {
+                write!(f, "part {event} of column {column} does not fit its field")
+            }
+            Self::WrongRows { column, rows } => {
+                write!(
+                    f,
+                    "column {column} has {rows} rows, which is not what its row group has"
+                )
+            }
+            Self::InconsistentColumn { column } => {
+                write!(f, "column {column} disagrees with the column before it")
+            }
+            Self::MissingColumn { column } => write!(f, "column {column} is not written"),
             Self::NoColumn { group, column } => {
                 write!(f, "the file has no column {column} in row group {group}")
             }
@@ -215,11 +266,29 @@ impl StructuredError for ParquetError {
         InvalidType { field } => "parquet-invalid-type" {
             "field" => Unsigned(u128::from(wide(*field))),
         },
+        WrongName { field, name } => "parquet-wrong-name" {
+            "field" => Unsigned(u128::from(wide(*field))),
+            "name" => Text(name),
+        },
         ExternalData { offset } => "parquet-external-data" {
             "offset" => Unsigned(u128::from(wide(*offset))),
         },
         InvalidArrowSchema { offset } => "parquet-invalid-arrow-schema" {
             "offset" => Unsigned(u128::from(wide(*offset))),
+        },
+        WrongValue { column, event } => "parquet-wrong-value" {
+            "column" => Unsigned(u128::from(wide(*column))),
+            "event" => Unsigned(u128::from(wide(*event))),
+        },
+        WrongRows { column, rows } => "parquet-wrong-rows" {
+            "column" => Unsigned(u128::from(wide(*column))),
+            "rows" => Unsigned(u128::from(*rows)),
+        },
+        InconsistentColumn { column } => "parquet-inconsistent-column" {
+            "column" => Unsigned(u128::from(wide(*column))),
+        },
+        MissingColumn { column } => "parquet-missing-column" {
+            "column" => Unsigned(u128::from(wide(*column))),
         },
         NoColumn { group, column } => "parquet-no-column" {
             "group" => Unsigned(u128::from(wide(*group))),

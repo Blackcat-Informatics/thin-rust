@@ -673,7 +673,11 @@ fn physical(number: i32, width: Option<i32>, field: usize) -> Result<Physical, P
 }
 
 /// Refuses a logical type on a physical type that the format does not allow for it.
-fn allowed(logical: Logical, physical: Physical, field: usize) -> Result<(), ParquetError> {
+pub(crate) fn allowed(
+    logical: Logical,
+    physical: Physical,
+    field: usize,
+) -> Result<(), ParquetError> {
     let fits = match logical {
         Logical::String | Logical::Enum | Logical::Json | Logical::Bson => {
             physical == Physical::ByteArray
