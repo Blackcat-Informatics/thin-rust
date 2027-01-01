@@ -59,6 +59,11 @@ const NULL: Event<'_> = Event::Null { depth: 0 };
 const NUMBER: FieldSpec<'_> = FieldSpec::new("n", Physical::Int32, None);
 const TEXT: FieldSpec<'_> = FieldSpec::new("t", Physical::ByteArray, Some(Logical::String));
 
+/// The field under the name that the format fixes for its place.
+const fn named<'a>(name: &'a str, field: FieldSpec<'a>) -> FieldSpec<'a> {
+    FieldSpec { name, ..field }
+}
+
 /// A type with a value, and the value as text.
 type TypeCase = (Physical, Option<Logical>, Event<'static>, &'static str);
 
@@ -237,26 +242,27 @@ const NESTED_COLUMNS: [&[Event<'_>]; 6] = {
 
 #[test]
 fn nested_columns_give_back_their_lists_and_nulls() -> Result<(), ParquetError> {
-    let word = TEXT.required();
-    let words = FieldSpec::nested("words", TypeSpec::List(&word));
-    let flag = FieldSpec::new("flag", Physical::Boolean, None).required();
+    let word = named("element", TEXT).required();
+    let words = FieldSpec::nested("element", TypeSpec::List(&word));
+    let key = named("key", TEXT).required();
+    let flag = FieldSpec::new("element", Physical::Boolean, None).required();
     let flags = FieldSpec::nested("flags", TypeSpec::List(&flag)).required();
     let pair = [NUMBER, flags];
-    let count = FieldSpec::new("count", Physical::Int64, None);
+    let count = FieldSpec::new("value", Physical::Int64, None);
     let fields = [
         FieldSpec::nested("deep", TypeSpec::List(&words)),
         FieldSpec::nested("pair", TypeSpec::Struct(&pair)),
         FieldSpec::nested(
             "tags",
             TypeSpec::Map {
-                key: &word,
+                key: &key,
                 value: Some(&count),
             },
         ),
         FieldSpec::nested(
             "set",
             TypeSpec::Map {
-                key: &word,
+                key: &key,
                 value: None,
             },
         )
@@ -363,7 +369,7 @@ fn the_same_input_gives_the_bytes_that_the_format_states() -> Result<(), Parquet
 #[test]
 fn parts_that_do_not_fit_their_column_are_refused() {
     use Event::{Bytes, Close, Int32, Int64, Open, Text};
-    let item = NUMBER;
+    let item = named("element", NUMBER);
     let list = [FieldSpec::nested("l", TypeSpec::List(&item))];
     let required = [NUMBER.required()];
     let fixed = [FieldSpec::new(
@@ -403,9 +409,8 @@ fn parts_that_do_not_fit_their_column_are_refused() {
 fn columns_of_one_field_that_disagree_are_refused() -> Result<(), ParquetError> {
     use Event::{Close, Int32, Open};
     let null = |depth| Event::Null { depth };
-    let (left, right) = (NUMBER, NUMBER);
-    let pair = [left, right];
-    let item = FieldSpec::nested("item", TypeSpec::Struct(&pair));
+    let pair = [NUMBER, NUMBER];
+    let item = FieldSpec::nested("element", TypeSpec::Struct(&pair));
     let fields = [FieldSpec::nested("l", TypeSpec::List(&item))];
     let first: &[Event<'_>] = &[Open, Int32(1), null(1), Close, Open, Close];
     let agreeing: &[Event<'_>] = &[Open, null(2), null(1), Close, Open, Close];
@@ -425,12 +430,13 @@ fn columns_of_one_field_that_disagree_are_refused() -> Result<(), ParquetError> 
         );
     }
     // The keys and the values of a map have the same entries.
-    let key = NUMBER.required();
+    let key = named("key", NUMBER).required();
+    let count = named("value", NUMBER);
     let map = [FieldSpec::nested(
         "m",
         TypeSpec::Map {
             key: &key,
-            value: Some(&left),
+            value: Some(&count),
         },
     )];
     assert_eq!(
@@ -438,9 +444,10 @@ fn columns_of_one_field_that_disagree_are_refused() -> Result<(), ParquetError> 
         Err(ParquetError::InconsistentColumn { column: 1 })
     );
     // Lists of two fields of the schema do not depend on each other.
+    let number = named("element", NUMBER);
     let lists = [
-        FieldSpec::nested("a", TypeSpec::List(&left)),
-        FieldSpec::nested("b", TypeSpec::List(&right)),
+        FieldSpec::nested("a", TypeSpec::List(&number)),
+        FieldSpec::nested("b", TypeSpec::List(&number)),
     ];
     write(&lists, &[(1, &[&[Open, Int32(1), Close], &[null(0)]])])?;
     Ok(())
@@ -508,10 +515,11 @@ fn a_schema_that_the_format_does_not_allow_is_refused() {
         scale: 0,
     });
     let no_fields = FieldSpec::nested("s", TypeSpec::Struct(&[]));
+    let nullable = named("key", NUMBER);
     let null_key = FieldSpec::nested(
         "m",
         TypeSpec::Map {
-            key: &NUMBER,
+            key: &nullable,
             value: None,
         },
     );
@@ -566,7 +574,7 @@ fn narrowed(kind: LimitKind, value: u32) -> WriteLimits {
 #[test]
 fn each_limit_admits_what_it_states_and_refuses_one_less() -> Result<(), ParquetError> {
     use Event::{Close, Open, Text};
-    let word = TEXT;
+    let word = named("element", TEXT);
     let fields = [NUMBER, FieldSpec::nested("words", TypeSpec::List(&word))];
     let groups: &[Group<'_>] = &[(
         2,
@@ -597,8 +605,8 @@ fn each_limit_admits_what_it_states_and_refuses_one_less() -> Result<(), Parquet
         (LimitKind::Fields, 3),
         (LimitKind::Rows, 2),
         (LimitKind::Cells, 5),
-        // The names n, words and t, the metadata, and the two words.
-        (LimitKind::Text, 7 + 8 + 8),
+        // The names n, words and element, the metadata, and the two words.
+        (LimitKind::Text, 13 + 8 + 8),
         // Three fields, one entry, eight parts, eight bytes of text and two chunks.
         (LimitKind::Work, 3 + 1 + 8 + 8 + 2),
     ];
@@ -681,7 +689,7 @@ fn the_deepest_schema_is_written_and_read() -> Result<(), ParquetError> {
             return use_field(field);
         }
         lists(
-            FieldSpec::nested("l", TypeSpec::List(&field)),
+            FieldSpec::nested("element", TypeSpec::List(&field)),
             levels - 1,
             use_field,
         )
@@ -698,7 +706,7 @@ fn the_deepest_schema_is_written_and_read() -> Result<(), ParquetError> {
         },
     ]);
     events.extend(vec![Event::Close; MAX_DEPTH - 1]);
-    lists(NUMBER, MAX_DEPTH - 1, &mut |field| {
+    lists(named("element", NUMBER), MAX_DEPTH - 1, &mut |field| {
         let mut file = Vec::new();
         write_into(&mut file, &[field], &[], &[(1, &[&events])], limits)?;
         let mut file = ParquetFile::open(
@@ -712,7 +720,7 @@ fn the_deepest_schema_is_written_and_read() -> Result<(), ParquetError> {
         assert_eq!(read?, events);
         Ok(())
     })?;
-    lists(NUMBER, MAX_DEPTH, &mut |field| {
+    lists(named("element", NUMBER), MAX_DEPTH, &mut |field| {
         assert!(matches!(
             ParquetWriter::new(&[field], &[], limits, &mut Vec::new()),
             Err(ParquetError::Limit {
@@ -723,4 +731,107 @@ fn the_deepest_schema_is_written_and_read() -> Result<(), ParquetError> {
         ));
         Ok(())
     })
+}
+
+#[test]
+fn a_name_that_the_format_fixes_is_required() {
+    let word = TEXT.required();
+    let (key, value) = (named("key", word), named("value", word));
+    let map = |key, value| [NUMBER, FieldSpec::nested("m", TypeSpec::Map { key, value })];
+    let cases = [
+        (
+            [NUMBER, FieldSpec::nested("l", TypeSpec::List(&word))],
+            2,
+            "element",
+        ),
+        (map(&word, Some(&value)), 2, "key"),
+        (map(&key, Some(&word)), 3, "value"),
+    ];
+    for (fields, field, name) in cases {
+        let mut file = Vec::new();
+        assert_eq!(
+            ParquetWriter::new(&fields, &[], ROOM, &mut file).map(|_| ()),
+            Err(ParquetError::WrongName { field, name })
+        );
+        assert_eq!(file, b"");
+    }
+}
+
+#[test]
+fn a_slot_is_admitted_before_its_value_is_copied() {
+    let text = "a".repeat(4096);
+    let limits = WriteLimits {
+        cells: 0,
+        memory_bytes: 1024,
+        ..ROOM
+    };
+    let result = write_into(
+        &mut Vec::new(),
+        &[TEXT],
+        &[],
+        &[(1, &[&[Event::Text(&text)]])],
+        limits,
+    );
+    assert!(matches!(
+        result,
+        Err(ParquetError::Limit {
+            kind: LimitKind::Cells,
+            limit: 0,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_file_without_rows_or_row_groups_has_its_schema() -> Result<(), ParquetError> {
+    let groups: [&[Group<'_>]; 2] = [&[], &[(0, &[&[], &[]])]];
+    for groups in groups {
+        let file = write(&[NUMBER, TEXT], groups)?;
+        let mut file = ParquetFile::open(&file, WIDE)?;
+        assert_eq!((file.rows(), file.row_groups()), (0, groups.len()));
+        assert_eq!(schema(&file), ["n Int32?", "t ByteArray:String?"]);
+        for group in 0..file.row_groups() {
+            assert_eq!(column(&mut file, group, 1)?, "");
+        }
+    }
+    Ok(())
+}
+
+/// What the format asks of a writer beside the logical type, which a reader can pass over.
+#[test]
+fn the_older_annotations_are_written_as_the_format_states() -> Result<(), ParquetError> {
+    let local = Some(Logical::Timestamp {
+        unit: TimeUnit::Millisecond,
+        utc: false,
+    });
+    let price = Some(Logical::Decimal {
+        precision: 9,
+        scale: 2,
+    });
+    let cases: [(FieldSpec<'_>, &[u8]); 2] = [
+        // `INT64`, optional, `v`, `TIMESTAMP_MILLIS` and a timestamp in milliseconds, not UTC.
+        (
+            FieldSpec::new("v", Physical::Int64, local),
+            &[
+                0x15, 4, 0x25, 2, 0x18, 1, b'v', 0x25, 18, 0x4c, 0x8c, 0x12, 0x1c, 0x1c, 0, 0, 0,
+                0, 0,
+            ],
+        ),
+        // `INT32`, optional, `v`, `DECIMAL`, scale and precision, and both again in the type.
+        (
+            FieldSpec::new("v", Physical::Int32, price),
+            &[
+                0x15, 2, 0x25, 2, 0x18, 1, b'v', 0x25, 10, 0x15, 4, 0x15, 18, 0x2c, 0x5c, 0x15, 4,
+                0x15, 18, 0, 0, 0,
+            ],
+        ),
+    ];
+    for (field, element) in cases {
+        let file = write(&[field], &[])?;
+        assert!(
+            file.windows(element.len()).any(|bytes| bytes == element),
+            "{file:?}"
+        );
+    }
+    Ok(())
 }

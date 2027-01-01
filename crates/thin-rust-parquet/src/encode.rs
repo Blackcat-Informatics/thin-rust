@@ -4,13 +4,15 @@
 //! Bounded output: the buffers of a writer, the compact protocol and the coding of levels.
 
 use alloc::vec::Vec;
+use core::mem;
 
-use thin_rust_allocation::{StorageError, bounded_growth_capacity};
+use thin_rust_allocation::{Ceiling, Memory, StorageError, bounded_growth_capacity};
 
 use crate::error::ParquetError;
 use crate::limits::{LimitKind, wide};
 
-/// The bytes that a writer holds beside its output.
+/// The bytes that a writer holds beside its output. A buffer that grows is counted with its
+/// replacement until the values have moved.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Held {
     pub(crate) bytes: usize,
@@ -19,42 +21,48 @@ pub(crate) struct Held {
 
 impl Held {
     /// Reserves room for `more` elements after those of `values`, within the limit of the
-    /// memory.
+    /// memory. The size of a growth does not depend on the limit, so a higher limit admits
+    /// all that a lower one does.
+    #[inline]
     pub(crate) fn grow<T>(
         &mut self,
         values: &mut Vec<T>,
         more: usize,
         offset: usize,
     ) -> Result<(), ParquetError> {
-        let storage = |error| ParquetError::Storage { error };
-        let required = values
-            .len()
-            .checked_add(more)
-            .ok_or(storage(StorageError::SizeOverflow))?;
-        let before = values.capacity();
-        if required <= before {
+        if more <= values.capacity() - values.len() {
             return Ok(());
         }
-        let size = size_of::<T>().max(1);
-        let others = self.bytes.saturating_sub(before.saturating_mul(size));
-        let most = self.limit.saturating_sub(others) / size;
-        if required > most {
-            return Err(ParquetError::Limit {
+        self.enlarge(values, more, offset)
+    }
+
+    #[cold]
+    fn enlarge<T>(
+        &mut self,
+        values: &mut Vec<T>,
+        more: usize,
+        offset: usize,
+    ) -> Result<(), ParquetError> {
+        let mut ceiling = Ceiling(self.limit);
+        let mut memory = Memory::resume(&mut ceiling, self.bytes);
+        let result = values
+            .len()
+            .checked_add(more)
+            .ok_or(StorageError::SizeOverflow)
+            .and_then(|required| bounded_growth_capacity::<T>(values.capacity(), required))
+            .and_then(|capacity| memory.reserve(values, capacity));
+        self.bytes = memory.admitted_bytes();
+        result.map_err(|error| match error {
+            StorageError::AdmissionFailed => ParquetError::Limit {
                 kind: LimitKind::Memory,
                 limit: wide(self.limit),
                 offset,
-            });
-        }
-        let capacity = bounded_growth_capacity::<T>(before, required)
-            .unwrap_or(required)
-            .min(most);
-        values
-            .try_reserve_exact(capacity - values.len())
-            .map_err(|_| storage(StorageError::AllocationFailed))?;
-        self.bytes = others.saturating_add(values.capacity().saturating_mul(size));
-        Ok(())
+            },
+            error => ParquetError::Storage { error },
+        })
     }
 
+    #[inline]
     pub(crate) fn push<T>(
         &mut self,
         values: &mut Vec<T>,
@@ -64,6 +72,13 @@ impl Held {
         self.grow(values, 1, offset)?;
         values.push(value);
         Ok(())
+    }
+
+    /// Drops a buffer and gives back its bytes.
+    pub(crate) fn release<T>(&mut self, values: &mut Vec<T>) {
+        let bytes = values.capacity().saturating_mul(size_of::<T>());
+        drop(mem::take(values));
+        self.bytes = self.bytes.saturating_sub(bytes);
     }
 }
 
@@ -257,6 +272,7 @@ pub(crate) fn hybrid(
     width: u32,
     held: &mut Held,
     out: &mut Vec<u8>,
+    offset: usize,
 ) -> Result<(), ParquetError> {
     let mut rest = levels;
     loop {
@@ -271,7 +287,7 @@ pub(crate) fn hybrid(
             after = ahead.clone();
         }
         // The header of a run takes ten bytes at most.
-        held.grow(out, 16, 0)?;
+        held.grow(out, 16, offset)?;
         if run >= 8 {
             varint(out, run << 1);
             // The deepest schema has levels below 256.
@@ -302,7 +318,7 @@ pub(crate) fn hybrid(
             filled += width;
             while filled >= 8 {
                 let [low, ..] = bits.to_le_bytes();
-                held.push(out, low, 0)?;
+                held.push(out, low, offset)?;
                 bits >>= 8;
                 filled -= 8;
             }

@@ -20,6 +20,7 @@ thin-rust-base64.workspace = true
 thin-rust-error.workspace = true
 
 [dev-dependencies]
+thin-rust-alloc-probe.workspace = true
 thin-rust-testkit.workspace = true
 
 [lints]

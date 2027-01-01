@@ -170,6 +170,8 @@ These are refused, and the vector of the caller is then as it was before the cal
 
 - A schema without a field, a group without a field, a map whose key can be null and a
   logical type that its storage does not allow.
+- The item of a list under another name than `element`, and the key or the value of a map
+  under another name than `key` or `value`. The format fixes these names.
 - A value of another type or width, a null where the field has none and a list that
   is not ended.
 - A column with other rows than its row group, and a row group without all its columns.
@@ -177,7 +179,10 @@ These are refused, and the vector of the caller is then as it was before the cal
 - A page of more than 2 147 483 647 bytes or slots, which the format cannot state. Write
   such a column as more row groups.
 
-A refused row group does not end the file: the writer can go on with another one.
+A refused row group does not end the file. The writer gives back the memory of its columns
+and can go on with another one, such as a smaller one after a refusal of the memory limit.
+The writer does not check that the names of the fields of one group are different, and some
+readers refuse a file where they are not.
 
 ## What stays with the caller
 

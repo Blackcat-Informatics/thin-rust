@@ -24,7 +24,8 @@ pub struct WriteLimits {
     /// still allows.
     pub output_bytes: u64,
     /// The bytes that the writer reserves beside the output: a record for every field and
-    /// column chunk, and the levels and values of the columns that it is writing.
+    /// column chunk, and the levels and values of the columns that it is writing. A buffer
+    /// that grows counts together with its replacement.
     pub memory_bytes: usize,
     /// The levels of nested fields, as in [`Limits::depth`](crate::Limits::depth).
     pub depth: usize,
@@ -46,7 +47,8 @@ pub struct WriteLimits {
 /// One field of a schema to write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FieldSpec<'a> {
-    /// The name.
+    /// The name. The item of a list has the name `element`, the key of a map `key` and its
+    /// value `value`.
     pub name: &'a str,
     /// Whether a value can be null. The writer refuses a null where it cannot.
     pub nullable: bool,
@@ -229,7 +231,7 @@ impl<'a> ParquetWriter<'a> {
     /// # Errors
     ///
     /// [`ParquetError::InvalidType`] where a field has a type that the format does not
-    /// allow, and [`ParquetError::Limit`] where the schema or the metadata exceed a limit.
+    /// allow, [`ParquetError::WrongName`] where the format fixes another name for it, and [`ParquetError::Limit`] where the schema or the metadata exceed a limit.
     /// The vector then is as it was.
     pub fn new(
         fields: &'a [FieldSpec<'a>],
@@ -318,6 +320,7 @@ impl<'a> ParquetWriter<'a> {
             self.state.used = before;
             self.state.chunks.truncate(before.chunks);
             self.state.groups.truncate(before.groups);
+            self.state.release();
         }
         result
     }
@@ -432,11 +435,7 @@ impl<'a> ParquetWriter<'a> {
             }
             Ok(())
         })?;
-        let length = u32::try_from(out.position() - begin).map_err(|_| ParquetError::Limit {
-            kind: LimitKind::Output,
-            limit: u64::from(u32::MAX),
-            offset: out.offset(),
-        })?;
+        let length = footer_length(out.position() - begin, out.offset())?;
         out.append(&length.to_le_bytes())?;
         out.append(MAGIC)
     }
@@ -669,6 +668,14 @@ struct Walk {
 }
 
 impl State {
+    /// Drops the buffers of the columns, so that a smaller row group has their room.
+    fn release(&mut self) {
+        self.held.release(&mut self.levels);
+        self.held.release(&mut self.previous);
+        self.held.release(&mut self.values);
+        self.held.release(&mut self.coded);
+    }
+
     fn work(&mut self, amount: u64, offset: usize) -> Result<(), ParquetError> {
         let limit = self.limits.work;
         add(&mut self.used.work, amount, limit, LimitKind::Work, offset)
@@ -734,14 +741,17 @@ impl State {
                 self.plan(walk, plan, index)?;
             }
             TypeSpec::List(item) => {
+                named(item, "element", walk.fields)?;
                 self.field(walk, item, below, definition + 1, repetition + 1)?;
             }
             TypeSpec::Map { key, value } => {
+                named(key, "key", walk.fields)?;
                 if key.nullable {
                     return Err(ParquetError::InvalidType { field: walk.fields });
                 }
                 self.field(walk, key, below, definition + 1, repetition + 1)?;
                 if let Some(value) = value {
+                    named(value, "value", walk.fields)?;
                     self.field(walk, value, below, definition + 1, repetition + 1)?;
                 }
             }
@@ -807,6 +817,15 @@ impl State {
                 .map(move |(level, present)| (level, present.min(definition)))
         };
         seen(true).eq(seen(false))
+    }
+}
+
+/// Refuses a field whose name is not the one that the format fixes for it.
+fn named(field: &FieldSpec<'_>, name: &'static str, index: usize) -> Result<(), ParquetError> {
+    if field.name == name {
+        Ok(())
+    } else {
+        Err(ParquetError::WrongName { field: index, name })
     }
 }
 
@@ -898,6 +917,7 @@ impl Parts {
                 self.open -= 1;
                 // An empty list is a slot of its own.
                 if !list.items {
+                    cell(state, offset)?;
                     slot(state, (list.first, present), offset)?;
                 }
                 self.complete();
@@ -907,13 +927,17 @@ impl Parts {
                 let step = path
                     .get(depth)
                     .filter(|step| step.nullable && passes(depth))
-                    .ok_or(wrong)?;
-                step.present - 1
+                    .ok_or(wrong)?
+                    .present;
+                cell(state, offset)?;
+                step - 1
             }
             _ => {
                 if !passes(path.len()) {
                     return Err(wrong);
                 }
+                // The slot is admitted before its value is copied.
+                cell(state, offset)?;
                 plain(state, plan, event, &mut self.booleans, wrong, offset)?;
                 plan.definition
             }
@@ -1046,20 +1070,8 @@ impl RowGroupWriter<'_, '_> {
             section(state, plan.definition, false, offset)?;
         }
         *definition = state.coded.len();
-        let size = state
-            .coded
-            .len()
-            .checked_add(state.values.len())
-            .and_then(|size| i32::try_from(size).ok());
-        let slots = i32::try_from(state.levels.len()).ok();
-        // A page states its size and its slots in 31 bits.
-        let (Some(size), Some(slots)) = (size, slots) else {
-            return Err(ParquetError::Limit {
-                kind: LimitKind::Output,
-                limit: 0x7fff_ffff,
-                offset,
-            });
-        };
+        let coded = (state.coded.len(), state.values.len());
+        let (size, slots) = stated(coded, state.levels.len(), offset)?;
         let mut header = Thrift::new(out);
         header.element(|page| {
             page.int32(1, 0)?;
@@ -1085,11 +1097,38 @@ impl RowGroupWriter<'_, '_> {
     }
 }
 
-/// Notes one slot of a column.
-fn slot(state: &mut State, levels: (u16, u16), offset: usize) -> Result<(), ParquetError> {
+/// The size and the slots of a page of `coded` bytes of levels and of values, which the
+/// format states in 31 bits.
+fn stated(coded: (usize, usize), slots: usize, offset: usize) -> Result<(i32, i32), ParquetError> {
+    let most = ParquetError::Limit {
+        kind: LimitKind::Output,
+        limit: 0x7fff_ffff,
+        offset,
+    };
+    let size = coded.0.checked_add(coded.1).ok_or(most)?;
+    match (i32::try_from(size), i32::try_from(slots)) {
+        (Ok(size), Ok(slots)) => Ok((size, slots)),
+        _ => Err(most),
+    }
+}
+
+/// The length of the footer, which the file states in 32 bits.
+fn footer_length(bytes: u64, offset: usize) -> Result<u32, ParquetError> {
+    u32::try_from(bytes).map_err(|_| ParquetError::Limit {
+        kind: LimitKind::Output,
+        limit: u64::from(u32::MAX),
+        offset,
+    })
+}
+
+/// Counts one slot of a column.
+fn cell(state: &mut State, offset: usize) -> Result<(), ParquetError> {
     let limit = state.limits.cells;
-    let kind = LimitKind::Cells;
-    add(&mut state.used.cells, 1, limit, kind, offset)?;
+    add(&mut state.used.cells, 1, limit, LimitKind::Cells, offset)
+}
+
+/// Notes the levels of a slot that is counted.
+fn slot(state: &mut State, levels: (u16, u16), offset: usize) -> Result<(), ParquetError> {
     state.held.push(&mut state.levels, levels, offset)
 }
 
@@ -1107,12 +1146,15 @@ fn section(
         .levels
         .iter()
         .map(move |&(first, second)| if repetition { first } else { second });
-    hybrid(levels, most.bit_width(), &mut state.held, &mut state.coded)?;
-    let length = u32::try_from(state.coded.len() - at - 4).map_err(|_| ParquetError::Limit {
-        kind: LimitKind::Output,
-        limit: u64::from(u32::MAX),
+    hybrid(
+        levels,
+        most.bit_width(),
+        &mut state.held,
+        &mut state.coded,
         offset,
-    })?;
+    )?;
+    // A longer section is refused with its page.
+    let length = u32::try_from(state.coded.len() - at - 4).unwrap_or(u32::MAX);
     if let Some(place) = state.coded.get_mut(at..at + 4) {
         place.copy_from_slice(&length.to_le_bytes());
     }
@@ -1173,11 +1215,11 @@ fn plain(
         (Physical::ByteArray, Event::Text(value)) if text => {
             state.text(value.len(), offset)?;
             state.work(wide(value.len()), offset)?;
-            prefix = Some(u32::try_from(value.len()).map_err(|_| wrong)?);
+            prefix = Some(value.len());
             value.as_bytes()
         }
         (Physical::ByteArray, Event::Bytes(value)) if !text => {
-            prefix = Some(u32::try_from(value.len()).map_err(|_| wrong)?);
+            prefix = Some(value.len());
             value
         }
         (Physical::FixedLenByteArray { width }, Event::Bytes(value)) if value.len() == width => {
@@ -1187,6 +1229,8 @@ fn plain(
     };
     if let Some(length) = prefix {
         state.held.grow(&mut state.values, 4, offset)?;
+        // A longer value is refused with its page.
+        let length = u32::try_from(length).unwrap_or(u32::MAX);
         state.values.extend_from_slice(&length.to_le_bytes());
     }
     state.held.grow(&mut state.values, bytes.len(), offset)?;
@@ -1201,4 +1245,28 @@ fn widen(bytes: [u8; 4]) -> [u8; 8] {
         *to = from;
     }
     wide
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{footer_length, stated};
+    use crate::{LimitKind, ParquetError};
+
+    /// No test of a whole file holds a page or a footer of this size.
+    #[test]
+    fn a_page_or_a_footer_beyond_what_the_file_states_is_refused() {
+        let refused = |limit| ParquetError::Limit {
+            kind: LimitKind::Output,
+            limit,
+            offset: 9,
+        };
+        let most = 0x7fff_ffff;
+        assert_eq!(stated((most - 3, 3), most, 9), Ok((i32::MAX, i32::MAX)));
+        for (coded, slots) in [((most - 3, 4), 1), ((0, 1), most + 1), ((usize::MAX, 1), 1)] {
+            assert_eq!(stated(coded, slots, 9), Err(refused(0x7fff_ffff)));
+        }
+        let bound = u64::from(u32::MAX);
+        assert_eq!(footer_length(bound, 9), Ok(u32::MAX));
+        assert_eq!(footer_length(bound + 1, 9), Err(refused(bound)));
+    }
 }

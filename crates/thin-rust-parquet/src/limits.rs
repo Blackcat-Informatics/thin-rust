@@ -10,8 +10,9 @@ use thin_rust_allocation::{Ceiling, Memory, StorageError};
 
 use crate::error::ParquetError;
 
-/// The deepest nesting that a reader follows, whatever [`Limits::depth`] allows. The
-/// reader recurses once for each level.
+/// The deepest nesting that is read or written, whatever [`Limits::depth`] and
+/// [`WriteLimits::depth`](crate::WriteLimits::depth) allow. The crate recurses once for each
+/// level.
 pub const MAX_DEPTH: usize = 64;
 
 /// The limits of one read. The caller states each one, and there are no defaults.
