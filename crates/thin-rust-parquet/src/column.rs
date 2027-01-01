@@ -62,39 +62,48 @@ pub(crate) struct Path {
 }
 
 impl Path {
-    /// The path to the field at `node` among the records of the schema.
-    pub(crate) fn new(nodes: &[Node<'_>], node: usize) -> Self {
+    /// The path to the field at `node` among the records of the schema. Each field on it is
+    /// a step of work.
+    pub(crate) fn new(
+        nodes: &[Node<'_>],
+        node: usize,
+        offset: usize,
+        meter: &mut Meter,
+    ) -> Result<Self, ParquetError> {
+        // From the column to the schema. The depth of a schema is within `MAX_DEPTH`.
+        let mut fields = [0; MAX_DEPTH];
+        let mut length = 0;
+        let mut next = Some(node);
+        while let Some((index, field)) = next.zip(fields.get_mut(length)) {
+            meter.charge(Total::Work, 1, offset)?;
+            *field = index;
+            length += 1;
+            next = nodes.get(index).and_then(Node::parent);
+        }
         let mut path = Self {
             steps: [Step::default(); MAX_DEPTH],
-            length: 0,
+            length,
             lists: [0; MAX_DEPTH],
         };
-        let (mut index, mut definition, mut lists) = (0, 0_u16, 0);
-        // A field lies on the path if the column is it or is among the fields below it.
-        while let Some(field) = nodes.get(index).filter(|_| index <= node) {
-            if node >= field.end() {
-                index = field.end();
+        let (mut definition, mut lists) = (0_u16, path.lists.iter_mut());
+        let fields = fields.iter().take(length).rev();
+        for (at, (step, &index)) in path.steps.iter_mut().zip(fields).enumerate() {
+            let Some(field) = nodes.get(index) else {
                 continue;
-            }
+            };
             definition += u16::from(field.nullable());
-            let list = field.is_list();
-            if let (Some(step), Some(at)) =
-                (path.steps.get_mut(path.length), path.lists.get_mut(lists))
-            {
-                *step = Step {
-                    present: definition,
-                    list,
-                };
-                if list {
-                    *at = path.length;
-                    lists += 1;
-                    definition += 1;
+            *step = Step {
+                present: definition,
+                list: field.is_list(),
+            };
+            if step.list {
+                definition += 1;
+                if let Some(list) = lists.next() {
+                    *list = at;
                 }
-                path.length += 1;
             }
-            index += 1;
         }
-        path
+        Ok(path)
     }
 }
 
@@ -197,7 +206,8 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
             if let Some(page) = self.page.take() {
                 page.finish()?;
             }
-            if self.slots == 0 {
+            // A page of no slots may follow the last one, and nothing else may.
+            if self.slots == 0 && self.chunk.is_empty() {
                 if self.rows != 0 {
                     return Err(invalid);
                 }
@@ -280,6 +290,12 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
         let page = self.page.as_mut().ok_or(ParquetError::InvalidPage {
             offset: self.offset,
         })?;
+        // A column of this type is always null.
+        if self.logical == Some(Logical::Unknown) {
+            return Err(ParquetError::InvalidPage {
+                offset: page.offset,
+            });
+        }
         let (value, offset) = page.value(physical)?;
         Ok(match value {
             Raw::Boolean(value) => Event::Boolean(value),

@@ -74,8 +74,11 @@ impl<'a> ParquetFile<'a> {
                 1 => version = Some(decoder.int32(kind)?),
                 3 => rows = Some(decoder.count(kind)?),
                 8 => {
-                    return Err(ParquetError::Encrypted {
-                        offset: decoder.offset(),
+                    let offset = decoder.offset();
+                    return Err(if kind == Kind::Struct {
+                        ParquetError::Encrypted { offset }
+                    } else {
+                        ParquetError::MalformedMetadata { offset }
                     });
                 }
                 // The lists are read below, each after what it depends on.
@@ -171,9 +174,9 @@ impl<'a> ParquetFile<'a> {
     ///
     /// # Errors
     ///
-    /// [`ParquetError::NoColumn`] where the file has no such group or column, and
+    /// [`ParquetError::NoColumn`] where the file has no such group or column,
     /// [`ParquetError::UnsupportedCompression`] where the pages of the column are
-    /// compressed. The reader reports the refusals of the pages as it reaches them.
+    /// compressed, and [`ParquetError::Limit`] where the work would pass its limit. The reader reports the refusals of the pages as it reaches them.
     pub fn column(
         &mut self,
         group: usize,
@@ -206,7 +209,7 @@ impl<'a> ParquetFile<'a> {
                 definition: shape.definition,
                 repetition: shape.repetition,
             },
-            path: Path::new(&self.schema.nodes, shape.node),
+            path: Path::new(&self.schema.nodes, shape.node, chunk.start, &mut self.meter)?,
             logical: node.logical(),
             slots: chunk.slots,
             rows,
@@ -246,7 +249,7 @@ impl<'a> ParquetFile<'a> {
         kind: Kind,
         footer: usize,
     ) -> Result<(), ParquetError> {
-        let count = decoder.list(kind, Kind::Struct)?;
+        let count = decoder.list(kind, Kind::Struct, &mut self.meter)?;
         let offset = decoder.offset();
         self.meter.reserve(&mut self.groups, count, offset)?;
         let chunks = count.saturating_mul(self.schema.columns.len());
@@ -266,19 +269,17 @@ impl<'a> ParquetFile<'a> {
             chunks,
             ..
         } = self;
-        meter.charge(Total::Work, 1, offset)?;
         let mut rows = None;
         let mut columns = false;
         decoder.structure(meter, |decoder, id, kind, meter| {
             match id {
                 1 => {
-                    if decoder.list(kind, Kind::Struct)? != schema.columns.len() {
+                    if decoder.list(kind, Kind::Struct, meter)? != schema.columns.len() {
                         return Err(ParquetError::MalformedMetadata {
                             offset: decoder.offset(),
                         });
                     }
                     for column in &schema.columns {
-                        meter.charge(Total::Work, 1, decoder.offset())?;
                         chunks.push(read_chunk(decoder, column.physical, footer, meter)?);
                     }
                     columns = true;
@@ -297,12 +298,11 @@ impl<'a> ParquetFile<'a> {
     }
 
     fn read_metadata(&mut self, decoder: &mut Decoder<'a>, kind: Kind) -> Result<(), ParquetError> {
-        let count = decoder.list(kind, Kind::Struct)?;
+        let count = decoder.list(kind, Kind::Struct, &mut self.meter)?;
         self.meter
             .reserve(&mut self.metadata, count, decoder.offset())?;
         for _ in 0..count {
             let offset = decoder.offset();
-            self.meter.charge(Total::Work, 1, offset)?;
             let (mut key, mut value) = (None, None);
             decoder.structure(&mut self.meter, |decoder, id, kind, meter| {
                 match id {
@@ -384,7 +384,14 @@ fn read_chunk(
                 return Err(ParquetError::ExternalData { offset });
             }
             3 if kind == Kind::Struct => metadata = Some(read_chunk_metadata(decoder, meter)?),
-            8 | 9 => return Err(ParquetError::Encrypted { offset }),
+            8 | 9 => {
+                let encrypted = matches!((id, kind), (8, Kind::Struct) | (9, Kind::Binary));
+                return Err(if encrypted {
+                    ParquetError::Encrypted { offset }
+                } else {
+                    malformed
+                });
+            }
             _ => return Ok(false),
         }
         Ok(true)

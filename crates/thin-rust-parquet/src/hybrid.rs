@@ -10,10 +10,11 @@ const WIDEST: u32 = 16;
 enum Run<'a> {
     /// One value, `left` more times.
     Repeated { value: u32, left: u64 },
-    /// Values packed from the low bit of each byte, of which `left` remain from `bit`.
+    /// Values packed from the low bit of each byte, of which `left` remain from `bit` of
+    /// the first byte. The position stays small, so it fits every target.
     Packed {
         bytes: &'a [u8],
-        bit: usize,
+        bit: u32,
         left: u64,
     },
 }
@@ -46,7 +47,9 @@ impl<'a> Hybrid<'a> {
                 }
                 Run::Packed { bytes, bit, left } if *left > 0 => {
                     let value = unpack(bytes, *bit, self.width);
-                    *bit += self.width as usize;
+                    let after = *bit + self.width;
+                    *bytes = bytes.get((after / 8) as usize..).unwrap_or_default();
+                    *bit = after % 8;
                     *left -= 1;
                     return Some(value);
                 }
@@ -55,9 +58,22 @@ impl<'a> Hybrid<'a> {
         }
     }
 
+    /// Whether nothing is left but what fills the last group of eight packed values.
+    pub(crate) const fn spent(&self) -> bool {
+        self.rest.is_empty()
+            && match self.run {
+                Run::Repeated { left, .. } => left == 0,
+                Run::Packed { left, .. } => left < 8,
+            }
+    }
+
     fn read_run(&mut self) -> Option<Run<'a>> {
         let header = self.varint()?;
         let count = header >> 1;
+        // A run of no value would be work that no limit counts.
+        if count == 0 {
+            return None;
+        }
         if header & 1 == 0 {
             let size = self.width.div_ceil(8) as usize;
             let (stored, rest) = self.rest.split_at_checked(size)?;
@@ -96,12 +112,12 @@ impl<'a> Hybrid<'a> {
     }
 }
 
-/// The value of `width` bits from bit `bit`. A value of 16 bits and its start within a
-/// byte lie within three bytes.
-fn unpack(bytes: &[u8], bit: usize, width: u32) -> u32 {
+/// The value of `width` bits from bit `bit` of the first byte. A value of 16 bits and its
+/// start within a byte lie within three bytes.
+fn unpack(bytes: &[u8], bit: u32, width: u32) -> u32 {
     let mut window = [0; 4];
-    for (to, from) in window.iter_mut().zip(bytes.iter().skip(bit / 8)) {
+    for (to, from) in window.iter_mut().zip(bytes) {
         *to = *from;
     }
-    (u32::from_le_bytes(window) >> (bit % 8)) & ((1 << width) - 1)
+    (u32::from_le_bytes(window) >> bit) & ((1 << width) - 1)
 }

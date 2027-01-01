@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use core::iter::FusedIterator;
 
 use crate::error::ParquetError;
-use crate::limits::{Meter, Total};
+use crate::limits::{Meter, Total, wide};
 use crate::thrift::{Decoder, Kind};
 
 /// How the values of a column are stored.
@@ -133,6 +133,8 @@ pub(crate) struct Node<'a> {
     nullable: bool,
     kind: NodeKind,
     end: usize,
+    /// The field that this one is directly below.
+    parent: Option<usize>,
 }
 
 /// A column of values: a field of the schema that has no fields below it.
@@ -156,8 +158,8 @@ pub struct Fields<'a> {
 }
 
 impl Node<'_> {
-    pub(crate) const fn end(&self) -> usize {
-        self.end
+    pub(crate) const fn parent(&self) -> Option<usize> {
+        self.parent
     }
 
     pub(crate) const fn nullable(&self) -> bool {
@@ -249,6 +251,7 @@ impl<'a> Field<'a> {
             nullable: false,
             kind: NodeKind::Struct,
             end: self.index,
+            parent: None,
         })
     }
 
@@ -343,17 +346,15 @@ impl<'a> Schema<'a> {
         kind: Kind,
         meter: &mut Meter,
     ) -> Result<Self, ParquetError> {
-        let count = decoder.list(kind, Kind::Struct)?;
+        let count = decoder.list(kind, Kind::Struct, meter)?;
         let offset = decoder.offset();
         let fields = count
             .checked_sub(1)
             .ok_or(ParquetError::MalformedMetadata { offset })?;
         let mut elements = Vec::new();
+        meter.charge(Total::Fields, wide(fields), offset)?;
         meter.reserve(&mut elements, count, offset)?;
         for index in 0..count {
-            if index > 0 {
-                meter.charge(Total::Fields, 1, decoder.offset())?;
-            }
             elements.push(read_element(decoder, index, meter)?);
         }
         let mut builder = Builder {
@@ -469,12 +470,19 @@ impl<'a> Builder<'a, '_> {
             nullable,
             kind,
             end: index + 1,
+            parent: None,
         });
         Ok(index)
     }
 
+    /// Ends the field at `index` after the fields below it, which are all built.
     fn close(&mut self, index: usize) {
         let end = self.schema.nodes.len();
+        let mut below = index + 1;
+        while let Some(node) = self.schema.nodes.get_mut(below) {
+            node.parent = Some(index);
+            below = node.end;
+        }
         if let Some(node) = self.schema.nodes.get_mut(index) {
             node.end = end;
         }
@@ -622,7 +630,17 @@ impl<'a> Builder<'a, '_> {
         if element.physical.is_some() || !(1..=2).contains(&fields) {
             return Err(ParquetError::InvalidType { field: parent });
         }
-        for _ in 0..fields {
+        for field in 0..fields {
+            // A key is required, and a value is not repeated.
+            let repetition = Self::repetition(self.element(self.next)?, self.next)?;
+            let allowed = match repetition {
+                Repetition::Required => true,
+                Repetition::Optional => field > 0,
+                Repetition::Repeated => false,
+            };
+            if !allowed {
+                return Err(ParquetError::InvalidType { field: self.next });
+            }
             self.field(levels.repeated(), meter)?;
         }
         Ok(())
@@ -690,8 +708,11 @@ fn allowed(logical: Logical, physical: Physical, field: usize) -> Result<(), Par
 /// The decimal digits that a signed integer of `width` bytes holds: the whole part of
 /// `(8 * width - 1) * log10(2)`.
 fn fixed_digits(width: usize) -> u64 {
-    let bits = crate::limits::wide(width).saturating_mul(8) - 1;
-    bits.saturating_mul(30_103) / 100_000
+    // The logarithm of 2 to 27 places, which is exact enough for every width of 31 bits.
+    const LOG2: u128 = 301_029_995_663_981_195_213_738_894;
+    const SCALE: u128 = 1_000_000_000_000_000_000_000_000_000;
+    let bits = u128::from(wide(width)).saturating_mul(8) - 1;
+    u64::try_from(bits.saturating_mul(LOG2) / SCALE).unwrap_or(u64::MAX)
 }
 
 fn annotation(element: Element<'_>, field: usize) -> Result<Option<Annotation>, ParquetError> {
@@ -840,11 +861,18 @@ fn read_time(
     meter: &mut Meter,
 ) -> Result<(TimeUnit, bool), ParquetError> {
     let (mut unit, mut utc) = (None, None);
+    let mut members = 0_usize;
     decoder.structure(meter, |decoder, id, kind, meter| {
         match id {
             1 => utc = Some(decoder.boolean(kind)?),
             2 if kind == Kind::Struct => {
-                decoder.structure(meter, |_, id, _, _| {
+                decoder.structure(meter, |decoder, id, kind, _| {
+                    members += 1;
+                    if kind != Kind::Struct {
+                        return Err(ParquetError::MalformedMetadata {
+                            offset: decoder.offset(),
+                        });
+                    }
                     unit = Some(match id {
                         1 => TimeUnit::Millisecond,
                         2 => TimeUnit::Microsecond,
@@ -858,7 +886,9 @@ fn read_time(
         }
         Ok(true)
     })?;
-    unit.zip(utc).ok_or(ParquetError::InvalidType { field })
+    unit.zip(utc)
+        .filter(|_| members == 1)
+        .ok_or(ParquetError::InvalidType { field })
 }
 
 fn read_integer(

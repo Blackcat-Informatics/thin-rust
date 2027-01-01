@@ -20,7 +20,6 @@ const NESTED_V2: &[u8] = &include!("fixtures/nested-v2.rs");
 const BOOLEANS_V2: &[u8] = &include!("fixtures/booleans-v2.rs");
 const EMPTY: &[u8] = &include!("fixtures/empty.rs");
 const INT96: &[u8] = &include!("fixtures/int96.rs");
-const COMPRESSED: &[u8] = &include!("fixtures/compressed.rs");
 
 const FLAT_SCHEMA: [&str; 12] = [
     "id Int32",
@@ -167,14 +166,5 @@ fn a_caller_can_stop_at_a_list_and_read_another_column() -> Result<(), ParquetEr
     let mut parts = file.column(0, 0)?;
     assert!(parts.any(|part| part == Ok(Event::Close)));
     assert_eq!(column(&mut file, 0, 2)?, "1 _0 _1 4");
-    // A refusal ends the parts of its reader.
-    let mut file = ParquetFile::open(COMPRESSED, WIDE)?;
-    assert!(matches!(
-        file.column(0, 0),
-        Err(ParquetError::UnsupportedCompression {
-            column: 0,
-            codec: 1
-        })
-    ));
     Ok(())
 }

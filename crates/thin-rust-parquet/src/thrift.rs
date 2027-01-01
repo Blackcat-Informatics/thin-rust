@@ -187,8 +187,13 @@ impl<'a> Decoder<'a> {
     }
 
     /// The number of elements of a list of `element`, in a field whose header states
-    /// `kind`.
-    pub(crate) fn list(&mut self, kind: Kind, element: Kind) -> Result<usize, ParquetError> {
+    /// `kind`. Each element is a step of work.
+    pub(crate) fn list(
+        &mut self,
+        kind: Kind,
+        element: Kind,
+        meter: &mut Meter,
+    ) -> Result<usize, ParquetError> {
         if kind != Kind::List {
             return Err(self.malformed());
         }
@@ -196,6 +201,7 @@ impl<'a> Decoder<'a> {
         if found != element {
             return Err(self.malformed());
         }
+        meter.charge(Total::Work, wide(count), self.offset())?;
         Ok(count)
     }
 

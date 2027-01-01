@@ -86,6 +86,85 @@ fn every_cut_of_a_file_is_refused() {
     }
 }
 
+/// The start and the end of the footer of a file.
+fn footer(bytes: &[u8]) -> (usize, usize) {
+    let end = bytes.len() - 8;
+    let length = bytes[end..]
+        .first_chunk()
+        .map_or(0, |length| u32::from_le_bytes(*length));
+    (end - length as usize, end)
+}
+
+/// A file that ends after `body`, whose last `footer` bytes are its footer.
+fn sealed(body: &[u8], footer: usize) -> Vec<u8> {
+    let length = u32::try_from(footer).unwrap_or(u32::MAX).to_le_bytes();
+    [body, &length, b"PAR1"].concat()
+}
+
+#[test]
+fn every_cut_of_a_footer_is_refused_where_its_length_agrees() {
+    for bytes in [FLAT, NESTED, NESTED_V2] {
+        let (start, end) = footer(bytes);
+        assert_eq!(sealed(&bytes[..end], end - start), bytes);
+        for cut in start..end {
+            let refusal = read_all(&sealed(&bytes[..cut], cut - start), WIDE);
+            assert!(
+                matches!(refusal, Err(ParquetError::MalformedMetadata { .. })),
+                "cut at {cut}: {refusal:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_other_footer_length_is_refused() {
+    for bytes in [FLAT, NESTED, NESTED_V2] {
+        let (start, end) = footer(bytes);
+        for length in (0..end - 4).filter(|&length| length != end - start) {
+            let refusal = read_all(&sealed(&bytes[..end], length), WIDE);
+            assert!(refusal.is_err(), "length {length}");
+        }
+        // The footer would start within the first magic number or before the file.
+        for length in [end - 3, end, end + 1, u32::MAX as usize] {
+            assert_eq!(
+                read_all(&sealed(&bytes[..end], length), WIDE),
+                Err(ParquetError::Truncated { offset: end })
+            );
+        }
+    }
+}
+
+#[test]
+fn a_file_has_its_magic_number_at_both_ends_and_a_footer_between() {
+    let last = FLAT.len() - 4;
+    for offset in [0, last] {
+        let mut bytes = FLAT.to_vec();
+        bytes[offset] = b'Q';
+        assert_eq!(
+            read_all(&bytes, WIDE),
+            Err(ParquetError::NotParquet { offset })
+        );
+    }
+    assert_eq!(
+        read_all(b"PAR1PAR1", WIDE),
+        Err(ParquetError::Truncated { offset: 8 })
+    );
+}
+
+#[test]
+fn an_arrow_schema_that_is_not_base64_is_refused() -> Result<(), ParquetError> {
+    // The encoded message starts with the bytes ff ff ff ff.
+    let at = FLAT.windows(5).position(|bytes| bytes == b"/////");
+    let mut bytes = FLAT.to_vec();
+    bytes[at.expect("an Arrow schema") + 2] = b'!';
+    let mut file = ParquetFile::open(&bytes, WIDE)?;
+    assert_eq!(
+        file.arrow_schema(),
+        Err(ParquetError::InvalidArrowSchema { offset: 2 })
+    );
+    Ok(())
+}
+
 /// A changed byte can leave a file that still reads, so what is required is an answer:
 /// neither a panic nor a step beyond a limit.
 #[test]

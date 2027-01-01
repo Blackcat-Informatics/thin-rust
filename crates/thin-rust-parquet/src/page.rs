@@ -47,6 +47,16 @@ pub(crate) struct Page<'a> {
     /// The position of the first byte of the values in the file.
     position: usize,
     length: usize,
+    /// What a page of version 2 states about its rows.
+    stated: Option<Stated>,
+}
+
+/// The rows of a page of version 2 that its slots have yet to account for.
+#[derive(Clone, Copy, Debug)]
+struct Stated {
+    rows: u64,
+    /// Whether no slot has been taken. Such a page starts at the start of a row.
+    first: bool,
 }
 
 /// A value as a page stores it.
@@ -69,6 +79,8 @@ struct DataHeader {
     repetition_encoding: Option<i32>,
     definition_length: Option<i32>,
     repetition_length: Option<i32>,
+    nulls: Option<i32>,
+    rows: Option<i32>,
 }
 
 impl<'a> Page<'a> {
@@ -81,34 +93,13 @@ impl<'a> Page<'a> {
         meter: &mut Meter,
     ) -> Result<(Self, &'a [u8]), ParquetError> {
         let invalid = ParquetError::InvalidPage { offset };
-        let mut decoder = Decoder::new(chunk, offset);
-        let (mut kind, mut stated, mut size) = (None, None, None);
-        let (mut first, mut second) = (None, None);
-        decoder.structure(meter, |decoder, id, field, meter| {
-            match id {
-                1 => kind = Some(decoder.int32(field)?),
-                2 => stated = Some(decoder.int32(field)?),
-                3 => size = Some(decoder.int32(field)?),
-                5 if field == Kind::Struct => first = Some(data_header(decoder, false, meter)?),
-                8 if field == Kind::Struct => second = Some(data_header(decoder, true, meter)?),
-                _ => return Ok(false),
-            }
-            Ok(true)
-        })?;
-        let kind = kind.ok_or(invalid)?;
-        let (header, version2) = match kind {
-            DATA_PAGE => (first, false),
-            DATA_PAGE_V2 => (second, true),
-            _ => return Err(ParquetError::UnsupportedPage { offset, kind }),
-        };
-        let header = header.ok_or(invalid)?;
+        let PageHeader {
+            data: header,
+            version2,
+            size,
+            length: header_length,
+        } = page_header(chunk, offset, meter)?;
         let length = |value: Option<i32>| value.and_then(|value| usize::try_from(value).ok());
-        let size = length(size).ok_or(invalid)?;
-        // The pages are not compressed, so both sizes are the same.
-        if length(stated) != Some(size) {
-            return Err(invalid);
-        }
-        let header_length = decoder.offset() - offset;
         let (body, rest) = chunk
             .get(header_length..)
             .and_then(|after| after.split_at_checked(size))
@@ -121,6 +112,19 @@ impl<'a> Page<'a> {
             rest: body,
             offset,
             column: shape.column,
+        };
+        let stated = if version2 {
+            // pyarrow leaves some null and empty lists out of the nulls that it states. The
+            // levels give the nulls, so the count is not compared with them.
+            if length(header.nulls).is_none_or(|nulls| nulls > slots) {
+                return Err(invalid);
+            }
+            Some(Stated {
+                rows: wide(length(header.rows).ok_or(invalid)?),
+                first: true,
+            })
+        } else {
+            None
         };
         let (repetition, definition) = if version2 {
             let repetition = length(header.repetition_length).ok_or(invalid)?;
@@ -140,7 +144,11 @@ impl<'a> Page<'a> {
             },
             // Runs of booleans state their length in both versions of the page.
             (RLE, Physical::Boolean) => {
-                Stored::Runs(Hybrid::new(sections.prefixed(1, Some(RLE))?, 1))
+                let runs = sections.prefixed(1, Some(RLE))?;
+                if !sections.rest.is_empty() {
+                    return Err(invalid);
+                }
+                Stored::Runs(Hybrid::new(runs, 1))
             }
             (encoding, _) => {
                 return Err(ParquetError::UnsupportedEncoding {
@@ -157,6 +165,7 @@ impl<'a> Page<'a> {
             values: stored,
             position: offset + header_length + size - values.len(),
             length: values.len(),
+            stated,
         };
         Ok((page, rest))
     }
@@ -178,6 +187,14 @@ impl<'a> Page<'a> {
         };
         let repetition = level(&mut self.repetition, shape.repetition)?;
         let definition = level(&mut self.definition, shape.definition)?;
+        if let Some(stated) = &mut self.stated {
+            if core::mem::take(&mut stated.first) && repetition != 0 {
+                return Err(invalid);
+            }
+            if repetition == 0 {
+                stated.rows = stated.rows.checked_sub(1).ok_or(invalid)?;
+            }
+        }
         self.left -= 1;
         Ok((repetition, definition))
     }
@@ -229,9 +246,10 @@ impl<'a> Page<'a> {
         Ok((value, at))
     }
 
-    /// Refuses a page that holds values beyond those of its slots.
+    /// Refuses a page that holds levels or values beyond those of its slots, or whose
+    /// slots are not the rows that it states.
     pub(crate) const fn finish(&self) -> Result<(), ParquetError> {
-        let spent = match self.values {
+        let values = match self.values {
             Stored::Plain { rest, bit } => {
                 if bit == 0 {
                     rest.is_empty()
@@ -239,9 +257,13 @@ impl<'a> Page<'a> {
                     rest.len() == bit.div_ceil(8)
                 }
             }
-            Stored::Runs(_) => true,
+            Stored::Runs(runs) => runs.spent(),
         };
-        if spent {
+        let counted = match self.stated {
+            Some(stated) => stated.rows == 0,
+            None => true,
+        };
+        if values && counted && self.repetition.spent() && self.definition.spent() {
             Ok(())
         } else {
             Err(ParquetError::InvalidPage {
@@ -297,6 +319,51 @@ impl<'a> Sections<'a> {
     }
 }
 
+/// A page header: its data header and the bytes of the header and of the body.
+struct PageHeader {
+    data: DataHeader,
+    version2: bool,
+    size: usize,
+    length: usize,
+}
+
+fn page_header(chunk: &[u8], offset: usize, meter: &mut Meter) -> Result<PageHeader, ParquetError> {
+    let invalid = ParquetError::InvalidPage { offset };
+    let mut decoder = Decoder::new(chunk, offset);
+    let (mut kind, mut stated, mut size) = (None, None, None);
+    let (mut first, mut second) = (None, None);
+    decoder.structure(meter, |decoder, id, field, meter| {
+        match id {
+            1 => kind = Some(decoder.int32(field)?),
+            2 => stated = Some(decoder.int32(field)?),
+            3 => size = Some(decoder.int32(field)?),
+            5 if field == Kind::Struct => first = Some(data_header(decoder, false, meter)?),
+            8 if field == Kind::Struct => second = Some(data_header(decoder, true, meter)?),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    })?;
+    let kind = kind.ok_or(invalid)?;
+    let (header, version2) = match kind {
+        DATA_PAGE => (first, false),
+        DATA_PAGE_V2 => (second, true),
+        _ => return Err(ParquetError::UnsupportedPage { offset, kind }),
+    };
+    let header = header.ok_or(invalid)?;
+    let length = |value: Option<i32>| value.and_then(|value| usize::try_from(value).ok());
+    let size = length(size).ok_or(invalid)?;
+    // The pages are not compressed, so both sizes are the same.
+    if length(stated) != Some(size) {
+        return Err(invalid);
+    }
+    Ok(PageHeader {
+        data: header,
+        version2,
+        size,
+        length: decoder.offset() - offset,
+    })
+}
+
 fn data_header(
     decoder: &mut Decoder<'_>,
     version2: bool,
@@ -306,6 +373,8 @@ fn data_header(
     decoder.structure(meter, |decoder, id, kind, _| {
         match (version2, id) {
             (_, 1) => header.slots = Some(decoder.int32(kind)?),
+            (true, 2) => header.nulls = Some(decoder.int32(kind)?),
+            (true, 3) => header.rows = Some(decoder.int32(kind)?),
             (false, 2) | (true, 4) => header.encoding = Some(decoder.int32(kind)?),
             (false, 3) => header.definition_encoding = Some(decoder.int32(kind)?),
             (false, 4) => header.repetition_encoding = Some(decoder.int32(kind)?),

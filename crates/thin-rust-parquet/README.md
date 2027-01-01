@@ -92,6 +92,7 @@ absent and a value that is absent within a group are thereby told apart.
   refused.
 - Encrypted footers and columns, and column chunks in other files.
 - A physical type, logical type or time unit that the format 2.10.0 does not name.
+- A value in a column of the `UNKNOWN` type, which is always null.
 - Every length, offset, count, level or text that is not valid.
 
 Page checksums are not verified, and statistics and page indexes are not read.
@@ -101,6 +102,10 @@ Page checksums are not verified, and statistics and page indexes are not read.
 The reader does not check that a time is within a day, that a decimal has no more digits
 than its precision, that an integer fits its stated width or that the keys of a map are
 unique.
+
+Two statements of a file are not compared with its contents. The chunks of a row group
+belong to the columns by their order, whatever path each one states. The nulls of a column
+follow from its levels, because pyarrow states too few nulls in some pages of version 2.
 
 ## Limits
 

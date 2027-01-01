@@ -40,7 +40,9 @@ pub struct Limits {
     /// The bytes of names, metadata and UTF-8 columns.
     pub text_bytes: u64,
     /// The steps of the reader: one for each field of a metadata structure and for each
-    /// element of a list in it, for each slot and for each byte of a UTF-8 column.
+    /// element of a list in it, for each slot, for each byte of a UTF-8 column and, when a
+    /// column is opened, for each field on the path to it. The schema, the row groups and
+    /// the metadata of a footer are passed over once and then read, and so count twice.
     pub work: u64,
 }
 

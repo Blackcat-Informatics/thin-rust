@@ -22,14 +22,17 @@ enum Value {
     I64(i64),
     Bytes(Vec<u8>),
     Structure(Vec<(i16, Value)>),
+    /// A true boolean, which the header of its field holds.
+    True,
     List(Vec<Value>),
 }
 
-use Value::{Bytes, I32, I64, List, Structure};
+use Value::{Bytes, I32, I64, List, Structure, True};
 
 impl Value {
     const fn kind(&self) -> u8 {
         match self {
+            True => 1,
             I32(_) => 5,
             I64(_) => 6,
             Bytes(_) => 8,
@@ -40,6 +43,7 @@ impl Value {
 
     fn write(&self, out: &mut Vec<u8>) {
         match self {
+            True => {}
             I32(value) => varint(out, zigzag(i64::from(*value))),
             I64(value) => varint(out, zigzag(*value)),
             Bytes(bytes) => {
@@ -375,4 +379,313 @@ fn a_page_with_other_values_than_its_header_states_is_refused() {
         first(&page_file(6, REQUIRED, &string, &body, 1, &[])),
         Err(ParquetError::InvalidText { .. })
     ));
+}
+
+#[test]
+fn a_map_key_is_required_and_a_map_value_is_not_repeated() {
+    for (key, value) in [
+        (OPTIONAL, REQUIRED),
+        (REPEATED, REQUIRED),
+        (REQUIRED, REPEATED),
+    ] {
+        let elements = vec![
+            group(OPTIONAL, "a", 1, Some(1)),
+            group(REPEATED, "key_value", 2, None),
+            leaf(1, key, "key", &[]),
+            leaf(1, value, "value", &[]),
+        ];
+        assert!(matches!(
+            open(&schema_file(1, elements)),
+            Err(ParquetError::InvalidType { .. })
+        ));
+    }
+}
+
+#[test]
+fn a_decimal_has_no_more_digits_than_its_bytes_hold() {
+    // 4 721 bytes hold 11 368 digits: 37 767 bits by the logarithm of 2 is 11 368.9999.
+    let decimal = |precision| {
+        leaf(
+            7,
+            REQUIRED,
+            "a",
+            &[(2, I32(4721)), (6, I32(5)), (8, I32(precision))],
+        )
+    };
+    assert_eq!(open(&schema_file(1, vec![decimal(11_368)])), Ok(()));
+    assert_eq!(
+        open(&schema_file(1, vec![decimal(11_369)])),
+        Err(ParquetError::InvalidType { field: 1 })
+    );
+}
+
+#[test]
+fn a_time_has_one_unit() {
+    let member = |id| (id, Structure(Vec::new()));
+    let time = |units| {
+        let time = Structure(vec![(1, True), (2, Structure(units))]);
+        leaf(1, REQUIRED, "a", &[(10, Structure(vec![(7, time)]))])
+    };
+    assert_eq!(open(&schema_file(1, vec![time(vec![member(1)])])), Ok(()));
+    assert_eq!(
+        open(&schema_file(1, vec![time(vec![member(1), member(3)])])),
+        Err(ParquetError::InvalidType { field: 1 })
+    );
+}
+
+#[test]
+fn the_limit_of_fields_is_applied_before_the_schema_is_reserved() {
+    let elements = vec![leaf(1, REQUIRED, "a", &[]), leaf(1, REQUIRED, "b", &[])];
+    let limits = Limits {
+        fields: 1,
+        memory_bytes: 0,
+        ..WIDE
+    };
+    assert!(matches!(
+        ParquetFile::open(&schema_file(2, elements), limits),
+        Err(ParquetError::Limit {
+            kind: LimitKind::Fields,
+            ..
+        })
+    ));
+}
+
+/// A page of version 2 with the slots, nulls and rows of `counts`, its level sections
+/// without lengths and `values` 32-bit integers.
+fn page2(counts: [i32; 3], repetition: &[u8], definition: &[u8], values: i32) -> Vec<u8> {
+    let [slots, nulls, rows] = counts;
+    let mut body = [repetition, definition].concat();
+    for value in 0..values {
+        body.extend_from_slice(&value.to_le_bytes());
+    }
+    let length = |bytes: &[u8]| I32(i32::try_from(bytes.len()).unwrap_or(i32::MAX));
+    let data = Structure(vec![
+        (1, I32(slots)),
+        (2, I32(nulls)),
+        (3, I32(rows)),
+        (4, I32(0)),
+        (5, length(definition)),
+        (6, length(repetition)),
+    ]);
+    let size = length(&body);
+    let mut out = Vec::new();
+    Structure(vec![(1, I32(3)), (2, size.clone()), (3, size), (8, data)]).write(&mut out);
+    out.extend(body);
+    out
+}
+
+#[test]
+fn a_page_of_version_2_has_the_rows_that_it_states() {
+    let read = |page: &[u8]| first(&page_file(1, OPTIONAL, &[], page, 2, &[]));
+    // A run of one defined slot and a run of one null.
+    let definition = [2, 1, 2, 0];
+    // pyarrow can state fewer nulls than the levels give.
+    for nulls in [1, 0] {
+        assert_eq!(
+            read(&page2([2, nulls, 2], &[], &definition, 1)),
+            Ok("0 _0".to_owned())
+        );
+    }
+    for (nulls, rows) in [(3, 2), (-1, 2), (1, 1), (1, 3), (1, -1)] {
+        let refusal = read(&page2([2, nulls, rows], &[], &definition, 1));
+        assert!(
+            matches!(refusal, Err(ParquetError::InvalidPage { .. })),
+            "{nulls} nulls, {rows} rows: {refusal:?}"
+        );
+    }
+}
+
+#[test]
+fn a_page_of_version_2_starts_at_the_start_of_a_row() {
+    // One row with a list of two values, and its second value in a page of its own. A run
+    // of one level is its length shifted by one and then the level.
+    let element = leaf(1, REPEATED, "a", &[]);
+    let file_of = |pages: Vec<u8>| {
+        let metadata = Structure(vec![
+            (1, I32(1)),
+            (4, I32(0)),
+            (5, I64(2)),
+            (7, I64(i64::try_from(pages.len()).unwrap_or(i64::MAX))),
+            (9, I64(4)),
+        ]);
+        let chunk = Structure(vec![(3, metadata)]);
+        let rows = Structure(vec![(1, List(vec![chunk])), (3, I64(1))]);
+        file(1, vec![element.clone()], &pages, 1, vec![rows])
+    };
+    let whole = page2([2, 0, 1], &[2, 0, 2, 1], &[4, 1], 2);
+    assert_eq!(first(&file_of(whole)), Ok("[ 0 1 ]".to_owned()));
+    let split = [
+        page2([1, 0, 1], &[2, 0], &[2, 1], 1),
+        page2([1, 0, 0], &[2, 1], &[2, 1], 1),
+    ]
+    .concat();
+    assert!(matches!(
+        first(&file_of(split)),
+        Err(ParquetError::InvalidPage { .. })
+    ));
+}
+
+#[test]
+fn nothing_but_an_empty_page_follows_the_last_slot() {
+    let value = page(0, 3, &7_i32.to_le_bytes());
+    let two = [value.clone(), value].concat();
+    assert!(matches!(
+        first(&page_file(1, REQUIRED, &[], &two, 1, &[])),
+        Err(ParquetError::InvalidPage { .. })
+    ));
+}
+
+#[test]
+fn a_run_of_nothing_and_a_run_beyond_the_slots_are_refused() {
+    // Definition levels with their length, and then the value.
+    let with_value = |levels: &[u8]| {
+        let mut body = u32::try_from(levels.len())
+            .unwrap_or(0)
+            .to_le_bytes()
+            .to_vec();
+        body.extend_from_slice(levels);
+        body.extend_from_slice(&7_i32.to_le_bytes());
+        page_file(1, OPTIONAL, &[], &page(0, 3, &body), 1, &[])
+    };
+    assert_eq!(first(&with_value(&[2, 1])), Ok("7".to_owned()));
+    // Runs of no value, a run of two levels for one slot and a second run.
+    for levels in [&[0, 0, 2, 1][..], &[1, 2, 1], &[4, 1], &[2, 1, 2, 1]] {
+        assert!(
+            matches!(
+                first(&with_value(levels)),
+                Err(ParquetError::InvalidPage { .. })
+            ),
+            "{levels:?}"
+        );
+    }
+}
+
+#[test]
+fn booleans_in_runs_end_where_their_slots_do() {
+    // The encoding of the values is `RLE`, which is 3.
+    let booleans = |body: &[u8]| {
+        let size = I32(i32::try_from(body.len()).unwrap_or(i32::MAX));
+        let data = Structure(vec![(1, I32(1)), (2, I32(3)), (3, I32(3)), (4, I32(3))]);
+        let mut out = Vec::new();
+        Structure(vec![(1, I32(0)), (2, size.clone()), (3, size), (5, data)]).write(&mut out);
+        out.extend_from_slice(body);
+        first(&page_file(0, REQUIRED, &[], &out, 1, &[]))
+    };
+    assert_eq!(booleans(&[2, 0, 0, 0, 2, 1]), Ok("true".to_owned()));
+    for body in [&[2, 0, 0, 0, 2, 1, 0xff][..], &[2, 0, 0, 0, 4, 1]] {
+        assert!(matches!(
+            booleans(body),
+            Err(ParquetError::InvalidPage { .. })
+        ));
+    }
+}
+
+#[test]
+fn a_refusal_ends_the_parts_of_its_reader() -> Result<(), ParquetError> {
+    let short = page_file(1, REQUIRED, &[], &page(0, 3, &[7, 0]), 1, &[]);
+    let mut file = ParquetFile::open(&short, WIDE)?;
+    let mut parts = file.column(0, 0)?;
+    assert!(matches!(
+        parts.next(),
+        Some(Err(ParquetError::InvalidPage { .. }))
+    ));
+    assert_eq!(parts.next(), None);
+    Ok(())
+}
+
+#[test]
+fn every_cut_of_a_page_is_refused_where_the_footer_agrees() {
+    let first_version = page(0, 3, &[2, 0, 0, 0, 2, 1, 7, 0, 0, 0]);
+    let second_version = page2([1, 0, 1], &[], &[2, 1], 1);
+    for page in [first_version, second_version] {
+        let read = |length| first(&page_file(1, OPTIONAL, &[], &page[..length], 1, &[]));
+        assert!(read(page.len()).is_ok());
+        for length in 0..page.len() {
+            assert!(read(length).is_err(), "cut at {length}");
+        }
+    }
+}
+
+#[test]
+fn a_column_that_is_always_null_has_no_value() {
+    let unknown = [(10, Structure(vec![(11, Structure(Vec::new()))]))];
+    let read = |body: &[u8]| first(&page_file(1, OPTIONAL, &unknown, &page(0, 3, body), 1, &[]));
+    assert_eq!(read(&[2, 0, 0, 0, 2, 0]), Ok("_0".to_owned()));
+    assert!(matches!(
+        read(&[2, 0, 0, 0, 2, 1, 7, 0, 0, 0]),
+        Err(ParquetError::InvalidPage { .. })
+    ));
+}
+
+#[test]
+fn a_field_of_another_type_does_not_state_an_encrypted_column() {
+    let data = page(0, 3, &7_i32.to_le_bytes());
+    let read = |more| first(&page_file(1, REQUIRED, &[], &data, 1, &[more]));
+    assert!(matches!(
+        read((9, Bytes(vec![0]))),
+        Err(ParquetError::Encrypted { .. })
+    ));
+    for id in [8, 9] {
+        assert!(matches!(
+            read((id, I32(1))),
+            Err(ParquetError::MalformedMetadata { .. })
+        ));
+    }
+}
+
+#[test]
+fn the_work_of_a_file_is_what_its_limit_states() {
+    let data = page(0, 3, &7_i32.to_le_bytes());
+    let bytes = page_file(1, REQUIRED, &[], &data, 1, &[]);
+    let read = |work| {
+        let mut file = ParquetFile::open(&bytes, Limits { work, ..WIDE })?;
+        column(&mut file, 0, 0)
+    };
+    // The footer has 4 fields. Its schema has 2 elements of 5 fields, and its row groups
+    // have 2 elements and 8 fields; both lists count twice. Then there is one field on the
+    // path to the column, 8 fields in the header of its page and one slot.
+    let work = 4 + 2 * (2 + 5 + 2 + 8) + 1 + 8 + 1;
+    assert_eq!(read(work), Ok("7".to_owned()));
+    assert!(matches!(
+        read(work - 1),
+        Err(ParquetError::Limit {
+            kind: LimitKind::Work,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_column_is_opened_without_passing_the_columns_before_it() -> Result<(), ParquetError> {
+    // Opening the last column takes one step of work, however many columns there are.
+    let elements = vec![leaf(1, REQUIRED, "a", &[]); 200];
+    let chunk = Structure(vec![(
+        3,
+        Structure(vec![
+            (1, I32(1)),
+            (4, I32(0)),
+            (5, I64(0)),
+            (7, I64(0)),
+            (9, I64(4)),
+        ]),
+    )]);
+    let rows = Structure(vec![(1, List(vec![chunk; 200])), (3, I64(0))]);
+    let bytes = file(200, elements, &[], 0, vec![rows]);
+    // The footer: 4 fields, 201 elements of 602 fields, one group of 2 fields and 200
+    // chunks of 6 fields.
+    let footer = 4 + 2 * (201 + 602 + 1 + 2 + 200 + 1200);
+    let limits = Limits {
+        work: footer + 1,
+        ..WIDE
+    };
+    let mut file = ParquetFile::open(&bytes, limits)?;
+    assert_eq!(column(&mut file, 0, 199), Ok(String::new()));
+    assert!(matches!(
+        file.column(0, 0),
+        Err(ParquetError::Limit {
+            kind: LimitKind::Work,
+            ..
+        })
+    ));
+    Ok(())
 }
