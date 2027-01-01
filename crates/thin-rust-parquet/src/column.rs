@@ -7,7 +7,7 @@ use core::iter::FusedIterator;
 
 use crate::error::ParquetError;
 use crate::limits::{MAX_DEPTH, Meter, Total, wide};
-use crate::page::{Page, Raw, Shape};
+use crate::page::{Page, Shape};
 use crate::schema::{Logical, Node};
 
 /// One part of a column: a value, a null or an end of a list.
@@ -131,6 +131,11 @@ pub struct ColumnReader<'a, 'm> {
     shape: Shape,
     path: Path,
     logical: Option<Logical>,
+    /// Whether the byte strings are text.
+    text: bool,
+    /// Whether the column is a field of the schema itself, so that each slot has one part.
+    /// A column with lists has a step for the list and one for its value.
+    flat: bool,
     meter: &'m mut Meter,
     page: Option<Page<'a>>,
     /// Whether the last page with slots held whole rows, so that the next one starts a row.
@@ -166,6 +171,11 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
             shape: start.shape,
             path: start.path,
             logical: start.logical,
+            text: matches!(
+                start.logical,
+                Some(Logical::String | Logical::Enum | Logical::Json)
+            ),
+            flat: start.path.length == 1,
             meter,
             page: None,
             whole_rows: false,
@@ -177,6 +187,7 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
         }
     }
 
+    #[inline]
     fn part(&mut self) -> Result<Option<Event<'a>>, ParquetError> {
         loop {
             if self.closing > 0 {
@@ -190,18 +201,22 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
                     return Ok(Some(Event::Close));
                 }
                 Pending::Step { step, definition } => return self.step(step, definition).map(Some),
-                Pending::Slot => {
-                    if !self.slot()? {
-                        self.pending = Pending::End;
+                Pending::Slot => match self.slot()? {
+                    // The lists that the slot ends are given first.
+                    Some((step, definition)) if self.closing > 0 => {
+                        self.pending = Pending::Step { step, definition };
                     }
-                }
+                    Some((step, definition)) => return self.step(step, definition).map(Some),
+                    None => self.pending = Pending::End,
+                },
             }
         }
     }
 
-    /// Takes the next slot and notes what it starts. It gives `false` at the end of the
-    /// chunk, after the lists that are still open are noted to end.
-    fn slot(&mut self) -> Result<bool, ParquetError> {
+    /// Takes the next slot, and gives the step at which it starts and its definition level.
+    /// It gives `None` at the end of the chunk, after the lists that are still open are noted
+    /// to end.
+    fn slot(&mut self) -> Result<Option<(usize, u16)>, ParquetError> {
         let invalid = ParquetError::InvalidPage {
             offset: self.offset,
         };
@@ -215,7 +230,7 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
                     return Err(invalid);
                 }
                 self.closing = core::mem::take(&mut self.open);
-                return Ok(false);
+                return Ok(None);
             }
             let (mut page, rest) = Page::read(self.chunk, self.offset, self.shape, self.meter)?;
             self.offset += self.chunk.len() - rest.len();
@@ -250,8 +265,7 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
             }
             step
         };
-        self.pending = Pending::Step { step, definition };
-        Ok(true)
+        Ok(Some((step, definition)))
     }
 
     /// Gives the part of the field at `step` for a slot of the level `definition`.
@@ -292,8 +306,8 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
         }
     }
 
+    #[inline]
     fn value(&mut self) -> Result<Event<'a>, ParquetError> {
-        let physical = self.shape.physical;
         let page = self.page.as_mut().ok_or(ParquetError::InvalidPage {
             offset: self.offset,
         })?;
@@ -303,36 +317,60 @@ impl<'a, 'm> ColumnReader<'a, 'm> {
                 offset: page.offset,
             });
         }
-        let (value, offset) = page.value(physical)?;
-        Ok(match value {
-            Raw::Boolean(value) => Event::Boolean(value),
-            Raw::Int32(value) => Event::Int32(value),
-            Raw::Int64(value) => Event::Int64(value),
-            Raw::Int96(value) => Event::Int96(value),
-            Raw::Float(value) => Event::Float(value),
-            Raw::Double(value) => Event::Double(value),
-            Raw::Bytes(bytes)
-                if matches!(
-                    self.logical,
-                    Some(Logical::String | Logical::Enum | Logical::Json)
-                ) =>
-            {
-                self.meter.charge(Total::Text, wide(bytes.len()), offset)?;
-                self.meter.charge(Total::Work, wide(bytes.len()), offset)?;
-                Event::Text(
-                    core::str::from_utf8(bytes)
-                        .map_err(|_| ParquetError::InvalidText { offset })?,
-                )
-            }
-            Raw::Bytes(bytes) => Event::Bytes(bytes),
-        })
+        let value = page.value(self.shape.physical)?;
+        let Event::Bytes(bytes) = value else {
+            return Ok(value);
+        };
+        if !self.text {
+            return Ok(value);
+        }
+        let offset = page.taken() - bytes.len();
+        self.meter.charge(Total::Text, wide(bytes.len()), offset)?;
+        self.meter.charge(Total::Work, wide(bytes.len()), offset)?;
+        core::str::from_utf8(bytes)
+            .map(Event::Text)
+            .map_err(|_| ParquetError::InvalidText { offset })
     }
 }
 
 impl<'a> Iterator for ColumnReader<'a, '_> {
     type Item = Result<Event<'a>, ParquetError>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if self.flat
+            && matches!(self.pending, Pending::Slot)
+            && let Some(page) = &mut self.page
+            && page.left > 0
+        {
+            let part = self.flat();
+            if part.is_err() {
+                self.pending = Pending::End;
+            }
+            return Some(part);
+        }
+        self.next_part()
+    }
+}
+
+impl<'a> ColumnReader<'a, '_> {
+    /// The part of the next slot of a column whose page has one, where the column is a field
+    /// of the schema and holds no lists.
+    #[inline]
+    fn flat(&mut self) -> Result<Event<'a>, ParquetError> {
+        let invalid = ParquetError::InvalidPage {
+            offset: self.offset,
+        };
+        let page = self.page.as_mut().ok_or(invalid)?;
+        let (_, definition) = page.levels(self.shape)?;
+        self.rows = self.rows.checked_sub(1).ok_or(invalid)?;
+        if definition < self.shape.definition {
+            return Ok(Event::Null { depth: 0 });
+        }
+        self.value()
+    }
+
+    fn next_part(&mut self) -> Option<Result<Event<'a>, ParquetError>> {
         let part = self.part();
         if part.is_err() {
             self.pending = Pending::End;

@@ -3,6 +3,7 @@
 
 //! The data pages of a column chunk: their headers, levels and values.
 
+use crate::column::Event;
 use crate::error::ParquetError;
 use crate::hybrid::Hybrid;
 use crate::limits::{Meter, Total, wide};
@@ -60,18 +61,6 @@ struct Stated {
     /// more nulls and not fewer.
     nulls: u64,
     rows: u64,
-}
-
-/// A value as a page stores it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Raw<'a> {
-    Boolean(bool),
-    Int32(i32),
-    Int64(i64),
-    Int96([u8; 12]),
-    Float(f32),
-    Double(f64),
-    Bytes(&'a [u8]),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -175,6 +164,7 @@ impl<'a> Page<'a> {
     }
 
     /// The levels of the next slot, as repetition and definition.
+    #[inline]
     pub(crate) fn levels(&mut self, shape: Shape) -> Result<(u16, u16), ParquetError> {
         let invalid = ParquetError::InvalidPage {
             offset: self.offset,
@@ -206,26 +196,26 @@ impl<'a> Page<'a> {
         Ok((repetition, definition))
     }
 
-    /// The next value, and its position in the file.
-    pub(crate) fn value(&mut self, physical: Physical) -> Result<(Raw<'a>, usize), ParquetError> {
+    /// The position in the file of the first byte that no value has taken.
+    pub(crate) const fn taken(&self) -> usize {
+        match self.values {
+            Stored::Plain { rest, .. } => self.position + self.length - rest.len(),
+            Stored::Runs(_) => self.position,
+        }
+    }
+
+    /// The next value, with every byte string as bytes.
+    #[inline]
+    pub(crate) fn value(&mut self, physical: Physical) -> Result<Event<'a>, ParquetError> {
         let invalid = ParquetError::InvalidPage {
             offset: self.offset,
         };
-        let (position, length) = (self.position, self.length);
         let (rest, bit) = match &mut self.values {
             Stored::Runs(runs) => {
-                let value = runs.next().ok_or(invalid)?;
-                return Ok((Raw::Boolean(value != 0), position));
+                return Ok(Event::Boolean(runs.next().ok_or(invalid)? != 0));
             }
             Stored::Plain { rest, bit } => (rest, bit),
         };
-        let at = position + length - rest.len();
-        if physical == Physical::Boolean {
-            let byte = rest.get(*bit / 8).ok_or(invalid)?;
-            let value = byte & (1 << (*bit % 8)) != 0;
-            *bit += 1;
-            return Ok((Raw::Boolean(value), at));
-        }
         let mut take = |count: usize| {
             let (taken, after) = rest.split_at_checked(count).ok_or(invalid)?;
             *rest = after;
@@ -237,20 +227,24 @@ impl<'a> Page<'a> {
                 <$type>::from_le_bytes(bytes.try_into().map_err(|_| invalid)?)
             }};
         }
-        let value = match physical {
-            Physical::Boolean => return Err(invalid),
-            Physical::Int32 => Raw::Int32(number!(i32)),
-            Physical::Int64 => Raw::Int64(number!(i64)),
-            Physical::Int96 => Raw::Int96(take(12)?.try_into().map_err(|_| invalid)?),
-            Physical::Float => Raw::Float(number!(f32)),
-            Physical::Double => Raw::Double(number!(f64)),
+        Ok(match physical {
+            Physical::Boolean => {
+                let byte = rest.get(*bit / 8).ok_or(invalid)?;
+                let value = byte & (1 << (*bit % 8)) != 0;
+                *bit += 1;
+                Event::Boolean(value)
+            }
+            Physical::Int32 => Event::Int32(number!(i32)),
+            Physical::Int64 => Event::Int64(number!(i64)),
+            Physical::Int96 => Event::Int96(take(12)?.try_into().map_err(|_| invalid)?),
+            Physical::Float => Event::Float(number!(f32)),
+            Physical::Double => Event::Double(number!(f64)),
             Physical::ByteArray => {
                 let length = number!(u32);
-                Raw::Bytes(take(usize::try_from(length).map_err(|_| invalid)?)?)
+                Event::Bytes(take(usize::try_from(length).map_err(|_| invalid)?)?)
             }
-            Physical::FixedLenByteArray { width } => Raw::Bytes(take(width)?),
-        };
-        Ok((value, at))
+            Physical::FixedLenByteArray { width } => Event::Bytes(take(width)?),
+        })
     }
 
     /// Refuses a page that holds levels or values beyond those of its slots, or whose

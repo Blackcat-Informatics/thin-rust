@@ -809,6 +809,26 @@ fn a_slot_is_admitted_before_its_value_is_copied() {
 }
 
 #[test]
+fn a_part_that_does_not_fit_is_refused_before_a_full_limit_of_slots() {
+    use Event::{Close, Int32, Null, Open};
+    let limits = WriteLimits { cells: 1, ..ROOM };
+    let wrong = ParquetError::WrongValue {
+        column: 0,
+        event: 1,
+    };
+    for (field, event) in [
+        (NUMBER.required(), NULL),
+        (NUMBER, Null { depth: 1 }),
+        (NUMBER, Open),
+        (NUMBER, Close),
+    ] {
+        let events = [Int32(1), event];
+        let result = write_into(&mut Vec::new(), &[field], &[], &[(2, &[&events])], limits);
+        assert_eq!(result, Err(wrong), "{event:?}");
+    }
+}
+
+#[test]
 fn a_file_without_rows_or_row_groups_has_its_schema() -> Result<(), ParquetError> {
     let groups: [&[Group<'_>]; 2] = [&[], &[(0, &[&[], &[]])]];
     for groups in groups {
