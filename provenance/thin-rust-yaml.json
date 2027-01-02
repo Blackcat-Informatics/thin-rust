@@ -22,9 +22,9 @@
     "tests/contract/read_back.rs": "bf089ae6504262701670915d9720e0ccea242b222b32f907e22df86e4dcdc127",
     "tests/contract/refusals.rs": "5289932f7cd6690af9203ecd31ae04c4be636ef9beff3654653c39bfef199fff",
     "tests/contract/round_trip.rs": "b37e4b284dd2cb3a0cb8ec75651ab68ee0be934f5d4bda3b5547688429090da5",
-    "tests/contract/scalars.rs": "db85357e8d255a8e1c974a758422f5e12492ce7a3d1409b311de9f085b99a0a3",
+    "tests/contract/scalars.rs": "f44843b33cc02bcadac1ac13d855348dcca3ccda9e2aa23c128c36b688b62e10",
     "tests/contract/values.rs": "b99fa885dc42fee1359ac20e14bd39ae0923968d62cbcf3ecb538c5f46eb016a",
-    "tests/values.jsonl": "ea561fb8962cdda307e3a61623ac5556842aa5941a61cc8d32d847676dd81f47"
+    "tests/values.jsonl": "d19e68e7c5e880ebd84b89c886b8d3478e8e9efe2b5fc6429d8e80efc1516b23"
   },
   "generated": {
     "tests/values.jsonl": "A short script spelled values that were chosen by hand from the named rules as JSON with ASCII escapes. The repeated keys of 1,024 and 1,025 characters are its only computed values."

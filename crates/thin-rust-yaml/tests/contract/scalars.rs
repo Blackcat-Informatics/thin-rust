@@ -9,7 +9,8 @@ use thin_rust_yaml::{Kind, Style};
 
 /// The types that a plain scalar can get, by the expressions of 10.3.2 and of the type
 /// pages of YAML 1.1 for bool, float, int, merge, null, timestamp and value. One is wider
-/// than its page: the parts of a date and a time may have any count of digits.
+/// than its page: the parts of a date and a time may have any count of digits, and white
+/// space may stand before the sign of a time zone.
 #[expect(clippy::unwrap_used, reason = "a panic here is a failed test")]
 pub(crate) fn resolved() -> Regex {
     let forms = [
@@ -31,7 +32,7 @@ pub(crate) fn resolved() -> Regex {
 fn text_that_a_reader_resolves_gets_quotes() {
     let words = "y Y yes Yes YES n N no No NO true True TRUE false False FALSE on On ON off Off OFF \
                  null Null NULL ~ << = .inf .Inf .INF -.inf +.INF .nan .NaN .NAN \
-                 0 12 -7 +3 007 0o17 0x1F -0x_f 0b1010_0111 48_150 5:41:07 1. .5 -1.5 2.75e+3 1e3 \
+                 0 12 -7 +3 007 0o17 0x1F -0x_f 0b110_01 48_150 5:41:07 1. .5 -1.5 2.75e+3 1e3 \
                  48_150.25 5:41:07.5 . .. 1.2.3 2026-01-02 2026-1-2t3:04:05.1Z 2026-01-02T03:04:05-05:00";
     let resolved = resolved();
     let spaced = ["2026-01-02 03:04:05", "2026-01-02 03:04:05.5 -5"];
