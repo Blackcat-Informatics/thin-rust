@@ -6,7 +6,7 @@
   "review": "The contract specifies compact signatures, compressed public keys, SHA-256 and both verification rules for s. The curve parameters follow SEC 2. The tests check the derived secp256k1 constants and compare the point tables with affine arithmetic. The tables are computed at compile time by src/table.rs from the base points, without external data. The source headers identify the copyright and license offer. The three license files match the repository texts. The separate vector test retains the NIST notice and identifies the CC0 terms. Its data reproduces from the recorded files, and Cargo excludes the test from the package. The constants of P-384 and P-521 are those that SEC 2 prints, and the build stops where a base point is not on its curve. The table of each base point is computed at compile time by src/wide.rs, without external data. The directory tests/external_wide retains the NIST notice and identifies the Apache-2.0 terms of Project Wycheproof. Its data reproduces from the recorded files, and Cargo excludes the directory from the package.",
   "files": {
     "Cargo.toml.orig": "9a2e656e21dbefdbed9e8622d500d25236492b3d2ac2aebd098749dc639acfec",
-    "OPTIMIZATIONS.md": "fd9b878be59af54bf018e6e60f0ec0333837abcffaa23097b4649e9badf06450",
+    "OPTIMIZATIONS.md": "450b98d5b77a3c7973b8cb42b69cd9078b16abc38a932f48ef7d29f4f7fb8443",
     "README.md": "38a36eea8dd19a6df3bb37a14ef47c5130888f9a6f55c55c0e99b489ffecbc81",
     "benches/thin-rust-ecdsa-baseline.rs": "310e7d027d37438b90d25ca2a13d5aaa61201b4007d876bfb880388727dd79ef",
     "examples/thin-rust-ecdsa-portable.rs": "51c89de9cc2cbb399a1c56d3cd7851fae603351c17adfaff37963818e6d90cb6",

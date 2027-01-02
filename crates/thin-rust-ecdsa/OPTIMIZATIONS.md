@@ -30,8 +30,9 @@ multiplication serves both curves, over 6 and 9 limbs of 64 bits or 12 and
 
 ## Opt-in
 
-Use `verify_digest` if you already have the SHA-256 digest of the exact
-message. Compute or check that digest yourself. Use `verify` for the bytes
+Use `verify_digest` if you already have the digest of the exact message:
+SHA-256 for P-256 and secp256k1, SHA-384 for P-384 and SHA-512 for P-521.
+Compute or check that digest yourself. Use `verify` for the bytes
 of a whole message. Choose the rule for the upper half of `s` according
 to the protocol, as the [README](README.md) describes.
 
