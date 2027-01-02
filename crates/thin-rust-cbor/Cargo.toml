@@ -11,6 +11,7 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 readme = "README.md"
+exclude = ["tests/cases.jsonl", "tests/cases.rs", "tests/keys.jsonl"]
 keywords = ["cbor", "rfc8949", "parser", "deterministic", "no-std"]
 categories = ["encoding", "parser-implementations", "no-std"]
 

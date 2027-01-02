@@ -57,7 +57,11 @@
   },
   "thin-rust-cbor-derive": null,
   "thin-rust-cbor-typed": null,
-  "thin-rust-cddl": null,
+  "thin-rust-cddl": {
+    "version": "0.1.0",
+    "bytes": 16562,
+    "sha256": "48c9845a336cb2c8ce811f1c983aeec6babc577708a1355c635ec700f35a56bd"
+  },
   "thin-rust-cddl-rust": null,
   "thin-rust-crc32": {
     "version": "0.1.4",
@@ -201,9 +205,9 @@
     "sha256": "a466c812a9bc1c3a04ab549db55c3dd29590022538010d62da82ce906e2700fa"
   },
   "thin-rust-stack": {
-    "version": "0.1.2",
-    "bytes": 54901,
-    "sha256": "2ff032a477acec3f86ecea2c640f2c634b021e710380592d8ee168039cfcf3be"
+    "version": "0.1.3",
+    "bytes": 65351,
+    "sha256": "4e89b63dc622c29726de06525f2560cad0a7945841a734e5bd1d955cb56b1efd"
   },
   "thin-rust-testkit": {
     "version": "0.1.6",
