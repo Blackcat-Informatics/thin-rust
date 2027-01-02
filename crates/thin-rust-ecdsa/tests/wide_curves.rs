@@ -26,7 +26,6 @@ fn bytes(hex: &str) -> Vec<u8> {
     thin_rust_hex::decode(hex).expect("hexadecimal digits")
 }
 
-/// Declares the cases of one curve, whose integers take `$width` bytes.
 /// `body` under `tag` with its length in DER.
 #[expect(clippy::expect_used, reason = "a case fails by a panic")]
 fn der(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -44,6 +43,7 @@ fn der(tag: u8, body: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Declares the cases of one curve, whose integers take `$width` bytes.
 macro_rules! curve {
     ($names:ident, $curve:ident, $width:literal, $key:expr, $signature:expr, $field:expr, $order:expr) => {
         mod $names {
