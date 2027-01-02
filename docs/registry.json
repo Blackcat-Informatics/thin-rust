@@ -49,14 +49,22 @@
     "bytes": 16551,
     "sha256": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1"
   },
-  "thin-rust-cbor": null,
+  "thin-rust-cbor": {
+    "version": "0.1.0",
+    "bytes": 36214,
+    "sha256": "01176c5f21d96f367a76f99ed6f3c79bfae1ad03e4e498cd97d0c97e6a106ba4"
+  },
   "thin-rust-cbor-core": {
     "version": "0.1.0",
     "bytes": 48422,
     "sha256": "005c12c543ea3b380fa1c2e0302d36508760ab2c9cd235624238f849a51aaa46"
   },
   "thin-rust-cbor-derive": null,
-  "thin-rust-cbor-typed": null,
+  "thin-rust-cbor-typed": {
+    "version": "0.1.0",
+    "bytes": 13100,
+    "sha256": "9a7c7d6916563e79cd01f1f9df84b3875f24e7d986f6981a572552444b08598f"
+  },
   "thin-rust-cddl": {
     "version": "0.1.0",
     "bytes": 16562,
