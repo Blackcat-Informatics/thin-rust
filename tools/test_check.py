@@ -489,6 +489,16 @@ class OutsidePackages(unittest.TestCase):
             with self.subTest(stray=stray), self.assertRaisesRegex(SystemExit, f"^{stray}: "):
                 check.check_manifests([Path(stray)])
 
+    def test_a_source_file_stays_under_the_line_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            under, over, text = (Path(directory, name) for name in ("a.rs", "b.rs", "c.txt"))
+            under.write_text("//\n" * (check.SOURCE_LINES - 1))
+            for path in (over, text):
+                path.write_text("//\n" * check.SOURCE_LINES)
+            check.check_source_lines([under, text])
+            with self.assertRaisesRegex(SystemExit, "b.rs: 5000 lines"):
+                check.check_source_lines([under, over])
+
 
 LOCK = """\
 [[package]]

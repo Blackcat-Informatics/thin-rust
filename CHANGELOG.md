@@ -133,6 +133,12 @@
 - `thin-rust-testkit` 0.1.5 — `any::<String>()` now excludes control characters, so
   seeded output of that strategy changes for a caller that generates text with it.
 
+- `thin-rust-regex` 0.1.3 — Divide the generated Unicode tables among source
+  files of fewer than 5,000 lines each. The tables and the public interface
+  are the same.
+
+- Refuse a tracked Rust source file of 5,000 lines or more in the policy check.
+
 - `thin-rust-regex` 0.1.2 — Describe the provided operations in `raf.ttl`, ship a
   search skill with its examples checked as tests, and ship an optimization
   entry point; drop the development dependency on `thin-rust-testkit`.

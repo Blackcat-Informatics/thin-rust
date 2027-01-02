@@ -312,15 +312,48 @@ const _: () = assert!(
 """
 
 
-def named_spans(constant, table):
-    lines = [f"pub(super) const {constant}: &[(&str, &[(u32, u32)])] = &["]
-    for name, spans in sorted(table.items()):
-        pairs = "".join(f"({literal(low)}, {literal(high)})," for low, high in spans)
-        lines.append(f'("{name}", &[{pairs}]),')
-    return "\n".join([*lines, "];\n"])
+# A generated file has fewer than LIMIT lines. A file of spans is closed
+# before a further list would take it past FILL lines, so one list longer
+# than FILL has a file of its own.
+LIMIT = 5000
+FILL = 4000
+TABLES_FILE = "unicode/tables.rs"
+PARTS = "unicode/tables"
+
+
+def part(number):
+    return f"spans_{number:02}"
+
+
+def spans_parts(groups):
+    """Divide the named spans among modules, and give each table its rows.
+
+    `groups` maps a constant prefix to a table of named spans. Each list of
+    spans becomes one constant, and a module takes constants until it is full.
+    """
+    parts, rows = [[]], {}
+    held = 0
+    for prefix, table in groups.items():
+        rows[prefix] = []
+        for number, (name, spans) in enumerate(sorted(table.items())):
+            size = len(spans) + 2
+            if held and held + size > FILL:
+                parts.append([])
+                held = 0
+            held += size
+            constant = f"{prefix}_{number:04}"
+            pairs = "".join(f"({literal(low)}, {literal(high)})," for low, high in spans)
+            parts[-1].append(f"pub(super) const {constant}: &[(u32, u32)] = &[{pairs}];")
+            rows[prefix].append(f'("{name}", {part(len(parts) - 1)}::{constant}),')
+    return parts, rows
+
+
+def module(summary, body):
+    return f"{HEADER}//!\n//! {summary}\n\n{body}\n"
 
 
 def tables(data):
+    """Give the source of each table module, by its path below the crate's `src`."""
     kinds = categories(data.text("UnicodeData.txt"))
     properties, aliases = resolve(data, kinds)
     names = "\n".join(f'("{alias}", "{name}"),' for alias, name in sorted(aliases.items()))
@@ -328,14 +361,38 @@ def tables(data):
         f"({literal(point)}, &[{', '.join(map(literal, members))}]),"
         for point, members in sorted(case_variants(data.text("CaseFolding.txt")).items())
     )
-    return (
-        TABLES_HEAD
-        + named_spans("CATEGORIES", kinds)
-        + "\n/// Normalized Unicode property aliases.\n"
-        + f"pub(super) const ALIASES: &[(&str, &str)] = &[\n{names}\n];\n"
-        + named_spans("PROPERTIES", properties)
-        + f"pub(super) const CASE_VARIANTS: &[(u32, &[u32])] = &[\n{folds}\n];\n"
-    )
+    parts, rows = spans_parts({"CATEGORY": kinds, "PROPERTY": properties})
+    modules = ["aliases", "case_variants", *(part(number) for number in range(len(parts)))]
+    found = {
+        TABLES_FILE: (
+            TABLES_HEAD
+            + "".join(f"mod {name};\n" for name in modules)
+            + "\npub(super) use aliases::ALIASES;\npub(super) use case_variants::CASE_VARIANTS;\n\n"
+            + "/// General categories, each with its spans.\n"
+            + "pub(super) const CATEGORIES: &[(&str, &[(u32, u32)])] = &[\n"
+            + "\n".join(rows["CATEGORY"])
+            + "\n];\n\n/// Properties and their values, each with its spans.\n"
+            + "pub(super) const PROPERTIES: &[(&str, &[(u32, u32)])] = &[\n"
+            + "\n".join(rows["PROPERTY"])
+            + "\n];\n"
+        ),
+        f"{PARTS}/aliases.rs": module(
+            f"Unicode {RELEASE} property aliases.",
+            "/// Normalized Unicode property aliases.\n"
+            f"pub(in crate::unicode) const ALIASES: &[(&str, &str)] = &[\n{names}\n];",
+        ),
+        f"{PARTS}/case_variants.rs": module(
+            f"Unicode {RELEASE} simple-fold equivalence classes.",
+            "/// Each character that folds, with the members of its class.\n"
+            f"pub(in crate::unicode) const CASE_VARIANTS: &[(u32, &[u32])] = &[\n{folds}\n];",
+        ),
+    }
+    for number, constants in enumerate(parts):
+        found[f"{PARTS}/{part(number)}.rs"] = module(
+            f"Unicode {RELEASE} spans of general categories and properties, part {number}.",
+            "\n".join(constants),
+        )
+    return found
 
 
 BLOCKS_HEAD = f"""{HEADER}//!
@@ -496,8 +553,14 @@ def render(root):
     return {
         FOLDS: formatted(folds(Data(root, MARKDOWN))),
         CRATE / "blocks.rs": formatted(blocks(data)),
-        CRATE / "unicode/tables.rs": formatted(tables(data)),
-    }
+    } | {CRATE / name: bounded(name, formatted(source)) for name, source in tables(data).items()}
+
+
+def bounded(name, source):
+    """Refuse a generated file of `LIMIT` lines or more."""
+    lines = source.count("\n")
+    require(lines < LIMIT, f"{name}: {lines} lines; divide it to keep it under {LIMIT}")
+    return source
 
 
 def formatted(source):
@@ -510,13 +573,20 @@ def formatted(source):
     ).stdout
 
 
-def compare(root, rendered):
-    """Refuse a tracked table that is not the output of this tool."""
+def compare(root, rendered, tracked=None):
+    """Refuse a tracked table that is not the output of this tool.
+
+    `tracked` names the files of the table folder, which holds no other file.
+    """
     for path, source in rendered.items():
         require(
             (root / path).read_text(encoding="utf-8") == source,
             f"{path}: differs from its data; run tools/unicode_tables.py --write",
         )
+    if tracked is None:
+        tracked = [path.relative_to(root) for path in (root / CRATE / PARTS).iterdir()]
+    for path in tracked:
+        require(path in rendered, f"{path}: no table of this tool; delete it")
 
 
 def main():
@@ -526,6 +596,7 @@ def main():
     rendered = render(root)
     if parser.parse_args().write:
         for path, source in rendered.items():
+            (root / path).parent.mkdir(exist_ok=True)
             (root / path).write_text(source, encoding="utf-8")
     compare(root, rendered)
     print(f"Verified the Unicode {RELEASE} tables.")

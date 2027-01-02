@@ -365,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-regex"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
