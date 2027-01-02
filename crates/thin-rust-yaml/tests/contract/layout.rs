@@ -130,7 +130,7 @@ fn collections_follow_the_indentation_rules() {
             "- [a]\n- b\n",
         ),
         (
-            "[72] empty nodes",
+            "[106] empty nodes",
             &[SEQ, plain(""), MAP, text("a"), plain(""), MAP_END, SEQ_END],
             "-\n- a:\n",
         ),

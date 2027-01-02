@@ -8,9 +8,8 @@ use thin_rust_regex::Regex;
 use thin_rust_yaml::{Kind, Style};
 
 /// The types that a plain scalar can get, by the expressions of 10.3.2 and of the type
-/// pages of YAML 1.1 for bool, float, int, merge, null, timestamp and value. Two are
-/// wider than the page: a float may have digits after its second dot, and a date any
-/// count of digits. Neither admits a word.
+/// pages of YAML 1.1 for bool, float, int, merge, null, timestamp and value. One is wider
+/// than its page: the parts of a date and a time may have any count of digits.
 #[expect(clippy::unwrap_used, reason = "a panic here is a failed test")]
 pub(crate) fn resolved() -> Regex {
     let forms = [
@@ -32,8 +31,8 @@ pub(crate) fn resolved() -> Regex {
 fn text_that_a_reader_resolves_gets_quotes() {
     let words = "y Y yes Yes YES n N no No NO true True TRUE false False FALSE on On ON off Off OFF \
                  null Null NULL ~ << = .inf .Inf .INF -.inf +.INF .nan .NaN .NAN \
-                 0 12 -7 +3 007 0o17 0x1F -0x_f 0b1010_0111 685_230 190:20:30 1. .5 -1.5 6.8523015e+5 1e3 \
-                 685_230.15 190:20:30.15 . .. 1.2.3 2026-01-02 2026-1-2t3:04:05.1Z 2026-01-02T03:04:05-05:00";
+                 0 12 -7 +3 007 0o17 0x1F -0x_f 0b1010_0111 48_150 5:41:07 1. .5 -1.5 2.75e+3 1e3 \
+                 48_150.25 5:41:07.5 . .. 1.2.3 2026-01-02 2026-1-2t3:04:05.1Z 2026-01-02T03:04:05-05:00";
     let resolved = resolved();
     let spaced = ["2026-01-02 03:04:05", "2026-01-02 03:04:05.5 -5"];
     for word in words.split_whitespace().chain(spaced) {
@@ -78,7 +77,7 @@ fn text_is_plain_only_where_the_productions_admit_it() {
         ("[120] the empty text", "", "''", "''"),
         ("[206] a marker", "---", "'---'", "'---'"),
         ("[206] a marker", "... a", "'... a'", "'... a'"),
-        ("[107] a tab", "a\tb", r#""a\tb""#, r#""a\tb""#),
+        ("README, a tab", "a\tb", r#""a\tb""#, r#""a\tb""#),
     ];
     for (source, value, block, flow) in cases {
         let expected = Ok(format!("- {block}\n"));
@@ -128,9 +127,9 @@ fn block_scalars_keep_their_lines() {
     let cases = [
         ("[165] strip", Literal, "a", "|-\n  a\n"),
         ("[165] clip", Literal, "a\n", "|\n  a\n"),
-        ("[165], [169] keep", Literal, "a\n\n", "|+\n  a\n\n"),
+        ("[165], [168] keep", Literal, "a\n\n", "|+\n  a\n\n"),
         ("[166] no line", Literal, "", "|-\n"),
-        ("[169] only breaks", Literal, "\n\n", "|+\n\n\n"),
+        ("[166], [168] only breaks", Literal, "\n\n", "|+\n\n\n"),
         (
             "[170] inner lines",
             Literal,
@@ -159,7 +158,7 @@ fn block_scalars_keep_their_lines() {
             ">-\n  a\n   b\n\n  \tc\n  d\n",
         ),
         (
-            "[181] empty lines at the start",
+            "[180] empty lines at the start",
             Folded,
             "\n\na\n\n",
             ">+\n\n\n  a\n\n",
@@ -225,7 +224,7 @@ fn a_named_style_is_never_replaced() {
         ("[126]", block(Plain, "- a"), block(Plain, "-a")),
         ("[130]", block(Plain, "a: b"), block(Plain, "a:b")),
         ("[129]", flow(Plain, "a,b"), block(Plain, "a,b")),
-        ("[72] no empty item", flow(Plain, ""), block(Plain, "")),
+        ("[139] no empty item", flow(Plain, ""), block(Plain, "")),
         ("[206]", root(Plain, "--- a"), block(Plain, "--- a")),
         ("[132]", block(Plain, "a\n#b"), block(Plain, "a\nb#")),
         ("[131]", block(Plain, "a\n"), block(SingleQuoted, "a\n")),

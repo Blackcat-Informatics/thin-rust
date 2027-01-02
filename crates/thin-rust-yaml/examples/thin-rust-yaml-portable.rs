@@ -4,9 +4,7 @@
 //! Write two documents that use every style and both layouts under small limits, then
 //! show what a refusal leaves behind.
 //!
-//! The text must equal [`TEXT`] on each target. A host without an output stream, such as
-//! freestanding WebAssembly, drops the printed copy, and the assertion still compares
-//! the text there with the text of a native run.
+//! The text must equal [`TEXT`] on each target.
 #![forbid(unsafe_code)]
 
 use thin_rust_yaml::{Error, Event, Kind, Layout, Limits, Properties, Style, Workspace, Writer};
@@ -123,15 +121,10 @@ fn events() -> Vec<Event<'static>> {
     ]
 }
 
-#[expect(
-    clippy::print_stdout,
-    reason = "the text is this example's result on standard output"
-)]
 fn main() -> Result<(), Error> {
     let events = events();
     let (mut out, mut workspace) = (String::new(), Workspace::default());
     write(&events, LIMITS, &mut out, &mut workspace)?;
-    print!("{out}");
     // A printable character needs no escape between the quotes.
     assert_eq!(out, TEXT.replace("\\u263A", "\u{263A}"));
 

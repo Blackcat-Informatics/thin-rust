@@ -27,6 +27,9 @@ fn refusal(events: &[Event<'_>], limits: Limits) -> Option<Error> {
     refused
 }
 
+/// The README states the refusals of a style, a layout and an alias. The others come from
+/// the productions beside them: [34] leaves the byte order mark out of `ns-char`, and 6.9.1
+/// asks for a local tag or a valid URI.
 #[test]
 fn each_refusal_has_its_kind_and_offset() {
     let long = Event::Alias("x");
@@ -42,12 +45,18 @@ fn each_refusal_has_its_kind_and_offset() {
             ],
         ),
         (Kind::Layout, 1, &[FLOW_SEQ, mapping(NONE, Layout::Block)]),
+        // [98] at least one character.
         (Kind::Tag, 0, &[scalar(tag(""), "a", Style::Text)]),
+        // [39] no space.
         (Kind::Tag, 0, &[scalar(tag("a b:c"), "a", Style::Text)]),
+        // 6.9.1 neither local nor a URI.
         (Kind::Tag, 0, &[scalar(tag("no-scheme"), "a", Style::Text)]),
+        // [39] two digits after `%`, and ASCII alone.
         (Kind::Tag, 0, &[scalar(tag("!a%2"), "a", Style::Text)]),
         (Kind::Tag, 0, &[scalar(tag("!é"), "a", Style::Text)]),
+        // [103] at least one character.
         (Kind::Anchor, 0, &[scalar(anchor(""), "a", Style::Text)]),
+        // [102] no white space, no flow indicator and no byte order mark.
         (Kind::Anchor, 0, &[scalar(anchor("a b"), "a", Style::Text)]),
         (Kind::Anchor, 0, &[scalar(anchor("a]"), "a", Style::Text)]),
         (
@@ -56,7 +65,7 @@ fn each_refusal_has_its_kind_and_offset() {
             &[scalar(anchor("a\u{FEFF}"), "a", Style::Text)],
         ),
         (Kind::Alias, 4, &[SEQ, text("a"), long]),
-        // An anchor ends with its document.
+        // 3.2.2.2 an anchor ends with its document.
         (
             Kind::Alias,
             9,

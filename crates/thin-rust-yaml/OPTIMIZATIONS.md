@@ -25,8 +25,9 @@ bounds the levels and `retained` the anchors.
 
 - Name a style when you know it. `Style::Plain` for a number skips the tests for other
   types. `Style::DoubleQuoted` spells any text.
-- Ask for `Layout::Flow` at the root for a smaller text: a block collection takes two
-  spaces for each level on each line.
+- Ask for `Layout::Flow` at the root for a smaller text if the collections are deep: a
+  block collection takes two spaces for each level on each line. A flat document can be
+  longer in flow, as the small record below is.
 - Call `Writer::drain` between events to send a long stream through a small string.
 
 ## Maximum throughput
@@ -99,8 +100,9 @@ a kept workspace.
 | `find_byte_in` from 32 bytes on, and the loop below (used) | 158 µs | 32.2 µs | 73.2 µs | 282 µs |
 | A test of 32-byte blocks without branches, and the loop for the rest | 179 µs | 13.7 µs | 74.1 µs | 285 µs |
 
-- The block test is twice as fast on a long text without any special character, and equal
-  elsewhere. It is not used, because it needs a second statement of each set of
+- The block test is twice as fast on a long text without any special character. It took
+  longer for the short strings, and about the same time for prose and escapes. It is not
+  used, because it needs a second statement of each set of
   characters beside the table.
 - The same test with a branch for each character was slower than the loop: 265 µs for
   prose and 919 µs for escapes, where the loop took 111 µs and 283 µs in the same rounds.
@@ -108,9 +110,9 @@ a kept workspace.
   the small record in flow. The packed form is used, because a fresh workspace then needs
   one allocation less.
 - A text that begins as a number and holds only characters of numbers and dates gets
-  quotes even if no reader gives it a type, as `1.2.3`. An exact test of each form would
+  quotes even if no reader gives it a type, as `555-1234`. An exact test of each form would
   read the text several times.
 - A collection as a key always begins with `?`, also where the grammar admits a short
   form, because its end is unknown when its start is written.
-- Indentation makes the size of a block document grow with the square of its depth. Bound
-  it with `output` and `depth`.
+- Indentation can make the size of a block document grow with the square of its depth, if
+  each level has a line of its own. Bound it with `output` and `depth`.

@@ -3,8 +3,9 @@
 
 //! Tests of the writer through the public interface.
 //!
-//! The inputs were written for these tests. Each expected text names the source of
-//! its answer: a production of YAML 1.2.2 in brackets, a section of that
+//! The inputs were written for these tests. They share with the specification and the
+//! type pages only the words and forms that those define, such as `true` and `.inf`. Each
+//! expected text names the source of its answer: a production of YAML 1.2.2 in brackets, a section of that
 //! specification, a type page of YAML 1.1, or the README for a choice of this crate.
 #![forbid(unsafe_code)]
 

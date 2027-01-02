@@ -609,7 +609,7 @@ impl<'w> Writer<'w> {
             let mut after_text = false;
             for line in body.split('\n') {
                 if !line.is_empty() {
-                    // A reader folds the breaks between two lines that begin with text [181].
+                    // A reader folds the breaks between two lines that begin with text [176].
                     let is_text = !line.starts_with([' ', '\t']);
                     if folded && after_text && is_text {
                         self.push("\n")?;

@@ -20,18 +20,18 @@
 {"id":"int-text-06","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"0o17"}
 {"id":"int-text-07","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"0x1F"}
 {"id":"int-text-08","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"0b1010_0111"}
-{"id":"int-text-09","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"685_230"}
-{"id":"int-text-10","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"190:20:30"}
+{"id":"int-text-09","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"48_150"}
+{"id":"int-text-10","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"5:41:07"}
 {"id":"float-text-01","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"1."}
 {"id":"float-text-02","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":".5"}
 {"id":"float-text-03","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"-1.5"}
 {"id":"float-text-04","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"1e3"}
-{"id":"float-text-05","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"6.8523015e+5"}
+{"id":"float-text-05","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"2.75e+3"}
 {"id":"float-text-06","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":".inf"}
 {"id":"float-text-07","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"-.Inf"}
 {"id":"float-text-08","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":".NaN"}
 {"id":"float-text-09","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"."}
-{"id":"float-text-10","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"190:20:30.15"}
+{"id":"float-text-10","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"5:41:07.5"}
 {"id":"float-text-11","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"1.2.3"}
 {"id":"date-text-01","rule":"yaml.org/type/timestamp","value":"2026-01-02"}
 {"id":"date-text-02","rule":"yaml.org/type/timestamp","value":"2026-01-02T03:04:05Z"}

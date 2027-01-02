@@ -60,10 +60,12 @@ each number, Boolean and null as `Style::Plain`.
 
 `Style::Text` takes the first of these that fits:
 
-1. Plain, if the grammar admits the text at its place and no reader gives it another
-   type. That covers the core schema of YAML 1.2, and the Boolean, number, date, merge
-   and null forms of YAML 1.1, such as `yes`, `0b1`, `2026-01-02` and `<<`. Text that
-   begins as a number and holds only characters of numbers and dates gets quotes too.
+1. Plain, if the grammar admits the text at its place, no reader gives it another type,
+   and it has no tab, no line break and no `---` or `...` at its start. The types cover
+   the core schema of YAML 1.2, and the Boolean, number, date, merge and null forms of
+   YAML 1.1, such as `yes`, `0b1`, `2026-01-02` and `<<`. Text that begins as a number
+   and holds only characters of numbers and dates gets quotes too, and so does one of
+   these words after a sign, such as `-no`.
 2. Literal, after `|`, for text with line breaks in a block collection or at the root. No
    line may end in white space, and the first line with content may not begin with it.
    A key never takes this style.
@@ -71,10 +73,12 @@ each number, Boolean and null as `Style::Plain`.
 4. Double quotes, on one line, with escapes.
 
 Every other style is written as you name it. If it cannot spell the value at its place,
-the writer refuses the event with `Kind::Style`. That applies to a block scalar in a flow
-collection, to a plain scalar with `: ` inside, and to a character that only an escape
-can spell. A block scalar at the root is also refused if its first line with content
-begins with a space. `Style::DoubleQuoted` spells every value.
+the writer refuses the event with `Kind::Style`. That applies to a block scalar in a
+flow collection, to a plain scalar with `: ` inside, and to a character that only an
+escape can spell. It applies to an empty plain item of a flow sequence without an anchor
+or a tag, and to plain text that begins with the marker `---` or `...` at the root or as
+a key in a block mapping. A block scalar at the root is also refused if its first line
+with content begins with a space. `Style::DoubleQuoted` spells every value.
 
 A value has LF as its line break. Any other break, such as CR, is a character of the
 text and gets an escape.
@@ -82,13 +86,15 @@ text and gets an escape.
 ## Layout
 
 - Each step of indentation is two spaces. A sequence stands at the column of its key. A
-  collection in a sequence begins on the line of its `-`.
+  collection in a sequence begins on the line of its `-`, and a block collection with an
+  anchor or a tag on the line after it.
 - An empty collection is `[]` or `{}`. A flow collection has the form `[a, b]` or
   `{k: v}`.
 - `Layout::Auto` is flow inside a flow collection and block everywhere else.
   `Layout::Block` inside a flow collection is refused with `Kind::Layout`.
-- A key is written as `key:`. A collection, a key of more than one line and a key of more
-  than 1,024 characters begin with `?`.
+- A key is written as `key:`. These keys begin with `?`: a collection, an empty node
+  without an anchor or a tag, a key of more than one line and a key of more than 1,024
+  characters.
 - The first document has no `---` unless you ask for it or its root is an empty node.
   Each later one has it.
 - The text ends with a line break. The writer never breaks a line of your text, and it

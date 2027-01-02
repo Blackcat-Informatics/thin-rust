@@ -4,6 +4,7 @@
 //! The shared values, in both layouts.
 
 use crate::read_back::{Seen, read};
+use crate::scalars::resolved;
 use crate::{NONE, document};
 use thin_rust_json::{Event as Json, Limits, Reader};
 use thin_rust_yaml::{Event, Layout, Style};
@@ -39,6 +40,7 @@ fn event<'a>(json: &'a Json<'_>, layout: Layout) -> Event<'a> {
 /// Each line names the rule that its value exercises, and each value reads back equal.
 #[test]
 fn shared_values_read_back_in_both_layouts() {
+    let resolved = resolved();
     let mut ids = std::collections::BTreeSet::new();
     for line in VALUES.lines() {
         let mut reader = Reader::text(line, Limits::default()).unwrap();
@@ -82,9 +84,15 @@ fn shared_values_read_back_in_both_layouts() {
             let seen = read(&text).into_iter().skip(1);
             assert!(
                 seen.zip(expected.clone()).all(|pair| match pair {
-                    // Text may be plain too.
-                    (Seen::Scalar(_, a, plain), Seen::Scalar(_, b, typed)) =>
-                        a == b && plain >= typed,
+                    // Text may be plain too, if no reader gives it a type.
+                    (Seen::Scalar(_, a, plain), Seen::Scalar(_, b, typed)) => {
+                        a == b
+                            && if typed {
+                                plain
+                            } else {
+                                !plain || !resolved.is_match(&a)
+                            }
+                    }
                     (a, b) => a == b,
                 }),
                 "{id} as {text}"

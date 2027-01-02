@@ -249,7 +249,7 @@ fn write(steps: &mut [Step]) -> Result<String, Kind> {
 #[test]
 fn written_events_read_back_equal() {
     let resolved = resolved();
-    let config = Config::with_env_cases(4000);
+    let config = Config::with_env_cases(Config::default().cases);
     run_test(
         &config,
         "yaml::written_events_read_back_equal",
