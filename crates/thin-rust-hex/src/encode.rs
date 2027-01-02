@@ -318,7 +318,7 @@ pub fn encode_upper_to_slice<'o>(bytes: &[u8], out: &'o mut [u8]) -> Result<&'o 
 #[must_use]
 #[inline]
 pub const fn byte_digits(byte: u8) -> [u8; 2] {
-    pair(b"0123456789abcdef", byte)
+    pair(alphabet(false), byte)
 }
 
 /// [`byte_digits`] with `A`–`F`, at the same cost: the digits of a
@@ -330,7 +330,18 @@ pub const fn byte_digits(byte: u8) -> [u8; 2] {
 #[must_use]
 #[inline]
 pub const fn byte_digits_upper(byte: u8) -> [u8; 2] {
-    pair(b"0123456789ABCDEF", byte)
+    pair(alphabet(true), byte)
+}
+
+/// The base16 alphabet, RFC 4648 §8's in upper case and with `a`–`f` for
+/// 10–15 otherwise: the lookup table of the vector kernels and of the
+/// single-byte form.
+pub(crate) const fn alphabet(upper: bool) -> &'static [u8; 16] {
+    if upper {
+        b"0123456789ABCDEF"
+    } else {
+        b"0123456789abcdef"
+    }
 }
 
 /// The digits of one byte from a table. One byte at a time, two loads cost
