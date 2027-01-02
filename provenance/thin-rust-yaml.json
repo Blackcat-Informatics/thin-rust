@@ -19,7 +19,7 @@
     "src/write.rs": "0ca305abd63b68b192a5de28d9292652f1d3b97b5e8de2b5f61e5f5992c5a6fb",
     "tests/contract/layout.rs": "b254909a688240035a5f7a77770c59fc7ca4ceedc889f39aa4cd8599d5f495d8",
     "tests/contract/main.rs": "9337b05dee3ecc0db07c79da0a2f013c28afeb05873abb9669f51039cbcccf79",
-    "tests/contract/read_back.rs": "bf089ae6504262701670915d9720e0ccea242b222b32f907e22df86e4dcdc127",
+    "tests/contract/read_back.rs": "fb56d5fc9ab86659be74fa589be52b99d081851763392cbc512aa303618914e1",
     "tests/contract/refusals.rs": "5289932f7cd6690af9203ecd31ae04c4be636ef9beff3654653c39bfef199fff",
     "tests/contract/round_trip.rs": "b37e4b284dd2cb3a0cb8ec75651ab68ee0be934f5d4bda3b5547688429090da5",
     "tests/contract/scalars.rs": "f44843b33cc02bcadac1ac13d855348dcca3ccda9e2aa23c128c36b688b62e10",

@@ -27,6 +27,8 @@ pub(crate) enum Seen {
 }
 
 pub(crate) fn read(text: &str) -> Vec<Seen> {
+    let raw = text.chars().find(|&c| !is_written_raw(c));
+    assert_eq!(raw, None, "a character that needs an escape");
     let mut reader = Reader {
         text,
         at: 0,
@@ -53,6 +55,12 @@ pub(crate) fn read(text: &str) -> Vec<Seen> {
         reader.take("...\n");
     }
     reader.seen
+}
+
+/// A character of a line [27], or the one line break that the writer uses.
+fn is_written_raw(c: char) -> bool {
+    matches!(c, '\t' | '\n' | ' '..='~' | '\u{85}' | '\u{A0}'..='\u{FFFD}' | '\u{10000}'..)
+        && c != '\u{FEFF}'
 }
 
 const FLOW_INDICATORS: [char; 5] = [',', '[', ']', '{', '}'];
@@ -349,6 +357,8 @@ impl<'a> Reader<'a> {
         } else if self.take("[") {
             self.seen.push(Seen::Sequence(named));
             while !self.take("]") {
+                // An entry has content or properties [139].
+                assert!(!self.at_empty_node(), "an empty entry: {:?}", self.rest());
                 self.flow_entry(parent);
                 self.separator("]");
             }
@@ -388,9 +398,13 @@ impl<'a> Reader<'a> {
         }
     }
 
+    fn at_empty_node(&self) -> bool {
+        matches!(self.peek(), Some(',' | ']' | '}')) || self.at_indicator(':')
+    }
+
     fn flow_entry(&mut self, parent: isize) {
         let named = self.named(true);
-        if matches!(self.peek(), Some(',' | ']' | '}')) || self.at_indicator(':') {
+        if self.at_empty_node() {
             self.scalar(named, "", true);
         } else {
             self.flow_node(named, parent, true);
