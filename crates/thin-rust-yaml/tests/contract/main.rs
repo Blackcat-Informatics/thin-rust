@@ -14,7 +14,7 @@ mod read_back;
 mod refusals;
 mod round_trip;
 mod scalars;
-mod values;
+mod types;
 
 use thin_rust_yaml::{Error, Event, Layout, Limits, Properties, Style, Workspace, Writer};
 

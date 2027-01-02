@@ -11,6 +11,7 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 readme = "README.md"
+exclude = ["tests/values.jsonl", "tests/values.rs"]
 keywords = ["yaml", "writer", "events", "serializer", "no-std"]
 categories = ["encoding", "no-std"]
 
