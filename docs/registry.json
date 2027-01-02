@@ -19,7 +19,11 @@
     "bytes": 43624,
     "sha256": "62008a074ba80e5c88d7c4b197ef13d357a166aa8ce81a171a2a51799c38e57a"
   },
-  "thin-rust-arrow-ipc": null,
+  "thin-rust-arrow-ipc": {
+    "version": "0.1.0",
+    "bytes": 70477,
+    "sha256": "06ebdc5858515f384affda1492b9c566cc0168412f377f2e3ed4144775685a7e"
+  },
   "thin-rust-base64": {
     "version": "0.1.2",
     "bytes": 22921,
@@ -107,9 +111,9 @@
     "sha256": "a35986de17e55893a10d753b32abbcab8574cbfd50b1619b586e8466f2997164"
   },
   "thin-rust-hex": {
-    "version": "0.1.3",
-    "bytes": 43501,
-    "sha256": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755"
+    "version": "0.1.4",
+    "bytes": 44121,
+    "sha256": "f91ff4f1b5aabf957ee1d087d6dca1a064045e890b533d3c193b1cac9bebba2a"
   },
   "thin-rust-hmac": {
     "version": "0.1.1",
@@ -158,16 +162,20 @@
   },
   "thin-rust-org": null,
   "thin-rust-par": null,
-  "thin-rust-parquet": null,
+  "thin-rust-parquet": {
+    "version": "0.1.0",
+    "bytes": 87017,
+    "sha256": "1f2c8d77d283e1526cb6a6e4afca1ef9dc16ffeea0ab8eb8c7496dbb426330db"
+  },
   "thin-rust-quoted-printable": {
     "version": "0.1.0",
     "bytes": 17497,
     "sha256": "3fd3daea2282d08eb587b657801db7ebb40ec7be36a64db9457b474447bf8f01"
   },
   "thin-rust-regex": {
-    "version": "0.1.2",
-    "bytes": 267230,
-    "sha256": "a1cc058aaaeaf561002fe491ad0caa8ecf0ddbc04321c5c0af557dda709ffbd6"
+    "version": "0.1.3",
+    "bytes": 264750,
+    "sha256": "236074951edb9e82fd1b4be2174c8ca9bc9dea4f7f0bde59e2d1b63f6c9cff61"
   },
   "thin-rust-sha1": {
     "version": "0.1.2",
@@ -215,8 +223,8 @@
     "sha256": "c35449349b888a30e95f522d5eaa0409d274b9b3cb260a8f6b1b83be092ffe4d"
   },
   "thin-rust-zstd": {
-    "version": "0.1.1",
-    "bytes": 58749,
-    "sha256": "2858bb367d788d120d443a0abcc08b73a208cbe33d6da69e0ff16ee7593b9a2b"
+    "version": "0.1.2",
+    "bytes": 64609,
+    "sha256": "3dc444d76b85e36ded72c4d95cf68c4bc568e93110d64791846343aa9c2e1e06"
   }
 }

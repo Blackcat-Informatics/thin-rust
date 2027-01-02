@@ -1,16 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! HMAC-SHA-256 and PBKDF2-HMAC-SHA-256.
+//! HMAC-SHA-256, HKDF-SHA-256 and PBKDF2-HMAC-SHA-256.
 //!
 //! | Operation | Item |
 //! |---|---|
 //! | authenticate one message under a key | [`hmac`] |
 //! | authenticate a message in parts, or one message after the other under one key | [`Hmac`] |
+//! | derive keys from a secret of full strength | [`hkdf`], or [`hkdf_extract`] once and [`hkdf_expand`] for each key |
 //! | derive a key from a password | [`pbkdf2`] |
 //!
 //! HMAC (FIPS 198-1) shows that a message comes from a holder of the key and is
-//! unchanged. PBKDF2 (RFC 8018, section 5.2) makes a key from a password and makes each
+//! unchanged. HKDF (RFC 5869) makes any number of keys from one secret that an opponent
+//! cannot guess, each named by its `info`. It adds no cost to a guess, so it is not for
+//! passwords. PBKDF2 (RFC 8018, section 5.2) makes a key from a password and makes each
 //! guess at the password cost as many steps as the caller chooses.
 //!
 //! ```
@@ -35,18 +38,20 @@
 //!
 //! # Secrets
 //!
-//! No branch and no address depends on the key, the password, the message or a digest
-//! between them. The lengths of all inputs, the length of the output and the iteration
-//! count do show in the time. This holds for the source of this crate and of
-//! `thin-rust-sha2`, which computes with logical operations, sums, shifts and the SHA-256
-//! instructions of the processor. No measurement of timing differences backs it.
+//! No branch and no address depends on the key, the password, the input key material,
+//! the message or a digest between them. The lengths of all inputs, the length of the
+//! output and the iteration count do show in the time. This holds for the source of this
+//! crate and of `thin-rust-sha2`, which computes with logical operations, sums, shifts
+//! and the SHA-256 instructions of the processor. No measurement of timing differences
+//! backs it.
 //!
-//! [`hmac`], [`pbkdf2`] and each method of [`Hmac`] work in two steps, `clone` and
-//! `clone_from` included:
+//! [`hmac`], [`pbkdf2`], the three functions of HKDF and each method of [`Hmac`] work in
+//! two steps, `clone` and `clone_from` included:
 //!
 //! 1. The work runs in a function of its own. The padded key, the hash states that it
-//!    copies, the digests between them, and the steps and the sum of PBKDF2 are
-//!    overwritten where they lie as soon as they are no longer used.
+//!    copies, the digests between them, the pseudorandom key and the blocks of HKDF, and
+//!    the steps and the sum of PBKDF2 are overwritten where they lie as soon as they are
+//!    no longer used.
 //! 2. When that function has returned, 3 KiB of the stack from the place where it began
 //!    are overwritten with zeros, 32 KiB in a build with debug assertions.
 //!
@@ -66,11 +71,12 @@
 //! - **In a build with neither optimization nor debug assertions, any working value, the
 //!   key itself included.** Such a build uses more of the stack than is overwritten.
 //! - Values in registers.
-//! - What belongs to the caller: the key, the password, the message, the code and the
-//!   derived key.
+//! - What belongs to the caller: the key, the password, the input key material, the
+//!   message, the code, the result of [`hkdf_extract`] and the derived key.
 //!
-//! The overwriting of the stack is tested on x86-64 and on WebAssembly. It is not tested
-//! on any other target, 64-bit Arm among them. That test is not part of the repository.
+//! The overwriting of the stack is tested on x86-64 and on WebAssembly for HMAC and
+//! PBKDF2, and on x86-64 alone for HKDF. It is not tested on any other target, 64-bit
+//! Arm among them. That test is not part of the repository.
 //!
 //! # The `std` feature
 //!
@@ -85,10 +91,12 @@
 #![forbid(unsafe_code)]
 #![no_std]
 
+mod hkdf;
 mod hmac;
 mod pbkdf2;
 mod secret;
 
+pub use hkdf::{HKDF_MAX_OUTPUT_LEN, HkdfError, hkdf, hkdf_expand, hkdf_extract};
 pub use hmac::{Hmac, hmac};
 pub use pbkdf2::{PBKDF2_MAX_OUTPUT_LEN, Pbkdf2Error, pbkdf2};
 
