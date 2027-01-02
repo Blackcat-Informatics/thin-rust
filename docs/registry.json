@@ -201,9 +201,9 @@
     "sha256": "a466c812a9bc1c3a04ab549db55c3dd29590022538010d62da82ce906e2700fa"
   },
   "thin-rust-stack": {
-    "version": "0.1.2",
-    "bytes": 54901,
-    "sha256": "2ff032a477acec3f86ecea2c640f2c634b021e710380592d8ee168039cfcf3be"
+    "version": "0.1.3",
+    "bytes": 65351,
+    "sha256": "4e89b63dc622c29726de06525f2560cad0a7945841a734e5bd1d955cb56b1efd"
   },
   "thin-rust-testkit": {
     "version": "0.1.6",
