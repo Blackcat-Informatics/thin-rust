@@ -15,7 +15,7 @@
   "generated": {},
   "dependencies": {
     "thin-rust-cbor-core": "005c12c543ea3b380fa1c2e0302d36508760ab2c9cd235624238f849a51aaa46",
-    "thin-rust-cbor-typed": null,
+    "thin-rust-cbor-typed": "9a7c7d6916563e79cd01f1f9df84b3875f24e7d986f6981a572552444b08598f",
     "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068"
   }
 }

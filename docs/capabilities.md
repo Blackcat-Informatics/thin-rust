@@ -91,10 +91,10 @@ using a new operation.
 | `blake3` | 0.1.2 | `error`, `hex` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-blake3/0.1.2) | 74,813 |
 | `block` | 0.1.4 | — | — | — | [0.1.4](https://crates.io/crates/thin-rust-block/0.1.4) | 17,916 |
 | `byte-search` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-byte-search/0.1.1) | 16,551 |
-| `cbor` | 0.1.0 | `cbor-core` | — | — | — | — |
+| `cbor` | 0.1.0 | `cbor-core` | — | — | [0.1.0](https://crates.io/crates/thin-rust-cbor/0.1.0) | 36,214 |
 | `cbor-core` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-cbor-core/0.1.0) | 48,422 |
 | `cbor-derive` | 0.1.0 | — | — | — | — | — |
-| `cbor-typed` | 0.1.0 | `cbor-core` | — | — | — | — |
+| `cbor-typed` | 0.1.0 | `cbor-core` | — | — | [0.1.0](https://crates.io/crates/thin-rust-cbor-typed/0.1.0) | 13,100 |
 | `cddl` | 0.1.0 | `cbor-core` | — | — | [0.1.0](https://crates.io/crates/thin-rust-cddl/0.1.0) | 16,562 |
 | `cddl-rust` | 0.1.0 | `cddl` | — | — | — | — |
 | `crc32` | 0.1.4 | — | `std`★ | yes | [0.1.4](https://crates.io/crates/thin-rust-crc32/0.1.4) | 32,544 |
