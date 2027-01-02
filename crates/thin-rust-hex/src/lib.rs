@@ -6,8 +6,8 @@
 //!
 //! | Operation | Items |
 //! |---|---|
-//! | render, lowercase | [`Lower`] (`Display`), [`encode_to_slice`], `encode`, `encode_into` |
-//! | render, uppercase | [`Upper`] (`Display`), [`encode_upper_to_slice`], `encode_upper`, `encode_upper_into` |
+//! | render, lowercase | [`Lower`] (`Display`), [`encode_to_slice`], [`byte_digits`], `encode`, `encode_into` |
+//! | render, uppercase | [`Upper`] (`Display`), [`encode_upper_to_slice`], [`byte_digits_upper`], `encode_upper`, `encode_upper_into` |
 //! | read, either case | [`decode_to_slice`], [`decoded_len`], [`decode_32`], [`nibble`], [`parse_u32`], `decode` |
 //! | read, canonical lowercase | [`decode_canonical_to_slice`], [`decode_32_canonical`], [`nibble_canonical`], `decode_canonical` |
 //! | validate once and iterate | [`decoded_bytes`], [`decoded_bytes_canonical`] |
@@ -137,7 +137,9 @@ pub use decode::{
 #[cfg(feature = "std")]
 pub use decode::{decode, decode_canonical};
 pub use digest::Digest32;
-pub use encode::{Lower, SHORT_MAX, Upper, encode_to_slice, encode_upper_to_slice};
+pub use encode::{
+    Lower, SHORT_MAX, Upper, byte_digits, byte_digits_upper, encode_to_slice, encode_upper_to_slice,
+};
 #[cfg(feature = "std")]
 pub use encode::{encode, encode_into, encode_upper, encode_upper_into};
 pub use error::HexError;

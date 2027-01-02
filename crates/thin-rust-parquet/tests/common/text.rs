@@ -3,8 +3,6 @@
 
 //! A file as text.
 
-use std::fmt::Write as _;
-
 use thin_rust_parquet::{DataType, Event, Field, Logical, ParquetError, ParquetFile};
 
 /// The parts of a column: `[` and `]` around a list, and `_` with its depth for a null.
@@ -33,10 +31,7 @@ pub(crate) fn column(
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold("x".to_owned(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
+    format!("x{}", thin_rust_hex::Lower(bytes))
 }
 
 /// The type of a field, with `?` where it is nullable.

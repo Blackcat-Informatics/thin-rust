@@ -12,10 +12,10 @@ mod support;
 
 use support::{digits, sample};
 use thin_rust_hex::{
-    Digest32, HexBackend, HexError, Lower, SHORT_MAX, Upper, decode_32, decode_32_canonical,
-    decode_canonical_in_place, decode_canonical_to_slice, decode_in_place, decode_to_slice,
-    decoded_bytes, decoded_bytes_canonical, decoded_len, encode_to_slice, encode_upper_to_slice,
-    nibble, nibble_canonical, parse_u32,
+    Digest32, HexBackend, HexError, Lower, SHORT_MAX, Upper, byte_digits, byte_digits_upper,
+    decode_32, decode_32_canonical, decode_canonical_in_place, decode_canonical_to_slice,
+    decode_in_place, decode_to_slice, decoded_bytes, decoded_bytes_canonical, decoded_len,
+    encode_to_slice, encode_upper_to_slice, nibble, nibble_canonical, parse_u32,
 };
 
 type Reader = fn(&str, &mut [u8]) -> Result<usize, HexError>;
@@ -236,6 +236,22 @@ fn readers_refuse_non_ascii_at_the_first_byte_of_the_character() {
         (0x80..=0xbf).chain(0xc2..=0xf4).all(|byte| seen[byte]),
         "every continuation and lead byte is exercised"
     );
+}
+
+/// INVARIANT: the digits of one byte are those the slice encoder writes for it.
+#[test]
+fn the_digits_of_one_byte_equal_the_slice_encoding() {
+    for byte in 0..=u8::MAX {
+        let mut out = [0; 2];
+        assert_eq!(
+            encode_to_slice(&[byte], &mut out).map(str::as_bytes),
+            Ok(&byte_digits(byte)[..])
+        );
+        assert_eq!(
+            encode_upper_to_slice(&[byte], &mut out).map(str::as_bytes),
+            Ok(&byte_digits_upper(byte)[..])
+        );
+    }
 }
 
 #[test]

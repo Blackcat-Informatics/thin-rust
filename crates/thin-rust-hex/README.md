@@ -47,8 +47,8 @@ assert_eq!(decode("666F6F"), Ok(b"foo".to_vec()));
 
 | Job | Items | Letters |
 | --- | --- | --- |
-| Render | `encode_to_slice`, `Lower`, `encode`, `encode_into` | `a` to `f` |
-| Render | `encode_upper_to_slice`, `Upper`, `encode_upper`, `encode_upper_into` | `A` to `F` |
+| Render | `encode_to_slice`, `byte_digits`, `Lower`, `encode`, `encode_into` | `a` to `f` |
+| Render | `encode_upper_to_slice`, `byte_digits_upper`, `Upper`, `encode_upper`, `encode_upper_into` | `A` to `F` |
 | Read | `decode_to_slice`, `decoded_len`, `decode_32`, `nibble`, `parse_u32`, `decode` | Either case |
 | Read fragments | `HexDecoder::new`, `HexDecoder::canonical` | Either case, lowercase only respectively |
 | Read one spelling | `decode_canonical_to_slice`, `decode_32_canonical`, `nibble_canonical`, `decode_canonical` | `a` to `f` alone |

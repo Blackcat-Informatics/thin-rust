@@ -72,6 +72,13 @@ For example, parsing a JSON escape has different error and position
 requirements from decoding a byte string. The scan does not change
 the package policy or adopt any debt.
 
+These places keep their own code after review:
+
+| Place | Suggestion | Reason |
+| --- | --- | --- |
+| `hexadecimal` in `crates/thin-rust-toml/src/scan.rs` | `thin_rust_hex::nibble` | The reader checks the range of the code point after each digit. With `nibble` it took 63% longer on 2,000 escapes than with `char::to_digit` |
+| `crates/thin-rust-json/tests/string.rs` | `thin_rust_hex::Lower` | The test states the expected escape with the standard formatter, apart from the crate that the writer uses |
+
 ## Provider definitions
 
 Each crate ships a `raf.ttl` definition in its package root. The definition

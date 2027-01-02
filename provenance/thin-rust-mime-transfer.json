@@ -1,18 +1,18 @@
 {
   "crate": "thin-rust-mime-transfer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved references are RFC 2045, section 6.8, and RFC 2047, sections 2, 4 and 5, with its verified errata 504 and 506.",
   "review": "The source is written from the specification. isotrip crates/isotrip-mime at revision 753e5ed97340f7022ea6dee3e5b147f89aea0486 is the known earlier implementation. Its origin was not reviewed, so it was not moved: its file names and revision history were listed, and its source was not read. No source, table, test body or algorithm description from it or from any other implementation is used. The line limit, the word grammar and the example words in the tests are facts of RFC 2045 and RFC 2047. The Base64 alphabet and its reader come from thin-rust-base64. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
   "files": {
-    "Cargo.toml.orig": "6746cba1154db630c11eabdbae960d93cba374dc2ab04ea01a8c727e2246d143",
+    "Cargo.toml.orig": "694cef45f98a12f98f4d54e82fdf5610121275def0a492b9e6f4fde60230ac1d",
     "OPTIMIZATIONS.md": "f439f91fc84b5eb59be891dea0bbf64f17c3212387c600e88663752a15c7c313",
     "README.md": "e9a0e4c4e1e6f5897c412ab8469bfac9c53b005017c9a5bc9711a7213efb41c3",
     "examples/thin-rust-mime-transfer-portable.rs": "f5a482373753a506dd9c888d4f755ce2a4c9197f342580e0ffb81495ae0a5afb",
     "raf.ttl": "cd850704229c81b9741b72f7351a9ecedc1ddf2ef70e991088ba7ec880043f31",
     "src/body.rs": "8ab12cf75205e48a7fda13bdc5ac7cf5a2a274ccbba0f4a918082656fa66bd1a",
     "src/lib.rs": "999bd43121f38e2983dd549631b311c745780f98d0e02ba0319cf3cb05254f3d",
-    "src/word.rs": "9f26aeb71e2b4397455940cb21c96ce31954b2f278c31a41e4c1935f7a985f2f",
+    "src/word.rs": "230df02aa515ce8599b90efbeb5911a2ebddad674c3d516274946e6dcdbb3b55",
     "tests/base64_body.rs": "1a80f7fb796c16ffa1e3cbcb247ec90c4cd8136733c4ed931f2162560473fd2b",
     "tests/encoded_word.rs": "729fe1a2848665fbfab810ed105956a6ae23835e36cabe692fa9a0c1c07b9564",
     "tests/structured_errors.rs": "7780bc0ae28791a926cd7aa34427a55475caf529461053e7e2182a556e893e15"
@@ -20,15 +20,15 @@
   "generated": {},
   "dependencies": {
     "thin-rust-allocation": "4933113a2f3b0c64f87a7847951bab37f31d3329fee5a6300239d3083be23f83",
-    "thin-rust-base64": "0fe7a5565e62450356e7edee683a36e5722ce9bbdc5f6fb6f449dbbbaa5b39c8",
+    "thin-rust-base64": "303783aebc7c2378fc90d0ba303c5f8ff6d257fa280f969498f84d4e598fecbc",
     "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
-    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068",
     "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
-    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
-    "thin-rust-json": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d",
+    "thin-rust-hex": null,
+    "thin-rust-json": null,
     "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
     "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
-    "thin-rust-testkit": "4a2e6b5d48f44fa3d7f8827126aac3960f6a109eb9dfdd3a8ffce8f167ffd4cd"
+    "thin-rust-testkit": "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a"
   }
 }

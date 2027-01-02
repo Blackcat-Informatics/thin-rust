@@ -5,6 +5,14 @@
 
 ## Unreleased
 
+- `thin-rust-hex` 0.1.4 — Give the two digits of one byte with `byte_digits`
+  and `byte_digits_upper`, for a caller that writes one escaped byte at a time.
+
+- `thin-rust-json` 0.1.5, `thin-rust-toml` 0.1.1, `thin-rust-mime-transfer`
+  0.1.1 and `thin-rust-quoted-printable` 0.1.1 — Take the digits of an
+  escaped byte from `thin-rust-hex`. The output is the same. The last three
+  gain a dependency on `thin-rust-hex`.
+
 - Add `thin-rust-parquet`, a bounded reader and writer of Parquet files. The reader gives
   the schema before any value, then one column of one row group at a time with its nulls
   and lists. It reads plain data pages of versions 1 and 2, and refuses compression,
