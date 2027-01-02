@@ -32,6 +32,7 @@ error protocol in a firmware log, the same digest in a build script.
 | Recover CSV or TSV exactly, or split lines with their endings intact | [`thin-rust-delimited`](#thin-rust-delimited) |
 | Stream JSON or JSON Lines and compare structured output | [`thin-rust-json`](#thin-rust-json) |
 | Read a TOML file with the place of every key and value, or write one | [`thin-rust-toml`](#thin-rust-toml) |
+| Write YAML in which every string reads back as a string | [`thin-rust-yaml`](#thin-rust-yaml) |
 | Render bytes as hexadecimal digits, or read them back strictly | [`thin-rust-hex`](#thin-rust-hex) |
 | Write bytes as base64 text, or read them back strictly | [`thin-rust-base64`](#thin-rust-base64) |
 | Write or read a quoted-printable message body | [`thin-rust-quoted-printable`](#thin-rust-quoted-printable) |
@@ -370,6 +371,35 @@ accepts: a time without seconds, a fraction of more than nine digits, and a
 second of 60 at any time other than 23:59:60 UTC.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-toml/OPTIMIZATIONS.md)
+
+### `thin-rust-yaml`
+
+**What it is.** A writer that turns events into YAML 1.2 documents, in block or flow
+layout. It has no reader.
+
+**Why use it.** A plain `no`, `1e3` or `2026-01-02` in YAML is a Boolean, a number or a
+date for one reader and a string for another. Here the caller says which scalars are
+text, and the writer puts quotes where either version of YAML would read something else.
+It keeps no tree, and a refusal leaves the output string as it was.
+
+**Where it came from.** Written for thin-rust from the YAML 1.2.2 specification and the
+type pages of YAML 1.1.
+
+**Alternative uses.** The first was compiled and run as the crate's portable example. The
+others were not compiled or run for this guide.
+
+- Write several documents to one stream: send a start and an end for each. The writer adds
+  the `---` between them.
+- Write a configuration file with blocks of script text: a string with line breaks
+  becomes a literal after `|`, with its lines as they are.
+- Write a value once and refer to it: give the first node an anchor, and send
+  `Event::Alias` for the others.
+- Write one line for a log: ask for `Layout::Flow` at the root.
+
+**Pairs with.** `thin-rust-json`, whose reader gives events of the same shape. The README
+of this crate states which YAML event each JSON event becomes.
+
+**Performance page.** [OPTIMIZATIONS](../crates/thin-rust-yaml/OPTIMIZATIONS.md)
 
 ### `thin-rust-hex`
 
