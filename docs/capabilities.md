@@ -91,7 +91,7 @@ using a new operation.
 | `block` | 0.1.4 | — | — | — | [0.1.4](https://crates.io/crates/thin-rust-block/0.1.4) | 17,916 |
 | `byte-search` | 0.1.1 | — | — | — | [0.1.1](https://crates.io/crates/thin-rust-byte-search/0.1.1) | 16,551 |
 | `cbor` | 0.1.0 | `cbor-core` | — | — | — | — |
-| `cbor-core` | 0.1.0 | `error` | — | — | — | — |
+| `cbor-core` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-cbor-core/0.1.0) | 48,422 |
 | `cbor-derive` | 0.1.0 | — | — | — | — | — |
 | `cbor-typed` | 0.1.0 | `cbor-core` | — | — | — | — |
 | `cddl` | 0.1.0 | `cbor-core` | — | — | — | — |
@@ -117,7 +117,7 @@ using a new operation.
 | `mime-transfer` | 0.1.1 | `base64`, `error`, `hex` | — | — | [0.1.1](https://crates.io/crates/thin-rust-mime-transfer/0.1.1) | 21,758 |
 | `mix` | 0.1.2 | — | — | — | [0.1.2](https://crates.io/crates/thin-rust-mix/0.1.2) | 20,268 |
 | `multiset` | 0.1.3 | `error`, `frame` | — | — | [0.1.3](https://crates.io/crates/thin-rust-multiset/0.1.3) | 28,372 |
-| `org` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | — | — |
+| `org` | 0.1.0 | `byte-search`, `error`, `regex` | — | — | [0.1.0](https://crates.io/crates/thin-rust-org/0.1.0) | 42,451 |
 | `par` | 0.1.0 | `error` | — | yes | — | — |
 | `parquet` | 0.1.0 | `allocation`, `base64`, `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-parquet/0.1.0) | 87,017 |
 | `quoted-printable` | 0.1.1 | `error`, `hex` | — | — | [0.1.1](https://crates.io/crates/thin-rust-quoted-printable/0.1.1) | 17,489 |
