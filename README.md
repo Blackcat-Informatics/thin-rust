@@ -101,11 +101,11 @@ consumer adopts the new version through its own release procedure.
 
 ## House rule exceptions
 
-A shipped crate takes no outside package, so two shared repository rules
-cannot hold here. The table records the one that the rule check reads from
-this file. The other is the console rule, R-13: the console is
-`sparrow-client`, an outside package, so the five programs of
-`thin-rust-testkit` write their results to standard output themselves.
+Two house rules cannot hold here. The table records the one that the rule
+check reads from this file. The other is the console rule, R-13. The console
+is `sparrow-client`, an outside package, and a shipped crate takes none, so
+the five programs of `thin-rust-testkit` write their results to standard
+output themselves.
 
 | Rule | Reason | Removed when |
 | --- | --- | --- |
@@ -119,6 +119,7 @@ this file. The other is the console rule, R-13: the console is
 | Clean room | Separation between studying existing behavior, writing an independent implementation and comparing results. It applies to a part with a doubtful origin |
 | Development tool | A thin-rust crate used only as a development dependency, such as the allocation probe. It may contain unsafe code at a documented boundary |
 | Donor | The repository that held a moved part before it came to thin-rust |
+| House rule | A rule that every Blackcat Informatics repository follows, known by an identifier such as R-12. This repository records each one it cannot meet under [House rule exceptions](#house-rule-exceptions) |
 | Kernel module | The one module of a shipped crate that may contain unsafe code, under the [kernel rule](GOALS.md#maximal-performance), beside a base path without it |
 | Census | The duplicate-code detector that checks the helper ledger, records production Clippy evidence and fails a second copy of a thin-rust body in a consumer |
 | MSRV | Minimum supported Rust version |

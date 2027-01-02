@@ -90,6 +90,6 @@ test:
 	RUSTFLAGS='-D warnings --cfg thin_rust_allocation_base' cargo test --locked --release -p thin-rust-allocation $(CARGO_TIMINGS)
 	RUSTFLAGS='-D warnings' cargo test --locked --release -p thin-rust-testkit --features regex $(CARGO_TIMINGS)
 else
-census clippy wasm test: policy
+census clippy clippy-all wasm test: policy
 	@echo "$@ — no Rust packages declared. Repository checks only."
 endif

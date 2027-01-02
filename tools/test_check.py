@@ -345,6 +345,27 @@ class UnsafePolicy(unittest.TestCase):
                 ):
                     check.check_dev_tool_edges(uses(tool, kind))
 
+    def test_a_crate_inherits_each_entry_for_another_crate(self):
+        members = {"thin-rust-a": {}, "thin-rust-b": {}}
+        inherited = {"workspace": True, "features": ["std"]}
+        check.check_inherited(
+            "Cargo.toml",
+            {
+                "dependencies": {"thin-rust-b": inherited, "outside": "1.0.0"},
+                "target": {"cfg(unix)": {"dev-dependencies": {"b": inherited | {"package": "thin-rust-b"}}}},
+            },
+            members,
+        )
+        own = {"version": "0.1.1", "path": "../thin-rust-b"}
+        for table in check.TABLES_OF_DEPENDENCIES:
+            for entry in ("0.1.1", own, own | {"package": "thin-rust-b"}):
+                for data in ({table: {"thin-rust-b": entry}}, {"target": {"cfg(unix)": {table: {"thin-rust-b": entry}}}}):
+                    with (
+                        self.subTest(table=table, entry=entry),
+                        self.assertRaisesRegex(SystemExit, f"inherit thin-rust-b in {table}"),
+                    ):
+                        check.check_inherited("Cargo.toml", data, members)
+
     def test_a_crate_takes_each_internal_requirement_from_the_workspace(self):
         def requires(requirement, declared):
             dep = {"name": "thin-rust-b", "req": requirement}

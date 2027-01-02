@@ -368,6 +368,27 @@ def lowest(requirement):
     return tuple(map(int, found.groups())) if found else None
 
 
+TABLES_OF_DEPENDENCIES = ("dependencies", "dev-dependencies", "build-dependencies")
+
+
+def check_inherited(path, data, members):
+    """Refuse a member's entry for a member that does not inherit the workspace's.
+
+    An entry that states its own version or path passes `check_requirements`
+    when the version agrees, and can differ in its default features.
+    """
+    holders = [data, *data.get("target", {}).values()]
+    for holder in holders:
+        for table in TABLES_OF_DEPENDENCIES:
+            for key, entry in holder.get(table, {}).items():
+                package = entry.get("package", key) if isinstance(entry, dict) else key
+                require(
+                    package not in members
+                    or (isinstance(entry, dict) and entry.get("workspace") is True),
+                    f"{path}: inherit {package} in {table} with workspace = true",
+                )
+
+
 def check_requirements(packages, declared):
     """Refuse a member's requirement of a member that differs from the workspace's.
 
@@ -743,6 +764,7 @@ def workspace():
         require(
             data.get("lints") == {"workspace": True}, f"{path}: inherit workspace lints"
         )
+        check_inherited(path, data, packages)
         require(
             any(
                 "lib" in target["kind"] or "proc-macro" in target["kind"]
