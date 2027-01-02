@@ -60,8 +60,8 @@ assert_ne!(first, second);
 
 `hkdf` does both steps in one call for a single output. An empty salt is the absent salt
 of RFC 5869, a string of 32 zero bytes. `hkdf_expand` takes a key of any length, although
-the RFC asks for at least 32 bytes. Build `info` so that no two uses share one value: the
-parts of `info` are joined without a mark, as the parts of a message are.
+the RFC asks for at least 32 bytes. Give each use an `info` that no other use can have.
+An `info` built from several fields of variable length encodes their lengths as well.
 
 The parts of a message are joined without a mark between them. A caller that
 authenticates several fields of variable length encodes their lengths as well.
@@ -104,9 +104,9 @@ The output is unchanged after a refusal. An empty output is no error. HMAC and
 ## Time and secrets
 
 No branch and no address depends on the key, the password, the input key material, the
-message or a digest between them. The lengths and the iteration count do show in the time. This comes from
-the way the source is written. No measurement of timing differences and no outside
-review backs it.
+message or a digest between them. The lengths and the iteration count do show in the
+time. This comes from the way the source is written. No measurement of timing
+differences and no outside review backs it.
 
 Each call overwrites its working state where that lies: the padded key, the hash states
 that it copies, the digests between them, the pseudorandom key and the blocks of HKDF
@@ -128,8 +128,9 @@ These can remain:
 - values in registers, and what belongs to the caller: the key, the password, the input
   key material, the message and the results, the key of `hkdf_extract` among them.
 
-The overwriting of the stack is tested on x86-64 and on WebAssembly, and on no other
-target, 64-bit Arm among them. That test is not part of the repository.
+The overwriting of the stack is tested on x86-64 and on WebAssembly for HMAC and PBKDF2,
+and on x86-64 alone for HKDF. It is tested on no other target, 64-bit Arm among them.
+That test is not part of the repository.
 
 ## The `std` feature
 

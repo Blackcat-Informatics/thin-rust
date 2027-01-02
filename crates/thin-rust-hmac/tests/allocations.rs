@@ -15,6 +15,7 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 #[test]
 fn every_operation_allocates_nothing() {
+    let salt: [u8; 16] = core::array::from_fn(|index| index.to_le_bytes()[0]);
     let window = CurrentThreadWindow::open();
     {
         // A key that is padded and one that is hashed.
@@ -34,8 +35,8 @@ fn every_operation_allocates_nothing() {
             let refused = pbkdf2(key, &[3; 16], 0, &mut out);
             assert_eq!(refused, Err(Pbkdf2Error::ZeroIterations));
             let mut derived = [0; 70];
-            assert_eq!(hkdf(&[3; 16], key, &[4; 9], &mut derived), Ok(()));
-            let root = hkdf_extract(&[3; 16], key);
+            assert_eq!(hkdf(&salt, key, &[4; 9], &mut derived), Ok(()));
+            let root = hkdf_extract(&salt, key);
             assert_eq!(hkdf_expand(&root, &[4; 9], &mut out), Ok(()));
             assert_eq!(out, derived);
             let refused = hkdf_expand(&root, &[], &mut black_box([0; 8161]));

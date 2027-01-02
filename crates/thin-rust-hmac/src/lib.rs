@@ -39,18 +39,19 @@
 //! # Secrets
 //!
 //! No branch and no address depends on the key, the password, the input key material,
-//! the message or a digest between them. The lengths of all inputs, the length of the output and the iteration
-//! count do show in the time. This holds for the source of this crate and of
-//! `thin-rust-sha2`, which computes with logical operations, sums, shifts and the SHA-256
-//! instructions of the processor. No measurement of timing differences backs it.
+//! the message or a digest between them. The lengths of all inputs, the length of the
+//! output and the iteration count do show in the time. This holds for the source of this
+//! crate and of `thin-rust-sha2`, which computes with logical operations, sums, shifts
+//! and the SHA-256 instructions of the processor. No measurement of timing differences
+//! backs it.
 //!
 //! [`hmac`], [`pbkdf2`], the three functions of HKDF and each method of [`Hmac`] work in
-//! two steps, `clone` and
-//! `clone_from` included:
+//! two steps, `clone` and `clone_from` included:
 //!
 //! 1. The work runs in a function of its own. The padded key, the hash states that it
 //!    copies, the digests between them, the pseudorandom key and the blocks of HKDF, and
-//!    the steps and the sum of PBKDF2 are overwritten where they lie as soon as they are no longer used.
+//!    the steps and the sum of PBKDF2 are overwritten where they lie as soon as they are
+//!    no longer used.
 //! 2. When that function has returned, 3 KiB of the stack from the place where it began
 //!    are overwritten with zeros, 32 KiB in a build with debug assertions.
 //!
@@ -73,8 +74,9 @@
 //! - What belongs to the caller: the key, the password, the input key material, the
 //!   message, the code, the result of [`hkdf_extract`] and the derived key.
 //!
-//! The overwriting of the stack is tested on x86-64 and on WebAssembly. It is not tested
-//! on any other target, 64-bit Arm among them. That test is not part of the repository.
+//! The overwriting of the stack is tested on x86-64 and on WebAssembly for HMAC and
+//! PBKDF2, and on x86-64 alone for HKDF. It is not tested on any other target, 64-bit
+//! Arm among them. That test is not part of the repository.
 //!
 //! # The `std` feature
 //!

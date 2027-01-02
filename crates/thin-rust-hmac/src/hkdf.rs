@@ -75,9 +75,11 @@ fn check(length: usize) -> Result<(), HkdfError> {
 /// ```
 #[must_use]
 pub fn hkdf_extract(salt: &[u8], input_key_material: &[u8]) -> [u8; TAG_LEN] {
-    let mut key = [0; TAG_LEN];
-    thin_rust_stack::covered::<COVERED>(|| extract(salt, input_key_material, &mut key));
-    key
+    // The key lies above the stack that `covered` overwrites, so it is overwritten here
+    // once the caller has its copy.
+    let mut key = Secret([0; TAG_LEN]);
+    thin_rust_stack::covered::<COVERED>(|| extract(salt, input_key_material, &mut key.0));
+    key.0
 }
 
 /// The second step of HKDF: fills `out` from a pseudorandom key and `info`, as RFC 5869,

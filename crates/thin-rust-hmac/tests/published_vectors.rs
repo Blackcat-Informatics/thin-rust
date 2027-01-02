@@ -216,12 +216,17 @@ fn the_vectors_of_rfc_5869_hold() {
 /// code of the block before it, `info` and the count, in a buffer of its own.
 fn defined(salt: &[u8], material: &[u8], info: &[u8], len: usize) -> Vec<u8> {
     let key = hmac(if salt.is_empty() { &[0; 32] } else { salt }, material);
+    defined_expand(&key, info, len)
+}
+
+/// The second step of the definition under a key of any length.
+fn defined_expand(key: &[u8], info: &[u8], len: usize) -> Vec<u8> {
     let (mut out, mut last) = (Vec::new(), Vec::new());
     for count in (1..=u8::MAX).take(len.div_ceil(32)) {
         let mut message = last;
         message.extend_from_slice(info);
         message.push(count);
-        last = hmac(&key, &message).to_vec();
+        last = hmac(key, &message).to_vec();
         out.extend_from_slice(&last);
     }
     out.truncate(len);
@@ -255,6 +260,12 @@ fn every_length_up_to_the_limit_follows_the_definition() {
             assert_eq!(out[len..], [0xee; 2]);
         }
     }
+    // The second step takes a key shorter than a digest and one longer than a block.
+    for key in [&bytes[..16], &bytes[..100]] {
+        let mut out = [0; 70];
+        assert_eq!(hkdf_expand(key, &bytes[..9], &mut out), Ok(()));
+        assert_eq!(out[..], defined_expand(key, &bytes[..9], 70));
+    }
 }
 
 /// One byte beyond 255 blocks is refused with its length, and the output is unchanged.
@@ -262,8 +273,9 @@ fn every_length_up_to_the_limit_follows_the_definition() {
 fn an_output_beyond_255_blocks_is_refused() {
     let length = HKDF_MAX_OUTPUT_LEN + 1;
     let refused = Err(HkdfError::OutputTooLong { length });
+    let salt: Vec<u8> = (0..16).collect();
     let mut out = vec![0xee; length];
-    assert_eq!(hkdf(b"salt", b"material", b"info", &mut out), refused);
+    assert_eq!(hkdf(&salt, b"material", b"info", &mut out), refused);
     assert_eq!(hkdf_expand(&[7; 32], b"info", &mut out), refused);
     assert_eq!(out, vec![0xee; length]);
 }

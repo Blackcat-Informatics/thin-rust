@@ -5,9 +5,11 @@
 
 The cost is that of the compressions of SHA-256. A short message under a new key takes
 four, under a key already taken in two, and one iteration of PBKDF2 takes two. HKDF
-takes four for the first step and two for the key of the second and for each block of
-output, with a salt, input key material and `info` of up to 55 bytes. See the
-[README](README.md) for the functions.
+takes four for the first step with a salt of up to 64 bytes and input key material of
+up to 55. The second step takes two for its key and two for each block of output: the
+first block with an `info` of up to 54 bytes, each later one with an `info` of up to 22,
+since it also holds the block before it. A longer `info` adds a compression to the
+block. See the [README](README.md) for the functions.
 
 ## Resources
 
