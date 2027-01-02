@@ -155,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-ecdsa"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -450,6 +450,7 @@ name = "thin-rust-x509"
 version = "0.1.0"
 dependencies = [
  "thin-rust-alloc-probe",
+ "thin-rust-ecdsa",
  "thin-rust-error",
  "thin-rust-hex",
  "thin-rust-testkit",

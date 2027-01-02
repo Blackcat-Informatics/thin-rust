@@ -8,7 +8,10 @@
 use std::hint::black_box;
 
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
-use thin_rust_ecdsa::{KeyError, VerifyError, p256, secp256k1};
+use thin_rust_ecdsa::{KeyError, VerifyError, p256, p384, p521, secp256k1};
+
+#[path = "support/openssl.rs"]
+mod openssl;
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
@@ -35,12 +38,44 @@ macro_rules! run {
     }};
 }
 
+macro_rules! verify {
+    ($curve:ident, $width:literal, $key:expr, $signature:expr) => {{
+        let key = $curve::VerifyingKey::from_uncompressed(black_box($key)).unwrap();
+        let signature = $curve::Signature::from_der(black_box($signature)).unwrap();
+        assert_eq!(key.verify(b"a message", &signature), Ok(()));
+        assert_eq!(
+            key.verify(&[4], &$curve::Signature::from_bytes(&signature.to_bytes())),
+            Err(VerifyError::Mismatch)
+        );
+        assert_eq!(
+            $curve::VerifyingKey::from_uncompressed(&key.to_uncompressed()),
+            Ok(key)
+        );
+        assert_eq!(
+            $curve::VerifyingKey::from_uncompressed(&[4; 4]).map(|_| ()),
+            Err(KeyError::InvalidLength {
+                expected: 1 + 2 * $width,
+                actual: 4
+            })
+        );
+        assert_eq!(
+            $curve::Signature::from_der(&[0x30]),
+            Err(VerifyError::InvalidEncoding)
+        );
+    }};
+}
+
 #[test]
 fn every_operation_allocates_nothing() {
+    let decode = |text| thin_rust_hex::decode(text).unwrap();
+    let p384 = (decode(openssl::P384_KEY), decode(openssl::P384_SIGNATURE));
+    let p521 = (decode(openssl::P521_KEY), decode(openssl::P521_SIGNATURE));
     let window = CurrentThreadWindow::open();
     {
         run!(p256);
         run!(secp256k1);
+        verify!(p384, 48, &p384.0, &p384.1);
+        verify!(p521, 66, &p521.0, &p521.1);
     }
     assert_eq!(window.close(), Measurement::default());
 }

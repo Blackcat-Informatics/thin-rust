@@ -51,7 +51,7 @@ with `cargo metadata` in the `fuzz` folder.
 | --- | --- | --- |
 | `thin-rust-cbor` | `read` | One CBOR item, and a sequence in chunks, in each profile. This also covers the reader of `thin-rust-cbor-core`. |
 | `thin-rust-deflate` | `decode` | Raw DEFLATE and gzip, whole and in chunks, and zlib as a whole |
-| `thin-rust-ecdsa` | `verify` | A public key, a signature and a message on each curve |
+| `thin-rust-ecdsa` | `verify` | A public key, a signature and a message on each curve, and a signature in DER on P-384 and P-521 |
 | `thin-rust-ed25519` | `verify` | A public key, a signature and a message |
 | `thin-rust-json` | `read` | A JSON document, whole and in chunks |
 | `thin-rust-zstd` | `decode` | A Zstandard frame |

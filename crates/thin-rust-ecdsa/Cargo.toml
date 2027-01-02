@@ -3,8 +3,8 @@
 
 [package]
 name = "thin-rust-ecdsa"
-description = "ECDSA with SHA-256 over P-256 and secp256k1: deterministic signing by RFC 6979, compact signatures, compressed public keys, no allocation and no unsafe code"
-version = "0.1.0"
+description = "ECDSA over P-256 and secp256k1 with deterministic signing by RFC 6979, and verification over P-384 and P-521 with DER signatures: no allocation and no unsafe code"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,8 +13,9 @@ publish.workspace = true
 readme = "README.md"
 keywords = ["ecdsa", "p256", "secp256k1", "signature", "no-std"]
 categories = ["cryptography", "authentication", "no-std", "no-std::no-alloc"]
-# The CAVP and AT Protocol vectors are data under terms of their own, and this test holds them.
-exclude = ["tests/external_vectors.rs"]
+# The CAVP, AT Protocol and Wycheproof vectors are data under terms of their own, and
+# these tests hold them.
+exclude = ["tests/external_vectors.rs", "tests/external_wide/"]
 
 [features]
 default = ["std"]

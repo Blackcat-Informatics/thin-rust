@@ -1,15 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! ECDSA with SHA-256 over P-256 and secp256k1.
+//! ECDSA over P-256 and secp256k1 with SHA-256, and its verification over
+//! P-384 with SHA-384 and over P-521 with SHA-512.
 //!
-//! | Curve | Module |
-//! |---|---|
-//! | P-256, also called secp256r1 and prime256v1 | [`p256`] |
-//! | secp256k1 | [`secp256k1`] |
+//! | Curve | Module | Operations |
+//! |---|---|---|
+//! | P-256, also called secp256r1 and prime256v1 | [`p256`] | Sign and verify |
+//! | secp256k1 | [`secp256k1`] | Sign and verify |
+//! | P-384, also called secp384r1 | [`p384`] | Verify |
+//! | P-521, also called secp521r1 | [`p521`] | Verify |
 //!
-//! Each module has a `SigningKey`, a `VerifyingKey` and a `Signature`. The two
-//! curves share no type, so a key of one cannot meet a signature of the other.
+//! Each module has a `VerifyingKey` and a `Signature`, and the first two have a
+//! `SigningKey`. The curves share no type, so a key of one cannot meet a
+//! signature of another.
 //!
 //! ```
 //! use thin_rust_ecdsa::secp256k1::{Signature, SigningKey, VerifyingKey};
@@ -25,10 +29,17 @@
 //!
 //! # Formats
 //!
-//! A signature is the 64 bytes `r ‖ s`, most significant first. A public key is
-//! the compressed form of SEC 1, section 2.3.3, in 33 bytes. A signing key is
-//! its number in 32 bytes. The crate reads no DER, no PEM, no JSON Web Key and
-//! no uncompressed point.
+//! On P-256 and secp256k1 a signature is the 64 bytes `r ‖ s`, most significant
+//! first. A public key is the compressed form of SEC 1, section 2.3.3, in 33
+//! bytes. A signing key is its number in 32 bytes. These two modules read no
+//! DER and no uncompressed point.
+//!
+//! On P-384 and P-521 a public key is the uncompressed form of SEC 1, section
+//! 2.3.3: the byte 4 and two coordinates, in 97 or 133 bytes. A signature is
+//! `r ‖ s` in 96 or 132 bytes, or `SEQUENCE { r INTEGER, s INTEGER }` in DER,
+//! which is read strictly. These two modules read no compressed point.
+//!
+//! The crate reads no PEM and no JSON Web Key.
 //!
 //! # Two rules for `s`
 //!
@@ -37,14 +48,15 @@
 //! `verify` accepts that value alone, as the
 //! [AT Protocol](https://atproto.com/specs/cryptography) requires for its signed
 //! data. `verify_any_s` accepts both, for formats that state no such rule, such
-//! as JSON Web Signatures.
+//! as JSON Web Signatures. P-384 and P-521 accept both, as X.509 does.
 //!
 //! # What the caller supplies
 //!
 //! The crate makes no key: the caller draws 32 random bytes and draws again in
 //! the rare case that they are refused. A signature needs no randomness, since
 //! its nonce follows from the key and the digest by RFC 6979 with HMAC-SHA-256.
-//! One key belongs to one curve and one algorithm.
+//! One key belongs to one curve and one algorithm. P-384 and P-521 have no
+//! signing key.
 //!
 //! # Secrets
 //!
@@ -82,7 +94,7 @@
 //!
 //! The crate links `core` only. The default feature `std` is that of
 //! `thin-rust-sha2`: it asks the processor at run time whether it has
-//! instructions for SHA-256. The feature adds no item and changes no result.
+//! instructions for its hashes. The feature adds no item and changes no result.
 //!
 //! No operation allocates, panics or reads an environment variable, and the
 //! crate contains no unsafe code.
@@ -99,6 +111,8 @@ mod limbs;
 mod modular;
 mod nonce;
 pub mod p256;
+pub mod p384;
+pub mod p521;
 mod point;
 pub mod secp256k1;
 mod secret;
@@ -106,6 +120,8 @@ mod table;
 #[cfg(test)]
 mod tests;
 mod variable_time;
+mod wide;
+mod wide_api;
 
 pub use error::{KeyError, VerifyError};
 

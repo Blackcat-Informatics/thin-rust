@@ -1494,7 +1494,8 @@ code as text.
 
 **What it is.** ECDSA with SHA-256 by FIPS 186-5 over P-256 and secp256k1, with the
 deterministic nonces of RFC 6979. It signs, verifies, derives public keys and reads the
-33-byte compressed form.
+33-byte compressed form. It also verifies over P-384 with SHA-384 and over P-521 with
+SHA-512, from the uncompressed key and the DER signature of a certificate.
 
 **Why use it.** One crate serves both curves of the AT Protocol and states its rule for
 the upper half of `s`. It allocates nothing, reads no randomness, contains no unsafe
@@ -1502,7 +1503,7 @@ code and runs in WebAssembly. Signing takes time independent of the key, within 
 limits that its README states. Dropping a signing key overwrites its scalar in place.
 
 **Where it came from.** Written for this project from FIPS 186-5, SP 800-186, SEC 1,
-SEC 2, RFC 6979 and the addition formulas in
+SEC 2, RFC 6979, RFC 3279, ITU-T X.690 and the addition formulas in
 [IACR ePrint 2015/1060](https://eprint.iacr.org/2015/1060).
 
 **Alternative uses.** The first was run as a test of the crate, on the signature
@@ -1517,6 +1518,9 @@ fixtures of the AT Protocol. The others were not compiled or run for this guide.
 - Sign a short-lived token in a browser extension compiled to WebAssembly:
   `SigningKey::from_bytes` over the 32 secret bytes that the extension holds and
   `SigningKey::sign` over the bytes of the token.
+- Check a certificate on P-384 under its issuer: `p384::VerifyingKey::from_uncompressed`
+  over the point of the issuer, `p384::Signature::from_der` over the signature and
+  `verify` over the signed bytes. This one was run as a test of `thin-rust-x509`.
 
 **Pairs with.** `thin-rust-sha2` for a digest taken in parts, and `thin-rust-hex`, which
 writes keys and signatures as text.
@@ -1548,8 +1552,8 @@ RFC 3739, ETSI EN 319 412-5 and ITU-T X.690.
   `is_ca`.
 - Check that a certificate declares the role of its signer: `qc_statements` and `types`.
 
-**Pairs with.** `thin-rust-ecdsa`, which verifies P-256 with SHA-256 over `tbs`, and
-`thin-rust-base64`, which decodes the body of a PEM file.
+**Pairs with.** `thin-rust-ecdsa`, which verifies the signature of each of the three
+curves over `tbs`, and `thin-rust-base64`, which decodes the body of a PEM file.
 
 **Performance page.** [OPTIMIZATIONS](../crates/thin-rust-x509/OPTIMIZATIONS.md)
 

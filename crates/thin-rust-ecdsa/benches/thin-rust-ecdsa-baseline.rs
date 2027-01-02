@@ -1,15 +1,36 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Time signing, verification, key derivation and key parsing on both curves,
-//! over a message of 32 bytes. Each result is checked before its row is timed.
+//! Time signing, verification, key derivation and key parsing on P-256 and
+//! secp256k1, over a message of 32 bytes, and verification and key parsing on
+//! P-384 and P-521, with a key and a signature of OpenSSL. Each result is
+//! checked before its row is timed.
 
 #![forbid(unsafe_code)]
 
 use std::time::Duration;
 
-use thin_rust_ecdsa::{p256, secp256k1};
+use thin_rust_ecdsa::{p256, p384, p521, secp256k1};
 use thin_rust_testkit::bench::{Bench, Throughput, bench_group, bench_main, black_box};
+
+#[path = "../tests/support/openssl.rs"]
+mod openssl;
+
+macro_rules! verify_only {
+    ($group:expr, $curve:ident, $key:expr, $signature:expr) => {
+        let encoded = thin_rust_hex::decode($key).expect("hexadecimal digits");
+        let public = $curve::VerifyingKey::from_uncompressed(&encoded).expect("a key");
+        let der = thin_rust_hex::decode($signature).expect("hexadecimal digits");
+        let signature = $curve::Signature::from_der(&der).expect("a signature");
+        assert!(public.verify(b"a message", &signature).is_ok());
+        $group.bench_function(concat!(stringify!($curve), " verify"), |b| {
+            b.iter(|| black_box(&public).verify(black_box(b"a message"), black_box(&signature)));
+        });
+        $group.bench_function(concat!(stringify!($curve), " parse"), |b| {
+            b.iter(|| $curve::VerifyingKey::from_uncompressed(black_box(&encoded)));
+        });
+    };
+}
 
 macro_rules! curve {
     ($group:expr, $curve:ident) => {
@@ -43,6 +64,8 @@ fn functions(c: &mut Bench) {
     group.throughput(Throughput::Elements(1));
     curve!(group, p256);
     curve!(group, secp256k1);
+    verify_only!(group, p384, openssl::P384_KEY, openssl::P384_SIGNATURE);
+    verify_only!(group, p521, openssl::P521_KEY, openssl::P521_SIGNATURE);
     group.finish();
 }
 
