@@ -16,7 +16,13 @@ TABLES = f"({CODE}) AND Unicode-3.0"
 # files carry them in their header.
 UNICODE_TABLES = {
     "thin-rust-markdown": ("src/folds.rs",),
-    "thin-rust-regex": ("src/blocks.rs", "src/unicode/tables.rs"),
+    "thin-rust-regex": (
+        "src/blocks.rs",
+        "src/unicode/tables.rs",
+        "src/unicode/tables/aliases.rs",
+        "src/unicode/tables/case_variants.rs",
+        *(f"src/unicode/tables/spans_{number:02}.rs" for number in range(13)),
+    ),
 }
 # The folder of the data files, which no crate archive holds.
 DATA = "tools/unicode"

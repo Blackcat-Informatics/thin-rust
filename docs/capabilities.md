@@ -121,7 +121,7 @@ using a new operation.
 | `par` | 0.1.0 | `error` | — | yes | — | — |
 | `parquet` | 0.1.0 | `allocation`, `base64`, `error` | — | — | — | — |
 | `quoted-printable` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-quoted-printable/0.1.0) | 17,497 |
-| `regex` | 0.1.2 | `error`, `hex` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-regex/0.1.2) | 267,230 |
+| `regex` | 0.1.3 | `error`, `hex` | `std`★ | — | [0.1.2](https://crates.io/crates/thin-rust-regex/0.1.2) | 267,230 |
 | `sha1` | 0.1.2 | `block` | `std`★ | yes | [0.1.2](https://crates.io/crates/thin-rust-sha1/0.1.2) | 28,331 |
 | `sha2` | 0.1.3 | `block` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-sha2/0.1.3) | 53,270 |
 | `sha3` | 0.1.2 | `block` | — | — | [0.1.2](https://crates.io/crates/thin-rust-sha3/0.1.2) | 38,055 |

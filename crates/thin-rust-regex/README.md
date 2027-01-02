@@ -293,5 +293,5 @@ assert_eq!(out, "prefix/");
 
 `MIT OR Apache-2.0 OR MulanPSL-2.0` for the crate and for the code examples
 in its documents. The three complete license texts accompany the crate. The
-generated tables in `src/blocks.rs` and `src/unicode/tables.rs` derive from
-Unicode data and are also under `Unicode-3.0`, whose text is in `LICENSE-UNICODE`.
+generated tables in `src/blocks.rs`, `src/unicode/tables.rs` and `src/unicode/tables/`
+derive from Unicode data and are also under `Unicode-3.0`, whose text is in `LICENSE-UNICODE`.

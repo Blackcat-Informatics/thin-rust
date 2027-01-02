@@ -559,6 +559,21 @@ def check_lock(packages, lock):
         )
 
 
+# A Rust source file, written or generated, has fewer lines than this.
+SOURCE_LINES = 5000
+
+
+def check_source_lines(paths):
+    """Refuse a Rust source file of `SOURCE_LINES` lines or more."""
+    for path in paths:
+        if path.suffix == ".rs":
+            lines = len(path.read_bytes().splitlines())
+            require(
+                lines < SOURCE_LINES,
+                f"{path}: {lines} lines; keep a source file under {SOURCE_LINES}",
+            )
+
+
 def check_manifests(paths):
     """Refuse a manifest that the workspace checks would not read: only the root,
     a crate's own manifest and a fuzz crate's manifest, which check_fuzz_crates reads.
@@ -767,6 +782,7 @@ def workspace():
     files = git_files("ls-files", "--cached", "--others", "--exclude-standard")
     files = [path for path in files if path.is_file()]
     check_manifests(files)
+    check_source_lines(files)
     check_fuzz_crates(files)
     check_imports(files)
     return packages
