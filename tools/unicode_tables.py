@@ -312,8 +312,9 @@ const _: () = assert!(
 """
 
 
-# A generated file stays below this count of lines, and a file of spans is
-# closed once it holds this many.
+# A generated file has fewer than LIMIT lines. A file of spans is closed
+# before a further list would take it past FILL lines, so one list longer
+# than FILL has a file of its own.
 LIMIT = 5000
 FILL = 4000
 TABLES_FILE = "unicode/tables.rs"
@@ -558,7 +559,7 @@ def render(root):
 def bounded(name, source):
     """Refuse a generated file of `LIMIT` lines or more."""
     lines = source.count("\n")
-    require(lines < LIMIT, f"{name}: {lines} lines; lower FILL to keep it under {LIMIT}")
+    require(lines < LIMIT, f"{name}: {lines} lines; divide it to keep it under {LIMIT}")
     return source
 
 

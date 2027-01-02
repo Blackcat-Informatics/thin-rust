@@ -26,7 +26,7 @@ class TrackedTables(unittest.TestCase):
 
     def test_a_table_file_stays_under_the_line_limit(self):
         unicode_tables.bounded("a.rs", "\n" * (unicode_tables.LIMIT - 1))
-        with self.assertRaisesRegex(SystemExit, "a.rs: 5000 lines"):
+        with self.assertRaisesRegex(SystemExit, "a.rs: 5000 lines; divide it"):
             unicode_tables.bounded("a.rs", "\n" * unicode_tables.LIMIT)
 
     def test_the_inventory_names_each_table_file(self):
