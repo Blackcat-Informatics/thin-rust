@@ -5,7 +5,7 @@
   "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The references are RFC 5280 for the certificate profile, RFC 5480 and RFC 5758 for the ECDSA key and signature identifiers, ITU-T X.520 for organizationIdentifier, RFC 3739, ETSI EN 319 412-5 and ETSI TS 119 412-6 for the qualified certificate statements and ITU-T X.690 for DER, together with the acceptance criteria for this crate in this repository.",
   "review": "The source is written from the contract and the named specifications. No source, table, test body or algorithm description of another certificate or ASN.1 implementation is used. The object identifiers, tags and field orders are facts of the specifications. The six certificates come from OpenSSL as a black box, and the tests compare the fields that the crate reads with the values that `openssl x509` prints. The other test certificates are built in the tests by replacing a part of the first one. The source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
   "files": {
-    "Cargo.toml.orig": "17cd13ec121d972f22c5993b3d4021b6d0e565a137e529d8acc2acdab3302068",
+    "Cargo.toml.orig": "8a9596df973ae2dce200960a99c7ba592b8568ab594fb8cf8953bcec1665e16e",
     "OPTIMIZATIONS.md": "3b31d755063c64c864c6b38201443485e41e4de66d4e34255fb6f3c98a3fec18",
     "README.md": "6cdbfd3ecf89f612ec4d5ff59edf1e0c5d4b180c202d06b3baf1a905750fad84",
     "examples/thin-rust-x509-portable.rs": "f1214ad761aa324c43b0c5953b8415eae3424a2a168c6962d6a67028c955f4e8",
@@ -20,7 +20,7 @@
     "src/time.rs": "3d9336b9c56eb867d3b32a54a1c1917f70a03fb15ed9943446eddd5463a1de4c",
     "tests/allocations.rs": "af14539c4e8dc32349347e4b7596b93c9963d70bbd7eaf5d0f34c23d3b1d4176",
     "tests/built.rs": "97691fb5416dd9cba1c1c316bb36097c24b5348433db38b589431017142940ae",
-    "tests/certificates.rs": "9b3dbf5623cacba0a3306c700dd2c5669fc59c45530d5a842b0e42514ce757c9",
+    "tests/certificates.rs": "9d71cebbd9fedf045033960e3f172d03fbb58db7e4a82eeb18e9446e2bd46bcc",
     "tests/fixtures/ca.rs": "0a963bd7aac6ad33be6dc4a215f6465cecb27f00e366e90e063672620d852490",
     "tests/fixtures/p256.rs": "5b4b74091ef185437e012e5233dd35020695ba2a8aa556e6c040751d438a61ca",
     "tests/fixtures/p384.rs": "af90e8acb0a05231679105fd0afd50738a0dbc3b623668ae4625764a8fa12564",

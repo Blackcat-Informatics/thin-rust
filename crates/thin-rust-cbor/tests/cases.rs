@@ -17,7 +17,6 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use thin_rust_cbor::{
@@ -156,10 +155,7 @@ fn shown(error: Error) -> String {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        let _written = write!(text, "{byte:02x}");
-        text
-    })
+    thin_rust_hex::Lower(bytes).to_string()
 }
 
 fn unhex(text: &str) -> Outcome<Vec<u8>> {

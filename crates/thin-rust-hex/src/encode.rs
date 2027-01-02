@@ -308,6 +308,50 @@ pub fn encode_upper_to_slice<'o>(bytes: &[u8], out: &'o mut [u8]) -> Result<&'o 
     encode_slice::<true>(bytes, out)
 }
 
+/// The two lowercase digits of one byte, high nibble first, as ASCII: the
+/// form for a caller that writes one escaped byte at a time, such as the
+/// `\u00xx` of a JSON string. Allocates nothing and does not panic.
+///
+/// ```
+/// assert_eq!(thin_rust_hex::byte_digits(0xc3), *b"c3");
+/// ```
+#[must_use]
+#[inline]
+pub const fn byte_digits(byte: u8) -> [u8; 2] {
+    pair(alphabet(false), byte)
+}
+
+/// [`byte_digits`] with `A`–`F`, at the same cost: the digits of a
+/// quoted-printable `=7F` and of a percent-encoding triplet.
+///
+/// ```
+/// assert_eq!(thin_rust_hex::byte_digits_upper(0x7f), *b"7F");
+/// ```
+#[must_use]
+#[inline]
+pub const fn byte_digits_upper(byte: u8) -> [u8; 2] {
+    pair(alphabet(true), byte)
+}
+
+/// The base16 alphabet, RFC 4648 §8's in upper case and with `a`–`f` for
+/// 10–15 otherwise: the lookup table of the vector kernels and of the
+/// single-byte form.
+pub(crate) const fn alphabet(upper: bool) -> &'static [u8; 16] {
+    if upper {
+        b"0123456789ABCDEF"
+    } else {
+        b"0123456789abcdef"
+    }
+}
+
+/// The digits of one byte from a table. One byte at a time, two loads cost
+/// less than the comparisons of [`digit`], which pay where a loop over many
+/// bytes lowers to packed operations.
+#[inline]
+const fn pair(table: &[u8; 16], byte: u8) -> [u8; 2] {
+    [table[(byte >> 4) as usize], table[(byte & 0x0f) as usize]]
+}
+
 #[inline]
 fn encode_slice<'o, const UPPER: bool>(
     bytes: &[u8],

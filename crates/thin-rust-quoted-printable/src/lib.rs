@@ -131,8 +131,6 @@ impl StructuredError for QuotedPrintableError {
     }
 }
 
-const HEX: &[u8; 16] = b"0123456789ABCDEF";
-
 /// What the bytes of a body are, which decides what a CRLF in them means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Content {
@@ -156,11 +154,8 @@ fn encode(input: &[u8], content: Content, mut put: impl FnMut(&[u8])) {
             index += 2;
             continue;
         }
-        let escaped = [
-            b'=',
-            HEX[usize::from(byte >> 4)],
-            HEX[usize::from(byte & 15)],
-        ];
+        let [high, low] = thin_rust_hex::byte_digits_upper(byte);
+        let escaped = [b'=', high, low];
         let literal = match byte {
             b' ' | b'\t' => index + 1 < input.len() && !hard_break(index + 1),
             _ => matches!(byte, 33..=60 | 62..=126),

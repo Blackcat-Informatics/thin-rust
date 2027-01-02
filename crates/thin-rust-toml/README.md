@@ -11,7 +11,7 @@ converts it as needed.
 
 The crate uses `core` and `alloc`, has no unsafe code and builds for
 `wasm32-unknown-unknown`. Its dependencies are `thin-rust-byte-search`,
-`thin-rust-error` and `thin-rust-time`.
+`thin-rust-error`, `thin-rust-hex` and `thin-rust-time`.
 
 ```toml
 [dependencies]

@@ -4,8 +4,8 @@
 # thin-rust-quoted-printable
 
 Quoted-printable body encoding and decoding of RFC 2045 section 6.7, in caller
-buffers. The crate depends on `thin-rust-error` alone, allocates nothing and
-forbids unsafe code.
+buffers. The crate depends on `thin-rust-error` and `thin-rust-hex`, allocates nothing
+and forbids unsafe code.
 
 ## Contract
 

@@ -228,7 +228,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-hex"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-json"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "thin-rust-allocation",
  "thin-rust-byte-search",
@@ -296,10 +296,11 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-mime-transfer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-base64",
  "thin-rust-error",
+ "thin-rust-hex",
  "thin-rust-testkit",
 ]
 
@@ -349,14 +350,16 @@ dependencies = [
  "thin-rust-allocation",
  "thin-rust-base64",
  "thin-rust-error",
+ "thin-rust-hex",
  "thin-rust-testkit",
 ]
 
 [[package]]
 name = "thin-rust-quoted-printable"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-error",
+ "thin-rust-hex",
  "thin-rust-testkit",
 ]
 
@@ -432,11 +435,12 @@ dependencies = [
 
 [[package]]
 name = "thin-rust-toml"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-byte-search",
  "thin-rust-error",
+ "thin-rust-hex",
  "thin-rust-testkit",
  "thin-rust-time",
 ]
@@ -447,6 +451,7 @@ version = "0.1.0"
 dependencies = [
  "thin-rust-alloc-probe",
  "thin-rust-error",
+ "thin-rust-hex",
  "thin-rust-testkit",
 ]
 

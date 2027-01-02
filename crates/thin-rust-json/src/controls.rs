@@ -7,9 +7,6 @@ use alloc::string::String;
 
 use crate::Error;
 
-/// The lowercase hexadecimal digits of the `\u00xx` escape, in ASCII.
-const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
-
 /// Writes the body of a JSON string that encodes `text` in the control spelling to
 /// `emit`, without the quotation marks.
 ///
@@ -62,14 +59,11 @@ fn needs_escape(ch: char) -> bool {
 
 /// The six-byte `\u00xx` escape of a control scalar, which is at most U+009F.
 fn control_escape(ch: char) -> ControlEscape {
-    let code = u32::from(ch);
-    // Proof: the scalar is a control, so it is at most U+009F and both nibbles are
-    // below 16, and every byte written is ASCII.
-    let high = usize::try_from((code >> 4) & 0xf)
-        .unwrap_or_else(|_| unreachable!("a masked nibble fits usize"));
-    let low =
-        usize::try_from(code & 0xf).unwrap_or_else(|_| unreachable!("a masked nibble fits usize"));
-    let (high, low) = (HEX_DIGITS[high], HEX_DIGITS[low]);
+    // Proof: the scalar is a control, so it is at most U+009F and fits one byte, and
+    // every byte written is ASCII.
+    let byte = u8::try_from(u32::from(ch))
+        .unwrap_or_else(|_| unreachable!("a control scalar fits one byte"));
+    let [high, low] = thin_rust_hex::byte_digits(byte);
     ControlEscape([b'\\', b'u', b'0', b'0', high, low])
 }
 

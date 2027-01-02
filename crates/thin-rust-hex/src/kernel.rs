@@ -19,6 +19,12 @@
 //! second pass, so it contains no unsafe code.
 
 use crate::HexBackend;
+#[cfg(any(
+    target_arch = "x86_64",
+    all(target_arch = "aarch64", target_endian = "little"),
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
+use crate::encode::alphabet;
 use crate::encode::{encode_bytes, encode_portable};
 
 /// Writes the base16 encoding of the first slice into the second, which is
@@ -155,21 +161,6 @@ pub(crate) fn encode_string<const UPPER: bool>(input: &[u8]) -> std::string::Str
         // SAFETY: `encode_text` wrote every byte of `digits` as an ASCII
         // base16 digit (see its SAFETY comment), so the buffer is UTF-8.
         unsafe { std::string::String::from_utf8_unchecked(digits) }
-    }
-}
-
-/// The base16 alphabet, RFC 4648 §8's in upper case and with `a`–`f` for
-/// 10–15 otherwise: the vector kernels' lookup table.
-#[cfg(any(
-    target_arch = "x86_64",
-    all(target_arch = "aarch64", target_endian = "little"),
-    all(target_arch = "wasm32", target_feature = "simd128")
-))]
-const fn alphabet(upper: bool) -> &'static [u8; 16] {
-    if upper {
-        b"0123456789ABCDEF"
-    } else {
-        b"0123456789abcdef"
     }
 }
 

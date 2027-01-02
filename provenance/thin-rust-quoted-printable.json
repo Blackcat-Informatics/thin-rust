@@ -1,16 +1,16 @@
 {
   "crate": "thin-rust-quoted-printable",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "Written for thin-rust, not moved. Blackcat Informatics Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The approved reference is RFC 2045, section 6.7.",
   "review": "The source is written from the specification. isotrip crates/isotrip-mime at revision 753e5ed97340f7022ea6dee3e5b147f89aea0486 is the known earlier implementation. Its origin was not reviewed, so it was not moved: its file names and revision history were listed, and its source was not read. No source, table, test body or algorithm description from it or from any other implementation is used. The encoding and decoding rules, the line limit and the hexadecimal digits are facts of RFC 2045. The signed contribution history and the source headers carry the authorship and license offer under the Contributor License Agreement documented in CONTRIBUTING.md.",
   "files": {
-    "Cargo.toml.orig": "db29a5de2203c9636181bc76608af899faa7494a01074852df345b076ce7d7c7",
+    "Cargo.toml.orig": "15f7f256d96ff3322a5eaf0bf64f6d29dd881cfe8448ff17ee7f6b516734f674",
     "OPTIMIZATIONS.md": "bcae9ee10dfe87d7614dbb927ff72107465d3ec25822ffba60bf58082ebf4d00",
-    "README.md": "753f337179dec7365e2c9842460680d3b81004f80f0187c891e00cf43b8e9363",
+    "README.md": "32e289a33535f347db543163492c5d91c1da3aa9a391d27a6399dac54f6a83b5",
     "examples/thin-rust-quoted-printable-portable.rs": "46151b4dbeced8c0ac00465e0e826b5307ecf2d777c2be0d1ddb96cdb92f6ebb",
     "raf.ttl": "8ee90468effc0bf6ee7e24a1206b46531d2b7103eadf21b5594f322a8d1b70db",
-    "src/lib.rs": "99f1bb6bb7eb27599f6290ad919ecf489f249dfa6032ee24c3f60fa074d3efde",
+    "src/lib.rs": "7d28f747e3491d1e1169643faac66eb594b76e91c0d326cd92f9581b78853f9a",
     "tests/codec.rs": "1c07b6a55d6058ef0556555553cb05f813c15d96890f752a60c93a39b1bd63d4",
     "tests/structured_errors.rs": "49f0ff4c7545613bb4adccf9b2d6aa841864b6c70aa4f5e535922f1db2b2b40b"
   },
@@ -19,12 +19,12 @@
     "thin-rust-allocation": "4933113a2f3b0c64f87a7847951bab37f31d3329fee5a6300239d3083be23f83",
     "thin-rust-block": "53284de325a0e1dfe7d17298a48ad0c171cf9ee1c137f0141c33295560abb60a",
     "thin-rust-byte-search": "1eccc819a2797e5b965a1d73b9b106c5769ddd59d932f11c3bdd6be7013416c1",
-    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b",
+    "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068",
     "thin-rust-fnv": "9fd9211e553b87d739298ca7b40e34c3bcd776f4641c08dd276f97559b5393b2",
-    "thin-rust-hex": "c0095a2767cc2026406879d0b88a9a2e97bde6f1956491c0abaa99b8f30af755",
-    "thin-rust-json": "d98c4f70766f5b2044d06b998bb1154f5a1328dab3334daf4515481b4864068d",
+    "thin-rust-hex": null,
+    "thin-rust-json": null,
     "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
     "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
-    "thin-rust-testkit": "4a2e6b5d48f44fa3d7f8827126aac3960f6a109eb9dfdd3a8ffce8f167ffd4cd"
+    "thin-rust-testkit": "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a"
   }
 }

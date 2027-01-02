@@ -22,12 +22,8 @@ const PID: &[u8] = &include!("fixtures/pid.rs");
 
 /// The bytes of a hexadecimal string of an even length.
 fn hex(text: &str) -> Vec<u8> {
-    text.as_bytes()
-        .chunks(2)
-        .map(|pair| {
-            let digits = core::str::from_utf8(pair).expect("hexadecimal fixture");
-            u8::from_str_radix(digits, 16).expect("hexadecimal fixture")
-        })
+    thin_rust_hex::decoded_bytes(text)
+        .expect("hexadecimal fixture")
         .collect()
 }
 

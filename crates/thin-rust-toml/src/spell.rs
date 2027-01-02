@@ -36,7 +36,6 @@ pub fn push_string(out: &mut String, text: &str) {
 }
 
 fn push_escape(out: &mut String, byte: u8) {
-    const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
     out.push('\\');
     match byte {
         b'"' | b'\\' => out.push(byte.into()),
@@ -47,8 +46,9 @@ fn push_escape(out: &mut String, byte: u8) {
         b'\r' => out.push('r'),
         _ => {
             out.push_str("u00");
-            out.push(DIGITS[usize::from(byte >> 4)].into());
-            out.push(DIGITS[usize::from(byte & 15)].into());
+            let [high, low] = thin_rust_hex::byte_digits_upper(byte);
+            out.push(high.into());
+            out.push(low.into());
         }
     }
 }
