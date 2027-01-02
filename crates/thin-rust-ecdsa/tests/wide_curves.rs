@@ -27,6 +27,23 @@ fn bytes(hex: &str) -> Vec<u8> {
 }
 
 /// Declares the cases of one curve, whose integers take `$width` bytes.
+/// `body` under `tag` with its length in DER.
+#[expect(clippy::expect_used, reason = "a case fails by a panic")]
+fn der(tag: u8, body: &[u8]) -> Vec<u8> {
+    let length = body.len().to_be_bytes();
+    let digits = &length[body.len().leading_zeros() as usize / 8..];
+    let mut out = vec![tag];
+    match u8::try_from(body.len()) {
+        Ok(short) if short < 0x80 => out.push(short),
+        _ => {
+            out.push(0x80 | u8::try_from(digits.len()).expect("a short length"));
+            out.extend_from_slice(digits);
+        }
+    }
+    out.extend_from_slice(body);
+    out
+}
+
 macro_rules! curve {
     ($names:ident, $curve:ident, $width:literal, $key:expr, $signature:expr, $field:expr, $order:expr) => {
         mod $names {
@@ -55,6 +72,14 @@ macro_rules! curve {
                     Err(KeyError::InvalidLength {
                         expected: 1 + 2 * $width,
                         actual: $width
+                    })
+                );
+                let long = [&encoded[..], &[0]].concat();
+                assert_eq!(
+                    refusal(&long),
+                    Err(KeyError::InvalidLength {
+                        expected: 1 + 2 * $width,
+                        actual: 2 + 2 * $width
                     })
                 );
                 let mut compressed = encoded.clone();
@@ -93,15 +118,20 @@ macro_rules! curve {
 
             #[test]
             fn an_integer_of_more_bytes_than_the_order_is_refused() {
-                // An integer of one byte more than the order, which DER permits.
-                let long = [&[0x02, $width + 1, 1][..], &[0; $width]].concat();
-                let short = [0x02, 0x01, 0x01];
-                for (first, second, refusal) in [
-                    (&long[..], &short[..], VerifyError::ROutOfRange),
-                    (&short[..], &long[..], VerifyError::SOutOfRange),
-                ] {
-                    let der = [&[0x30, $width + 6][..], first, second].concat();
-                    assert_eq!(Signature::from_der(&der), Err(refusal));
+                // DER permits an integer of any length. The lengths here take
+                // one byte, two and three.
+                let short = der(0x02, &[1]);
+                for bytes in [$width + 1, 127, 128, 255, 256, 70_000] {
+                    let mut long = vec![0; bytes];
+                    long[0] = 1;
+                    let long = der(0x02, &long);
+                    for (first, second, refusal) in [
+                        (&long, &short, VerifyError::ROutOfRange),
+                        (&short, &long, VerifyError::SOutOfRange),
+                    ] {
+                        let signature = der(0x30, &[&first[..], &second[..]].concat());
+                        assert_eq!(Signature::from_der(&signature), Err(refusal));
+                    }
                 }
             }
         }
@@ -144,15 +174,19 @@ fn only_the_one_der_form_of_a_signature_is_read() {
         p384::Signature::from_der(&[0x30, 0x07, 0x02, 0x02, 0x00, 0x80, 0x02, 0x01, 0x01]),
         Ok(one(0x80))
     );
-    let refused: [&[u8]; 10] = [
+    let refused: [&[u8]; 13] = [
         // Nothing, and a sequence that ends early.
         &[],
         &[0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01],
         // Another tag than that of a sequence or of an integer.
         &[0x31, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01],
         &[0x30, 0x06, 0x03, 0x01, 0x01, 0x02, 0x01, 0x01],
-        // A length in two bytes that fits one.
+        // A length in two bytes that fits one, of the sequence and of an integer.
         &[0x30, 0x81, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01],
+        &[0x30, 0x07, 0x02, 0x81, 0x01, 0x01, 0x02, 0x01, 0x01],
+        // A length with a zero byte before it, and one of no stated length.
+        &[0x30, 0x82, 0x00, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01],
+        &[0x30, 0x80, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0x00],
         // An integer of no bytes, a negative one and one with a zero it does not need.
         &[0x30, 0x05, 0x02, 0x00, 0x02, 0x01, 0x01],
         &[0x30, 0x06, 0x02, 0x01, 0x80, 0x02, 0x01, 0x01],

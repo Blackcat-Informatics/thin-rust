@@ -40,7 +40,8 @@ macro_rules! wide_types {
             ///   after the structure.
             /// - [`VerifyError::ROutOfRange`](crate::VerifyError::ROutOfRange)
             ///   or [`VerifyError::SOutOfRange`](crate::VerifyError::SOutOfRange)
-            ///   where an integer has more bytes than the order.
+            ///   where an integer has more bytes than the order, whatever
+            ///   its length.
             pub fn from_der(der: &[u8]) -> Result<Self, crate::VerifyError> {
                 let mut bytes = [0; 2 * $bytes];
                 crate::wide::der_signature(der, &mut bytes)?;

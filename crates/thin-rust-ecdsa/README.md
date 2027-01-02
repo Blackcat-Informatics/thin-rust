@@ -85,7 +85,8 @@ bytes of the digest.
 
 `from_der` reads one form of a signature. It refuses a length written in more bytes than
 it needs, a negative integer, an integer with a leading zero that it does not need and
-any byte after the structure.
+any byte after the structure. An integer in that form with more bytes than the order,
+of any length, is out of range.
 
 ## What is accepted
 
@@ -145,7 +146,7 @@ remains responsible for the original key bytes.
 
 ## The `std` feature
 
-| Form | Dependency line | SHA-256 instructions |
+| Form | Dependency line | Instructions for its hashes |
 | --- | --- | --- |
 | Default | `thin-rust-ecdsa = "0.1"` | Those of the processor, asked at run time |
 | `core` only | `thin-rust-ecdsa = { version = "0.1", default-features = false }` | Those that the build target states |
@@ -157,7 +158,8 @@ an environment variable. The crate contains no unsafe code.
 The crate is written from FIPS 186-5, SP 800-186, SEC 1, SEC 2, RFC 6979, the
 structure of a signature in RFC 3279, the DER rules of ITU-T X.690 and the addition
 formulas in [IACR ePrint 2015/1060](https://eprint.iacr.org/2015/1060), under the
-rewrite procedure of its repository.
+rewrite procedure of its repository. The formulas for a point of P-384 or P-521 are
+derived in the source from the tangent and the chord of the curve.
 
 ## License
 

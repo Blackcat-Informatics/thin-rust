@@ -118,6 +118,36 @@ fn wide_range(signature: &[u8], order: &[u8]) -> Option<VerifyError> {
     }
 }
 
+/// The one DER form of the two integers of `signature`, each in half of it.
+/// `None` where a length does not fit the two forms that such a signature needs.
+fn wide_der(signature: &[u8]) -> Option<Vec<u8>> {
+    let mut body = Vec::new();
+    let (r, s) = signature.split_at(signature.len() / 2);
+    for part in [r, s] {
+        let zeros = part.iter().take_while(|byte| **byte == 0).count();
+        let digits = part.get(zeros..)?;
+        // A zero stands before a byte whose top bit is set, and for zero itself.
+        let pad = digits.first().is_none_or(|byte| *byte >= 0x80);
+        body.push(0x02);
+        body.push(u8::try_from(digits.len() + usize::from(pad)).ok()?);
+        if pad {
+            body.push(0);
+        }
+        body.extend_from_slice(digits);
+    }
+    let length = u8::try_from(body.len()).ok()?;
+    let mut der = vec![0x30];
+    if length >= 0x80 {
+        der.push(0x81);
+    }
+    der.push(length);
+    der.extend_from_slice(&body);
+    Some(der)
+}
+
+/// The message of a signature in DER, which takes all the bytes after a key.
+pub const WIDE_MESSAGE: &[u8] = b"a message";
+
 macro_rules! wide {
     ($curve:ident, $order:expr, $width:literal, $data:expr) => {{
         let data: &[u8] = $data;
@@ -125,7 +155,9 @@ macro_rules! wide {
         let key = $curve::VerifyingKey::from_uncompressed(encoded);
         assert_eq!(key, $curve::VerifyingKey::from_uncompressed(encoded));
         let der = $curve::Signature::from_der(rest);
-        assert_eq!(der, $curve::Signature::from_der(rest));
+        if let Ok(signature) = &der {
+            assert_eq!(wide_der(&signature.to_bytes()).as_deref(), Some(rest));
+        }
         let raw = rest
             .split_first_chunk::<{ 2 * $width }>()
             .map(|(bytes, message)| ($curve::Signature::from_bytes(bytes), message));
@@ -134,7 +166,7 @@ macro_rules! wide {
         }
         if let Ok(key) = key {
             assert_eq!(key.to_uncompressed()[..], *encoded);
-            let der = der.ok().map(|signature| (signature, &[][..]));
+            let der = der.ok().map(|signature| (signature, WIDE_MESSAGE));
             for (signature, message) in der.into_iter().chain(raw) {
                 let result = key.verify(message, &signature);
                 assert_eq!(key.verify(message, &signature), result);
@@ -156,12 +188,13 @@ macro_rules! wide {
 /// the message, is changed. With the order less `s` in place of `s`, only the rule for
 /// the lower half refuses it.
 ///
-/// For P-384 and P-521 the bytes are an uncompressed key and what follows it. A key and
-/// a signature in DER give the same outcome when they are read again, and an accepted
-/// key is written as it was read. Under an accepted key, what follows is verified as a
-/// signature in DER on the empty message, and as the two integers of a signature on the
-/// message after them. Each is refused for the range of `r` or `s` exactly where that one
-/// is zero or not below the order.
+/// For P-384 and P-521 the bytes are an uncompressed key and what follows it. A key
+/// gives the same outcome when it is read again, and an accepted key is written as it
+/// was read. A signature that is read from DER has those bytes as its one DER form.
+/// Under an accepted key, what follows is verified as a signature in DER on
+/// [`WIDE_MESSAGE`], and as the two integers of a signature on the message after them.
+/// Each is refused for the range of `r` or `s` exactly where that one is zero or not
+/// below the order.
 ///
 /// # Panics
 ///

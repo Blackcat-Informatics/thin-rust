@@ -5,6 +5,13 @@
 //!
 //! Every value here is public: a key, a digest and a signature. The functions
 //! branch on them and take variable time. Nothing here signs.
+//!
+//! A point `(X, Y, Z)` stands for `x = X/Z²` and `y = Y/Z³` on
+//! `y² = x³ − 3x + b`, and the point at infinity has `Z = 0`. The comments
+//! of the double and of the sum derive their formulas from the tangent and
+//! the chord of that curve. The modules of the two curves of 256 bits keep
+//! their own arithmetic of four fixed limbs, which also signs in constant
+//! time; this one is generic in the count of limbs and only verifies.
 
 #![expect(
     clippy::many_single_char_names,
@@ -452,6 +459,17 @@ impl<const N: usize> Curve<N> {
     }
 
     /// The double of a point.
+    ///
+    /// The tangent at `(x, y)` has the slope `(3x² − 3)/(2y)`. With `δ = Z²`
+    /// that is `α/Z'`, where `α = 3(X − δ)(X + δ)` and `Z' = 2YZ`, the new
+    /// `Z`. The double is `x' = slope² − 2x` and `y' = slope·(x − x') − y`.
+    /// Multiplied by `Z'²` and `Z'³`, with `γ = Y²` and `β = Xγ`:
+    ///
+    /// - `X' = α² − 8β`, as `x·Z'² = 4XY² = 4β`;
+    /// - `Y' = α(4β − X') − 8γ²`, as `y·Z'³ = 8Y⁴`;
+    /// - `Z' = (Y + Z)² − γ − δ`, a square in place of the product.
+    ///
+    /// A point with `Z = 0` gives `Z' = 0`.
     const fn double(&self, p: &Jacobian<N>) -> Jacobian<N> {
         let f = &self.field;
         let delta = f.mul(&p.z, &p.z);
@@ -470,6 +488,21 @@ impl<const N: usize> Curve<N> {
     }
 
     /// The sum of two points, whichever they are.
+    ///
+    /// Over the denominator `Z₁Z₂` the points are `x₁ = U₁/(Z₁Z₂)²` and
+    /// `y₁ = S₁/(Z₁Z₂)³` with `U₁ = X₁Z₂²` and `S₁ = Y₁Z₂³`, and the same
+    /// for the second with the indexes exchanged. Where `U₁ = U₂` the
+    /// points have one `x`: they are equal and the sum is the double, or
+    /// opposite and it is the point at infinity. Otherwise the chord has
+    /// the slope `(y₂ − y₁)/(x₂ − x₁) = (S₂ − S₁)/(Z₁Z₂H)` with
+    /// `H = U₂ − U₁`. That is `r/Z₃`, where `r = 2(S₂ − S₁)` and
+    /// `Z₃ = 2Z₁Z₂H`, the new `Z`. The sum is `x₃ = slope² − x₁ − x₂` and
+    /// `y₃ = slope·(x₁ − x₃) − y₁`. Multiplied by `Z₃²` and `Z₃³`, with
+    /// `I = (2H)²`, `J = HI` and `V = U₁I`:
+    ///
+    /// - `X₃ = r² − J − 2V`, as `(U₁ + U₂)·I = 2V + J`;
+    /// - `Y₃ = r(V − X₃) − 2S₁J`, as `y₁·Z₃³ = 8S₁H³ = 2S₁J`;
+    /// - `Z₃ = ((Z₁ + Z₂)² − Z₁² − Z₂²)·H`, a square in place of the product.
     const fn add(&self, p: &Jacobian<N>, q: &Jacobian<N>) -> Jacobian<N> {
         let f = &self.field;
         if is_zero(&p.z) {
@@ -515,7 +548,7 @@ impl<const N: usize> Curve<N> {
 
     /// The sum of a point and the point `(x, y)`, whichever they are: the
     /// sum above where the second `Z` is one, which saves five
-    /// multiplications.
+    /// multiplications. Then `U₁ = X₁`, `S₁ = Y₁` and `Z₃ = 2Z₁H`.
     fn add_affine(&self, p: &Jacobian<N>, x: &Int<N>, y: &Int<N>) -> Jacobian<N> {
         let f = &self.field;
         if is_zero(&p.z) {
@@ -658,18 +691,37 @@ fn to_bytes<const N: usize>(value: &Int<N>, out: &mut [u8]) {
     }
 }
 
+/// Reads a DER length and returns it with what follows. `None` is a form that
+/// DER does not allow, or a length above what the target can address.
+fn der_length(input: &[u8]) -> Option<(usize, &[u8])> {
+    let (&first, rest) = input.split_first()?;
+    if first < 0x80 {
+        return Some((usize::from(first), rest));
+    }
+    // The long form: a count of bytes, then the length in the fewest bytes
+    // that hold it. A count of zero is the indefinite form.
+    let count = usize::from(first & 0x7F);
+    let (bytes, rest) = rest.split_at_checked(count)?;
+    let &lead = bytes.first()?;
+    if lead == 0 || count > size_of::<usize>() || (count == 1 && lead < 0x80) {
+        return None;
+    }
+    let length = bytes
+        .iter()
+        .fold(0, |length: usize, &byte| (length << 8) | usize::from(byte));
+    Some((length, rest))
+}
+
 /// Reads one DER INTEGER that is not negative into `out`, most significant
 /// byte first at the end, and returns what follows it. `None` is a form that
 /// DER does not allow; `Some(Err(()))` is a value that does not fit.
 fn der_integer<'a>(input: &'a [u8], out: &mut [u8]) -> Option<(Result<(), ()>, &'a [u8])> {
     let (&tag, rest) = input.split_first()?;
-    let (&length, rest) = rest.split_first()?;
-    // An integer of a signature here has at most 67 bytes, so its length
-    // takes one byte.
-    if tag != 0x02 || length == 0 || length >= 0x80 {
+    if tag != 0x02 {
         return None;
     }
-    let (value, rest) = rest.split_at_checked(usize::from(length))?;
+    let (length, rest) = der_length(rest)?;
+    let (value, rest) = rest.split_at_checked(length)?;
     let (&first, tail) = value.split_first()?;
     if first >= 0x80 {
         return None;
@@ -698,23 +750,10 @@ fn der_integer<'a>(input: &'a [u8], out: &mut [u8]) -> Option<(Result<(), ()>, &
 pub(crate) fn der_signature(input: &[u8], out: &mut [u8]) -> Result<(), VerifyError> {
     let malformed = VerifyError::InvalidEncoding;
     let (&tag, rest) = input.split_first().ok_or(malformed)?;
-    let (&first, rest) = rest.split_first().ok_or(malformed)?;
     if tag != 0x30 {
         return Err(malformed);
     }
-    // The body of a signature here has at most 138 bytes: a length of one
-    // byte, or of the byte 0x81 and one more for 128 bytes and above.
-    let (length, body) = match first {
-        0..=0x7F => (usize::from(first), rest),
-        0x81 => {
-            let (&second, rest) = rest.split_first().ok_or(malformed)?;
-            if second < 0x80 {
-                return Err(malformed);
-            }
-            (usize::from(second), rest)
-        }
-        _ => return Err(malformed),
-    };
+    let (length, body) = der_length(rest).ok_or(malformed)?;
     if body.len() != length {
         return Err(malformed);
     }
