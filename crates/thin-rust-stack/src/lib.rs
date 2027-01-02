@@ -43,8 +43,9 @@
 //! The default feature `std` provides all of this: it needs the standard library, for
 //! state kept per thread and for threads. Without it the crate links `core` only, has no
 //! dependency and provides [`cover_stack`] and [`covered`], which overwrite the stack
-//! that secret work used. The crate reads no environment variable and never switches the
-//! stack inside a thread: [`on_stack`] starts a new thread natively.
+//! that secret work used. The crate reads no environment variable. Natively [`on_stack`]
+//! and [`on_stack_scoped`] start a new thread, and [`on_stack_local`] switches the stack
+//! inside the calling thread on the targets that it names.
 //!
 //! # The floor
 //!
@@ -163,6 +164,9 @@
 //!
 //! The private `platform` module is the only one that may contain unsafe code. It declares
 //! and calls the functions that report a thread's stack bounds on the systems named above.
+//! On the targets that [`on_stack_local`] names it also maps a stack with a guard page and
+//! calls one function with the stack pointer on it. [`on_stack_scoped`] does the same
+//! task on a new thread without unsafe code, for a computation that is `Send`.
 //! A build for any other target, WebAssembly included, has none, and its checks measure
 //! against a floor that is installed or derived, or count levels.
 
@@ -194,7 +198,7 @@
     ),
     expect(
         unsafe_code,
-        reason = "one read of the thread's stack bounds in place of a new thread: each block carries its proof"
+        reason = "a read of the stack bounds of the thread, and a switch to a mapped stack, each in place of a new thread: each block carries its proof"
     )
 )]
 mod platform;

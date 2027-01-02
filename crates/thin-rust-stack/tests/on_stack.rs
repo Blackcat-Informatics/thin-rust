@@ -15,16 +15,20 @@
 //! On `wasm32` there is no second thread, so `on_stack` runs its computation inline
 //! against the shadow stack's floor: a request larger than what is left above it is
 //! refused, typed, and its neighbour inside the floor runs on a stack of the size asked
-//! for. Natively every request gets a thread of its own and none is refused.
+//! for. Natively every request of `on_stack` and `on_stack_scoped` gets a thread of its
+//! own and none is refused, and `on_stack_local` runs on a mapped stack on the calling
+//! thread where the crate has the switch.
 
 #![forbid(unsafe_code)]
 
+use std::cell::Cell;
 use std::process::ExitCode;
+use std::rc::Rc;
 
 use thin_rust_stack::{
     Context, EXHAUSTED, MARGIN_BYTES, MarginRefusal, StackError, check_margin, is_low, level,
-    on_stack, on_stack_scoped, remaining, replace_context, replace_floor, reserve, reserved,
-    stack_pointer, walk, walk_is_low, widen,
+    on_stack, on_stack_local, on_stack_scoped, remaining, replace_context, replace_floor, reserve,
+    reserved, stack_pointer, walk, walk_is_low, widen,
 };
 use thin_rust_testkit::harness::{self, Failed, Trial};
 
@@ -257,6 +261,212 @@ fn a_scoped_panic_resumes_with_its_payload() -> Result<(), Failed> {
     }
 }
 
+/// Whether `on_stack_local` runs its computation on this target: inline on `wasm32`, and
+/// on a mapped stack where the crate has the switch.
+const LOCAL_RUNS: bool = cfg!(any(
+    target_arch = "wasm32",
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        target_pointer_width = "64",
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ),
+    all(target_os = "macos", target_arch = "aarch64")
+));
+
+/// A computation that is not `Send` runs on the calling thread: it changes a local of the
+/// caller, returns an `Rc`, and leaves the caller its own context. A target without the
+/// switch refuses with the typed error and runs nothing.
+fn a_local_request_runs_a_computation_that_is_not_send() -> Result<(), Failed> {
+    const BYTES: usize = 4 * MARGIN_BYTES;
+    let kept = Rc::new(Cell::new(1_u32));
+    let mut seen = 0_u32;
+    let before = remaining();
+    let outcome = on_stack_local(BYTES, || {
+        seen = kept.get();
+        kept.set(2);
+        (Rc::clone(&kept), remaining())
+    });
+    if !LOCAL_RUNS {
+        return match outcome {
+            Err(StackError::Unsupported) if seen == 0 && kept.get() == 1 => Ok(()),
+            other => Err(format!("not a typed refusal: {:?}", other.map(|(_, left)| left)).into()),
+        };
+    }
+    let (shared, left) = outcome.map_err(|error| error.to_string())?;
+    same("the value read", seen, 1)?;
+    same("the value written", shared.get(), 2)?;
+    same("the owners", Rc::strong_count(&kept), 2)?;
+    // The stack is the size asked for, rounded up to a page of at most 64 KiB.
+    if left + MARGIN_BYTES < BYTES || left > BYTES + (1 << 16) {
+        return Err(format!("{left} bytes left on a {BYTES}-byte stack").into());
+    }
+    if remaining().abs_diff(before) > MARGIN_BYTES {
+        return Err("the caller did not get its context back".into());
+    }
+    Ok(())
+}
+
+/// Levels of a guarded recursion: the count for a finite one, the refusal for an
+/// endless one.
+fn height(levels: u64) -> Result<u64, MarginRefusal> {
+    check_margin()?;
+    if levels == 0 {
+        return Ok(0);
+    }
+    Ok(height(levels - 1)? + 1)
+}
+
+/// The local form gives what the thread form gives for a computation that both can run:
+/// the same count for a finite recursion and the same refusal for an endless one.
+fn a_local_request_gives_what_the_thread_form_gives() -> Result<(), Failed> {
+    const BYTES: usize = 4 * MARGIN_BYTES;
+    for levels in [10, u64::MAX] {
+        let thread =
+            on_stack_scoped(BYTES, || height(levels)).map_err(|error| error.to_string())?;
+        let local = on_stack_local(BYTES, || height(levels)).map_err(|error| error.to_string())?;
+        same("the answer of the local form", local, thread)?;
+    }
+    same(
+        "the refusal of an endless recursion",
+        on_stack_local(BYTES, || height(u64::MAX)).map_err(|error| error.to_string())?,
+        Err(MarginRefusal::Exhausted),
+    )
+}
+
+thread_local! {
+    /// A value of the calling thread, which a computation on another thread cannot see.
+    static MARK: Cell<u32> = const { Cell::new(0) };
+}
+
+/// The computation sees the thread-local values of its caller, in both directions.
+fn a_local_request_sees_the_thread_local_values_of_its_caller() -> Result<(), Failed> {
+    MARK.set(7);
+    let read =
+        on_stack_local(4 * MARGIN_BYTES, || MARK.replace(9)).map_err(|error| error.to_string())?;
+    same("the value read inside", read, 7)?;
+    same("the value left for the caller", MARK.get(), 9)
+}
+
+/// Frames of one kibibyte each until the stack pointer is at or below `until`.
+fn descend(until: usize) -> usize {
+    let pad = std::hint::black_box([0_u8; 1024]);
+    if stack_pointer() > until {
+        descend(until) + usize::from(pad[0]) + 1
+    } else {
+        0
+    }
+}
+
+/// A thread with a small stack recurses through sixteen mebibytes on a segment of
+/// thirty-two, and the checks inside measure the segment.
+fn a_local_request_recurses_deeper_than_the_stack_of_its_thread() -> Result<(), Failed> {
+    const THREAD: usize = 256 * 1024;
+    const SEGMENT: usize = 32 * 1024 * 1024;
+    const DEPTH: usize = 16 * 1024 * 1024;
+    let (left, frames, low) = on_stack(THREAD, || {
+        on_stack_local(SEGMENT, || {
+            let left = remaining();
+            let frames = descend(stack_pointer() - DEPTH);
+            (left, frames, is_low())
+        })
+    })
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    if left + MARGIN_BYTES < SEGMENT || left > SEGMENT + (1 << 16) {
+        return Err(format!("{left} bytes left on a {SEGMENT}-byte segment").into());
+    }
+    if frames == 0 || frames > DEPTH / 1024 {
+        return Err(format!("{frames} frames for {DEPTH} bytes").into());
+    }
+    same("low after the recursion returned", low, false)
+}
+
+/// A stack that cannot exist is a typed error, and the computation does not run.
+fn a_local_stack_larger_than_the_address_range_is_refused() -> Result<(), Failed> {
+    /// More than the system maps for one process, and inside the address range.
+    const VAST: usize = 1 << (usize::BITS - 17);
+    let mut ran = false;
+    match on_stack_local(usize::MAX, || ran = true) {
+        Err(StackError::TooLarge {
+            requested: usize::MAX,
+        }) => {}
+        other => return Err(format!("not refused as too large: {other:?}").into()),
+    }
+    match on_stack_local(VAST, || ran = true) {
+        Err(StackError::Map {
+            requested: VAST, ..
+        }) => {}
+        other => return Err(format!("not refused by the system: {other:?}").into()),
+    }
+    same("the computation ran", ran, false)
+}
+
+/// A panic in a local computation resumes on the caller with its own payload, and the
+/// caller has its context back.
+#[expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "the case is about a panic"
+)]
+fn a_local_panic_resumes_with_its_payload() -> Result<(), Failed> {
+    let message = String::from("the local computation failed");
+    let before = remaining();
+    let caught = std::panic::catch_unwind(|| {
+        on_stack_local(4 * MARGIN_BYTES, || -> () {
+            std::panic::panic_any(message.clone())
+        })
+    })
+    .expect_err("the panic resumes");
+    if remaining().abs_diff(before) > MARGIN_BYTES {
+        return Err("the caller did not get its context back".into());
+    }
+    match caught.downcast_ref::<String>() {
+        Some(payload) if *payload == message => Ok(()),
+        _ => Err("the resumed panic lost its payload".into()),
+    }
+}
+
+/// Calls `f` below `depth` frames of this function.
+#[inline(never)]
+fn nested(depth: usize, f: &dyn Fn() -> usize) -> usize {
+    if depth == 0 {
+        f()
+    } else {
+        // The value passes through `black_box` after the call, so the call is not the
+        // last act of the frame and the frame stays.
+        std::hint::black_box(nested(depth - 1, f))
+    }
+}
+
+/// A walk of the frames from the new stack reaches the frames of the caller: below forty
+/// frames of the caller, it counts more than forty.
+fn a_backtrace_on_a_local_stack_reaches_the_caller() -> Result<(), Failed> {
+    const DEPTH: usize = 40;
+    let frames = nested(DEPTH, &|| {
+        on_stack_local(64 * MARGIN_BYTES, || {
+            let trace = std::backtrace::Backtrace::force_capture().to_string();
+            trace
+                .lines()
+                .filter(|line| {
+                    line.trim_start()
+                        .split_once(": ")
+                        .is_some_and(|(index, _)| index.parse::<usize>().is_ok())
+                })
+                .count()
+        })
+        .unwrap_or(0)
+    });
+    if frames > DEPTH {
+        Ok(())
+    } else {
+        Err(format!("the walk counted {frames} frames below {DEPTH} of the caller").into())
+    }
+}
+
 fn main() -> ExitCode {
     let mut trials = vec![
         Trial::test("an_in_floor_request_runs", an_in_floor_request_runs),
@@ -280,7 +490,39 @@ fn main() -> ExitCode {
             "a_widening_past_the_address_range_is_refused",
             a_widening_past_the_address_range_is_refused,
         ),
+        Trial::test(
+            "a_local_request_runs_a_computation_that_is_not_send",
+            a_local_request_runs_a_computation_that_is_not_send,
+        ),
     ];
+    if LOCAL_RUNS {
+        trials.push(Trial::test(
+            "a_local_request_gives_what_the_thread_form_gives",
+            a_local_request_gives_what_the_thread_form_gives,
+        ));
+    }
+    if cfg!(not(target_arch = "wasm32")) && LOCAL_RUNS {
+        trials.push(Trial::test(
+            "a_local_request_sees_the_thread_local_values_of_its_caller",
+            a_local_request_sees_the_thread_local_values_of_its_caller,
+        ));
+        trials.push(Trial::test(
+            "a_local_request_recurses_deeper_than_the_stack_of_its_thread",
+            a_local_request_recurses_deeper_than_the_stack_of_its_thread,
+        ));
+        trials.push(Trial::test(
+            "a_local_stack_larger_than_the_address_range_is_refused",
+            a_local_stack_larger_than_the_address_range_is_refused,
+        ));
+        trials.push(Trial::test(
+            "a_local_panic_resumes_with_its_payload",
+            a_local_panic_resumes_with_its_payload,
+        ));
+        trials.push(Trial::test(
+            "a_backtrace_on_a_local_stack_reaches_the_caller",
+            a_backtrace_on_a_local_stack_reaches_the_caller,
+        ));
+    }
     if cfg!(target_arch = "wasm32") {
         trials.push(Trial::test(
             "an_over_floor_request_is_refused",

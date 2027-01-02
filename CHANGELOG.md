@@ -5,6 +5,13 @@
 
 ## Unreleased
 
+- `thin-rust-stack` 0.1.3 — `on_stack_local` runs a closure on a stack of a stated size
+  on the calling thread, so the closure and its value need not be `Send` and the closure
+  sees the thread-local values of its caller. The stack is a mapping above a guard page
+  on Linux with the GNU C library on x86-64 and 64-bit Arm and on macOS on 64-bit Arm.
+  Other native targets return `StackError::Unsupported`. `StackError` gains
+  `Unsupported`, `TooLarge` and `Map`.
+
 - `thin-rust-hex` 0.1.4 — Give the two digits of one byte with `byte_digits`
   and `byte_digits_upper`, for a caller that writes one escaped byte at a time.
 

@@ -984,7 +984,7 @@ fn refresh(sp: usize) -> Result<usize, FloorError> {
     Ok(0)
 }
 
-/// Why [`on_stack`] did not run its computation.
+/// Why [`on_stack`], [`on_stack_scoped`] or [`on_stack_local`] did not run its computation.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum StackError {
@@ -1002,6 +1002,23 @@ pub enum StackError {
     },
     /// The operating system would not start a thread with the requested stack.
     Spawn(thin_rust_error::IoFailure),
+    /// The target has no switch of stacks inside a thread, so [`on_stack_local`] runs
+    /// nothing there. The forms that start a thread remain.
+    Unsupported,
+    /// The stack that [`on_stack_local`] was asked for, with its guard, does not fit the
+    /// address range.
+    TooLarge {
+        /// The bytes asked for.
+        requested: usize,
+    },
+    /// The operating system would not map the stack that [`on_stack_local`] was asked
+    /// for, or would not protect its guard.
+    Map {
+        /// The bytes asked for.
+        requested: usize,
+        /// What the system reported.
+        cause: thin_rust_error::IoFailure,
+    },
 }
 
 impl thin_rust_error::StructuredError for StackError {
@@ -1011,6 +1028,14 @@ impl thin_rust_error::StructuredError for StackError {
             "available" => ByteCount(*available as u128)
         },
         Spawn(cause) => "stack-spawn" { "cause" => Cause(cause) },
+        Unsupported => "stack-unsupported" {},
+        TooLarge { requested } => "stack-too-large" {
+            "requested" => ByteCount(*requested as u128)
+        },
+        Map { requested, cause } => "stack-map" {
+            "requested" => ByteCount(*requested as u128),
+            "cause" => Cause(cause)
+        },
     }
 }
 
@@ -1026,6 +1051,14 @@ impl core::fmt::Display for StackError {
                  above the running stack's floor"
             ),
             Self::Spawn(error) => write!(f, "could not start a thread for the stack: {error}"),
+            Self::Unsupported => f.write_str("this target has no switch of stacks inside a thread"),
+            Self::TooLarge { requested } => write!(
+                f,
+                "a {requested}-byte stack with its guard does not fit the address range"
+            ),
+            Self::Map { requested, cause } => {
+                write!(f, "could not map a {requested}-byte stack: {cause}")
+            }
         }
     }
 }
@@ -1033,8 +1066,8 @@ impl core::fmt::Display for StackError {
 impl std::error::Error for StackError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::ExceedsFloor { .. } => None,
-            Self::Spawn(error) => Some(error),
+            Self::ExceedsFloor { .. } | Self::Unsupported | Self::TooLarge { .. } => None,
+            Self::Spawn(error) | Self::Map { cause: error, .. } => Some(error),
         }
     }
 }
@@ -1130,6 +1163,134 @@ pub fn on_stack_scoped<'env, R: Send + 'env>(
     #[cfg(target_arch = "wasm32")]
     {
         on_current_stack(bytes, f)
+    }
+}
+
+/// Run `f` on a stack of `bytes` on the calling thread and return what it returns.
+///
+/// [`on_stack`] and [`on_stack_scoped`] start a thread, so their computation and its
+/// result are `Send`. This form starts none: `f` and its result need not be `Send`, `f`
+/// may borrow from the caller, and `f` sees the thread-local values of the calling thread.
+///
+/// * **Linux with the GNU C library on x86-64 and little-endian 64-bit Arm, and macOS on
+///   64-bit Arm**: the stack is a new mapping of `bytes`, rounded up to whole pages, above
+///   one inaccessible page. `f` runs with the stack pointer at its high end. An overflow
+///   reaches the inaccessible page and is a fault, never a write into other memory. The
+///   mapping is released before this function returns.
+/// * **`wasm32`**: `f` runs inline, as with [`on_stack`], under a floor `bytes` below the
+///   calling frame.
+/// * **Every other target**: nothing runs, and the result is [`StackError::Unsupported`].
+///   No thread is started in its place.
+///
+/// `f` runs under a fresh [`Context`] whose floor is the low end of the new stack, so
+/// [`remaining`], [`check_margin`] and [`walk`] measure that stack. The context of the
+/// caller is back when this function returns. The budget of levels is not carried over,
+/// as with [`on_stack`].
+///
+/// A panic in `f` resumes on the caller with its payload, after the stack is released.
+///
+/// ```
+/// use std::rc::Rc;
+/// use thin_rust_stack::{StackError, on_stack_local, remaining};
+///
+/// let kept = Rc::new(5);
+/// match on_stack_local(1 << 20, || (Rc::clone(&kept), remaining())) {
+///     Ok((shared, left)) => {
+///         assert_eq!(Rc::strong_count(&shared), 2);
+///         assert!(left <= (1 << 20) + (1 << 16));
+///     }
+///     Err(StackError::Unsupported) => {}
+///     Err(other) => panic!("{other}"),
+/// }
+/// ```
+///
+/// # Errors
+///
+/// - [`StackError::Unsupported`] on a native target without the switch.
+/// - [`StackError::TooLarge`] where `bytes` with the guard does not fit the address range.
+/// - [`StackError::Map`] where the system refuses the mapping or its guard.
+/// - [`StackError::ExceedsFloor`] on `wasm32` where `bytes` exceeds what is left above the
+///   floor.
+pub fn on_stack_local<R>(bytes: usize, f: impl FnOnce() -> R) -> Result<R, StackError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        on_current_stack(bytes, f)
+    }
+    #[cfg(any(
+        all(
+            target_os = "linux",
+            target_env = "gnu",
+            target_pointer_width = "64",
+            any(
+                target_arch = "x86_64",
+                all(target_arch = "aarch64", target_endian = "little")
+            )
+        ),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    {
+        on_segment(bytes, f)
+    }
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        all(
+            target_os = "linux",
+            target_env = "gnu",
+            target_pointer_width = "64",
+            any(
+                target_arch = "x86_64",
+                all(target_arch = "aarch64", target_endian = "little")
+            )
+        ),
+        all(target_os = "macos", target_arch = "aarch64")
+    )))]
+    {
+        let _ = (bytes, f);
+        Err(StackError::Unsupported)
+    }
+}
+
+/// [`on_stack_local`] where the platform maps a segment: `f` on that segment under a
+/// context of its own, with a panic carried back to the caller.
+#[cfg(any(
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        target_pointer_width = "64",
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+fn on_segment<R>(bytes: usize, f: impl FnOnce() -> R) -> Result<R, StackError> {
+    let segment = platform::Segment::map(bytes).map_err(|error| match error {
+        platform::SegmentError::TooLarge => StackError::TooLarge { requested: bytes },
+        platform::SegmentError::System(cause) => StackError::Map {
+            requested: bytes,
+            cause: cause.into(),
+        },
+    })?;
+    let floor = segment.floor();
+    let mut f = Some(f);
+    let mut outcome = None;
+    segment.run(&mut || {
+        // The context changes on the new stack, so no check measures the stack of the
+        // caller against the floor of the segment.
+        let caller = replace_context(Context::on_floor(floor));
+        if let Some(f) = f.take() {
+            // The panic is caught here, on the segment: it must not pass the switch.
+            outcome = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)));
+        }
+        replace_context(caller);
+    });
+    drop(segment);
+    match outcome {
+        Some(Ok(value)) => Ok(value),
+        Some(Err(payload)) => std::panic::resume_unwind(payload),
+        // `run` calls its closure once, so this arm is not reached.
+        None => Err(StackError::Unsupported),
     }
 }
 

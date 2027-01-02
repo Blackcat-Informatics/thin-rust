@@ -45,6 +45,28 @@
 //! | `void *pthread_get_stackaddr_np(pthread_t)` | `(*mut c_void) -> *mut c_void` | the same |
 //! | `size_t pthread_get_stacksize_np(pthread_t)` | `(*mut c_void) -> usize` | the same |
 //! | `VOID GetCurrentThreadStackLimits(PULONG_PTR, PULONG_PTR)`, `WINAPI`, in `Kernel32.dll` | `extern "system" (*mut usize, *mut usize)` | the Windows documentation of `processthreadsapi.h` |
+//!
+//! # A segment and the switch to it
+//!
+//! [`Segment`] maps a stack of a stated size with an inaccessible page at its low end,
+//! and [`Segment::run`] calls a function with the stack pointer at its high end. It
+//! exists on Linux with the GNU C library on x86-64 and little-endian 64-bit Arm, and on
+//! macOS on 64-bit Arm. Every other target has no segment, and the caller refuses.
+//!
+//! | Documented | Declared | Read in |
+//! | --- | --- | --- |
+//! | `void *mmap(void *, size_t, int, int, int, off_t)` | `(*mut c_void, usize, c_int, c_int, c_int, i64) -> *mut c_void` | POSIX.1-2017, `sys/mman.h`; `off_t` has 64 bits on these targets |
+//! | `int mprotect(void *, size_t, int)` | `(*mut c_void, usize, c_int) -> c_int` | the same |
+//! | `int munmap(void *, size_t)` | `(*mut c_void, usize) -> c_int` | the same |
+//! | `long sysconf(int)` | `(c_int) -> c_long` | POSIX.1-2017, `unistd.h` |
+//!
+//! | Constant | Linux | macOS | Read in |
+//! | --- | --- | --- | --- |
+//! | `PROT_NONE`, `PROT_READ`, `PROT_WRITE` | 0, 1, 2 | 0, 1, 2 | `bits/mman-linux.h`; `sys/mman.h` of the macOS SDK |
+//! | `MAP_PRIVATE` | 2 | 2 | the same |
+//! | `MAP_ANONYMOUS`, `MAP_ANON` | 0x20 | 0x1000 | the same |
+//! | `MAP_STACK` | 0x20000 | none | `bits/mman-map-flags-generic.h` |
+//! | `_SC_PAGESIZE` | 30 | 29 | `bits/confname.h`; `unistd.h` of the macOS SDK |
 
 #[cfg(all(
     target_os = "linux",
@@ -257,6 +279,251 @@ pub(crate) fn stack_floor() -> Result<usize, FloorError> {
 )))]
 pub(crate) fn stack_floor() -> Result<usize, FloorError> {
     Err(FloorError::Unsupported)
+}
+
+#[cfg(any(
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        target_pointer_width = "64",
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+pub(crate) use segment::{Segment, SegmentError};
+
+/// A mapped stack and the switch of the stack pointer to it.
+#[cfg(any(
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        target_pointer_width = "64",
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+mod segment {
+    use core::ffi::{c_int, c_long, c_void};
+
+    const PROT_NONE: c_int = 0;
+    const PROT_READ: c_int = 1;
+    const PROT_WRITE: c_int = 2;
+    const MAP_PRIVATE: c_int = 2;
+    #[cfg(target_os = "linux")]
+    const MAP_ANONYMOUS: c_int = 0x20;
+    #[cfg(target_os = "macos")]
+    const MAP_ANONYMOUS: c_int = 0x1000;
+    #[cfg(target_os = "linux")]
+    const MAP_STACK: c_int = 0x2_0000;
+    #[cfg(target_os = "macos")]
+    const MAP_STACK: c_int = 0;
+    #[cfg(target_os = "linux")]
+    const SC_PAGESIZE: c_int = 30;
+    #[cfg(target_os = "macos")]
+    const SC_PAGESIZE: c_int = 29;
+
+    // SAFETY: each signature is the documented one of the table of the module, on targets
+    // where `size_t` is `usize` and `off_t` has 64 bits. The standard library links the C
+    // library on these targets.
+    unsafe extern "C" {
+        fn mmap(
+            addr: *mut c_void,
+            len: usize,
+            prot: c_int,
+            flags: c_int,
+            fd: c_int,
+            offset: i64,
+        ) -> *mut c_void;
+        fn mprotect(addr: *mut c_void, len: usize, prot: c_int) -> c_int;
+        fn munmap(addr: *mut c_void, len: usize) -> c_int;
+        fn sysconf(name: c_int) -> c_long;
+    }
+
+    /// Why no segment was mapped.
+    pub(crate) enum SegmentError {
+        /// The size with its guard page does not fit the address range.
+        TooLarge,
+        /// The system refused the mapping or the protection of the guard page.
+        System(std::io::Error),
+    }
+
+    /// A mapping that serves as a stack: an inaccessible guard at its low end, and above
+    /// it at least the bytes that were asked for. Dropping it unmaps it.
+    pub(crate) struct Segment {
+        base: *mut c_void,
+        len: usize,
+        guard: usize,
+    }
+
+    impl Segment {
+        /// Maps a stack of at least `bytes`, rounded up to whole pages, above one guard
+        /// page.
+        pub(crate) fn map(bytes: usize) -> Result<Self, SegmentError> {
+            // SAFETY: `sysconf` reads a constant of the system and writes nothing.
+            let page = unsafe { sysconf(SC_PAGESIZE) };
+            let page = usize::try_from(page)
+                .ok()
+                .filter(|page| page.is_power_of_two())
+                .ok_or_else(|| SegmentError::System(std::io::Error::last_os_error()))?;
+            // A stack of no bytes has one page, so that the call of the entry has room.
+            let len = bytes
+                .max(1)
+                .checked_next_multiple_of(page)
+                .and_then(|stack| stack.checked_add(page))
+                .filter(|len| isize::try_from(*len).is_ok())
+                .ok_or(SegmentError::TooLarge)?;
+            // SAFETY: an anonymous private mapping at an address of the system's choice
+            // touches no memory that exists. The result is checked before any use.
+            let base = unsafe {
+                mmap(
+                    core::ptr::null_mut(),
+                    len,
+                    PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK,
+                    -1,
+                    0,
+                )
+            };
+            if base.addr() == usize::MAX {
+                return Err(SegmentError::System(std::io::Error::last_os_error()));
+            }
+            let segment = Self {
+                base,
+                len,
+                guard: page,
+            };
+            // SAFETY: the first page of the mapping made above belongs to this value and
+            // holds nothing yet. If the call fails, dropping `segment` unmaps it.
+            if unsafe { mprotect(base, page, PROT_NONE) } != 0 {
+                return Err(SegmentError::System(std::io::Error::last_os_error()));
+            }
+            Ok(segment)
+        }
+
+        /// The lowest address that the stack may reach: the end of the guard.
+        pub(crate) fn floor(&self) -> usize {
+            self.base.addr() + self.guard
+        }
+
+        /// Calls `body` with the stack pointer at the high end of the segment, and returns
+        /// on the stack of the caller when `body` has returned.
+        ///
+        /// `body` must not unwind: a panic that leaves it aborts the process, since the
+        /// entry is an `extern "C"` function.
+        pub(crate) fn run(&self, body: &mut dyn FnMut()) {
+            /// Calls the closure that `data` points to.
+            extern "C" fn enter(data: *mut c_void) {
+                // SAFETY: `run` passes a pointer to its own `body`, a `&mut dyn FnMut()`
+                // that lives until the switch returns, and nothing else holds it meanwhile.
+                let body = unsafe { &mut *data.cast::<&mut dyn FnMut()>() };
+                body();
+            }
+
+            let mut body = body;
+            let data: *mut c_void = (&raw mut body).cast();
+            // A mapping ends on a page boundary, so the address is aligned to 16 bytes, as
+            // both calling conventions require at a call.
+            let top = self.base.addr() + self.len;
+            // SAFETY: `top` is the high end of a mapping that this value owns, is writable
+            // above its guard and is used by nothing else. `enter` takes `data` by the C
+            // calling convention and does not unwind, and `data` points to `body`, which
+            // lives until the call returns.
+            unsafe { switch(top, enter, data) }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[unsafe(naked)]
+    /// Calls `entry(data)` with the stack pointer at `top`, and returns on the stack of the
+    /// caller.
+    ///
+    /// The frame keeps the stack pointer of the caller in the frame pointer and states the
+    /// frame of the caller from that register, so a walk of the frames, as a backtrace
+    /// makes, passes from the new stack to the stack of the caller.
+    ///
+    /// # Safety
+    /// `top` is aligned to 16 bytes and is the high end of writable memory that nothing
+    /// else uses, with room for every frame that `entry` makes. `entry` returns and does
+    /// not unwind.
+    unsafe extern "C" fn switch(top: usize, entry: extern "C" fn(*mut c_void), data: *mut c_void) {
+        // The frame pointer is saved and restored, the stack pointer comes back from it,
+        // and the System V convention passes the three arguments in `rdi`, `rsi` and
+        // `rdx`. The stack pointer is `top` at the call, so it is aligned as the
+        // convention requires.
+        core::arch::naked_asm!(
+            ".cfi_startproc",
+            "push rbp",
+            ".cfi_adjust_cfa_offset 8",
+            ".cfi_rel_offset rbp, 0",
+            "mov rbp, rsp",
+            ".cfi_def_cfa_register rbp",
+            "mov rsp, rdi",
+            "mov rdi, rdx",
+            "call rsi",
+            "mov rsp, rbp",
+            ".cfi_def_cfa_register rsp",
+            "pop rbp",
+            ".cfi_adjust_cfa_offset -8",
+            ".cfi_restore rbp",
+            "ret",
+            ".cfi_endproc",
+        )
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[unsafe(naked)]
+    /// Calls `entry(data)` with the stack pointer at `top`, and returns on the stack of the
+    /// caller.
+    ///
+    /// The frame keeps the stack pointer of the caller in the frame pointer and states the
+    /// frame of the caller from that register, so a walk of the frames, as a backtrace
+    /// makes, passes from the new stack to the stack of the caller.
+    ///
+    /// # Safety
+    /// `top` is aligned to 16 bytes and is the high end of writable memory that nothing
+    /// else uses, with room for every frame that `entry` makes. `entry` returns and does
+    /// not unwind.
+    unsafe extern "C" fn switch(top: usize, entry: extern "C" fn(*mut c_void), data: *mut c_void) {
+        // The frame pointer and the link register are saved and restored, the stack
+        // pointer comes back from the frame pointer, and the procedure call standard
+        // passes the three arguments in `x0`, `x1` and `x2`.
+        core::arch::naked_asm!(
+            ".cfi_startproc",
+            "stp x29, x30, [sp, -16]!",
+            ".cfi_adjust_cfa_offset 16",
+            ".cfi_rel_offset x29, 0",
+            ".cfi_rel_offset x30, 8",
+            "mov x29, sp",
+            ".cfi_def_cfa_register x29",
+            "mov sp, x0",
+            "mov x0, x2",
+            "blr x1",
+            "mov sp, x29",
+            ".cfi_def_cfa_register sp",
+            "ldp x29, x30, [sp], 16",
+            ".cfi_adjust_cfa_offset -16",
+            ".cfi_restore x29",
+            ".cfi_restore x30",
+            "ret",
+            ".cfi_endproc",
+        )
+    }
+
+    impl Drop for Segment {
+        fn drop(&mut self) {
+            // SAFETY: the range is the whole mapping that `map` made, it is unmapped once,
+            // and no frame runs on it: `run` has returned.
+            unsafe {
+                munmap(self.base, self.len);
+            }
+        }
+    }
 }
 
 /// Tests exercised only where [`stack_floor`] is expected to read a real bound — the same

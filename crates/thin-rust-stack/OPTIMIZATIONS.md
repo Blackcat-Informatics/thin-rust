@@ -27,6 +27,10 @@ Guard recursion by depth and stack margin. Reserve 128 KiB on native hosts and
 
 - `on_stack` and `on_stack_scoped` give a deep pass a stack of its own size. Run one around
   the whole pass, since each call starts a thread natively.
+- `on_stack_local` gives the pass a mapped stack on the calling thread, at about an eighth
+  of the time of a thread here. It serves a pass that is not `Send` or that reads the
+  thread-local values of its caller. Each call maps and releases its stack, so run one
+  around the whole pass as well.
 - `reserve` keeps stack for a recursion of known depth that makes no checks. It moves the
   floor, so the checks cost what they did.
 - `walk` with `walk_is_low` guards a recursion without a way to return an error.
@@ -71,6 +75,24 @@ the GNU C library reads the memory map of the process, which takes over a third 
 a new thread here and grows with the number of mappings. Each thread pays for the call once.
 A new thread is due for every recursion that a caller moves, and its closure sees none of
 the thread-local values of the caller. The call stays for these reasons.
+
+### A mapped stack against a new thread
+
+This is what the switch of stacks saves. `on_stack_scoped` does the same task without
+unsafe code for a computation that is `Send`: it starts a thread, and the computation
+sees the thread-local values of that thread. Both forms ran one `is_low` on a stack of
+1 MiB, 20,000 and 40,000 times in each of 15 rounds, by the method above, at the source
+of `thin-rust-stack` 0.1.3 and under a load average of 37 to 42.
+
+| One operation | Time in nanoseconds | Instructions |
+| --- | ---: | ---: |
+| `on_stack`, a new thread | 57,360 (40,188 to 75,111) | 8,656 (8,643 to 8,656) |
+| `on_stack_local`, a mapped stack | 7,087 (4,917 to 8,442) | 425 |
+
+The mapped stack takes about an eighth of the time and a twentieth of the instructions
+in user mode. Its time is that of three system calls: one maps the stack, one protects
+the guard page and one releases both. On `wasm32` all three forms run inline, as the
+table for WebAssembly shows for `on_stack`.
 
 ### A check in each level
 
@@ -133,6 +155,9 @@ Counts of instructions are not available there.
 
 - The state of the crate is a floor and one small block for each thread. Nothing but `on_stack` allocates,
   and it makes the allocations of one thread start in the standard library.
+- `on_stack_local` allocates nothing on the heap. It maps the bytes asked for, rounded up
+  to whole pages, and one guard page, and the system gives memory for the pages that the
+  pass touches.
 - The margin is held back from every guarded recursion: 128 KiB natively and 64 KiB on
   `wasm32`.
 - A thread takes address space for its whole stack and memory for the pages that it
