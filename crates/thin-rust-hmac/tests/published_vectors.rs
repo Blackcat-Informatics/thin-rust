@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The published vectors of both functions.
+//! The published vectors of the functions.
 //!
-//! The values are those of RFC 4231, section 4, and RFC 7914, section 11.
+//! The values are those of RFC 4231, section 4, RFC 5869, appendix A, and RFC 7914,
+//! section 11.
 
 #![forbid(unsafe_code)]
 
-use thin_rust_hmac::{Hmac, hmac, pbkdf2};
+use thin_rust_hmac::{
+    HKDF_MAX_OUTPUT_LEN, HkdfError, Hmac, hkdf, hkdf_expand, hkdf_extract, hmac, pbkdf2,
+};
 
 fn hex<const N: usize>(text: &str) -> [u8; N] {
     let mut bytes = [0; N];
@@ -161,4 +164,118 @@ fn a_shorter_output_is_the_beginning_of_a_longer_one() {
         assert_eq!(out[..len], whole[..len]);
         assert_eq!(out[len..], [0; 96][len..]);
     }
+}
+
+/// The three test cases of RFC 5869 for SHA-256: a short input, inputs longer than a
+/// block with an output of three blocks, and neither salt nor `info`.
+#[test]
+fn the_vectors_of_rfc_5869_hold() {
+    let mut counted = [0; 256];
+    for (byte, value) in counted.iter_mut().zip(0..=u8::MAX) {
+        *byte = value;
+    }
+    let cases: [[&[u8]; 3]; 3] = [
+        [&counted[..13], &[0x0b; 22], &counted[0xf0..0xfa]],
+        [&counted[0x60..0xb0], &counted[..0x50], &counted[0xb0..]],
+        [&[], &[0x0b; 22], &[]],
+    ];
+    let results = [
+        (
+            "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf\
+             34007208d5b887185865",
+        ),
+        (
+            "06a6b88c5853361a06104c9ceb35b45cef760014904671014a193f40c15fc244",
+            "b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c\
+             59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71\
+             cc30c58179ec3e87c14c01d5c1f3434f1d87",
+        ),
+        (
+            "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04",
+            "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d\
+             9d201395faa4b61a96c8",
+        ),
+    ];
+    for ([salt, material, info], (key, output)) in cases.into_iter().zip(results) {
+        let mut expected = vec![0; output.len() / 2];
+        let decoded = thin_rust_hex::decode_to_slice(output, &mut expected);
+        assert_eq!(decoded, Ok(expected.len()));
+        let extracted = hkdf_extract(salt, material);
+        assert_eq!(extracted, hex::<32>(key));
+        let mut out = vec![0; expected.len()];
+        assert_eq!(hkdf_expand(&extracted, info, &mut out), Ok(()));
+        assert_eq!(out, expected);
+        out.fill(0);
+        assert_eq!(hkdf(salt, material, info, &mut out), Ok(()));
+        assert_eq!(out, expected);
+    }
+}
+
+/// HKDF as RFC 5869 defines it, from the public code of one message: every block is the
+/// code of the block before it, `info` and the count, in a buffer of its own.
+fn defined(salt: &[u8], material: &[u8], info: &[u8], len: usize) -> Vec<u8> {
+    let key = hmac(if salt.is_empty() { &[0; 32] } else { salt }, material);
+    defined_expand(&key, info, len)
+}
+
+/// The second step of the definition under a key of any length.
+fn defined_expand(key: &[u8], info: &[u8], len: usize) -> Vec<u8> {
+    let (mut out, mut last) = (Vec::new(), Vec::new());
+    for count in (1..=u8::MAX).take(len.div_ceil(32)) {
+        let mut message = last;
+        message.extend_from_slice(info);
+        message.push(count);
+        last = hmac(key, &message).to_vec();
+        out.extend_from_slice(&last);
+    }
+    out.truncate(len);
+    out
+}
+
+/// Each length at a boundary gives the bytes of the definition and leaves the bytes
+/// beyond it alone: nothing, a whole block, one byte more and the limit. The salts and
+/// inputs are shorter than a block, a block and longer.
+#[test]
+fn every_length_up_to_the_limit_follows_the_definition() {
+    let bytes: Vec<u8> = (0..200_u8)
+        .map(|n| n.wrapping_mul(7).wrapping_add(3))
+        .collect();
+    for (salt, material, info) in [(0, 1, 0), (16, 32, 9), (64, 64, 64), (65, 200, 150)] {
+        let (salt, material, info) = (&bytes[..salt], &bytes[..material], &bytes[..info]);
+        for len in [
+            0,
+            1,
+            31,
+            32,
+            33,
+            64,
+            65,
+            HKDF_MAX_OUTPUT_LEN - 1,
+            HKDF_MAX_OUTPUT_LEN,
+        ] {
+            let mut out = vec![0xee; len + 2];
+            assert_eq!(hkdf(salt, material, info, &mut out[..len]), Ok(()));
+            assert_eq!(out[..len], defined(salt, material, info, len));
+            assert_eq!(out[len..], [0xee; 2]);
+        }
+    }
+    // The second step takes a key shorter than a digest and one longer than a block.
+    for key in [&bytes[..16], &bytes[..100]] {
+        let mut out = [0; 70];
+        assert_eq!(hkdf_expand(key, &bytes[..9], &mut out), Ok(()));
+        assert_eq!(out[..], defined_expand(key, &bytes[..9], 70));
+    }
+}
+
+/// One byte beyond 255 blocks is refused with its length, and the output is unchanged.
+#[test]
+fn an_output_beyond_255_blocks_is_refused() {
+    let length = HKDF_MAX_OUTPUT_LEN + 1;
+    let refused = Err(HkdfError::OutputTooLong { length });
+    let salt: Vec<u8> = (0..16).collect();
+    let mut out = vec![0xee; length];
+    assert_eq!(hkdf(&salt, b"material", b"info", &mut out), refused);
+    assert_eq!(hkdf_expand(&[7; 32], b"info", &mut out), refused);
+    assert_eq!(out, vec![0xee; length]);
 }

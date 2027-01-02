@@ -25,6 +25,11 @@
   the same bytes. The caller sets every limit. The crate handles numbers, decimals, dates, times, bytes, text, lists, structs and
   maps, and refuses compression, dictionaries, views, unions and run-end encoding by name.
 
+- `thin-rust-hmac` 0.1.2 — Derive keys from a secret of full strength with HKDF-SHA-256
+  of RFC 5869: `hkdf_extract`, `hkdf_expand` and `hkdf` for both steps. An output beyond
+  255 blocks of 32 bytes is a typed refusal. The functions allocate nothing and
+  overwrite their working values as `hmac` and `pbkdf2` do.
+
 - `thin-rust-json` 0.1.4 — `escape_controls_into` and `escape_controls_pieces` write a
   string body with `\"`, `\\`, `\n`, `\r` and `\t` as short escapes and every other
   control scalar, including BACKSPACE, FORM FEED, DEL and the C1 controls, as `\u00xx`.
