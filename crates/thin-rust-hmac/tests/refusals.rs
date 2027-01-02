@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
-use thin_rust_hmac::Pbkdf2Error;
+use thin_rust_hmac::{HkdfError, Pbkdf2Error};
 
 /// The code and the unsigned fields of an error, in order.
 #[derive(Debug, Default, PartialEq)]
@@ -65,4 +65,17 @@ fn each_refusal_reports_its_code_its_fields_and_its_text() {
         assert_eq!(seen, expected);
         assert_eq!(error.to_string(), text);
     }
+    let error = HkdfError::OutputTooLong { length: 8161 };
+    let mut seen = Seen::default();
+    error.visit(&mut seen);
+    let fields = vec![("length", 8161), ("limit", 8160)];
+    assert_eq!(
+        seen,
+        Seen {
+            code: "hkdf-output-too-long",
+            fields
+        }
+    );
+    let text = "the output of 8161 bytes is longer than the limit of 8160";
+    assert_eq!(error.to_string(), text);
 }

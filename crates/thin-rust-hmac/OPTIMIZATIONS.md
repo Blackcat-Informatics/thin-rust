@@ -4,7 +4,9 @@
 # Optimizing with `thin-rust-hmac`
 
 The cost is that of the compressions of SHA-256. A short message under a new key takes
-four, under a key already taken in two, and one iteration of PBKDF2 takes two. See the
+four, under a key already taken in two, and one iteration of PBKDF2 takes two. HKDF
+takes four for the first step and two for the key of the second and for each block of
+output, with a salt, input key material and `info` of up to 55 bytes. See the
 [README](README.md) for the functions.
 
 ## Resources
@@ -20,6 +22,7 @@ allocates.
 - `pbkdf2` takes in the password once. It keeps the two hash states behind the padded
   key and copies them for each iteration, which saves two of four compressions.
 - The salt is taken in once, however many blocks the output has.
+- `hkdf_expand` takes in the pseudorandom key once for all blocks of an output.
 - Whole blocks of a message are read where they lie.
 
 ## Opt-in
@@ -30,10 +33,12 @@ allocates.
   its keyed states in memory, so keep it where `new` returned it.
 - Pass a message to `update` in long parts. Each call of a method overwrites 3 KiB of the
   stack, which takes about 110 instructions.
+- For several keys from one secret, call `hkdf_extract` once and `hkdf_expand` for each
+  key. `hkdf` repeats the first step, four compressions for short inputs, in each call.
 - Ask `pbkdf2` for at most 32 bytes. Each further block repeats all iterations, and an
   opponent who can test a guess on the first block does not pay for the others. Where
-  more key material is needed, derive it from those 32 bytes with `hmac` and a
-  different label for each key.
+  more key material is needed, derive it from those 32 bytes with `hkdf_expand` and a
+  different `info` for each key.
 - Without `std`, state the instructions in the build target, such as
   `-C target-feature=+sha,+sse4.1,+ssse3` for x86-64 or `-C target-feature=+sha2` for
   64-bit Arm. Otherwise that build takes the portable path.
@@ -176,7 +181,8 @@ RUSTFLAGS='-C target-cpu=x86-64' make bench CRATE=thin-rust-hmac
   hash states at most, whatever the length of the output.
 - Each call uses at least 3 KiB of stack, which it overwrites at its end, and 32 KiB in a
   build with debug assertions.
-- The output of `pbkdf2` is written into the caller's slice block by block.
+- The outputs of `pbkdf2`, `hkdf` and `hkdf_expand` are written into the caller's slice
+  block by block.
 
 ## Trade-offs
 

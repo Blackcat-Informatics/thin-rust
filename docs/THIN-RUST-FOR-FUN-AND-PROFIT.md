@@ -1424,9 +1424,10 @@ several fields of associated data one unambiguous encoding.
 
 ### `thin-rust-hmac`
 
-**What it is.** HMAC-SHA-256 by FIPS 198-1, at once and in parts, and
-PBKDF2-HMAC-SHA-256 by RFC 8018. The first authenticates a message under a key. The
-second derives a key from a password.
+**What it is.** HMAC-SHA-256 by FIPS 198-1, at once and in parts, HKDF-SHA-256 by
+RFC 5869 and PBKDF2-HMAC-SHA-256 by RFC 8018. The first authenticates a message under a
+key. The second derives keys from a secret of full strength. The third derives a key
+from a password.
 
 **Why use it.** It runs on the SHA-256 instructions of the processor where they exist
 and gives the same bytes in WebAssembly. It allocates nothing and contains no unsafe
@@ -1434,7 +1435,7 @@ code. Each call overwrites its working state and the stack that it used. This is
 effort, and the documentation names what can remain.
 The caller chooses the iteration count, and a count of zero is a typed refusal.
 
-**Where it came from.** Written for this project from FIPS 198-1 and RFC 8018.
+**Where it came from.** Written for this project from FIPS 198-1, RFC 5869 and RFC 8018.
 
 **Alternative uses.** The first two were compiled and run as tests of the crate. The
 others were not compiled or run for this guide.
@@ -1445,8 +1446,8 @@ others were not compiled or run for this guide.
   16 bytes.
 - Stand in for a hardware token in a test: `hmac` of the 32-byte challenge under a
   32-byte key.
-- Derive separate keys from one random key: `hmac` of a different label for each. A
-  random key needs no iterations.
+- Derive separate keys from one random key: `hkdf_extract` once and `hkdf_expand` with
+  a different `info` for each. A random key needs no iterations.
 - Sign a cookie or a link on the server that later checks it, with an expiry time in
   the message.
 

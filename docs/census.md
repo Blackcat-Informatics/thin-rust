@@ -235,7 +235,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-fixed-hash` | `ahash`, `foldhash`, `fxhash`, `rustc-hash`, `wyhash` |
 | `thin-rust-ed25519` | `curve25519-dalek`, `ed25519`, `ed25519-compact`, `ed25519-dalek`, `ed25519-zebra`, `x25519-dalek` |
 | `thin-rust-aes` | `aes`, `aes-gcm`, `aes-gcm-siv`, `aes-soft`, `aesni`, `cbc`, `ghash`, `polyval` |
-| `thin-rust-hmac` | `fastpbkdf2`, `hmac`, `hmac-sha256`, `pbkdf2` |
+| `thin-rust-hmac` | `fastpbkdf2`, `hkdf`, `hmac`, `hmac-sha256`, `pbkdf2` |
 | `thin-rust-ecdsa` | `ecdsa`, `k256`, `libsecp256k1`, `p256`, `rfc6979`, `secp256k1`, `secp256k1-sys` |
 | `thin-rust-x509` | `x509-cert`, `x509-certificate`, `x509-parser` |
 | `thin-rust-regex` | `fancy-regex`, `onig`, `pcre2`, `regex`, `regex-automata`, `regex-lite`, `regex-syntax` |

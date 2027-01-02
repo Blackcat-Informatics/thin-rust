@@ -8,7 +8,7 @@
 use std::hint::black_box;
 
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
-use thin_rust_hmac::{Hmac, Pbkdf2Error, hmac, pbkdf2};
+use thin_rust_hmac::{HkdfError, Hmac, Pbkdf2Error, hkdf, hkdf_expand, hkdf_extract, hmac, pbkdf2};
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
@@ -33,6 +33,13 @@ fn every_operation_allocates_nothing() {
             assert_ne!(out, [0; 70]);
             let refused = pbkdf2(key, &[3; 16], 0, &mut out);
             assert_eq!(refused, Err(Pbkdf2Error::ZeroIterations));
+            let mut derived = [0; 70];
+            assert_eq!(hkdf(&[3; 16], key, &[4; 9], &mut derived), Ok(()));
+            let root = hkdf_extract(&[3; 16], key);
+            assert_eq!(hkdf_expand(&root, &[4; 9], &mut out), Ok(()));
+            assert_eq!(out, derived);
+            let refused = hkdf_expand(&root, &[], &mut black_box([0; 8161]));
+            assert_eq!(refused, Err(HkdfError::OutputTooLong { length: 8161 }));
         }
     }
     assert_eq!(window.close(), Measurement::default());

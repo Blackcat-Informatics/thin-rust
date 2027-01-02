@@ -108,7 +108,7 @@ using a new operation.
 | `gcd` | 0.1.0 | — | — | — | [0.1.0](https://crates.io/crates/thin-rust-gcd/0.1.0) | 14,480 |
 | `glob` | 0.1.0 | `allocation`, `error` | `std`★ | — | [0.1.0](https://crates.io/crates/thin-rust-glob/0.1.0) | 38,210 |
 | `hex` | 0.1.3 | `error` | `std`★ | yes | [0.1.3](https://crates.io/crates/thin-rust-hex/0.1.3) | 43,501 |
-| `hmac` | 0.1.1 | `error`, `sha2`, `stack` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-hmac/0.1.1) | 27,170 |
+| `hmac` | 0.1.2 | `error`, `sha2`, `stack` | `std`★ | — | [0.1.1](https://crates.io/crates/thin-rust-hmac/0.1.1) | 27,170 |
 | `json` | 0.1.4 | `allocation`, `byte-search`, `error`, `hex` | `std` | — | [0.1.4](https://crates.io/crates/thin-rust-json/0.1.4) | 62,540 |
 | `json-pointer` | 0.1.0 | `error` | — | — | [0.1.0](https://crates.io/crates/thin-rust-json-pointer/0.1.0) | 18,722 |
 | `markdown` | 0.1.2 | `byte-search`, `error`, `regex` | — | — | [0.1.2](https://crates.io/crates/thin-rust-markdown/0.1.2) | 81,691 |
