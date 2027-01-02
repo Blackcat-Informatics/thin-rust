@@ -463,6 +463,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "thin-rust-yaml"
+version = "0.1.0"
+dependencies = [
+ "thin-rust-alloc-probe",
+ "thin-rust-allocation",
+ "thin-rust-byte-search",
+ "thin-rust-error",
+ "thin-rust-hex",
+ "thin-rust-json",
+ "thin-rust-regex",
+ "thin-rust-testkit",
+]
+
+[[package]]
 name = "thin-rust-zstd"
 version = "0.1.2"
 dependencies = [

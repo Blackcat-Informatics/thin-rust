@@ -160,6 +160,7 @@ cargo raf-census check \
   --registry-features thin-rust-byte-search= \
   --registry-features thin-rust-json= \
   --registry-features thin-rust-toml= \
+  --registry-features thin-rust-yaml= \
   --registry-features thin-rust-args= \
   --registry-features thin-rust-arrow-ipc= \
   --registry-features thin-rust-delimited= \
@@ -217,6 +218,7 @@ the first ones for each thin-rust crate. It names none for `thin-rust-mix`,
 | `thin-rust-arrow-ipc` | `arrow-ipc` |
 | `thin-rust-delimited` | `csv`, `csv-core` |
 | `thin-rust-toml` | `toml` |
+| `thin-rust-yaml` | `serde_yaml`, `serde_yml` |
 | `thin-rust-hex` | `base16ct`, `const-hex`, `data-encoding`, `faster-hex`, `hex`, `hex-simd` |
 | `thin-rust-json-pointer` | `jsonptr`, `json-pointer` |
 | `thin-rust-time` | `chrono`, `jiff`, `time` |

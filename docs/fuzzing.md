@@ -72,7 +72,7 @@ These crates have no unsafe code and read no untrusted input format:
 `thin-rust-block`, `thin-rust-byte-search`, `thin-rust-cbor-derive`,
 `thin-rust-cddl-rust`, `thin-rust-error`, `thin-rust-fnv`, `thin-rust-frame`,
 `thin-rust-gcd`, `thin-rust-hmac`, `thin-rust-md5`, `thin-rust-mix`,
-`thin-rust-multiset`, `thin-rust-sha3` and `thin-rust-xxh64`.
+`thin-rust-multiset`, `thin-rust-sha3`, `thin-rust-xxh64` and `thin-rust-yaml`.
 
 These crates read no input format and have unsafe code. It is in a named module, and in
 `thin-rust-alloc-probe`, a development tool, at the root of the library:

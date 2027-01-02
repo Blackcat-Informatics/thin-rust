@@ -1,0 +1,191 @@
+{"id":"null-text-01","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/null","value":"null"}
+{"id":"null-text-02","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/null","value":"Null"}
+{"id":"null-text-03","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/null","value":"NULL"}
+{"id":"null-text-04","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/null","value":"~"}
+{"id":"null-text-05","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/null","value":""}
+{"id":"bool-text-01","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"true"}
+{"id":"bool-text-02","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"True"}
+{"id":"bool-text-03","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"FALSE"}
+{"id":"bool-text-04","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"yes"}
+{"id":"bool-text-05","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"No"}
+{"id":"bool-text-06","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"on"}
+{"id":"bool-text-07","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"OFF"}
+{"id":"bool-text-08","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"y"}
+{"id":"bool-text-09","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/bool","value":"N"}
+{"id":"int-text-01","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"0"}
+{"id":"int-text-02","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"12"}
+{"id":"int-text-03","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"-7"}
+{"id":"int-text-04","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"+3"}
+{"id":"int-text-05","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"007"}
+{"id":"int-text-06","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"0o17"}
+{"id":"int-text-07","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"0x1F"}
+{"id":"int-text-08","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"0b110_01"}
+{"id":"int-text-09","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"48_150"}
+{"id":"int-text-10","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/int","value":"5:41:07"}
+{"id":"float-text-01","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"1."}
+{"id":"float-text-02","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":".5"}
+{"id":"float-text-03","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"-1.5"}
+{"id":"float-text-04","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"1e3"}
+{"id":"float-text-05","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"2.75e+3"}
+{"id":"float-text-06","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":".inf"}
+{"id":"float-text-07","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"-.Inf"}
+{"id":"float-text-08","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":".NaN"}
+{"id":"float-text-09","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"."}
+{"id":"float-text-10","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"5:41:07.5"}
+{"id":"float-text-11","rule":"YAML 1.2.2, 10.3.2; yaml.org/type/float","value":"1.2.3"}
+{"id":"date-text-01","rule":"yaml.org/type/timestamp","value":"2026-01-02"}
+{"id":"date-text-02","rule":"yaml.org/type/timestamp","value":"2026-01-02T03:04:05Z"}
+{"id":"date-text-03","rule":"yaml.org/type/timestamp","value":"2026-01-02 03:04:05.5 -5"}
+{"id":"merge-text-01","rule":"yaml.org/type/merge; yaml.org/type/value","value":"<<"}
+{"id":"merge-text-02","rule":"yaml.org/type/merge; yaml.org/type/value","value":"="}
+{"id":"near-miss-01","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"nUll"}
+{"id":"near-miss-02","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"tRUE"}
+{"id":"near-miss-03","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"yEs"}
+{"id":"near-miss-04","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"nan"}
+{"id":"near-miss-05","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"inf"}
+{"id":"near-miss-06","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"1st"}
+{"id":"near-miss-07","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"12px"}
+{"id":"near-miss-08","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"v1.2"}
+{"id":"near-miss-09","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"0xfg"}
+{"id":"near-miss-10","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"~a"}
+{"id":"near-miss-11","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"yesterday"}
+{"id":"near-miss-12","rule":"YAML 1.2.2, 10.3.2: matches no expression","value":"2026-01-02x"}
+{"id":"typed-01","rule":"YAML 1.2.2, 10.2: numbers, booleans and null","value":0}
+{"id":"typed-02","rule":"YAML 1.2.2, 10.2: numbers, booleans and null","value":-12}
+{"id":"typed-03","rule":"YAML 1.2.2, 10.2: numbers, booleans and null","value":1.5}
+{"id":"typed-04","rule":"YAML 1.2.2, 10.2: numbers, booleans and null","value":true}
+{"id":"typed-05","rule":"YAML 1.2.2, 10.2: numbers, booleans and null","value":false}
+{"id":"typed-06","rule":"YAML 1.2.2, 10.2: numbers, booleans and null","value":null}
+{"id":"indicator-first-01","rule":"YAML 1.2.2, productions 22 and 126","value":"-a"}
+{"id":"indicator-first-02","rule":"YAML 1.2.2, productions 22 and 126","value":"?a"}
+{"id":"indicator-first-03","rule":"YAML 1.2.2, productions 22 and 126","value":":a"}
+{"id":"indicator-first-04","rule":"YAML 1.2.2, productions 22 and 126","value":",a"}
+{"id":"indicator-first-05","rule":"YAML 1.2.2, productions 22 and 126","value":"[a"}
+{"id":"indicator-first-06","rule":"YAML 1.2.2, productions 22 and 126","value":"]a"}
+{"id":"indicator-first-07","rule":"YAML 1.2.2, productions 22 and 126","value":"{a"}
+{"id":"indicator-first-08","rule":"YAML 1.2.2, productions 22 and 126","value":"}a"}
+{"id":"indicator-first-09","rule":"YAML 1.2.2, productions 22 and 126","value":"#a"}
+{"id":"indicator-first-10","rule":"YAML 1.2.2, productions 22 and 126","value":"&a"}
+{"id":"indicator-first-11","rule":"YAML 1.2.2, productions 22 and 126","value":"*a"}
+{"id":"indicator-first-12","rule":"YAML 1.2.2, productions 22 and 126","value":"!a"}
+{"id":"indicator-first-13","rule":"YAML 1.2.2, productions 22 and 126","value":"|a"}
+{"id":"indicator-first-14","rule":"YAML 1.2.2, productions 22 and 126","value":">a"}
+{"id":"indicator-first-15","rule":"YAML 1.2.2, productions 22 and 126","value":"'a"}
+{"id":"indicator-first-16","rule":"YAML 1.2.2, productions 22 and 126","value":"\"a"}
+{"id":"indicator-first-17","rule":"YAML 1.2.2, productions 22 and 126","value":"%a"}
+{"id":"indicator-first-18","rule":"YAML 1.2.2, productions 22 and 126","value":"@a"}
+{"id":"indicator-first-19","rule":"YAML 1.2.2, productions 22 and 126","value":"`a"}
+{"id":"indicator-alone-01","rule":"YAML 1.2.2, productions 22 and 126","value":"-"}
+{"id":"indicator-alone-02","rule":"YAML 1.2.2, productions 22 and 126","value":"?"}
+{"id":"indicator-alone-03","rule":"YAML 1.2.2, productions 22 and 126","value":":"}
+{"id":"indicator-alone-04","rule":"YAML 1.2.2, productions 22 and 126","value":"- a"}
+{"id":"indicator-alone-05","rule":"YAML 1.2.2, productions 22 and 126","value":"? a"}
+{"id":"indicator-alone-06","rule":"YAML 1.2.2, productions 22 and 126","value":": a"}
+{"id":"indicator-alone-07","rule":"YAML 1.2.2, productions 22 and 126","value":"-,"}
+{"id":"indicator-inside-01","rule":"YAML 1.2.2, production 130","value":"a:b"}
+{"id":"indicator-inside-02","rule":"YAML 1.2.2, production 130","value":"a: b"}
+{"id":"indicator-inside-03","rule":"YAML 1.2.2, production 130","value":"a:"}
+{"id":"indicator-inside-04","rule":"YAML 1.2.2, production 130","value":"a#b"}
+{"id":"indicator-inside-05","rule":"YAML 1.2.2, production 130","value":"a #b"}
+{"id":"indicator-inside-06","rule":"YAML 1.2.2, production 130","value":"a # b"}
+{"id":"indicator-inside-07","rule":"YAML 1.2.2, production 130","value":"http://example.com/a?b=c#d"}
+{"id":"flow-indicator-01","rule":"YAML 1.2.2, production 129","value":"a,b"}
+{"id":"flow-indicator-02","rule":"YAML 1.2.2, production 129","value":"a[0]"}
+{"id":"flow-indicator-03","rule":"YAML 1.2.2, production 129","value":"{a}"}
+{"id":"flow-indicator-04","rule":"YAML 1.2.2, production 129","value":"a]"}
+{"id":"marker-01","rule":"YAML 1.2.2, production 206","value":"---"}
+{"id":"marker-02","rule":"YAML 1.2.2, production 206","value":"..."}
+{"id":"marker-03","rule":"YAML 1.2.2, production 206","value":"--- a"}
+{"id":"marker-04","rule":"YAML 1.2.2, production 206","value":"...a"}
+{"id":"marker-05","rule":"YAML 1.2.2, production 206","value":"--"}
+{"id":"marker-06","rule":"YAML 1.2.2, production 206","value":"----"}
+{"id":"white-space-01","rule":"YAML 1.2.2, productions 33 and 131","value":" "}
+{"id":"white-space-02","rule":"YAML 1.2.2, productions 33 and 131","value":"  "}
+{"id":"white-space-03","rule":"YAML 1.2.2, productions 33 and 131","value":" a"}
+{"id":"white-space-04","rule":"YAML 1.2.2, productions 33 and 131","value":"a "}
+{"id":"white-space-05","rule":"YAML 1.2.2, productions 33 and 131","value":"a  b"}
+{"id":"white-space-06","rule":"YAML 1.2.2, productions 33 and 131","value":"\t"}
+{"id":"white-space-07","rule":"YAML 1.2.2, productions 33 and 131","value":"a\tb"}
+{"id":"white-space-08","rule":"YAML 1.2.2, productions 33 and 131","value":"a\t"}
+{"id":"quote-01","rule":"YAML 1.2.2, productions 109 and 120","value":"it's"}
+{"id":"quote-02","rule":"YAML 1.2.2, productions 109 and 120","value":"'"}
+{"id":"quote-03","rule":"YAML 1.2.2, productions 109 and 120","value":"''"}
+{"id":"quote-04","rule":"YAML 1.2.2, productions 109 and 120","value":"\""}
+{"id":"quote-05","rule":"YAML 1.2.2, productions 109 and 120","value":"say \"a\""}
+{"id":"quote-06","rule":"YAML 1.2.2, productions 109 and 120","value":"a\\b"}
+{"id":"quote-07","rule":"YAML 1.2.2, productions 109 and 120","value":"'\"\\"}
+{"id":"escape-01","rule":"YAML 1.2.2, productions 42 to 61","value":"\u0000"}
+{"id":"escape-02","rule":"YAML 1.2.2, productions 42 to 61","value":"\u0007"}
+{"id":"escape-03","rule":"YAML 1.2.2, productions 42 to 61","value":"\b"}
+{"id":"escape-04","rule":"YAML 1.2.2, productions 42 to 61","value":"\u000b"}
+{"id":"escape-05","rule":"YAML 1.2.2, productions 42 to 61","value":"\f"}
+{"id":"escape-06","rule":"YAML 1.2.2, productions 42 to 61","value":"\r"}
+{"id":"escape-07","rule":"YAML 1.2.2, productions 42 to 61","value":"\u001b"}
+{"id":"escape-08","rule":"YAML 1.2.2, productions 42 to 61","value":"\u0085"}
+{"id":"escape-09","rule":"YAML 1.2.2, productions 42 to 61","value":"\u00a0"}
+{"id":"escape-10","rule":"YAML 1.2.2, productions 42 to 61","value":"\u2028"}
+{"id":"escape-11","rule":"YAML 1.2.2, productions 42 to 61","value":"\u2029"}
+{"id":"printable-edge-01","rule":"YAML 1.2.2, production 1","value":"\u001f"}
+{"id":"printable-edge-02","rule":"YAML 1.2.2, production 1","value":" "}
+{"id":"printable-edge-03","rule":"YAML 1.2.2, production 1","value":"~"}
+{"id":"printable-edge-04","rule":"YAML 1.2.2, production 1","value":"\u007f"}
+{"id":"printable-edge-05","rule":"YAML 1.2.2, production 1","value":"\u0080"}
+{"id":"printable-edge-06","rule":"YAML 1.2.2, production 1","value":"\u009f"}
+{"id":"printable-edge-07","rule":"YAML 1.2.2, production 1","value":"\u00a0"}
+{"id":"printable-edge-08","rule":"YAML 1.2.2, production 1","value":"\ud7ff"}
+{"id":"printable-edge-09","rule":"YAML 1.2.2, production 1","value":"\ue000"}
+{"id":"printable-edge-10","rule":"YAML 1.2.2, production 1","value":"\ufeff"}
+{"id":"printable-edge-11","rule":"YAML 1.2.2, production 1","value":"\ufffd"}
+{"id":"printable-edge-12","rule":"YAML 1.2.2, production 1","value":"\ufffe"}
+{"id":"printable-edge-13","rule":"YAML 1.2.2, production 1","value":"\uffff"}
+{"id":"printable-edge-14","rule":"YAML 1.2.2, production 1","value":"\ud800\udc00"}
+{"id":"printable-edge-15","rule":"YAML 1.2.2, production 1","value":"\udbff\udfff"}
+{"id":"lines-01","rule":"YAML 1.2.2, productions 165 to 182","value":"a\nb"}
+{"id":"lines-02","rule":"YAML 1.2.2, productions 165 to 182","value":"a\nb\n"}
+{"id":"lines-03","rule":"YAML 1.2.2, productions 165 to 182","value":"a\nb\n\n"}
+{"id":"lines-04","rule":"YAML 1.2.2, productions 165 to 182","value":"a\n\nb\n"}
+{"id":"lines-05","rule":"YAML 1.2.2, productions 165 to 182","value":"\n"}
+{"id":"lines-06","rule":"YAML 1.2.2, productions 165 to 182","value":"\n\n"}
+{"id":"lines-07","rule":"YAML 1.2.2, productions 165 to 182","value":"\na"}
+{"id":"lines-08","rule":"YAML 1.2.2, productions 165 to 182","value":"a\n  b\n"}
+{"id":"lines-09","rule":"YAML 1.2.2, productions 165 to 182","value":"  a\nb\n"}
+{"id":"lines-10","rule":"YAML 1.2.2, productions 165 to 182","value":"a \nb"}
+{"id":"lines-11","rule":"YAML 1.2.2, productions 165 to 182","value":"a\n "}
+{"id":"lines-12","rule":"YAML 1.2.2, productions 165 to 182","value":"\ta\nb"}
+{"id":"lines-13","rule":"YAML 1.2.2, productions 165 to 182","value":"a\r\nb"}
+{"id":"lines-14","rule":"YAML 1.2.2, productions 165 to 182","value":"a: b\n# c\n- d\n"}
+{"id":"lines-15","rule":"YAML 1.2.2, productions 165 to 182","value":"---\na\n"}
+{"id":"non-ascii-01","rule":"YAML 1.2.2, production 1","value":"\u00e9"}
+{"id":"non-ascii-02","rule":"YAML 1.2.2, production 1","value":"\u0395\u03bb\u03bb\u03ac\u03b4\u03b1"}
+{"id":"non-ascii-03","rule":"YAML 1.2.2, production 1","value":"\u65e5\u672c\u8a9e"}
+{"id":"non-ascii-04","rule":"YAML 1.2.2, production 1","value":"\ud83d\ude00"}
+{"id":"non-ascii-05","rule":"YAML 1.2.2, production 1","value":"na\u00efve: caf\u00e9"}
+{"id":"key-01","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"a b":1}}
+{"id":"key-02","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"a: b":1}}
+{"id":"key-03","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"":1}}
+{"id":"key-04","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"true":true}}
+{"id":"key-05","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"12":12}}
+{"id":"key-06","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"a\nb":1}}
+{"id":"key-07","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"?":1}}
+{"id":"key-08","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"a,b":1}}
+{"id":"key-09","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"- a":1}}
+{"id":"key-10","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":1}}
+{"id":"key-11","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":1}}
+{"id":"key-12","rule":"YAML 1.2.2, productions 154, 192 and 193","value":{"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9":1}}
+{"id":"empty-01","rule":"YAML 1.2.2, productions 137 and 140","value":[]}
+{"id":"empty-02","rule":"YAML 1.2.2, productions 137 and 140","value":{}}
+{"id":"empty-03","rule":"YAML 1.2.2, productions 137 and 140","value":[[]]}
+{"id":"empty-04","rule":"YAML 1.2.2, productions 137 and 140","value":[{}]}
+{"id":"empty-05","rule":"YAML 1.2.2, productions 137 and 140","value":{"a":[]}}
+{"id":"empty-06","rule":"YAML 1.2.2, productions 137 and 140","value":{"a":{}}}
+{"id":"nested-01","rule":"YAML 1.2.2, productions 183 to 201","value":[1,2]}
+{"id":"nested-02","rule":"YAML 1.2.2, productions 183 to 201","value":{"a":1,"b":2}}
+{"id":"nested-03","rule":"YAML 1.2.2, productions 183 to 201","value":[[1,2],[3]]}
+{"id":"nested-04","rule":"YAML 1.2.2, productions 183 to 201","value":[{"a":1,"b":2},{"a":3}]}
+{"id":"nested-05","rule":"YAML 1.2.2, productions 183 to 201","value":{"a":[1,2]}}
+{"id":"nested-06","rule":"YAML 1.2.2, productions 183 to 201","value":{"a":{"b":{"c":1}}}}
+{"id":"nested-07","rule":"YAML 1.2.2, productions 183 to 201","value":{"a":[{"b":[1]}]}}
+{"id":"nested-08","rule":"YAML 1.2.2, productions 183 to 201","value":[[[["a"]]]]}
+{"id":"nested-09","rule":"YAML 1.2.2, productions 183 to 201","value":{"a":["b\nc\n"]}}
+{"id":"nested-10","rule":"YAML 1.2.2, productions 183 to 201","value":[{"a":"b\nc"}]}
+{"id":"record","rule":"YAML 1.2.2, chapters 7 and 8: a small record","value":{"id":1207,"name":"depot north","active":true,"parent":null,"ratio":0.25,"tags":["rail","yes","2026-01-02"],"note":"open daily\nclosed in winter\n","place":{"lat":"48\u00b0 N","lon":"-123.5"}}}

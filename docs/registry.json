@@ -222,6 +222,7 @@
     "bytes": 23343,
     "sha256": "c35449349b888a30e95f522d5eaa0409d274b9b3cb260a8f6b1b83be092ffe4d"
   },
+  "thin-rust-yaml": null,
   "thin-rust-zstd": {
     "version": "0.1.2",
     "bytes": 64609,
