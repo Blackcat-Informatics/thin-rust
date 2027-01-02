@@ -48,8 +48,11 @@ check downstream packages whose public types cross the changed boundary.
 A first release uses the contract cases and a caller outside the donor
 project as the baseline.
 
-A requirement on another thin-rust crate names the lowest compatible
-version, such as `0.1.0`, and never an exact one. Two crates share a
+A requirement on another thin-rust crate is a floor, such as `0.1.3`, and
+never an exact one. `[workspace.dependencies]` states each floor once and
+every crate inherits it. The floor is the lowest release that every crate
+of the workspace can use. A crate that needs a later addition raises it,
+and it is never lowered. Two crates share a
 release only where one shows the other's types in its public interface.
 `thin-rust-args` returns `thin-rust-error` types, so a breaking release
 of `thin-rust-error` needs a release of `thin-rust-args`.

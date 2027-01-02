@@ -10,7 +10,7 @@
     "OPTIMIZATION.md": "8674917ca1598818291a84b0631467f8bc50ea5b2307c95f686ee4da248a3317",
     "OPTIMIZATIONS.md": "aeb8148305ff62212fb22b02033bc748b6c4a6d3bc7635468dcc8c641bab61be",
     "README.md": "5bfd0f772d41d90ae375a4939bcdfdfb1ca82d8f073f80f77972f024a9781094",
-    "benches/thin-rust-mix-baseline.rs": "83f912827cd97d5a0d91964315c71f68ae81829475e04bb4a693b26a054ad5b8",
+    "benches/thin-rust-mix-baseline.rs": "2c44b14d6ed7ceda252541cf0a9fb2c66b0ee189e27f68d1183bb87a8c018d9f",
     "examples/thin-rust-mix-portable.rs": "44e270c2cf02e72ea8e50f87c02c72e5750fcc7f8ea71171eabc69dbdee6d29c",
     "src/lib.rs": "6b1f5313d509ac42bb916ddbb3e2a2da9bf65b714ddc6ca70ccefff294463ccb",
     "tests/allocations.rs": "570c5606955b905e1233734fff7549eed18101109884805a5b78d64d739dbb87",

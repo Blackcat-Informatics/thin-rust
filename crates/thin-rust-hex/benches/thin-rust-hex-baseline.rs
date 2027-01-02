@@ -33,6 +33,10 @@ fn time(calls: u32, work: &mut dyn FnMut()) -> Duration {
 }
 
 /// Warms up, sizes a batch to take at least [`BATCH`] and reports one row.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn report(name: &str, len: usize, mut work: impl FnMut()) -> io::Result<()> {
     let mut calls = 1;
     while time(calls, &mut work) < BATCH {
@@ -51,6 +55,10 @@ fn report(name: &str, len: usize, mut work: impl FnMut()) -> io::Result<()> {
     )
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     writeln!(
         io::stdout(),

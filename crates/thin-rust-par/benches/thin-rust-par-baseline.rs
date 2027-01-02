@@ -31,6 +31,10 @@ fn spin(seed: u64, steps: u64) -> u64 {
 type Work<'a> = &'a (dyn Fn() -> u64 + Sync);
 
 /// Print the median, the tenth and the ninetieth percentile of each form in microseconds.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn compare(name: &str, work: Work<'_>, pools: &[Pool; 2]) -> Result<(), Box<dyn Error>> {
     let expected = work();
     let mut times = [const { Vec::new() }; 3];
@@ -66,6 +70,10 @@ fn compare(name: &str, work: Work<'_>, pools: &[Pool; 2]) -> Result<(), Box<dyn 
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> Result<(), Box<dyn Error>> {
     // Cargo adds `--bench`, which is not a number.
     let threads = std::env::args()

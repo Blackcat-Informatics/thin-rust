@@ -5,7 +5,7 @@
   "origin": "Written for this repository under the rewrite procedure of PLAN.md, from specifications. RFC 8032, January 2017, retrieved from https://www.rfc-editor.org/rfc/rfc8032.txt on 2026-12-26 with the SHA-256 ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3: section 5.1 for the curve, the encodings, key generation, signing and verification, section 5.1.4 for the addition and doubling formulas in extended coordinates, which it states after Hisil, Wong, Carter and Dawson, Twisted Edwards Curves Revisited, 2008, and section 7.1 for the test vectors. RFC 7748, January 2016, retrieved from https://www.rfc-editor.org/rfc/rfc7748.txt on 2026-12-26 with the SHA-256 279ca0ecc5e92e2962e27b846986aeb74729d9dd34bd4a04a362f80dcb596ad3: section 4.1 for the curve and the map between its two forms, section 5 for the function X25519 and its ladder, and sections 5.2 and 6.1 for the test vectors. The field and scalar arithmetic, the recoding of scalars and the tables are derived from these definitions and from textbook methods: carry propagation, reduction by Barrett, signed digits in windows, interleaved multiplication and simultaneous inversion. Blackcat Informatics Inc. holds the copyright in the source and offers it under the three code licenses. README.md and OPTIMIZATIONS.md are offered under CC-BY-4.0.",
   "review": "The public contract was fixed before the implementation: the verification rule with the order of its refusals, the public items, no allocation, no unsafe code and no environment variable. The reference code in section 6 and the appendix of RFC 8032 was not used. The constants d, the square root of -1, the base point, the points of small order, the reciprocal of the group order and both tables of multiples are computed at compile time from their definitions, so no data table is copied. Unit tests compare the field, the scalars, the points and the multiples with plain arithmetic on 256-bit numbers that shares no code with the crate, and compare the constants with the decimal values that RFC 8032 prints. The expected values of tests/published_vectors.rs are the facts published in the two standards. The encodings of the points of order 8 in tests/refusals.rs are mathematical facts: the crate derives them at compile time from the equation of the curve, and a unit test checks the order of each point. Version 0.1.2 gives the same bytes as 0.1.1 on random keys and messages.",
   "files": {
-    "Cargo.toml.orig": "980ed581bba2d91f0ba25f43406aea52b895249810748212b858913c8cea22d3",
+    "Cargo.toml.orig": "822481186b18bf1e7e47ad1adcfe80de9d67bd505988d092e4c2f45346f12fa4",
     "OPTIMIZATION.md": "f80ba76bc30a2dda05c3bde0fe01067bc4ae40337444a0d912596bde0be99ca1",
     "OPTIMIZATIONS.md": "43c081c4d8ef6051da5f5676f96c0a687c533a28e8fc9c50b5939e45e8982e0a",
     "README.md": "80016d42f9d7635956750189051e46ad2f51db50abd8358ef397b1e4586ef50b",
@@ -35,7 +35,7 @@
   },
   "unshipped": {
     "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
-    "fuzz/Cargo.lock": "e0d401b3ff5bc7359d9a3d266c645b182262fc8f9fea653d081c2ba2f9f9c6b7",
+    "fuzz/Cargo.lock": "1981ba8ad1c2ed025461cabfc271667c59bf7c07a1182a86246cfe1debc9957a",
     "fuzz/Cargo.toml": "06014b757fbf4b5aae32bd9234cefce538a5b93e7aa2e13a2512d659706ce747",
     "fuzz/fuzz_targets/verify.rs": "877056ad10c4bd99e3f387f97b6bb168f3289e11f060a73b99999c52778bb815"
   },

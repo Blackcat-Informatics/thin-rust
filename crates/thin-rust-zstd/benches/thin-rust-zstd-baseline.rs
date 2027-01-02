@@ -27,6 +27,10 @@ fn batches(
 }
 /// Send 8 MiB of log records or pseudo-random bytes to a host that copies each
 /// piece, from a vector reserved for the whole stream or through a sink.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn delivery() -> Result<(), Box<dyn std::error::Error>> {
     const LEN: usize = 8 << 20;
     let opts = EncoderOptions::default();
@@ -103,6 +107,10 @@ fn delivery() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     delivery()?;
     let row = b"host,measurement,sequence,temperature,source,unit\n";

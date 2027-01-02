@@ -15,6 +15,10 @@ use thin_rust_gcd::gcd;
 const PAIRS: u32 = 4096;
 const PASSES: u32 = 20;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     let mut state = 0x9e37_79b9_7f4a_7c15_u64;
     let mut next = move || {

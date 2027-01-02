@@ -9,7 +9,7 @@
     "OPTIMIZATION.md": "d9c0e754ffafc425383c7dc493853960e0607ea4872e5be870d3e50d98723b2d",
     "OPTIMIZATIONS.md": "e7536f91162bd62c1ababba0039115d93ea64d1014e5eace3c2d54e14d6ff615",
     "README.md": "1a0ec419727016484a9f345e66e9a974ec45cef0d7cc014d40f9d3f5366657b6",
-    "benches/thin-rust-base64-baseline.rs": "628e19f97749b26ef8540f82700a53adbfc44d16271c494d444b8ddaadd4dd7d",
+    "benches/thin-rust-base64-baseline.rs": "f34fd35f015462553a64f67933543d582b94faf3c07de89caf79159f20bfa159",
     "examples/thin-rust-base64-portable.rs": "6214a3fa61180b478fc0211e7d061c1f7afb2af44c66c8b1a0d86c3ff369cad1",
     "raf.ttl": "b3da36328058d5df293b1692fad265918b4ddcc07188c95aafb896795ff1b154",
     "src/decode.rs": "2634fa1bc877061efb617ac3f96a937d529a79732ac13997e457d24da0723e76",

@@ -10,7 +10,7 @@
     "OPTIMIZATION.md": "52956f522d8d7908f8caa95abb0e6550361bea3bd59dc291cb25db827bae47e1",
     "OPTIMIZATIONS.md": "dc560bd5dec829a81b1072522b25b2120e3b58e4c9d8de5ff716220f3488d30e",
     "README.md": "e9c4d0488d64d420181592f2f52a094a3154d3b13f21919a42e55e5863d3adbd",
-    "benches/thin-rust-regex-baseline.rs": "31565f54ecc0f1d29abd62928e346ff5e35eff2f1f75d19d7b8ebff1592390f4",
+    "benches/thin-rust-regex-baseline.rs": "b164d010ad3fe82bb5f048350883f8b03ed1e015b41246d37289570c61aa1e43",
     "examples/thin-rust-regex-portable.rs": "a094e0707d4f95ff6c7ab3d471570a7e7b59194f9a587f52c0536f290ffba83f",
     "src/blocks.rs": "312ef78c74960f10dfaa9207f6b7d8977dd7c5810793ceaf4dad6dcd1c86cb1a",
     "src/bounded.rs": "f16fdde0776df3c4bbdaea735c16de3da4ea70a70e34d25d5940ea430fefed9c",

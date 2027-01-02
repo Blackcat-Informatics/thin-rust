@@ -363,8 +363,8 @@
   reusable output and in-place shuffle in `thin-rust-testkit` 0.1.1.
   Reduce allocations in recording, property generation, replay encoding,
   benchmark statistics and hex dumps.
-- Let a crate state a higher requirement of another thin-rust crate than the
-  workspace does, and refuse a lower one.
+- State each requirement of another thin-rust crate once, in the workspace,
+  and refuse a crate that states its own.
 - Add the macro `debug_non_exhaustive!` in `thin-rust-error` 0.1.1. It
   implements `Debug` for a type from the fields the caller lists and marks
   that others are left out. The release adds a macro and breaks no caller of

@@ -346,6 +346,10 @@ fn import(store: &Path, path: &Path, name: &str) -> Result<()> {
     Err("unrecognized snapshot header".into())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "standard output carries this program's result"
+)]
 fn action(store: &Path, args: &[OsString]) -> Result<ExitCode> {
     let mut out = io::stdout().lock();
     let (operation, rest) = args.split_first().ok_or(USAGE)?;
@@ -405,6 +409,10 @@ fn action(store: &Path, args: &[OsString]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "standard output carries this program's result"
+)]
 pub(super) fn run() -> Result<ExitCode> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let args = if args.first().is_some_and(|a| a == "thin-snap") {
