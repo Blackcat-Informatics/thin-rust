@@ -76,7 +76,7 @@ These places keep their own code after review:
 
 | Place | Suggestion | Reason |
 | --- | --- | --- |
-| `hexadecimal` in `crates/thin-rust-toml/src/scan.rs` | `thin_rust_hex::nibble` | The reader checks the range of the code point after each digit. With `nibble` it took 63% longer on 2,000 escapes than with `char::to_digit` |
+| `hexadecimal` in `crates/thin-rust-toml/src/scan.rs` | `thin_rust_hex::nibble` | The reader checks the range of the code point after each digit. With `nibble` it took 63% longer on 2,000 escapes than with `char::to_digit`, as release builds on one pinned core of an x86-64 host |
 | `crates/thin-rust-json/tests/string.rs` | `thin_rust_hex::Lower` | The test states the expected escape with the standard formatter, apart from the crate that the writer uses |
 
 ## Provider definitions
