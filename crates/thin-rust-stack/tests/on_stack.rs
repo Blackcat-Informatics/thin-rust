@@ -547,6 +547,45 @@ fn a_backtrace_on_a_local_stack_reaches_the_caller() -> Result<(), Failed> {
 }
 
 /// The cases of `on_stack_local` that this target runs.
+/// A reserve or a level that crosses a local stack closes in the context that opened
+/// it: one returned from the stack leaves the reserve of the caller whole, and one the
+/// caller moved in gives back what the caller kept.
+fn a_guard_that_crosses_a_local_stack_closes_in_its_own_context() -> Result<(), Failed> {
+    const BYTES: usize = 4 * MARGIN_BYTES;
+    let outer = reserve(4096);
+    let returned = on_stack_local(BYTES, || reserve(8192)).map_err(|error| error.to_string())?;
+    let with_both = reserved();
+    drop(returned);
+    let after_returned = reserved();
+    let moved = reserve(1024);
+    let inside = on_stack_local(BYTES, move || {
+        drop(moved);
+        reserved()
+    })
+    .map_err(|error| error.to_string())?;
+    let after_moved = reserved();
+    drop(outer);
+    let reserves = (with_both, after_returned, inside, after_moved, reserved());
+    if reserves != (4096, 4096, 0, 4096, 0) {
+        return Err(format!("reserves: {reserves:?}").into());
+    }
+
+    let caller = replace_context(Context::on_depth(2));
+    let first = level();
+    let crossed = on_stack_local(BYTES, move || drop(first));
+    let second = level();
+    let third = level();
+    let low = is_low();
+    drop(third);
+    drop(second);
+    replace_context(caller);
+    crossed.map_err(|error| error.to_string())?;
+    if low {
+        return Err("a level closed on a local stack still counts for its caller".into());
+    }
+    Ok(())
+}
+
 fn local_trials(trials: &mut Vec<Trial>) {
     trials.push(Trial::test(
         "a_local_request_runs_a_computation_that_is_not_send",
@@ -556,6 +595,10 @@ fn local_trials(trials: &mut Vec<Trial>) {
         trials.push(Trial::test(
             "a_local_request_gives_what_the_thread_form_gives",
             a_local_request_gives_what_the_thread_form_gives,
+        ));
+        trials.push(Trial::test(
+            "a_guard_that_crosses_a_local_stack_closes_in_its_own_context",
+            a_guard_that_crosses_a_local_stack_closes_in_its_own_context,
         ));
     }
     if cfg!(not(target_arch = "wasm32")) && LOCAL_RUNS {
