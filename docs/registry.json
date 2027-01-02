@@ -121,9 +121,9 @@
     "sha256": "a6c2f202d72ef238c57f6662a7d65d9781cb4ef8481ab805ffa77bdb41b2b669"
   },
   "thin-rust-json": {
-    "version": "0.1.4",
-    "bytes": 62540,
-    "sha256": "f13f6e1b76df5ea5b42551ab60018805e41a43702ce7feb968b9209e9dc0a76c"
+    "version": "0.1.5",
+    "bytes": 64429,
+    "sha256": "457552caeb08ebacadaf46dddb6c56f7667610165b0f164a9ce89d8e53593cae"
   },
   "thin-rust-json-pointer": {
     "version": "0.1.0",
