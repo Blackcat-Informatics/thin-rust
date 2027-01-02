@@ -15,7 +15,7 @@ keywords = ["md5", "hash", "digest", "no-std", "no-alloc"]
 categories = ["algorithms", "no-std", "no-std::no-alloc"]
 
 [dependencies]
-thin-rust-block = { path = "../thin-rust-block", version = "0.1.3" }
+thin-rust-block.workspace = true
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true

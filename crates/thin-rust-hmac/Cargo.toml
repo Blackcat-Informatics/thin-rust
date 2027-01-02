@@ -23,8 +23,7 @@ std = ["thin-rust-sha2/std"]
 [dependencies]
 thin-rust-error.workspace = true
 thin-rust-stack.workspace = true
-# From 0.1.2 on `finalize_reset` writes the digest straight into the slice it is given.
-thin-rust-sha2 = { version = "0.1.2", path = "../thin-rust-sha2", default-features = false }
+thin-rust-sha2.workspace = true
 
 [dev-dependencies]
 thin-rust-alloc-probe.workspace = true

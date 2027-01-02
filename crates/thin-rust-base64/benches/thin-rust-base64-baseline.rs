@@ -44,6 +44,10 @@ fn measure(
     )
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     let mut out = io::stdout().lock();
     writeln!(out, "operation bytes calls median_ns min_ns max_ns")?;

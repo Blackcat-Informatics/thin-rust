@@ -10,7 +10,7 @@
     "OPTIMIZATION.md": "1496b67d9fcb1545dd17972d4c7f980f33e22651ea3cd909b6600f3d4922b32f",
     "OPTIMIZATIONS.md": "8338840d5f9bb73e4bdbd8faec445e91c926a1bb83bd0d0dd9c786161b6c63fa",
     "README.md": "a700bc1f6ae96c08abe50252b2a51db84ca6eefb585352fbcc12ecf8fe5c0386",
-    "benches/thin-rust-hex-baseline.rs": "25c70321a9636badd88a6b482a7558481eab5edfe890a8aa1f8c4f1f6774398c",
+    "benches/thin-rust-hex-baseline.rs": "c4f611ec4733a65bfc4ab1216e9134cce408ef292cb3b0935226a6cf248f1e8e",
     "examples/thin-rust-hex-portable.rs": "e70d8268de995efd403a76b9dad7921ab51efc2b95ed311858c5dec24aa45b6b",
     "src/backend.rs": "092c931b6a6393e21cd2460ec7d5e72450576513cf9d839bcf8bb1073a438d0d",
     "src/decode.rs": "a30173a4fd73bb111c65d152f4aa3a2fa8e5ce229f998a948662f4b2d264b443",

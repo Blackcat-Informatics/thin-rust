@@ -19,7 +19,7 @@ default = ["std"]
 std = ["thin-rust-sha2/std"]
 
 [dependencies]
-thin-rust-block = { version = "0.1.1", path = "../thin-rust-block" }
+thin-rust-block.workspace = true
 thin-rust-error.workspace = true
 thin-rust-hex.workspace = true
 thin-rust-sha2.workspace = true

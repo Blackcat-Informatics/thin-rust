@@ -108,8 +108,7 @@ regex = ["dep:thin-rust-regex"]
 
 [dependencies]
 thin-rust-byte-search.workspace = true
-# 0.1.1 is the first version with `debug_non_exhaustive!`.
-thin-rust-error = { version = "0.1.1", path = "../thin-rust-error" }
+thin-rust-error = { workspace = true, features = ["std"] }
 thin-rust-fnv.workspace = true
 thin-rust-hex = { workspace = true, features = ["std"] }
 thin-rust-json.workspace = true
@@ -121,7 +120,7 @@ thin-rust-sha2 = { workspace = true, features = ["std"] }
 workspace = true
 
 [dev-dependencies]
-thin-rust-alloc-probe = { version = "0.1.2", path = "../thin-rust-alloc-probe" }
+thin-rust-alloc-probe.workspace = true
 
 [[bench]]
 name = "thin-rust-testkit-counts"

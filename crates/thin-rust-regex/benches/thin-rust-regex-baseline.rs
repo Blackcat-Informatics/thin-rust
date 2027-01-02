@@ -35,6 +35,10 @@ struct Bench {
 }
 
 impl Bench {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the table is this benchmark's result on standard output"
+    )]
     fn time<R>(&self, operation: &str, mut routine: impl FnMut() -> R) {
         let name = format!("regex/{operation}/{}", self.way);
         if !self.filters.is_empty() && !self.filters.iter().any(|part| name.contains(part)) {

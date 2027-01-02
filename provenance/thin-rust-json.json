@@ -9,7 +9,7 @@
     "OPTIMIZATION.md": "b20f98ef03aeb860b6454d1b6cb60066e3c08b30658408b26e592501c4921c7d",
     "OPTIMIZATIONS.md": "ce6cb6ce393f7015ce3d0ea51fb6ed5ce72e6260d30c9cd6b24218ac5e99c0ef",
     "README.md": "8c6933626c8687bbe6d1d9d69bed7570ffa102bae080cb66cf4bf6f5327580f5",
-    "benches/thin-rust-json-baseline.rs": "78fd6b7cf1c025573605133aedeb629734fe33c9b3f34b2889ecb9a87011f1f7",
+    "benches/thin-rust-json-baseline.rs": "0789499031d764b17d0d1203775c24b780a78a2b5df919fed08d1ac497c13e91",
     "examples/located-values.rs": "66a9e230945de64d10fbe6ecd82953bdafa2b40acdb357c2b94994dbcca9080d",
     "examples/thin-rust-json-portable.rs": "90a0b93f3fb9ea80aaccdc4e1fb884ad63933d8d756fb56fffd1cd19cdcdef41",
     "raf.ttl": "03b94af7837c9408e34865c627775b86dc4b7906a8f2e33c004922321bc9284d",
@@ -35,7 +35,7 @@
   },
   "unshipped": {
     "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
-    "fuzz/Cargo.lock": "fa000730207ca200ca735f3864755d15895f94361132ed722f399d3902a38885",
+    "fuzz/Cargo.lock": "34475dcdb54b6a4256fae0ce58f234f7089ce2843b0d5b1c4c6bf40078f28bfc",
     "fuzz/Cargo.toml": "4cab6d007a24016e438a5e0a234fb80bc49b1785e2cb4d0f7d7561bfa0735ba2",
     "fuzz/fuzz_targets/read.rs": "c663df75fde6970cadb2bf37adfffb6d4f1f12f4c54a3429e7f8c516ade30650",
     "measurements/large_file.rs": "1ed924165c7e1901fe95b2d79173df8c67af2c78c38e57e832b81d73473c5ac5"

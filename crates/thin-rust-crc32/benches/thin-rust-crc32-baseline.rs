@@ -66,11 +66,19 @@ fn cell(data: &[u8], operation: &dyn Fn(&[u8]) -> u32) -> String {
 }
 
 /// Prints one row.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn row(name: &str, input: &[u8], operation: &dyn Fn(&[u8]) -> u32) -> io::Result<()> {
     let cells = LENGTHS.map(|len| cell(&input[..len], operation));
     writeln!(io::stdout(), "| {name} | {} |", cells.join(" | "))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     let input: Vec<u8> = (0..=u8::MAX).cycle().take(1 << 20).collect();
     let lengths = LENGTHS.map(|len| format!(" {len} bytes |")).concat();

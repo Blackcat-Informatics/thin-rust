@@ -553,6 +553,10 @@ fn set_refusals_preserve_pattern_index_original_cause_and_exact_limits() {
     );
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test prints its measurements to standard output"
+)]
 fn set_admission_refunds_and_measured_growth_keep_matching_allocation_free() {
     use thin_rust_glob::{CompiledGlobSet, SetCompileError};
     let state = Rc::new(Cell::new((0, 0)));
@@ -934,6 +938,10 @@ fn single_decisions_allocate_nothing() {
 
 /// Expansion allocates for its scratch and its results. The account sees every retained
 /// byte, and dropping the result returns them all.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test prints its measurements to standard output"
+)]
 fn expansion_allocations_follow_the_files_found() {
     use thin_rust_glob::filesystem::{Entry, EntryKind::File};
     let set = CompiledGlobSet::compile(&["**/*.rs", "*.rs"], Mode::Path).unwrap();

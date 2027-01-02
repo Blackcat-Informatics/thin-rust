@@ -10,7 +10,7 @@
     "OPTIMIZATIONS.md": "a09a9cf865194dd286cea63fa40c5d71e24853a27d02933b7e755d964a3db961",
     "README.md": "a10a940b628fe9152029a2d0beeaa4ac0bf7f7c3a0fee78d8720abadcb64e0af",
     "raf.ttl": "0cb739c0713146445c30b9780dc1e37fabe9b3790d15efbe80a70fa65f1e41c7",
-    "benches/thin-rust-byte-search-baseline.rs": "e4fadaced9896920731e69a113453096ce55736d56691247b958afda41b9094f",
+    "benches/thin-rust-byte-search-baseline.rs": "bcb3c9497376266705dae8aebbe2126ca195fed6d19f1600e0cf78a36bfece70",
     "examples/thin-rust-byte-search-portable.rs": "29d69f23f6d27f4383e758695f12197c50e541f025ee594dff7a6b85afa6ca9a",
     "skills/thin-rust-byte-search/SKILL.md": "16456aed37c15be9356d7b4ea620289dbb835d7f758b9648221d19151a9229dc",
     "src/lib.rs": "250cf4dd07c6ae913494666f5f037aae92e5685a147bae70080b3c6934da775e",

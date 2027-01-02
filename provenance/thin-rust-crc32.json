@@ -10,7 +10,7 @@
     "OPTIMIZATION.md": "f78622a176bd1862295d6ec29330db6a1558e61f0a86931907e9d4877387119b",
     "OPTIMIZATIONS.md": "8275d096643945c61596d21afb84310d2d1a17fb336936102bcf01096cc83b60",
     "README.md": "4a933dec612772c08bfc629be0d92068960ec6aab7c81d530339dce351ade265",
-    "benches/thin-rust-crc32-baseline.rs": "56b8ec758a66bb6c327e9a6027fd601d1482beddaf198f882ce4702bc0a01e4d",
+    "benches/thin-rust-crc32-baseline.rs": "314980cee2d626a7ba2a6283fba09cc95a98b9090282ef405943ae25dbe6c0ef",
     "examples/thin-rust-crc32-portable.rs": "bf48b7850152863fe7f7be2d4f30f4c83c12b41357bd7e5e504c1990c8a93179",
     "src/backend.rs": "906222af7bbe86a1fe9effa30235249b243ae0c5139dd800972fdedf0779cf5b",
     "src/crc.rs": "7f6746b9fd5a762ed539ca573b2bd7b168ec996769d57fdd9673cd4ba9eb6cda",
