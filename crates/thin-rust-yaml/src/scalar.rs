@@ -4,6 +4,7 @@
 //! What a value holds, and the styles that can spell it.
 
 use crate::Style;
+use crate::resolve::resolves;
 use thin_rust_byte_search::find_byte_in;
 
 /// A character that only an escape can present, or that no other style keeps: one
@@ -100,7 +101,7 @@ impl<'a> Scalar<'a> {
     /// The style for [`Style::Text`].
     pub(crate) fn choose(self, place: Place) -> Style {
         const QUOTED: u8 = ESCAPED | OLD_BREAK;
-        let indicator = self.has(FLOW_INDICATOR) && (place.flow || place.key);
+        let indicator = self.has(FLOW_INDICATOR) && place.flow;
         if !self.has(QUOTED | TAB | BREAK)
             && !indicator
             && !self.text.starts_with("---")
@@ -110,11 +111,10 @@ impl<'a> Scalar<'a> {
         {
             Style::Plain
         } else if self.has(BREAK)
-            && !self.has(QUOTED | LOOSE_END)
+            && !self.has(QUOTED | TAB | LOOSE_END)
             && !place.flow
-            && !place.key
             && !self.ends_white()
-            && matches!(self.first_of_content(), Some(byte) if !WHITE.contains(&byte))
+            && (!place.root || self.first_of_content() != Some(b' '))
         {
             Style::Literal
         } else if self.has(QUOTED | TAB | BREAK) {
@@ -137,17 +137,25 @@ impl<'a> Scalar<'a> {
             }
             Style::SingleQuoted => !self.has(ESCAPED | LOOSE_BREAK),
             Style::Literal | Style::Folded => {
-                let unmarked = place.root && self.needs_indicator();
+                let unmarked = place.root && self.first_of_content() == Some(b' ');
                 !(self.has(ESCAPED) || place.flow || unmarked)
             }
             Style::Text | Style::DoubleQuoted => true,
         }
     }
 
-    /// Whether a block scalar needs an indentation indicator [163]: a reader would count
-    /// the leading spaces of the first line with content as indentation.
-    pub(crate) fn needs_indicator(self) -> bool {
-        self.first_of_content() == Some(b' ')
+    /// Whether a block scalar gets an indentation indicator [163]. It needs one if its
+    /// first line with content begins with a space, which a reader would count as
+    /// indentation. It also gets one if it begins with a line break.
+    ///
+    /// The parent indentation of a root is -1 [207], so the indicator 2 would promise one
+    /// space there. That is wrong for a line with content and true without one.
+    pub(crate) fn has_indicator(self, root: bool) -> bool {
+        match self.text.as_bytes().first() {
+            Some(b' ') => true,
+            Some(b'\n') => !root || self.first_of_content().is_none(),
+            _ => false,
+        }
     }
 
     /// The first byte after the leading line breaks.
@@ -223,49 +231,4 @@ fn is_marker(text: &[u8]) -> bool {
         && text
             .get(3)
             .is_none_or(|&byte| WHITE.contains(&byte) || byte == b'\n')
-}
-
-/// Words that a reader resolves to another type than a string: those of the core schema
-/// (10.3.2) and those of the type pages of YAML 1.1. Each stands for its lower-case
-/// form, its capitalized form and its upper-case form.
-const WORDS: [&[u8]; 10] = [
-    b"y", b"n", b"no", b"on", b"yes", b"off", b"null", b"true", b"false", b".inf",
-];
-
-/// Whether a reader could resolve the plain text to another type than a string.
-///
-/// Text that begins as a number counts if it holds only bytes that the numbers and the
-/// timestamps of the two versions use. That is wider than their expressions.
-fn resolves(text: &[u8]) -> bool {
-    let unsigned = match text {
-        [b'+' | b'-', rest @ ..] => rest,
-        _ => text,
-    };
-    match unsigned {
-        b"~" | b"<<" | b"=" | b".nan" | b".NaN" | b".NAN" => true,
-        [b'.', rest @ ..] => is_word(unsigned) || rest.iter().all(|&byte| is_numeric(byte)),
-        [b'0'..=b'9', rest @ ..] => rest.iter().all(|&byte| is_numeric(byte)),
-        _ => is_word(unsigned),
-    }
-}
-
-const fn is_numeric(byte: u8) -> bool {
-    matches!(
-        byte,
-        b'0'..=b'9'
-            | b'a'..=b'f'
-            | b'A'..=b'F'
-            | b'.' | b'_' | b':' | b'+' | b'-' | b' '
-            | b'o' | b'x' | b't' | b'T' | b'Z'
-    )
-}
-
-fn is_word(text: &[u8]) -> bool {
-    if text.len() > 5 || !WORDS.iter().any(|word| text.eq_ignore_ascii_case(word)) {
-        return false;
-    }
-    // The first letter of `.inf` is its second byte.
-    let (_, tail) = text.split_at(1 + usize::from(text[0] == b'.'));
-    let upper = !text.iter().any(u8::is_ascii_lowercase);
-    upper || !tail.iter().any(u8::is_ascii_uppercase)
 }

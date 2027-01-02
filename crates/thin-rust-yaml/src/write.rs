@@ -14,6 +14,9 @@ use thin_rust_allocation::{Memory, OrderedTable, Resident, StorageError};
 const STEP: usize = 2;
 /// An implicit key has at most this many characters [154, 155].
 const KEY_CHARS: usize = 1024;
+/// A scalar with more bytes than this is an explicit key in a block mapping. The grammar
+/// admits more, and a short limit keeps the `:` in sight.
+const BLOCK_KEY_BYTES: usize = 128;
 /// What an anchor costs under [`Limits::retained`] besides its name.
 const ANCHOR_COST: u64 = 16;
 
@@ -385,12 +388,12 @@ impl<'w> Writer<'w> {
         } else {
             return Err(Kind::Style);
         };
-        let explicit = place.key && !is_implicit(scalar, style, properties);
+        let explicit = place.key && !is_implicit(scalar, style, properties, place.flow);
         self.begin(role, explicit)?;
         self.properties(properties)?;
         match style {
             Style::Literal | Style::Folded => {
-                self.block_scalar(scalar, style)?;
+                self.block_scalar(scalar, style, place.root)?;
                 return self.end(false);
             }
             Style::DoubleQuoted => self.double_quoted(value)?,
@@ -587,13 +590,13 @@ impl<'w> Writer<'w> {
     }
 
     /// Write a literal or a folded scalar with its final line break [170, 174].
-    fn block_scalar(&mut self, scalar: Scalar<'_>, style: Style) -> Result<(), Kind> {
+    fn block_scalar(&mut self, scalar: Scalar<'_>, style: Style, root: bool) -> Result<(), Kind> {
         let indent = self.column + STEP;
         let folded = style == Style::Folded;
         let body = scalar.text.trim_end_matches('\n');
         let breaks = scalar.text.len() - body.len();
         self.content(if folded { ">" } else { "|" })?;
-        if scalar.needs_indicator() {
+        if scalar.has_indicator(root) {
             self.push("2")?;
         }
         self.push(match breaks {
@@ -676,9 +679,13 @@ fn is_bare(properties: Properties<'_>) -> bool {
 }
 
 /// Whether the key fits the restrictions of an implicit key: one line, and at most 1024
-/// characters up to its `:`.
-fn is_implicit(scalar: Scalar<'_>, style: Style, properties: Properties<'_>) -> bool {
+/// characters up to its `:`. In a block mapping the value itself also has one line and at
+/// most [`BLOCK_KEY_BYTES`].
+fn is_implicit(scalar: Scalar<'_>, style: Style, properties: Properties<'_>, flow: bool) -> bool {
     let value = scalar.text;
+    if !flow && (scalar.has_break() || value.len() > BLOCK_KEY_BYTES) {
+        return false;
+    }
     let chars = match style {
         Style::Literal | Style::Folded => return false,
         Style::DoubleQuoted => 2 + spell::escaped_chars(value),

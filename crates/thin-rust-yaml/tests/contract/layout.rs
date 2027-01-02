@@ -279,14 +279,14 @@ fn keys_are_implicit_where_the_grammar_allows_it() {
             "&x : v\n",
         ),
         (
-            "[192] a double-quoted key",
+            "[189] a double-quoted key with a line break",
             &[MAP, text("a\tb\n"), v, MAP_END],
-            "\"a\\tb\\n\": v\n",
+            "? \"a\\tb\\n\"\n: v\n",
         ),
         (
-            "7.3.3 no flow indicator in a plain key",
+            "[127] a flow indicator in a plain key",
             &[MAP, text("a,b"), text("a,b"), MAP_END],
-            "'a,b': a,b\n",
+            "a,b: a,b\n",
         ),
     ];
     for (source, events, expected) in cases {
@@ -297,50 +297,69 @@ fn keys_are_implicit_where_the_grammar_allows_it() {
 /// An implicit key has at most 1024 characters, each of any length in bytes [154].
 #[test]
 fn a_long_key_is_explicit() {
-    let long = "é".repeat(1024);
-    let plain_key = |key: &str| document(&[MAP, text(key), text("v"), MAP_END]);
-    assert_eq!(plain_key(&long), Ok(format!("{long}: v\n")));
-    assert_eq!(
-        plain_key(&format!("{long}x")),
-        Ok(format!("? {long}x\n: v\n"))
-    );
-    // The quotes, the doubled apostrophe and the escape count.
-    for (fill, head, tail) in [(1020, "'", "''"), (1020, "\"", "\\t")] {
-        let value = format!(
-            "{}{}",
-            "k".repeat(fill),
-            if head == "'" { "'" } else { "\t" }
-        );
-        let style = if head == "'" {
-            Style::SingleQuoted
-        } else {
-            Style::DoubleQuoted
-        };
-        for (extra, mark, colon) in [("", "", ""), ("k", "? ", "\n")] {
-            let value = format!("{extra}{value}");
-            let body = format!("{extra}{}{tail}", "k".repeat(fill));
-            assert_eq!(
-                document(&[MAP, scalar(NONE, &value, style), text("v"), MAP_END]),
-                Ok(format!("{mark}{head}{body}{head}{colon}: v\n"))
-            );
-        }
+    let key = |value: &str, style, properties| {
+        document(&[
+            FLOW_MAP,
+            scalar(properties, value, style),
+            text("v"),
+            MAP_END,
+        ])
+    };
+    for (value, style, spelled) in [
+        ("é".repeat(1024), Style::Text, "é".repeat(1024)),
+        // The quotes, the doubled apostrophe and the escape count.
+        (
+            "k".repeat(1020) + "'",
+            Style::SingleQuoted,
+            format!("'{}'''", "k".repeat(1020)),
+        ),
+        (
+            "k".repeat(1020) + "\t",
+            Style::DoubleQuoted,
+            format!("\"{}\\t\"", "k".repeat(1020)),
+        ),
+    ] {
+        assert_eq!(key(&value, style, NONE), Ok(format!("{{{spelled}: v}}\n")));
+        let longer = key(&format!("{value}k"), style, NONE);
+        assert!(longer.is_ok_and(|text| text.starts_with("{? ")));
     }
     // So do the properties and the white space after each: `!t ` takes three.
-    for (count, mark, colon) in [(1021, "", ""), (1022, "? ", "\n")] {
-        let key = "k".repeat(count);
-        for (open, close, start) in [(MAP, "\n", ""), (FLOW_MAP, "}\n", "{")] {
-            let colon = if start.is_empty() { colon } else { "" };
+    for (count, mark) in [(1021, ""), (1022, "? ")] {
+        let value = "k".repeat(count);
+        assert_eq!(
+            key(&value, Style::Text, tag("!t")),
+            Ok(format!("{{{mark}!t {value}: v}}\n"))
+        );
+    }
+}
+
+/// A block mapping keeps the limit of the writer that callers used, run as a black box:
+/// 128 bytes of the value, without its quotes and escapes.
+#[test]
+fn a_key_of_more_than_128_bytes_is_explicit_in_block() {
+    for (value, open, close) in [
+        ("k".repeat(128), "", ""),
+        ("é".repeat(64), "", ""),
+        (format!("a: {}", "k".repeat(125)), "'", "'"),
+    ] {
+        for (extra, mark, colon) in [("", "", ""), ("k", "? ", "\n")] {
             assert_eq!(
-                document(&[
-                    open,
-                    scalar(tag("!t"), &key, Style::Text),
-                    text("v"),
-                    MAP_END
-                ]),
-                Ok(format!("{start}{mark}!t {key}{colon}: v{close}"))
+                document(&[MAP, text(&format!("{value}{extra}")), text("v"), MAP_END]),
+                Ok(format!("{mark}{open}{value}{extra}{close}{colon}: v\n"))
             );
         }
     }
+    // The grammar still counts the properties.
+    let name = "x".repeat(1024);
+    assert_eq!(
+        document(&[
+            MAP,
+            scalar(anchor(&name), "k", Style::Text),
+            text("v"),
+            MAP_END
+        ]),
+        Ok(format!("? &{name} k\n: v\n"))
+    );
 }
 
 #[test]

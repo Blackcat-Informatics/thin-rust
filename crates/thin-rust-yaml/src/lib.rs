@@ -16,6 +16,7 @@ extern crate alloc;
 
 mod error;
 mod nest;
+mod resolve;
 mod scalar;
 mod spell;
 mod write;
