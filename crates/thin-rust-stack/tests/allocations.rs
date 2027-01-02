@@ -8,15 +8,16 @@
 
 use thin_rust_alloc_probe::{CountingAllocator, CurrentThreadWindow, Measurement};
 use thin_rust_stack::{
-    Context, EXHAUSTED, MARGIN_BYTES, check_margin, is_low, level, on_stack, on_stack_scoped,
-    remaining, replace_context, replace_floor, reserve, reserved, scoped, stack_pointer,
-    try_remaining, walk, walk_is_low, walk_with_cause, widen,
+    Context, EXHAUSTED, MARGIN_BYTES, StackError, check_margin, is_low, level, on_stack,
+    on_stack_local, on_stack_scoped, remaining, replace_context, replace_floor, reserve, reserved,
+    scoped, stack_pointer, try_remaining, walk, walk_is_low, walk_with_cause, widen,
 };
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
-/// Every operation but `on_stack`, on a stack whose floor is installed.
+/// Every operation but `on_stack`, on a stack whose floor is installed. A stack that
+/// `on_stack_local` maps is no request to the allocator.
 #[test]
 fn a_check_allocates_nothing() {
     on_stack(8 * MARGIN_BYTES, || {
@@ -42,6 +43,8 @@ fn a_check_allocates_nothing() {
             drop(level());
             replace_context(Context::on_floor(floor));
             replace_context(caller);
+            let local = on_stack_local(4 * MARGIN_BYTES, remaining);
+            assert!(matches!(local, Ok(_) | Err(StackError::Unsupported)));
         }
         assert_eq!(window.close(), Measurement::default());
     })

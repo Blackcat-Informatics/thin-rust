@@ -3,7 +3,7 @@
 
 //! The floor, the margin, walk scopes, reserves, levels and threads of a stated size.
 
-use core::cell::{Cell, RefCell};
+use core::cell::Cell;
 use core::marker::PhantomData;
 use std::rc::Rc;
 
@@ -160,20 +160,21 @@ impl Kept {
             scopes: Cell::new(0),
             widened: Cell::new(0),
             depth: Cell::new(Depth::NONE),
-            identity: Cell::new(SHARED_IDENTITY),
+            identity: Cell::new(FIRST_IDENTITY),
         }
     }
 }
 
-/// The identity of the context a thread starts with and of each context a host makes.
-const SHARED_IDENTITY: u64 = 0;
+/// The identity of a context that was never installed. It takes one of its own when
+/// [`replace_context`] installs it.
+const NO_IDENTITY: u64 = 0;
+
+/// The identity of the context a thread starts with.
+const FIRST_IDENTITY: u64 = 1;
 
 thread_local! {
-    /// The identity that the next nested context of this thread takes.
-    static NEXT_IDENTITY: Cell<u64> = const { Cell::new(SHARED_IDENTITY + 1) };
-    /// The contexts that wait on this thread while a nested context runs, the innermost
-    /// last.
-    static SUSPENDED: RefCell<Vec<Context>> = const { RefCell::new(Vec::new()) };
+    /// The identity that the next context installed on this thread takes.
+    static NEXT_IDENTITY: Cell<u64> = const { Cell::new(FIRST_IDENTITY + 1) };
 }
 
 thread_local! {
@@ -391,7 +392,7 @@ pub fn replace_floor(floor: usize) -> usize {
 /// with [`replace_context`]; see the section on switching contexts of the crate. The
 /// value is opaque: a host only ever puts back what [`replace_context`] handed it, or
 /// installs a fresh one with [`Context::on_floor`] or [`Context::on_depth`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Context {
     /// The floor [`replace_floor`] would install.
     floor: usize,
@@ -408,10 +409,31 @@ pub struct Context {
     widened: usize,
     /// The context's budget of levels and the levels it has open.
     depth: Depth,
-    /// What tells a nested context from the one that waits for it: a guard closes in
-    /// the context with the identity under which it opened.
+    /// What tells the context from every other of its thread, from its first
+    /// installation: a guard closes only in the context with the identity under which
+    /// it opened.
     identity: u64,
 }
+
+impl PartialEq for Context {
+    /// Whether the two contexts hold the same state. Which installation each is does not
+    /// count, so a context that was installed equals a fresh one with the same state.
+    fn eq(&self, other: &Self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        let installed = self.installed_floor == other.installed_floor;
+        #[cfg(target_arch = "wasm32")]
+        let installed = true;
+        installed
+            && self.floor == other.floor
+            && self.walk == other.walk
+            && self.reserved == other.reserved
+            && self.scopes == other.scopes
+            && self.widened == other.widened
+            && self.depth == other.depth
+    }
+}
+
+impl Eq for Context {}
 
 impl Context {
     /// The context of a stack whose floor is `floor`, with no walk scope open — what a
@@ -428,7 +450,7 @@ impl Context {
             scopes: 0,
             widened: 0,
             depth: Depth::NONE,
-            identity: SHARED_IDENTITY,
+            identity: NO_IDENTITY,
         }
     }
 
@@ -472,6 +494,11 @@ impl Context {
     reason = "a caller that does not switch back drops the value"
 )]
 pub fn replace_context(context: Context) -> Context {
+    let identity = if context.identity == NO_IDENTITY {
+        new_identity()
+    } else {
+        context.identity
+    };
     let floor = FLOOR.with(|cell| cell.replace(context.floor));
     KEPT.with(|kept| Context {
         floor,
@@ -482,64 +509,24 @@ pub fn replace_context(context: Context) -> Context {
         scopes: kept.scopes.replace(context.scopes),
         widened: kept.widened.replace(context.widened),
         depth: kept.depth.replace(context.depth),
-        identity: kept.identity.replace(context.identity),
+        identity: kept.identity.replace(identity),
     })
 }
 
-/// Run a fresh context on `floor` in place of the running one, which waits until
-/// [`leave_nested`]. The new context has an identity of its own, so a guard that crosses
-/// between the two closes in the one that opened it.
-fn enter_nested(floor: usize) {
-    let identity = NEXT_IDENTITY.with(|next| {
+/// An identity that no context of this thread has.
+#[cold]
+fn new_identity() -> u64 {
+    NEXT_IDENTITY.with(|next| {
         let identity = next.get();
-        // Zero stays the shared identity if the count ever wraps.
-        next.set(identity.wrapping_add(1).max(SHARED_IDENTITY + 1));
+        // The count does not return to the identities that mark a context.
+        next.set(identity.wrapping_add(1).max(FIRST_IDENTITY + 1));
         identity
-    });
-    let mut context = Context::on_floor(floor);
-    context.identity = identity;
-    let waiting = replace_context(context);
-    SUSPENDED.with(|suspended| suspended.borrow_mut().push(waiting));
+    })
 }
 
-/// Put back the context that the matching [`enter_nested`] made wait, with whatever a
-/// guard closed in it meanwhile. The nested context ends here.
-fn leave_nested() {
-    if let Some(waiting) = SUSPENDED.with(|suspended| suspended.borrow_mut().pop()) {
-        replace_context(waiting);
-    }
-}
-
-/// Run `close`, which closes a guard, in the context with `identity`: the running one,
-/// or one that waits below it. Where that context has ended, its state ended with it and
-/// `close` does not run.
-fn in_context_of(identity: u64, close: impl FnOnce()) {
-    if KEPT.with(|kept| kept.identity.get()) == identity {
-        close();
-        return;
-    }
-    let find = |suspended: &RefCell<Vec<Context>>| {
-        suspended
-            .borrow()
-            .iter()
-            .rposition(|context| context.identity == identity)
-    };
-    // The list is gone only while the thread ends, when no context waits.
-    let Ok(Some(index)) = SUSPENDED.try_with(find) else {
-        return;
-    };
-    let take = |suspended: &RefCell<Vec<Context>>| suspended.borrow().get(index).copied();
-    let Ok(Some(owner)) = SUSPENDED.try_with(take) else {
-        return;
-    };
-    let running = replace_context(owner);
-    close();
-    let owner = replace_context(running);
-    let _ = SUSPENDED.try_with(|suspended| {
-        if let Some(slot) = suspended.borrow_mut().get_mut(index) {
-            *slot = owner;
-        }
-    });
+/// Whether the running context is the one with `identity`.
+fn runs(identity: u64) -> bool {
+    KEPT.with(|kept| kept.identity.get()) == identity
 }
 
 /// Open one level of a recursion in the running context until the returned [`Level`] is
@@ -567,8 +554,8 @@ pub fn level() -> Level {
 
 /// One open level of a recursion; see [`level`]. Dropping it closes the level in the
 /// context that then runs, so a host that switches contexts drops it in the context that
-/// opened it. A level that crosses into or out of [`on_stack_local`] closes in the
-/// context that opened it, and changes nothing where that context has ended. Levels,
+/// opened it. A level dropped while another context runs changes nothing there, and
+/// stays open in its own context. Levels,
 /// [`reserve`] scopes and [`walk`] scopes close in the reverse of the
 /// order in which they opened. A level cannot move to another thread or be shared across threads.
 ///
@@ -589,7 +576,9 @@ pub struct Level {
 
 impl Drop for Level {
     fn drop(&mut self) {
-        in_context_of(self.context, || self.close());
+        if runs(self.context) {
+            self.close();
+        }
     }
 }
 
@@ -757,8 +746,8 @@ pub fn scoped() -> bool {
 /// Stack kept out of reach of every check while it lives; see [`reserve`]. Dropping it
 /// gives the bytes back. The guard belongs to the creating thread, whose context it
 /// updates when dropped; it cannot move to another thread or be shared across threads.
-/// A reserve that crosses into or out of [`on_stack_local`] gives its bytes back to the
-/// context that opened it, and changes nothing where that context has ended.
+/// A reserve dropped while another context runs changes nothing there, and its bytes
+/// stay kept in its own context for as long as that context lasts.
 ///
 /// ```compile_fail,E0277
 /// let guard = thin_rust_stack::reserve(4096);
@@ -794,8 +783,8 @@ impl Reserve {
 
 impl Drop for Reserve {
     fn drop(&mut self) {
-        if self.scoped {
-            in_context_of(self.context, || self.close());
+        if self.scoped && runs(self.context) {
+            self.close();
         }
     }
 }
@@ -1288,9 +1277,10 @@ pub fn on_stack_scoped<'env, R: Send + 'env>(
 /// caller is back when this function returns. The budget of levels is not carried over,
 /// as with [`on_stack`].
 ///
-/// A [`Reserve`] or a [`Level`] that `f` takes from the caller and drops closes in the
-/// context of the caller. One that `f` returns belonged to the context of the new stack,
-/// which has ended, so dropping it changes nothing for the caller.
+/// A [`Reserve`] or a [`Level`] closes only in the context that opened it. One that `f`
+/// returns belonged to a context that has ended, so dropping it changes nothing for the
+/// caller. One that `f` takes from the caller and drops stays open for the caller, which
+/// then keeps those bytes or that level: drop it in the caller.
 ///
 /// A panic in `f` resumes on the caller with its payload, after the stack is released.
 ///
@@ -1383,12 +1373,12 @@ fn on_segment<R>(bytes: usize, f: impl FnOnce() -> R) -> Result<R, StackError> {
     segment.run(&mut || {
         // The context changes on the new stack, so no check measures the stack of the
         // caller against the floor of the segment.
-        enter_nested(floor);
+        let caller = replace_context(Context::on_floor(floor));
         if let Some(f) = f.take() {
             // The panic is caught here, on the segment: it must not pass the switch.
             outcome = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)));
         }
-        leave_nested();
+        replace_context(caller);
     });
     drop(segment);
     match outcome {
@@ -1441,10 +1431,10 @@ fn on_thread<'env, R: Send + 'env>(
 )]
 fn on_current_stack<R>(bytes: usize, f: impl FnOnce() -> R) -> Result<R, StackError> {
     /// Puts the caller's context back when `f` returns or unwinds.
-    struct Restore;
+    struct Restore(Context);
     impl Drop for Restore {
         fn drop(&mut self) {
-            leave_nested();
+            replace_context(self.0);
         }
     }
     let available = remaining();
@@ -1457,8 +1447,7 @@ fn on_current_stack<R>(bytes: usize, f: impl FnOnce() -> R) -> Result<R, StackEr
     // `remaining` measured from a frame at or below this one, so the frame here has at
     // least `bytes` above the running floor and the new floor does not pass under it.
     let floor = stack_pointer().saturating_sub(bytes);
-    enter_nested(floor);
-    let restore = Restore;
+    let restore = Restore(replace_context(Context::on_floor(floor)));
     let value = f();
     drop(restore);
     Ok(value)

@@ -546,46 +546,64 @@ fn a_backtrace_on_a_local_stack_reaches_the_caller() -> Result<(), Failed> {
     }
 }
 
-/// The cases of `on_stack_local` that this target runs.
-/// A reserve or a level that crosses a local stack closes in the context that opened
-/// it: one returned from the stack leaves the reserve of the caller whole, and one the
-/// caller moved in gives back what the caller kept.
+/// A reserve or a level closes only in the context that opened it. One returned from a
+/// local stack leaves the reserve and the levels of the caller whole, also where the
+/// closure installed a context of its own, and one the caller moved in stays open for
+/// the caller.
 fn a_guard_that_crosses_a_local_stack_closes_in_its_own_context() -> Result<(), Failed> {
     const BYTES: usize = 4 * MARGIN_BYTES;
-    let outer = reserve(4096);
-    let returned = on_stack_local(BYTES, || reserve(8192)).map_err(|error| error.to_string())?;
-    let with_both = reserved();
-    drop(returned);
-    let after_returned = reserved();
-    let moved = reserve(1024);
-    let inside = on_stack_local(BYTES, move || {
-        drop(moved);
-        reserved()
+    // The outer stack gives the case a context that ends with it.
+    let reserves = on_stack_local(2 * BYTES, || {
+        let outer = reserve(4096);
+        let returned = on_stack_local(BYTES, || reserve(8192));
+        let with_both = reserved();
+        drop(returned);
+        let after_returned = reserved();
+        let budgeted = on_stack_local(BYTES, || {
+            let stack = replace_context(Context::on_depth(8));
+            let kept = reserve(8192);
+            replace_context(stack);
+            kept
+        });
+        drop(budgeted);
+        let after_budgeted = reserved();
+        let moved = reserve(1024);
+        let inside = on_stack_local(BYTES, move || {
+            drop(moved);
+            reserved()
+        });
+        let after_moved = reserved();
+        drop(outer);
+        (
+            with_both,
+            after_returned,
+            after_budgeted,
+            inside.ok(),
+            after_moved,
+            reserved(),
+        )
     })
     .map_err(|error| error.to_string())?;
-    let after_moved = reserved();
-    drop(outer);
-    let reserves = (with_both, after_returned, inside, after_moved, reserved());
-    if reserves != (4096, 4096, 0, 4096, 0) {
+    if reserves != (4096, 4096, 4096, Some(0), 5120, 1024) {
         return Err(format!("reserves: {reserves:?}").into());
     }
 
-    let caller = replace_context(Context::on_depth(2));
+    let caller = replace_context(Context::on_depth(1));
     let first = level();
-    let crossed = on_stack_local(BYTES, move || drop(first));
+    let returned = on_stack_local(BYTES, level);
+    drop(returned);
     let second = level();
-    let third = level();
     let low = is_low();
-    drop(third);
     drop(second);
+    drop(first);
     replace_context(caller);
-    crossed.map_err(|error| error.to_string())?;
-    if low {
-        return Err("a level closed on a local stack still counts for its caller".into());
+    if !low {
+        return Err("a level from a local stack closed a level of the caller".into());
     }
     Ok(())
 }
 
+/// The cases of `on_stack_local` that this target runs.
 fn local_trials(trials: &mut Vec<Trial>) {
     trials.push(Trial::test(
         "a_local_request_runs_a_computation_that_is_not_send",

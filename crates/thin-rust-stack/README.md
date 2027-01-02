@@ -118,9 +118,10 @@ Arm, and on macOS on 64-bit Arm. On every other native target `on_stack_local` r
 `StackError::TooLarge`, and a mapping that the system refuses is `StackError::Map` with
 the cause.
 
-The closure runs under a context of its own. A `Reserve` or a `Level` that it takes from
-the caller and drops closes in the context of the caller, and one that it returns changes
-nothing for the caller, because its context ended with the stack.
+The closure runs under a context of its own, and a `Reserve` or a `Level` closes only in
+the context that opened it. One that the closure returns changes nothing for the caller,
+because its context ended with the stack. One that the closure takes from the caller and
+drops stays open for the caller, so drop it in the caller.
 
 The GNU C library places the static thread-local values of a program inside the stack that
 a thread asks for. The checks count them where the crate has a platform call. On a GNU
