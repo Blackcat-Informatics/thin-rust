@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Add `thin-rust-yaml`, a writer of YAML 1.2 that takes borrowed events and writes block
+  or flow layout. The caller sets every limit, and a refusal restores the output string.
+  Text that a reader of YAML 1.1 or 1.2 would take for another type gets quotes.
+
 - `thin-rust-hex` 0.1.4 — Give the two digits of one byte with `byte_digits`
   and `byte_digits_upper`, for a caller that writes one escaped byte at a time.
 
