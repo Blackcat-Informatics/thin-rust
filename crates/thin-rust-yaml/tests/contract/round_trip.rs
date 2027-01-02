@@ -4,7 +4,7 @@
 //! Random streams come back as the events that made them.
 
 use crate::read_back::{Seen, read};
-use crate::scalars::resolved;
+use crate::types::resolved;
 use crate::{OPEN, stream};
 use thin_rust_testkit::prop::{Choices, Config, Invalid, Strategy, run_test};
 use thin_rust_testkit::{prop_assert, prop_assert_eq};

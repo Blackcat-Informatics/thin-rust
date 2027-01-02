@@ -5,7 +5,7 @@
   "origin": "Written for thin-rust, not moved. Blackcat Informatics® Inc. holds the copyright in the library, example, test and package files and offers the code under MIT OR Apache-2.0 OR MulanPSL-2.0 and the documentation under CC-BY-4.0. The references are the YAML 1.2.2 specification, chapters 3 and 5 to 10, as served at https://yaml.org/spec/1.2.2/ with the SHA-256 digest 2fe1bf40792df22ef8b8a5972a34c48e639969222e0bbae605aa9bb2ca85e9ab, and the pages of YAML 1.1 for the types bool, float, int, merge, null, timestamp and value below https://yaml.org/type/, for their regular expressions. Each test input was written for the crate and names the production, the section or the page that decides its answer. The inputs share with the references only the words and forms that those define, such as true, .inf and <<. The PurRDF writer of YAML is set aside because its origin is not accepted. The author opened neither it nor the source of another YAML emitter, nor the report that compared them, and listed only the file names of an unfinished draft of this crate. The author may know YAML from general training, which cannot be excluded. The design follows thin-rust-json and thin-rust-toml: events, limits of the caller, kept storage, and an error with a kind and an offset. The npm package yaml 2.9.1 and the program yq 4.55.1 read the output as black boxes outside the repository. Their source was not opened, and nothing of them is in the crate.",
   "review": "The review read all source, tests, documents and the origin record of the crate, and compared them with the YAML 1.2.2 specification, the type pages of YAML 1.1 and the black-box output of yq. The structure and names follow the productions and the other crates of this repository, and no sign of derivation from another emitter was found. The source of other emitters was barred from this review, so no direct comparison was made, and an influence of general prior knowledge of YAML emitters on the author cannot be excluded.",
   "files": {
-    "Cargo.toml.orig": "9097ce394e1c1bec9d5a14d56c407f94474a7c2002cd24a2222e9e3c2cf1a52e",
+    "Cargo.toml.orig": "c534f0d33f40cb0ca9cea988f32e010556cbc676aa513cf7f87c22f53d785b04",
     "OPTIMIZATIONS.md": "69ba7fd4bb93f7ad6a0fb76a00221142f4158b311a5211fd814ffba785f41f9f",
     "README.md": "79d2e641d1a924b07fd7249ff05596a02313db4598168500b671150d97e53f5b",
     "benches/thin-rust-yaml-baseline.rs": "146d45bb5dbfd44dfeebe24bede51795af6f7ce918ed149a682e7825d7034303",
@@ -18,13 +18,16 @@
     "src/spell.rs": "c94470a069dd1b3d7e4ccec73a23aa95dfc6d0621945ce929a5d630dfe653955",
     "src/write.rs": "0ca305abd63b68b192a5de28d9292652f1d3b97b5e8de2b5f61e5f5992c5a6fb",
     "tests/contract/layout.rs": "b254909a688240035a5f7a77770c59fc7ca4ceedc889f39aa4cd8599d5f495d8",
-    "tests/contract/main.rs": "9337b05dee3ecc0db07c79da0a2f013c28afeb05873abb9669f51039cbcccf79",
+    "tests/contract/main.rs": "63ac3d8fbf2fbb316a4afaa848de0a3a960a5f40e108a36a63b51dda7a9ff50e",
     "tests/contract/read_back.rs": "fb56d5fc9ab86659be74fa589be52b99d081851763392cbc512aa303618914e1",
     "tests/contract/refusals.rs": "5289932f7cd6690af9203ecd31ae04c4be636ef9beff3654653c39bfef199fff",
-    "tests/contract/round_trip.rs": "b37e4b284dd2cb3a0cb8ec75651ab68ee0be934f5d4bda3b5547688429090da5",
-    "tests/contract/scalars.rs": "f44843b33cc02bcadac1ac13d855348dcca3ccda9e2aa23c128c36b688b62e10",
-    "tests/contract/values.rs": "b99fa885dc42fee1359ac20e14bd39ae0923968d62cbcf3ecb538c5f46eb016a",
-    "tests/values.jsonl": "d19e68e7c5e880ebd84b89c886b8d3478e8e9efe2b5fc6429d8e80efc1516b23"
+    "tests/contract/round_trip.rs": "f5687342b2a0e99c8cbf3c91150f3c96af5c92c06e780c138c5a2079d75b2949",
+    "tests/contract/scalars.rs": "87fdf22481f043763b7439d115edaac069b024eb5e29bc748b6e12b92cf08828",
+    "tests/contract/types.rs": "4f771b1ca67ce749191b9c16fd62c98ddee10aa8ffee05fa6742b1e4da61f5e7"
+  },
+  "unshipped": {
+    "tests/values.jsonl": "d19e68e7c5e880ebd84b89c886b8d3478e8e9efe2b5fc6429d8e80efc1516b23",
+    "tests/values.rs": "aed34fee934b372347755f7a565f79eae800fdb0592aeb8e213fce50d1c20ef0"
   },
   "generated": {
     "tests/values.jsonl": "A short script spelled values that were chosen by hand from the named rules as JSON with ASCII escapes. The repeated keys of 1,024 and 1,025 characters are its only computed values."
