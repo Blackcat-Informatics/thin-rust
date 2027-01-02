@@ -5,6 +5,14 @@
 
 ## Unreleased
 
+- `thin-rust-stack` 0.1.3 — `on_stack_local` runs a closure on a stack of a stated size
+  on the calling thread, so the closure and its value need not be `Send` and the closure
+  sees the thread-local values of its caller. The stack is a mapping above a guard page
+  on Linux with the GNU C library on x86-64 and 64-bit Arm and on macOS on 64-bit Arm.
+  Other native targets return `StackError::Unsupported`. `StackError` gains
+  `Unsupported`, `TooLarge` and `Map`. A `Reserve` or a `Level` closes only while the
+  context that opened it runs, and changes nothing when dropped in another.
+
 - Add `thin-rust-yaml`, a writer of YAML 1.2 that takes borrowed events and writes block
   or flow layout. The caller sets every limit, and a refusal restores the output string.
   Text that a reader of YAML 1.1 or 1.2 would take for another type gets quotes.

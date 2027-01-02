@@ -145,6 +145,8 @@ struct Kept {
     widened: Cell<usize>,
     /// The running context's levels.
     depth: Cell<Depth>,
+    /// The running context's identity: see [`Context`].
+    identity: Cell<u64>,
 }
 
 impl Kept {
@@ -158,8 +160,21 @@ impl Kept {
             scopes: Cell::new(0),
             widened: Cell::new(0),
             depth: Cell::new(Depth::NONE),
+            identity: Cell::new(FIRST_IDENTITY),
         }
     }
+}
+
+/// The identity of a context that was never installed. It takes one of its own when
+/// [`replace_context`] installs it.
+const NO_IDENTITY: u64 = 0;
+
+/// The identity of the context a thread starts with.
+const FIRST_IDENTITY: u64 = 1;
+
+thread_local! {
+    /// The identity that the next context installed on this thread takes.
+    static NEXT_IDENTITY: Cell<u64> = const { Cell::new(FIRST_IDENTITY + 1) };
 }
 
 thread_local! {
@@ -376,8 +391,10 @@ pub fn replace_floor(floor: usize) -> usize {
 /// A host that switches between computations before they return swaps the whole of it
 /// with [`replace_context`]; see the section on switching contexts of the crate. The
 /// value is opaque: a host only ever puts back what [`replace_context`] handed it, or
-/// installs a fresh one with [`Context::on_floor`] or [`Context::on_depth`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// installs a fresh one with [`Context::on_floor`] or [`Context::on_depth`]. A context
+/// that [`replace_context`] handed out goes back on the thread that gave it: its guards
+/// are told from those of other contexts on that thread alone.
+#[derive(Clone, Copy, Debug)]
 pub struct Context {
     /// The floor [`replace_floor`] would install.
     floor: usize,
@@ -394,7 +411,42 @@ pub struct Context {
     widened: usize,
     /// The context's budget of levels and the levels it has open.
     depth: Depth,
+    /// What tells the context from every other of its thread, from its first
+    /// installation: a guard closes only in the context with the identity under which
+    /// it opened.
+    identity: u64,
 }
+
+impl PartialEq for Context {
+    /// Whether the two contexts hold the same state. Which installation each is does not
+    /// count, so a context that was installed equals a fresh one with the same state.
+    fn eq(&self, other: &Self) -> bool {
+        // Every field is named here, so a new one does not pass unnoticed.
+        let Self {
+            floor,
+            #[cfg(not(target_arch = "wasm32"))]
+            installed_floor,
+            walk,
+            reserved,
+            scopes,
+            widened,
+            depth,
+            identity: _,
+        } = *self;
+        #[cfg(not(target_arch = "wasm32"))]
+        if installed_floor != other.installed_floor {
+            return false;
+        }
+        floor == other.floor
+            && walk == other.walk
+            && reserved == other.reserved
+            && scopes == other.scopes
+            && widened == other.widened
+            && depth == other.depth
+    }
+}
+
+impl Eq for Context {}
 
 impl Context {
     /// The context of a stack whose floor is `floor`, with no walk scope open — what a
@@ -411,6 +463,7 @@ impl Context {
             scopes: 0,
             widened: 0,
             depth: Depth::NONE,
+            identity: NO_IDENTITY,
         }
     }
 
@@ -454,6 +507,11 @@ impl Context {
     reason = "a caller that does not switch back drops the value"
 )]
 pub fn replace_context(context: Context) -> Context {
+    let identity = if context.identity == NO_IDENTITY {
+        new_identity()
+    } else {
+        context.identity
+    };
     let floor = FLOOR.with(|cell| cell.replace(context.floor));
     KEPT.with(|kept| Context {
         floor,
@@ -464,7 +522,24 @@ pub fn replace_context(context: Context) -> Context {
         scopes: kept.scopes.replace(context.scopes),
         widened: kept.widened.replace(context.widened),
         depth: kept.depth.replace(context.depth),
+        identity: kept.identity.replace(identity),
     })
+}
+
+/// An identity that no context of this thread has.
+#[cold]
+fn new_identity() -> u64 {
+    NEXT_IDENTITY.with(|next| {
+        let identity = next.get();
+        // The count does not return to the identities that mark a context.
+        next.set(identity.wrapping_add(1).max(FIRST_IDENTITY + 1));
+        identity
+    })
+}
+
+/// Whether the running context is the one with `identity`.
+fn runs(identity: u64) -> bool {
+    KEPT.with(|kept| kept.identity.get()) == identity
 }
 
 /// Open one level of a recursion in the running context until the returned [`Level`] is
@@ -475,23 +550,26 @@ pub fn replace_context(context: Context) -> Context {
 /// dropped, so every check inside it refuses. In any other context a level changes no
 /// result.
 pub fn level() -> Level {
-    let Depth { budget, open } = KEPT.with(|kept| {
+    let (Depth { budget, open }, context) = KEPT.with(|kept| {
         let depth = kept.depth.get();
         kept.depth.set(Depth {
             open: depth.open.saturating_add(1),
             ..depth
         });
-        depth
+        (depth, kept.identity.get())
     });
     Level {
         replaced: (budget == Some(open)).then(|| FLOOR.with(|cell| cell.replace(EXHAUSTED))),
+        context,
         thread_bound: PhantomData,
     }
 }
 
-/// One open level of a recursion; see [`level`]. Dropping it closes the level in the
-/// context that then runs, so a host that switches contexts drops it in the context that
-/// opened it. Levels, [`reserve`] scopes and [`walk`] scopes close in the reverse of the
+/// One open level of a recursion; see [`level`]. Dropping it closes the level while the
+/// context that opened it runs, so a host that switches contexts drops it in that
+/// context. A level dropped while another context runs changes nothing there, and
+/// stays open in its own context. Levels,
+/// [`reserve`] scopes and [`walk`] scopes close in the reverse of the
 /// order in which they opened. A level cannot move to another thread or be shared across threads.
 ///
 /// ```compile_fail,E0277
@@ -503,35 +581,50 @@ pub fn level() -> Level {
 pub struct Level {
     /// The floor that the first level past the budget replaced with [`EXHAUSTED`].
     replaced: Option<usize>,
+    /// The identity of the context that opened the level.
+    context: u64,
     /// Dropping a level updates the creating thread's state.
     thread_bound: PhantomData<Rc<()>>,
 }
 
 impl Drop for Level {
+    #[inline]
     fn drop(&mut self) {
-        KEPT.with(|kept| {
-            let depth = kept.depth.get();
-            kept.depth.set(Depth {
-                open: depth.open.saturating_sub(1),
-                ..depth
-            });
+        let runs = KEPT.with(|kept| {
+            let runs = kept.identity.get() == self.context;
+            if runs {
+                let depth = kept.depth.get();
+                kept.depth.set(Depth {
+                    open: depth.open.saturating_sub(1),
+                    ..depth
+                });
+            }
+            runs
         });
-        let Some(replaced) = self.replaced else {
-            return;
-        };
-        KEPT.with(|kept| match kept.walk.get() {
-            // The scope refused before this level opened, and already holds the floor to
-            // put back.
-            WalkState::Refused { .. } if replaced == EXHAUSTED => {}
-            // A walk scope around this level refused inside it and has not closed. Its
-            // refusal stays latched, and the scope puts the floor back.
-            WalkState::Refused { refusal, .. } => kept.walk.set(WalkState::Refused {
-                refusal,
-                floor: replaced,
-            }),
-            _ => FLOOR.with(|cell| cell.set(replaced)),
-        });
+        if let Some(replaced) = self.replaced
+            && runs
+        {
+            restore_floor_of_level(replaced);
+        }
     }
+}
+
+/// Put back the floor that the first level past the budget replaced, in the running
+/// context.
+#[cold]
+fn restore_floor_of_level(replaced: usize) {
+    KEPT.with(|kept| match kept.walk.get() {
+        // The scope refused before this level opened, and already holds the floor to
+        // put back.
+        WalkState::Refused { .. } if replaced == EXHAUSTED => {}
+        // A walk scope around this level refused inside it and has not closed. Its
+        // refusal stays latched, and the scope puts the floor back.
+        WalkState::Refused { refusal, .. } => kept.walk.set(WalkState::Refused {
+            refusal,
+            floor: replaced,
+        }),
+        _ => FLOOR.with(|cell| cell.set(replaced)),
+    });
 }
 
 /// Keep `bytes` of stack, beyond [`MARGIN_BYTES`], out of reach of every check on this
@@ -590,6 +683,7 @@ pub fn reserve(bytes: usize) -> Reserve {
     Reserve {
         bytes: kept_bytes.unwrap_or(0),
         scoped: kept_bytes.is_some(),
+        context: KEPT.with(|kept| kept.identity.get()),
         thread_bound: PhantomData,
     }
 }
@@ -667,8 +761,10 @@ pub fn scoped() -> bool {
 }
 
 /// Stack kept out of reach of every check while it lives; see [`reserve`]. Dropping it
-/// gives the bytes back. The guard belongs to the creating thread, whose context it
-/// updates when dropped; it cannot move to another thread or be shared across threads.
+/// gives the bytes back while the context that opened it runs. A reserve dropped while
+/// another context runs changes nothing there: its scope stays open in its own context
+/// for as long as that context lasts, with its bytes and whatever [`widen`] adds. The
+/// guard cannot move to another thread or be shared across threads.
 ///
 /// ```compile_fail,E0277
 /// let guard = thin_rust_stack::reserve(4096);
@@ -686,6 +782,8 @@ pub struct Reserve {
     bytes: usize,
     /// Whether it opened a scope (see [`reserve`]).
     scoped: bool,
+    /// The identity of the context that opened the reserve.
+    context: u64,
     /// Dropping a reservation updates the creating thread's state.
     thread_bound: PhantomData<Rc<()>>,
 }
@@ -702,9 +800,15 @@ impl Reserve {
 
 impl Drop for Reserve {
     fn drop(&mut self) {
-        if !self.scoped {
-            return;
+        if self.scoped && runs(self.context) {
+            self.close();
         }
+    }
+}
+
+impl Reserve {
+    /// Give the bytes back to the running context.
+    fn close(&self) {
         // The last scope to close gives back all that is left: its own bytes and what
         // `widen` added while any scope was open.
         let bytes = KEPT.with(|kept| {
@@ -984,7 +1088,7 @@ fn refresh(sp: usize) -> Result<usize, FloorError> {
     Ok(0)
 }
 
-/// Why [`on_stack`] did not run its computation.
+/// Why [`on_stack`], [`on_stack_scoped`] or [`on_stack_local`] did not run its computation.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum StackError {
@@ -1002,6 +1106,23 @@ pub enum StackError {
     },
     /// The operating system would not start a thread with the requested stack.
     Spawn(thin_rust_error::IoFailure),
+    /// The target has no switch of stacks inside a thread, so [`on_stack_local`] runs
+    /// nothing there. The forms that start a thread remain.
+    Unsupported,
+    /// The stack that [`on_stack_local`] was asked for, with its guard, does not fit the
+    /// address range.
+    TooLarge {
+        /// The bytes asked for.
+        requested: usize,
+    },
+    /// The operating system would not map the stack that [`on_stack_local`] was asked
+    /// for, or would not protect its guard.
+    Map {
+        /// The bytes asked for.
+        requested: usize,
+        /// What the system reported.
+        cause: thin_rust_error::IoFailure,
+    },
 }
 
 impl thin_rust_error::StructuredError for StackError {
@@ -1011,6 +1132,14 @@ impl thin_rust_error::StructuredError for StackError {
             "available" => ByteCount(*available as u128)
         },
         Spawn(cause) => "stack-spawn" { "cause" => Cause(cause) },
+        Unsupported => "stack-unsupported" {},
+        TooLarge { requested } => "stack-too-large" {
+            "requested" => ByteCount(*requested as u128)
+        },
+        Map { requested, cause } => "stack-map" {
+            "requested" => ByteCount(*requested as u128),
+            "cause" => Cause(cause)
+        },
     }
 }
 
@@ -1026,6 +1155,14 @@ impl core::fmt::Display for StackError {
                  above the running stack's floor"
             ),
             Self::Spawn(error) => write!(f, "could not start a thread for the stack: {error}"),
+            Self::Unsupported => f.write_str("this target has no switch of stacks inside a thread"),
+            Self::TooLarge { requested } => write!(
+                f,
+                "a {requested}-byte stack with its guard does not fit the address range"
+            ),
+            Self::Map { requested, cause } => {
+                write!(f, "could not map a {requested}-byte stack: {cause}")
+            }
         }
     }
 }
@@ -1033,8 +1170,8 @@ impl core::fmt::Display for StackError {
 impl std::error::Error for StackError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::ExceedsFloor { .. } => None,
-            Self::Spawn(error) => Some(error),
+            Self::ExceedsFloor { .. } | Self::Unsupported | Self::TooLarge { .. } => None,
+            Self::Spawn(error) | Self::Map { cause: error, .. } => Some(error),
         }
     }
 }
@@ -1130,6 +1267,143 @@ pub fn on_stack_scoped<'env, R: Send + 'env>(
     #[cfg(target_arch = "wasm32")]
     {
         on_current_stack(bytes, f)
+    }
+}
+
+/// Run `f` on a stack of `bytes` on the calling thread and return what it returns.
+///
+/// [`on_stack`] and [`on_stack_scoped`] start a thread, so their computation and its
+/// result are `Send`. This form starts none: `f` and its result need not be `Send`, `f`
+/// may borrow from the caller, and `f` sees the thread-local values of the calling thread.
+///
+/// * **Linux with the GNU C library on x86-64 and little-endian 64-bit Arm, and macOS on
+///   64-bit Arm**: the stack is a new mapping of `bytes`, rounded up to whole pages, above
+///   one inaccessible page. `f` runs with the stack pointer at its high end. Code that
+///   probes the stack as a frame grows, as the code that rustc compiles does, reaches
+///   the inaccessible page on an overflow, which is a fault and no write into other
+///   memory. The guard is one page, as the guard of a thread is: a frame larger than a
+///   page in code built without such probes can pass over it. The
+///   mapping is released before this function returns.
+/// * **`wasm32`**: `f` runs inline, as with [`on_stack`], under a floor `bytes` below the
+///   calling frame.
+/// * **Every other target**: nothing runs, and the result is [`StackError::Unsupported`].
+///   No thread is started in its place.
+///
+/// `f` runs under a fresh [`Context`] whose floor is the low end of the new stack, so
+/// [`remaining`], [`check_margin`] and [`walk`] measure that stack. The context of the
+/// caller is back when this function returns. The budget of levels is not carried over,
+/// as with [`on_stack`].
+///
+/// A [`Reserve`] or a [`Level`] closes only in the context that opened it. One that `f`
+/// returns belonged to a context that has ended, so dropping it changes nothing for the
+/// caller. One that `f` takes from the caller and drops stays open for the caller: a
+/// reserve keeps its bytes and its scope there, and a level past a budget keeps every
+/// check of the caller refusing. Drop it in the caller.
+///
+/// A panic in `f` resumes on the caller with its payload, after the stack is released.
+///
+/// ```
+/// use std::rc::Rc;
+/// use thin_rust_stack::{StackError, on_stack_local, remaining};
+///
+/// let kept = Rc::new(5);
+/// match on_stack_local(1 << 20, || (Rc::clone(&kept), remaining())) {
+///     Ok((shared, left)) => {
+///         assert_eq!(Rc::strong_count(&shared), 2);
+///         assert!(left <= (1 << 20) + (1 << 16));
+///     }
+///     Err(StackError::Unsupported) => {}
+///     Err(other) => panic!("{other}"),
+/// }
+/// ```
+///
+/// # Errors
+///
+/// - [`StackError::Unsupported`] on a native target without the switch.
+/// - [`StackError::TooLarge`] where `bytes` with the guard does not fit the address range.
+/// - [`StackError::Map`] where the system refuses the mapping or its guard.
+/// - [`StackError::ExceedsFloor`] on `wasm32` where `bytes` exceeds what is left above the
+///   floor.
+pub fn on_stack_local<R>(bytes: usize, f: impl FnOnce() -> R) -> Result<R, StackError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        on_current_stack(bytes, f)
+    }
+    #[cfg(any(
+        all(
+            target_os = "linux",
+            target_env = "gnu",
+            target_pointer_width = "64",
+            any(
+                target_arch = "x86_64",
+                all(target_arch = "aarch64", target_endian = "little")
+            )
+        ),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    {
+        on_segment(bytes, f)
+    }
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        all(
+            target_os = "linux",
+            target_env = "gnu",
+            target_pointer_width = "64",
+            any(
+                target_arch = "x86_64",
+                all(target_arch = "aarch64", target_endian = "little")
+            )
+        ),
+        all(target_os = "macos", target_arch = "aarch64")
+    )))]
+    {
+        let _ = (bytes, f);
+        Err(StackError::Unsupported)
+    }
+}
+
+/// [`on_stack_local`] where the platform maps a segment: `f` on that segment under a
+/// context of its own, with a panic carried back to the caller.
+#[cfg(any(
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        target_pointer_width = "64",
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ),
+    all(target_os = "macos", target_arch = "aarch64")
+))]
+fn on_segment<R>(bytes: usize, f: impl FnOnce() -> R) -> Result<R, StackError> {
+    let segment = platform::Segment::map(bytes).map_err(|error| match error {
+        platform::SegmentError::TooLarge => StackError::TooLarge { requested: bytes },
+        platform::SegmentError::System(cause) => StackError::Map {
+            requested: bytes,
+            cause: cause.into(),
+        },
+    })?;
+    let floor = segment.floor();
+    let mut f = Some(f);
+    let mut outcome = None;
+    segment.run(&mut || {
+        // The context changes on the new stack, so no check measures the stack of the
+        // caller against the floor of the segment.
+        let caller = replace_context(Context::on_floor(floor));
+        if let Some(f) = f.take() {
+            // The panic is caught here, on the segment: it must not pass the switch.
+            outcome = Some(std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)));
+        }
+        replace_context(caller);
+    });
+    drop(segment);
+    match outcome {
+        Some(Ok(value)) => Ok(value),
+        Some(Err(payload)) => std::panic::resume_unwind(payload),
+        // `run` calls its closure once, so this arm is not reached.
+        None => Err(StackError::Unsupported),
     }
 }
 

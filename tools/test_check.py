@@ -199,12 +199,29 @@ class UnsafePolicy(unittest.TestCase):
             with self.subTest(kernel=kernel), self.assertRaisesRegex(SystemExit, reason):
                 self.accelerated(kernel=kernel)
 
+    def test_a_kernel_may_hold_a_naked_function_with_a_contract(self):
+        contract = "/// Switches.\n///\n/// # Safety\n/// The caller owns the stack.\n"
+        function = 'unsafe extern "C" fn switch(top: usize) {}\n'
+        self.accelerated(kernel=f"#[unsafe(naked)]\n{contract}{function}")
+        self.accelerated(kernel=f'{contract}{function}struct Table {{\n    go: unsafe extern "C" fn(usize),\n}}\n')
+        for reason, kernel in (
+            ("state the contract of the unsafe function", f"#[unsafe(naked)]\n{function}"),
+            ("state the contract of the unsafe function", f"{contract}#[unsafe(naked)]\n{function}"),
+            ("make a naked function an unsafe function", f'#[unsafe(naked)]\n{contract}extern "C" fn switch() {{}}\n'),
+            ("implementations only", f"#[unsafe(no_mangle)]\n{contract}{function}"),
+        ):
+            with self.subTest(kernel=kernel), self.assertRaisesRegex(SystemExit, reason):
+                self.accelerated(kernel=kernel)
+
     def test_a_declared_kernel_may_hold_proved_declarations_of_platform_functions(self):
         block = 'unsafe extern "C" {\n    fn getpid() -> i32;\n}\n'
         self.accelerated(kernel=f"// SAFETY: the signature is the documented one.\n{block}")
         for reason, kernel in (
             ("in a // SAFETY: comment", block),
-            ("implementations only", '// SAFETY: a.\nunsafe extern "C" fn f() {}\n'),
+            (
+                "state the contract of the unsafe function",
+                '// SAFETY: a.\nunsafe extern "C" fn f() {}\n',
+            ),
             (
                 "state the contract of the unsafe function",
                 f"// SAFETY: a.\n{block}".replace("    fn", "    // SAFETY: b.\n    unsafe fn"),

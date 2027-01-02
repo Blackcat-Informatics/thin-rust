@@ -239,17 +239,26 @@ def check_kernel(path, source, code):
 
     A block and an implementation prove themselves in a safety comment. So does
     an extern block, which declares platform functions: its comment proves the
-    declared signatures. A function states what its caller must hold in a
-    `# Safety` section. A type of a pointer to such a function runs nothing and
+    declared signatures. A function, with or without a stated calling
+    convention, states what its caller must hold in a `# Safety` section. A
+    naked function is such a function, and its attribute stands directly above
+    that section. A type of a pointer to such a function runs nothing and
     needs neither.
     """
     lines = source.split("\n")
     for match in re.finditer(r"\bunsafe\b", code):
         row = code.count("\n", 0, match.start())
         after = code[match.end() :].lstrip()
-        if re.match(r"fn\s*\(", after):
+        if re.match(r"(?:extern\b\s*)?fn\s*\(", after):
             continue
-        contract = re.match(r"fn\s+\w", after)
+        naked = re.match(r"\(\s*naked\s*\)\s*\]\s*", after)
+        if naked:
+            require(
+                re.match(r"unsafe\s+(?:extern\b\s*)?fn\s+\w", after[naked.end() :]),
+                f"{path}:{row + 1}: make a naked function an unsafe function with its contract",
+            )
+            continue
+        contract = re.match(r"(?:extern\b\s*)?fn\s+\w", after)
         require(
             contract or re.match(r"(?:extern\b\s*)?\{|impl\b", after),
             f"{path}:{row + 1}: use unsafe blocks, functions and implementations only",

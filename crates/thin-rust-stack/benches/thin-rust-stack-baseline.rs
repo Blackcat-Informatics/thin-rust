@@ -6,7 +6,8 @@
 //! `read the floor` is the first check of a thread: the floor is forgotten and read again. It
 //! runs on a thread that the program started and on the main thread. `new thread` is
 //! what a caller without that read pays to know its floor: `on_stack` around a closure
-//! that makes the same check. A target without a platform call has no such read, and the
+//! that makes the same check. `mapped stack` is `on_stack_local` around the same check, on
+//! the calling thread. A target without a platform call has no such read, and the
 //! program says so in place of the two rows. The rows of `1000 levels` recurse with no check, with a check
 //! in each, and with a check and a counted level in each, on a stack of `on_stack`.
 
@@ -16,8 +17,8 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use thin_rust_stack::{
-    Context, check_margin, is_low, level, on_stack, on_stack_scoped, replace_context,
-    replace_floor, try_remaining,
+    Context, check_margin, is_low, level, on_stack, on_stack_local, on_stack_scoped,
+    replace_context, replace_floor, try_remaining,
 };
 use thin_rust_testkit::bench::{Bench, BenchmarkGroup, bench_group, bench_main};
 
@@ -84,6 +85,12 @@ fn stack(c: &mut Bench) {
     group.bench_function("new thread", |b| {
         b.iter(|| on_stack(STACK, is_low).is_ok());
     });
+    // A target without the switch of stacks has no such row.
+    if on_stack_local(STACK, is_low).is_ok() {
+        group.bench_function("mapped stack", |b| {
+            b.iter(|| on_stack_local(STACK, is_low).is_ok());
+        });
+    }
     let rows = on_stack_scoped(STACK, || {
         for walk in [plain, checked, counted] {
             assert_eq!(walk(LEVELS), LEVELS);

@@ -86,14 +86,48 @@ assert_eq!(sum, 12);
 
 `on_stack` runs the closure on a new thread with a stack of the size that the caller
 states, waits for it and returns its value. A panic in the closure continues in the caller.
-`on_stack_scoped` does the same for a closure that borrows. The crate does not switch
-stacks inside a thread, so the closure sees the thread-local values of a new thread.
+`on_stack_scoped` does the same for a closure that borrows. Both closures and their
+values are `Send`, and each closure sees the thread-local values of a new thread.
+
+`on_stack_local` runs the closure on the calling thread, on a stack that it maps for the
+call. The closure and its value need not be `Send`, and the closure sees the
+thread-local values of its caller. The stack has the size asked for, rounded up to
+whole pages, above one inaccessible page. An overflow in code that probes the stack as a
+frame grows, as the code that rustc compiles does, is a fault. A frame larger than a
+page in code built without such probes can pass over the page. The checks inside
+measure that stack, and the caller has its context back on return. A panic continues in
+the caller. The mapping is released before the call returns.
+
+```rust
+use std::rc::Rc;
+use thin_rust_stack::{StackError, on_stack_local};
+
+let names = Rc::new(vec!["a", "b"]);
+match on_stack_local(1 << 20, || Rc::clone(&names)) {
+    Ok(shared) => assert_eq!(Rc::strong_count(&shared), 2),
+    // A target without the switch runs nothing and starts no thread.
+    Err(StackError::Unsupported) => {}
+    Err(other) => return Err(other.into()),
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The switch exists on Linux with the GNU C library on x86-64 and little-endian 64-bit
+Arm, and on macOS on 64-bit Arm. On every other native target `on_stack_local` returns
+`StackError::Unsupported`. A size that does not fit the address range is
+`StackError::TooLarge`, and a mapping that the system refuses is `StackError::Map` with
+the cause.
+
+The closure runs under a context of its own, and a `Reserve` or a `Level` closes only in
+the context that opened it. One that the closure returns changes nothing for the caller,
+because its context ended with the stack. One that the closure takes from the caller and
+drops stays open for the caller, so drop it in the caller.
 
 The GNU C library places the static thread-local values of a program inside the stack that
 a thread asks for. The checks count them where the crate has a platform call. On a GNU
 target without one the caller adds their size to the request.
 
-WebAssembly has no second thread. There the closure runs inline and sees a stack of the
+WebAssembly has no second thread. There the closure of each of the three forms runs inline and sees a stack of the
 stated size, and a request for more than is left returns `StackError::ExceedsFloor`.
 
 On every target the closure starts without the budget of levels of its caller. In
@@ -156,6 +190,9 @@ reached. A budget refuses such a recursion in time.
 | `WalkRefusal` | `stack-walk-refusal` | `construct`, `cause` |
 | `StackError::ExceedsFloor` | `stack-exceeds-floor` | `requested`, `available` |
 | `StackError::Spawn` | `stack-spawn` | `cause` |
+| `StackError::Unsupported` | `stack-unsupported` | none |
+| `StackError::TooLarge` | `stack-too-large` | `requested` |
+| `StackError::Map` | `stack-map` | `requested`, `cause` |
 
 ## Cost
 

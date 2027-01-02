@@ -1616,6 +1616,9 @@ others were not compiled or run for this guide.
   checks may be at most `MARGIN_BYTES` of stack apart.
 - Give one deep pass of a small worker thread its own large stack with
   `on_stack_scoped`, which lets the closure borrow from the worker.
+- Run a deep recursion of another library that builds a value with `Rc` inside: size
+  the stack from the nesting of the input and call `on_stack_local`, which keeps the
+  value on the calling thread.
 - Choose between a recursive and an iterative form of an algorithm at run time from
   `remaining`. The caller supplies both forms.
 - Schedule coroutines on stacks of their own, so that every check measures the right

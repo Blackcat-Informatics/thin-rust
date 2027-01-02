@@ -27,6 +27,10 @@ Guard recursion by depth and stack margin. Reserve 128 KiB on native hosts and
 
 - `on_stack` and `on_stack_scoped` give a deep pass a stack of its own size. Run one around
   the whole pass, since each call starts a thread natively.
+- `on_stack_local` gives the pass a mapped stack on the calling thread, at about a seventh
+  of the time of a thread here. It serves a pass that is not `Send` or that reads the
+  thread-local values of its caller. Each call maps and releases its stack, so run one
+  around the whole pass as well.
 - `reserve` keeps stack for a recursion of known depth that makes no checks. It moves the
   floor, so the checks cost what they did.
 - `walk` with `walk_is_low` guards a recursion without a way to return an error.
@@ -38,10 +42,12 @@ The machine is an AMD Ryzen AI MAX+ 395 with 93 GiB of memory under Linux 7.3.8 
 C library 2.44. The compiler is `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` with LLVM
 23.1.8 and `cargo 1.103.0-nightly (27b02cce6 2026-12-18)`, with
 `cargo build --release`, `opt-level = 3` and `target-cpu=native`. The machine carried other
-work, with a load average of 38 to 45 on its 32 hardware threads, so the times are higher
-and spread wider than on a quiet one. The instruction counts do not depend on the load.
+work on its 32 hardware threads, with a load average of 38 to 45 where a table states no
+other, so the times are higher and spread wider than on a quiet one. The tables at the
+source of `thin-rust-stack` 0.1.3 come from programs built without `target-cpu=native`. The instruction counts do not depend on the load.
 
-The measured source is that of revision `10fadb7dfea3bc5f4a787995edd1e1c409d758fe`. The
+The measured source is that of revision `10fadb7dfea3bc5f4a787995edd1e1c409d758fe` where a
+table states no other. The
 measuring programs stand outside the workspace and have a lockfile of their own, which holds
 this crate and `thin-rust-error` by path. The comparison with the donor adds the donor's
 crate by path and `libc` 0.2.192, which the donor uses.
@@ -69,49 +75,74 @@ thread whose stack size it states.
 On a started thread the call takes about a three-hundredth of the time. On the main thread
 the GNU C library reads the memory map of the process, which takes over a third of the time of
 a new thread here and grows with the number of mappings. Each thread pays for the call once.
-A new thread is due for every recursion that a caller moves, and its closure sees none of
-the thread-local values of the caller. The call stays for these reasons.
+Without the call, a caller moves every recursion to a stack whose size it states and pays
+for a thread or a mapping each time. The call stays for these reasons.
+
+### A mapped stack against a new thread
+
+This is what the switch of stacks saves. `on_stack_scoped` does the same task without
+unsafe code for a computation that is `Send`: it starts a thread, and the computation
+sees the thread-local values of that thread. Both forms ran one `is_low` on a stack of
+1 MiB, 20,000 and 40,000 times in each of 15 rounds, by the method above, at the source
+of `thin-rust-stack` 0.1.3 and under a load average of 22 to 33.
+
+| One operation | Time in nanoseconds | Instructions |
+| --- | ---: | ---: |
+| `on_stack`, a new thread | 40,879 (25,764 to 86,004) | 8,637 |
+| `on_stack_local`, a mapped stack | 5,759 (4,469 to 6,547) | 454 |
+
+The mapped stack takes about a seventh of the time and a nineteenth of the instructions
+in user mode. Its time is that of three system calls: one maps the stack, one protects
+the guard page and one releases both. On `wasm32` all three forms run inline, as the
+table for WebAssembly shows for `on_stack`.
 
 ### A check in each level
 
 A recursion of 1,000 levels does nothing but call itself. The second form calls
-`check_margin` in each level. The third opens a `level` as well.
+`check_margin` in each level. The third opens a `level` as well. The source is that of
+`thin-rust-stack` 0.1.3, under a load average of 17 to 26.
 
 | Form | Time in nanoseconds | Instructions | Instructions for each level |
 | --- | ---: | ---: | ---: |
-| No check | 3,457 (2,722 to 3,647) | 10,013 | 10 |
-| `check_margin` | 3,747 (2,928 to 3,951) | 28,013 | 28 |
-| `level` and `check_margin` | 6,327 (5,133 to 7,438) | 65,052 | 65 |
+| No check | 2,189 (2,156 to 2,312) | 10,011 | 10 |
+| `check_margin` | 3,316 (3,280 to 3,499) | 28,011 | 28 |
+| `level` and `check_margin` | 6,828 (6,688 to 7,974) | 71,059 | 71 |
 
-A check adds 18 instructions to a level, whose time stays within the spread here. An open
-level adds 37 more, about 2.6 nanoseconds.
+A check adds 18 instructions to a level, about 1.1 nanoseconds. An open level adds 43
+more, about 3.5 nanoseconds.
 
 ### The donor's crate against this one
 
 The donor is `purrdf-stack` of PurRDF at revision
 `ab0828acfe6772b35b4b2999c49739ce26f8eefe`. One program holds both crates and calls the same
 operation of each in turn, 15 rounds in alternating order, on a started thread. A count is
-again the difference between two runs.
+again the difference between two runs. The source here is that of `thin-rust-stack` 0.1.3,
+under a load average of 25 to 29.
 
 | One operation | Donor, nanoseconds | Here, nanoseconds | Donor, instructions | Here, instructions |
 | --- | ---: | ---: | ---: | ---: |
-| 1,000 levels with `check_margin` | 3,747 (3,591 to 3,947) | 3,735 (3,568 to 4,108) | 28,010 | 28,010 |
-| Two calls of `replace_context`, there and back | 22.0 (21.1 to 23.7) | 13.5 (12.7 to 13.8) | 75 | 44 |
-| First check, with the platform call | 264 (198 to 293) | 278 (210 to 296) | 612 | 598 |
-| `walk` around one `walk_is_low` | 18.1 (17.5 to 19.0) | 17.9 (17.6 to 18.8) | 73 | 73 |
-| `reserve` and its drop | 8.1 (6.7 to 8.4) | 8.7 (5.1 to 9.4) | 91 | 87 |
-| `on_stack` around one check | 74,077 (58,215 to 146,577) | 92,313 (58,602 to 148,443) | 7,646 (7,620 to 7,688) | 8,455 (8,433 to 8,475) |
+| 1,000 levels with `check_margin` | 3,502 (3,461 to 3,612) | 3,507 (3,473 to 3,727) | 28,011 | 28,011 |
+| Two calls of `replace_context`, there and back | 32.3 (32.1 to 33.9) | 38.4 (38.2 to 39.5) | 133 | 131 |
+| `walk` around one `walk_is_low` | 24.2 (24.1 to 24.7) | 23.7 (23.4 to 24.4) | 115 | 111 |
+| `reserve` and its drop | 7.8 (7.7 to 9.5) | 7.2 (7.1 to 9.8) | 130 | 133 |
+| `on_stack` around one check | 27,497 (25,263 to 31,859) | 27,623 (26,080 to 41,078) | 7,964 (7,922 to 7,985) | 8,805 (8,784 to 8,827) |
 
-Only `on_stack` takes more instructions than in the donor, about 810. The new thread reads
-its real floor there, which the donor does not, and a recursion in the donor can overflow
+The first check of a thread, with the platform call, is the difference between a new
+thread that makes one check and a new thread that makes none: 876 instructions in the
+donor and 898 here. Its time lies within the spread of a new thread, about 27
+microseconds in both.
+
+`on_stack` takes about 840 more instructions than in the donor. The new thread reads its
+real floor there, which the donor does not, and a recursion in the donor can overflow
 where static thread-local values take a part of the stack. The spread of the row hides the
 cost. A second program called the two in turn, 20,000 times each, in five runs: the median
 of a call was 25.1 to 41.6 microseconds in the donor and 0.3 to 0.6 microseconds more
 here, which is 1 to 2 percent.
 
-The times of the other operations but the switch of contexts lie within each other's
-spread. The switch is faster because the state beside the floor is one block, although a
-context here also holds a budget of levels.
+A `reserve` takes 3 more instructions than in the donor, and the switch of contexts takes
+2 fewer and about 6 nanoseconds more. A context here also holds a budget of levels, an
+installed floor and its identity, and a guard records the identity of its context so that
+it closes there alone. The times of the other operations lie within each other's spread.
 
 ### WebAssembly
 
@@ -133,6 +164,9 @@ Counts of instructions are not available there.
 
 - The state of the crate is a floor and one small block for each thread. Nothing but `on_stack` allocates,
   and it makes the allocations of one thread start in the standard library.
+- `on_stack_local` allocates nothing on the heap. It maps the bytes asked for, rounded up
+  to whole pages, and one guard page, and the system gives memory for the pages that the
+  pass touches.
 - The margin is held back from every guarded recursion: 128 KiB natively and 64 KiB on
   `wasm32`.
 - A thread takes address space for its whole stack and memory for the pages that it
