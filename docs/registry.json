@@ -116,9 +116,9 @@
     "sha256": "f91ff4f1b5aabf957ee1d087d6dca1a064045e890b533d3c193b1cac9bebba2a"
   },
   "thin-rust-hmac": {
-    "version": "0.1.1",
-    "bytes": 27170,
-    "sha256": "a6c2f202d72ef238c57f6662a7d65d9781cb4ef8481ab805ffa77bdb41b2b669"
+    "version": "0.1.2",
+    "bytes": 30873,
+    "sha256": "5805fc9932a26687e7b6b4573a479e23202500b7b17c1d833fa62f616e3a89f7"
   },
   "thin-rust-json": {
     "version": "0.1.5",
@@ -146,9 +146,9 @@
     "sha256": "f16c8652705cdf98bce4fd93ad0a6556e93b374da774258227a38beb97dcca75"
   },
   "thin-rust-mime-transfer": {
-    "version": "0.1.0",
-    "bytes": 21761,
-    "sha256": "7ac3a745d0704c18372372d294d2fe06709b67722f832e12f07f29e798a4bb13"
+    "version": "0.1.1",
+    "bytes": 21758,
+    "sha256": "d0c6b56a1340d3447a256ec8da96958096f771069f522a434918e93ada7ec3f0"
   },
   "thin-rust-mix": {
     "version": "0.1.2",
@@ -168,9 +168,9 @@
     "sha256": "1f2c8d77d283e1526cb6a6e4afca1ef9dc16ffeea0ab8eb8c7496dbb426330db"
   },
   "thin-rust-quoted-printable": {
-    "version": "0.1.0",
-    "bytes": 17497,
-    "sha256": "3fd3daea2282d08eb587b657801db7ebb40ec7be36a64db9457b474447bf8f01"
+    "version": "0.1.1",
+    "bytes": 17489,
+    "sha256": "d0e612f3afa80fa7c83a9a894a6790c01406efd0250068ec9505bdb05355f847"
   },
   "thin-rust-regex": {
     "version": "0.1.3",
@@ -208,9 +208,9 @@
     "sha256": "7ad4b096c44c08a95c0839984a2dd5af72e628fb9e8abcbe304e1e68263f443d"
   },
   "thin-rust-toml": {
-    "version": "0.1.0",
-    "bytes": 68729,
-    "sha256": "2f6887e01db5b9d9e70f0a79dcc6ef0178f69b0250de38d093bd78c36995fc4a"
+    "version": "0.1.1",
+    "bytes": 68681,
+    "sha256": "d164736271998256a9294db6978cc04c40f7d06a65c035a70b65ee035185b5d3"
   },
   "thin-rust-x509": {
     "version": "0.1.0",
