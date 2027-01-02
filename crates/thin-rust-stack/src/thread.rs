@@ -391,7 +391,9 @@ pub fn replace_floor(floor: usize) -> usize {
 /// A host that switches between computations before they return swaps the whole of it
 /// with [`replace_context`]; see the section on switching contexts of the crate. The
 /// value is opaque: a host only ever puts back what [`replace_context`] handed it, or
-/// installs a fresh one with [`Context::on_floor`] or [`Context::on_depth`].
+/// installs a fresh one with [`Context::on_floor`] or [`Context::on_depth`]. A context
+/// that [`replace_context`] handed out goes back on the thread that gave it: its guards
+/// are told from those of other contexts on that thread alone.
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
     /// The floor [`replace_floor`] would install.
@@ -419,17 +421,28 @@ impl PartialEq for Context {
     /// Whether the two contexts hold the same state. Which installation each is does not
     /// count, so a context that was installed equals a fresh one with the same state.
     fn eq(&self, other: &Self) -> bool {
+        // Every field is named here, so a new one does not pass unnoticed.
+        let Self {
+            floor,
+            #[cfg(not(target_arch = "wasm32"))]
+            installed_floor,
+            walk,
+            reserved,
+            scopes,
+            widened,
+            depth,
+            identity: _,
+        } = *self;
         #[cfg(not(target_arch = "wasm32"))]
-        let installed = self.installed_floor == other.installed_floor;
-        #[cfg(target_arch = "wasm32")]
-        let installed = true;
-        installed
-            && self.floor == other.floor
-            && self.walk == other.walk
-            && self.reserved == other.reserved
-            && self.scopes == other.scopes
-            && self.widened == other.widened
-            && self.depth == other.depth
+        if installed_floor != other.installed_floor {
+            return false;
+        }
+        floor == other.floor
+            && walk == other.walk
+            && reserved == other.reserved
+            && scopes == other.scopes
+            && widened == other.widened
+            && depth == other.depth
     }
 }
 
@@ -537,24 +550,24 @@ fn runs(identity: u64) -> bool {
 /// dropped, so every check inside it refuses. In any other context a level changes no
 /// result.
 pub fn level() -> Level {
-    let Depth { budget, open } = KEPT.with(|kept| {
+    let (Depth { budget, open }, context) = KEPT.with(|kept| {
         let depth = kept.depth.get();
         kept.depth.set(Depth {
             open: depth.open.saturating_add(1),
             ..depth
         });
-        depth
+        (depth, kept.identity.get())
     });
     Level {
         replaced: (budget == Some(open)).then(|| FLOOR.with(|cell| cell.replace(EXHAUSTED))),
-        context: KEPT.with(|kept| kept.identity.get()),
+        context,
         thread_bound: PhantomData,
     }
 }
 
-/// One open level of a recursion; see [`level`]. Dropping it closes the level in the
-/// context that then runs, so a host that switches contexts drops it in the context that
-/// opened it. A level dropped while another context runs changes nothing there, and
+/// One open level of a recursion; see [`level`]. Dropping it closes the level while the
+/// context that opened it runs, so a host that switches contexts drops it in that
+/// context. A level dropped while another context runs changes nothing there, and
 /// stays open in its own context. Levels,
 /// [`reserve`] scopes and [`walk`] scopes close in the reverse of the
 /// order in which they opened. A level cannot move to another thread or be shared across threads.
@@ -575,39 +588,43 @@ pub struct Level {
 }
 
 impl Drop for Level {
+    #[inline]
     fn drop(&mut self) {
-        if runs(self.context) {
-            self.close();
+        let runs = KEPT.with(|kept| {
+            let runs = kept.identity.get() == self.context;
+            if runs {
+                let depth = kept.depth.get();
+                kept.depth.set(Depth {
+                    open: depth.open.saturating_sub(1),
+                    ..depth
+                });
+            }
+            runs
+        });
+        if let Some(replaced) = self.replaced
+            && runs
+        {
+            restore_floor_of_level(replaced);
         }
     }
 }
 
-impl Level {
-    /// Close the level in the running context.
-    fn close(&self) {
-        KEPT.with(|kept| {
-            let depth = kept.depth.get();
-            kept.depth.set(Depth {
-                open: depth.open.saturating_sub(1),
-                ..depth
-            });
-        });
-        let Some(replaced) = self.replaced else {
-            return;
-        };
-        KEPT.with(|kept| match kept.walk.get() {
-            // The scope refused before this level opened, and already holds the floor to
-            // put back.
-            WalkState::Refused { .. } if replaced == EXHAUSTED => {}
-            // A walk scope around this level refused inside it and has not closed. Its
-            // refusal stays latched, and the scope puts the floor back.
-            WalkState::Refused { refusal, .. } => kept.walk.set(WalkState::Refused {
-                refusal,
-                floor: replaced,
-            }),
-            _ => FLOOR.with(|cell| cell.set(replaced)),
-        });
-    }
+/// Put back the floor that the first level past the budget replaced, in the running
+/// context.
+#[cold]
+fn restore_floor_of_level(replaced: usize) {
+    KEPT.with(|kept| match kept.walk.get() {
+        // The scope refused before this level opened, and already holds the floor to
+        // put back.
+        WalkState::Refused { .. } if replaced == EXHAUSTED => {}
+        // A walk scope around this level refused inside it and has not closed. Its
+        // refusal stays latched, and the scope puts the floor back.
+        WalkState::Refused { refusal, .. } => kept.walk.set(WalkState::Refused {
+            refusal,
+            floor: replaced,
+        }),
+        _ => FLOOR.with(|cell| cell.set(replaced)),
+    });
 }
 
 /// Keep `bytes` of stack, beyond [`MARGIN_BYTES`], out of reach of every check on this
@@ -744,10 +761,10 @@ pub fn scoped() -> bool {
 }
 
 /// Stack kept out of reach of every check while it lives; see [`reserve`]. Dropping it
-/// gives the bytes back. The guard belongs to the creating thread, whose context it
-/// updates when dropped; it cannot move to another thread or be shared across threads.
-/// A reserve dropped while another context runs changes nothing there, and its bytes
-/// stay kept in its own context for as long as that context lasts.
+/// gives the bytes back while the context that opened it runs. A reserve dropped while
+/// another context runs changes nothing there: its scope stays open in its own context
+/// for as long as that context lasts, with its bytes and whatever [`widen`] adds. The
+/// guard cannot move to another thread or be shared across threads.
 ///
 /// ```compile_fail,E0277
 /// let guard = thin_rust_stack::reserve(4096);
@@ -1279,8 +1296,9 @@ pub fn on_stack_scoped<'env, R: Send + 'env>(
 ///
 /// A [`Reserve`] or a [`Level`] closes only in the context that opened it. One that `f`
 /// returns belonged to a context that has ended, so dropping it changes nothing for the
-/// caller. One that `f` takes from the caller and drops stays open for the caller, which
-/// then keeps those bytes or that level: drop it in the caller.
+/// caller. One that `f` takes from the caller and drops stays open for the caller: a
+/// reserve keeps its bytes and its scope there, and a level past a budget keeps every
+/// check of the caller refusing. Drop it in the caller.
 ///
 /// A panic in `f` resumes on the caller with its payload, after the stack is released.
 ///

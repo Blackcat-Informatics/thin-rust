@@ -10,7 +10,8 @@
   sees the thread-local values of its caller. The stack is a mapping above a guard page
   on Linux with the GNU C library on x86-64 and 64-bit Arm and on macOS on 64-bit Arm.
   Other native targets return `StackError::Unsupported`. `StackError` gains
-  `Unsupported`, `TooLarge` and `Map`.
+  `Unsupported`, `TooLarge` and `Map`. A `Reserve` or a `Level` closes only while the
+  context that opened it runs, and changes nothing when dropped in another.
 
 - `thin-rust-hex` 0.1.4 — Give the two digits of one byte with `byte_digits`
   and `byte_digits_upper`, for a caller that writes one escaped byte at a time.
