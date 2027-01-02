@@ -15,7 +15,7 @@ const STEP: usize = 2;
 /// An implicit key has at most this many characters [154, 155].
 const KEY_CHARS: usize = 1024;
 /// A scalar with more bytes than this is an explicit key in a block mapping. The grammar
-/// admits more, and a short limit keeps the `:` in sight.
+/// admits more. The limit keeps the bytes of documents that the `PurRDF` writer wrote.
 const BLOCK_KEY_BYTES: usize = 128;
 /// What an anchor costs under [`Limits::retained`] besides its name.
 const ANCHOR_COST: u64 = 16;

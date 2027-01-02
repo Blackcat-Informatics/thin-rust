@@ -12,7 +12,7 @@ fn text_that_a_reader_resolves_gets_quotes() {
     let words = "y Y yes Yes YES n N no No NO true True TRUE false False FALSE on On ON off Off OFF \
                  null Null NULL ~ << = .inf .Inf .INF -.inf +.INF .nan .NaN .NAN \
                  0 12 -7 +3 007 0o17 0x1F -0x_f 0b110_01 48_150 5:41:07 1. .5 -1.5 2.75e+3 1e3 \
-                 48_150.25 5:41:07.5 . 0_80 1.1_ 1e_1 e18 e+00 -_0 0X1F 2026-1-2 2026-01-02 2026-1-2t3:04:05.1Z 2026-01-02T03:04:05-05:00";
+                 48_150.25 5:41:07.5 . 0_80 1.1_ 1e_1 1e_+1 e18 e+00 -_0 0X1F 2026-1-2 2026-01-02 2026-1-2t3:04:05.1Z 2026-01-02T03:04:05-05:00";
     let resolved = resolved();
     let spaced = ["2026-01-02 03:04:05", "2026-01-02 03:04:05.5 -5"];
     for word in words.split_whitespace().chain(spaced) {
@@ -24,7 +24,7 @@ fn text_that_a_reader_resolves_gets_quotes() {
     // None of these matches an expression, and no production asks for quotes.
     for word in
         "nUll tRUE yEs Nan nan inf .iNf 1st 12px v1.2 -a - -- 0xfg ~a +x yesterday é -no +null -~ -.nan \
-         0b12 0o18 1:75 1.2:30 1e 1+1 555-1234 e_1 2026-01 226-01-02 2026-01-02x 2026-01-02T03:04"
+         0b12 0o18 1:75 1.2:30 1e 1+1 555-1234 e_1 +2026-01-02 -_1:30 2026-01 226-01-02 2026-01-02x 2026-01-02T03:04"
             .split_whitespace()
     {
         assert!(!resolved.is_match(word), "{word} is an example");
@@ -37,7 +37,7 @@ fn text_that_a_reader_resolves_gets_quotes() {
     }
 }
 
-/// A text gets quotes if a reader gives it a type, and in no other case.
+/// A text gets quotes if one of the forms of `resolved` matches it, and in no other case.
 #[test]
 fn numbers_and_times_get_quotes_and_near_misses_do_not() {
     let resolved = resolved();
@@ -85,8 +85,9 @@ fn numbers_and_times_get_quotes_and_near_misses_do_not() {
     }
 }
 
-/// The present writer gave these bytes, run as a black box on the shared values that
-/// are named. Callers hold documents that it wrote.
+/// The `PurRDF` writer gave these bytes, and callers hold documents that it wrote. The
+/// identifiers are those of a run of that writer as a black box. The ones with `item` name
+/// inputs of that run alone, and the others are in `tests/values.jsonl`.
 #[test]
 fn bytes_stay_those_of_the_writer_that_callers_used() {
     for (id, value, expected) in [

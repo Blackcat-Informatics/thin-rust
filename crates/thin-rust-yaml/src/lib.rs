@@ -93,7 +93,9 @@ pub struct Properties<'a> {
 #[non_exhaustive]
 pub enum Style {
     /// The value is a string. The writer picks a style that reads back as this string,
-    /// with a reader of YAML 1.2 and with one of YAML 1.1.
+    /// with a reader of YAML 1.2 and with one of YAML 1.1. Text with two dots, such as
+    /// `1.2.3`, stays plain: the float page of YAML 1.1 admits it as a number, and the
+    /// readers that were tried take it as text.
     #[default]
     Text,
     /// The value has no quotes, and the schema of the reader gives it a type: `12`,

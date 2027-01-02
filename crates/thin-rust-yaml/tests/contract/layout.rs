@@ -333,8 +333,8 @@ fn a_long_key_is_explicit() {
     }
 }
 
-/// A block mapping keeps the limit of the writer that callers used, run as a black box:
-/// 128 bytes of the value, without its quotes and escapes.
+/// A block mapping keeps the limit of the `PurRDF` writer, run as a black box: 128 bytes
+/// of the value, without its quotes and escapes.
 #[test]
 fn a_key_of_more_than_128_bytes_is_explicit_in_block() {
     for (value, open, close) in [

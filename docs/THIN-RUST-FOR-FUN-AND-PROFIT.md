@@ -379,11 +379,13 @@ layout. It has no reader.
 
 **Why use it.** A plain `no`, `1e3` or `2026-01-02` in YAML is a Boolean, a number or a
 date for one reader and a string for another. Here the caller says which scalars are
-text, and the writer puts quotes where either version of YAML would read something else.
+text, and the writer puts quotes where a reader of either version would take something
+else. Text with two dots, such as `1.2.3`, stays plain.
 It keeps no tree, and a refusal leaves the output string as it was.
 
 **Where it came from.** Written for thin-rust from the YAML 1.2.2 specification and the
-type pages of YAML 1.1.
+type pages of YAML 1.1. Where those leave a choice, its bytes follow outputs of the
+PurRDF writer, and its quotes follow three readers. All four ran as black boxes.
 
 **Alternative uses.** The first was compiled and run as the crate's portable example. The
 others were not compiled or run for this guide.

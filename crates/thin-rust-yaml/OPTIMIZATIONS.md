@@ -110,8 +110,8 @@ a kept workspace.
   the small record in flow. The packed form is used, because a fresh workspace then needs
   one allocation less.
 - A text that begins as a number is read once more, to tell a number or a date from text
-  such as `555-1234`. Any other text is decided by its first byte or by a short list of
-  words.
+  such as `555-1234`. So is one that begins with `.` or `e`, or with a sign and `_`. Any
+  other text is decided by its first byte or by a short list of words.
 - A collection as a key always begins with `?`, also where the grammar admits a short
   form, because its end is unknown when its start is written.
 - Indentation can make the size of a block document grow with the square of its depth, if
