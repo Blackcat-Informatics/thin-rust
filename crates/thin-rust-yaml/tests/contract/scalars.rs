@@ -12,7 +12,7 @@ fn text_that_a_reader_resolves_gets_quotes() {
     let words = "y Y yes Yes YES n N no No NO true True TRUE false False FALSE on On ON off Off OFF \
                  null Null NULL ~ << = .inf .Inf .INF -.inf +.INF .nan .NaN .NAN \
                  0 12 -7 +3 007 0o17 0x1F -0x_f 0b110_01 48_150 5:41:07 1. .5 -1.5 2.75e+3 1e3 \
-                 48_150.25 5:41:07.5 . .. 1.2.3 2026-01-02 2026-1-2t3:04:05.1Z 2026-01-02T03:04:05-05:00";
+                 48_150.25 5:41:07.5 . 0_80 1.1_ 1e_1 1e_+1 e18 e+00 -_0 0X1F 2026-1-2 2026-01-02 2026-1-2t3:04:05.1Z 2026-01-02T03:04:05-05:00";
     let resolved = resolved();
     let spaced = ["2026-01-02 03:04:05", "2026-01-02 03:04:05.5 -5"];
     for word in words.split_whitespace().chain(spaced) {
@@ -23,7 +23,9 @@ fn text_that_a_reader_resolves_gets_quotes() {
     }
     // None of these matches an expression, and no production asks for quotes.
     for word in
-        "nUll tRUE yEs Nan nan inf .iNf 1st 12px v1.2 -a - -- 0xfg ~a +x yesterday é".split(' ')
+        "nUll tRUE yEs Nan nan inf .iNf 1st 12px v1.2 -a - -- 0xfg ~a +x yesterday é -no +null -~ -.nan \
+         0b12 0o18 1:75 1.2:30 1e 1+1 555-1234 e_1 +2026-01-02 -_1:30 2026-01 226-01-02 2026-01-02x 2026-01-02T03:04"
+            .split_whitespace()
     {
         assert!(!resolved.is_match(word), "{word} is an example");
         let expected = if word == "-" {
@@ -32,6 +34,91 @@ fn text_that_a_reader_resolves_gets_quotes() {
             &format!("{word}\n")
         };
         assert_eq!(document(&[text(word)]).as_deref(), Ok(expected));
+    }
+}
+
+/// A text gets quotes if one of the forms of `resolved` matches it, and in no other case.
+#[test]
+fn numbers_and_times_get_quotes_and_near_misses_do_not() {
+    let resolved = resolved();
+    let mut texts = vec![String::new()];
+    let mut from = 0;
+    for _ in 0..4 {
+        let to = texts.len();
+        for at in from..to {
+            for c in "018_.:-+eXbo".chars() {
+                texts.push(format!("{}{c}", texts[at]));
+            }
+        }
+        from = to;
+    }
+    for date in ["2026-01-02", "2026-1-2", "226-01-02", "20260-01-02"] {
+        for time in [
+            "",
+            "x",
+            "T",
+            " ",
+            "T03:04:05",
+            "t3:4:5",
+            "  3:04:05",
+            "T03:04",
+            " 03:04:05.",
+        ] {
+            for zone in [
+                "", "Z", " Z", "Zx", "-05", " +5", "-05:00", " -5:3", "-0530",
+            ] {
+                texts.push(format!("{date}{time}{zone}"));
+            }
+        }
+    }
+    for text in texts {
+        let marker = text.starts_with("---") || text.starts_with("...");
+        let typed = resolved.is_match(&text);
+        // A named plain style is refused where the productions ask for quotes.
+        let admitted = document(&[scalar(NONE, &text, Style::Plain)]).is_ok() && !text.is_empty();
+        let expected = if admitted && !marker && !typed {
+            format!("{text}\n")
+        } else {
+            format!("'{text}'\n")
+        };
+        assert_eq!(document(&[self::text(&text)]), Ok(expected));
+    }
+}
+
+/// The `PurRDF` writer gave these bytes, and callers hold documents that it wrote. The
+/// identifiers are those of a run of that writer as a black box. The ones with `item` name
+/// inputs of that run alone, and the others are in `tests/values.jsonl`.
+#[test]
+fn bytes_stay_those_of_the_writer_that_callers_used() {
+    for (id, value, expected) in [
+        ("float-text-11", "1.2.3", "1.2.3\n"),
+        ("near-miss-12", "2026-01-02x", "2026-01-02x\n"),
+        ("lines-05", "\n", "|2+\n\n"),
+        ("lines-06", "\n\n", "|2+\n\n\n"),
+    ] {
+        assert_eq!(document(&[text(value)]).as_deref(), Ok(expected), "{id}");
+    }
+    for (id, value, expected) in [
+        ("item-lines-01", "\n", "|2+\n\n"),
+        ("item-lines-04", "\na\n", "|2\n\n  a\n"),
+        ("item-lines-06", " a\nb", "|2-\n   a\n  b\n"),
+        ("item-lines-08", "\n a", "|2-\n\n   a\n"),
+        ("item-lines-10", " \na", "\" \\na\"\n"),
+        ("item-lines-14", "a\nb\n\n", "|+\n  a\n  b\n\n"),
+        ("item-lines-16", "a\tb\nc", "\"a\\tb\\nc\"\n"),
+        ("item-lines-18", "a\u{85}\nb", "\"a\\N\\nb\"\n"),
+    ] {
+        let item = document(&[SEQ, text(value), SEQ_END]);
+        assert_eq!(item, Ok(format!("- {expected}")), "{id}");
+        let key = document(&[MAP, text(value), scalar(NONE, "1", Style::Plain), MAP_END]);
+        assert_eq!(key, Ok(format!("? {expected}: 1\n")), "{id} as a key");
+    }
+    for (id, key, expected) in [
+        ("key-06", "a\nb", "? |-\n  a\n  b\n: 1\n"),
+        ("key-08", "a,b", "a,b: 1\n"),
+    ] {
+        let events = [MAP, text(key), scalar(NONE, "1", Style::Plain), MAP_END];
+        assert_eq!(document(&events).as_deref(), Ok(expected), "{id}");
     }
 }
 
@@ -109,7 +196,7 @@ fn block_scalars_keep_their_lines() {
         ("[165] clip", Literal, "a\n", "|\n  a\n"),
         ("[165], [168] keep", Literal, "a\n\n", "|+\n  a\n\n"),
         ("[166] no line", Literal, "", "|-\n"),
-        ("[166], [168] only breaks", Literal, "\n\n", "|+\n\n\n"),
+        ("[166], [168] only breaks", Literal, "\n\n", "|2+\n\n\n"),
         (
             "[170] inner lines",
             Literal,
@@ -141,7 +228,7 @@ fn block_scalars_keep_their_lines() {
             "[180] empty lines at the start",
             Folded,
             "\n\na\n\n",
-            ">+\n\n\n  a\n\n",
+            ">2+\n\n\n  a\n\n",
         ),
     ];
     for (source, style, value, expected) in cases {
@@ -151,17 +238,13 @@ fn block_scalars_keep_their_lines() {
 }
 
 /// The README states the choice: a literal for lines, quotes where a literal is
-/// fragile, and always quotes in a key and in flow.
+/// fragile, and always quotes in flow.
 #[test]
 fn text_with_line_breaks_is_literal_or_quoted() {
     for (value, item) in [
         ("a\nb", "|-\n  a\n  b"),
-        ("a\tb\n  c\n", "|\n  a\tb\n    c"),
-        ("\na\n", "|\n\n  a"),
-        ("a \nb", r#""a \nb""#),
+        ("a\n  c\n", "|\n  a\n    c"),
         ("a\n ", r#""a\n ""#),
-        (" a\nb", r#"" a\nb""#),
-        ("\n", r#""\n""#),
         ("a\n\u{2028}", r#""a\n\L""#),
     ] {
         assert_eq!(
@@ -173,7 +256,14 @@ fn text_with_line_breaks_is_literal_or_quoted() {
         document(&[FLOW_SEQ, text("a\nb"), SEQ_END]).as_deref(),
         Ok("[\"a\\nb\"]\n")
     );
-    assert_eq!(document(&[text("a\nb\n")]).as_deref(), Ok("|\n  a\n  b\n"));
+    // At the root the indicator 2 promises one space: 207, 199 and 170.
+    for (value, expected) in [
+        ("a\nb\n", "|\n  a\n  b\n"),
+        ("\na", "|-\n\n  a\n"),
+        ("  a\nb\n", "\"  a\\nb\\n\"\n"),
+    ] {
+        assert_eq!(document(&[text(value)]).as_deref(), Ok(expected));
+    }
 }
 
 /// Folding of flow scalars: [73], [74], [125] and [135].

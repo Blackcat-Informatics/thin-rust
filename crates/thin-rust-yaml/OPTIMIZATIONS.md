@@ -109,9 +109,9 @@ a kept workspace.
 - The levels in a vector of bytes took as long as the packed levels: 640 ns and 636 ns for
   the small record in flow. The packed form is used, because a fresh workspace then needs
   one allocation less.
-- A text that begins as a number and holds only characters of numbers and dates gets
-  quotes even if no reader gives it a type, as `555-1234`. An exact test of each form would
-  read the text several times.
+- A text that begins as a number is read once more, to tell a number or a date from text
+  such as `555-1234`. So is one that begins with `.`, `e` or `E`, or with a sign and `_`. Any
+  other text is decided by its first byte or by a short list of words.
 - A collection as a key always begins with `?`, also where the grammar admits a short
   form, because its end is unknown when its start is written.
 - Indentation can make the size of a block document grow with the square of its depth, if
