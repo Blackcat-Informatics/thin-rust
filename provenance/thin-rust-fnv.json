@@ -10,7 +10,7 @@
     "OPTIMIZATION.md": "392724165bafa223d2d861e79ed36bde27494c95df27550f7af2cd61d22cf6f5",
     "OPTIMIZATIONS.md": "f824e14064bc3633e97b78d733a0d168369b2599428f22df05d2f6ed104d4bf6",
     "README.md": "ac0833535caeafc72219043033880463cfa672d2d14e1f02d222251697f8312a",
-    "benches/thin-rust-fnv-baseline.rs": "f23f22c9fc74f4a189f786ef6b3722c3bc35b59803c3f4eab56d41f674e30708",
+    "benches/thin-rust-fnv-baseline.rs": "56514259b3c856721da18045d06ed79bfd9321c8309f4969d8900ca0c161f3b2",
     "examples/thin-rust-fnv-portable.rs": "48023b83d8316df4c86260fdea09bd833fdd6c20175695650b476618f76b75ee",
     "src/lib.rs": "ae09f6bad594cd1c42ddd6a4ba73a82b4f89904e99e5005a384356924cedb6a0",
     "tests/allocations.rs": "45e13506d1b2eedcd42f248dc5894c12db546b2554ebdcdde120e7c0402b1e35",

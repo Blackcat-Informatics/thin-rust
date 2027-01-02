@@ -16,13 +16,11 @@ categories = ["parser-implementations", "text-processing", "no-std"]
 
 [dependencies]
 thin-rust-byte-search.workspace = true
-# 0.1.5 is the first version with `VisitError`.
-thin-rust-error = { version = "0.1.5", path = "../thin-rust-error", default-features = false }
+thin-rust-error.workspace = true
 thin-rust-regex.workspace = true
 
 [dev-dependencies]
-# 0.1.4 is the first version with `measure_repeat`.
-thin-rust-alloc-probe = { version = "0.1.4", path = "../thin-rust-alloc-probe" }
+thin-rust-alloc-probe.workspace = true
 thin-rust-testkit.workspace = true
 
 [[bench]]

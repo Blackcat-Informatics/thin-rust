@@ -36,7 +36,7 @@
   },
   "unshipped": {
     "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
-    "fuzz/Cargo.lock": "46f2236bd5eecfe43c4c19a1b72292116c9d745436ff5598930f201fb636a68a",
+    "fuzz/Cargo.lock": "3a16f7d08f152437b9343d1ced68430731cc633dcdfc8fcddaf14256dd50ab27",
     "fuzz/Cargo.toml": "0c0a1806d617b10ac7988bc27935160732fcfd25b0f269513cf59a4d49e67ec6",
     "fuzz/fuzz_targets/verify.rs": "19de54361182aba61e904c470eb1500e201c78e773e0325a173afaa6f7e7b4ba",
     "tests/external_vectors.rs": "fe9eb398540a93c24d24d00f9b8dcf7fd3d1096b29c12396e1e71310714140e6"

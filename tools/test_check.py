@@ -345,19 +345,18 @@ class UnsafePolicy(unittest.TestCase):
                 ):
                     check.check_dev_tool_edges(uses(tool, kind))
 
-    def test_a_crate_may_raise_an_internal_requirement_and_not_lower_it(self):
+    def test_a_crate_takes_each_internal_requirement_from_the_workspace(self):
         def requires(requirement, declared):
             dep = {"name": "thin-rust-b", "req": requirement}
             packages = {"thin-rust-a": {"dependencies": [dep]}, "thin-rust-b": {"dependencies": []}}
             check.check_requirements(packages, declared)
 
         for entry in ("0.1.1", {"version": "0.1.1", "path": "crates/thin-rust-b"}):
-            for requirement in ("^0.1.1", "^0.1.2", "^0.2.0"):
-                requires(requirement, {"thin-rust-b": entry})
-            for requirement in ("^0.1.0", "=0.1.2", ">=0.1.2", "^0.1", "*"):
+            requires("^0.1.1", {"thin-rust-b": entry})
+            for requirement in ("^0.1.0", "^0.1.2", "^0.2.0", "=0.1.1", ">=0.1.1", "^0.1", "*"):
                 with (
                     self.subTest(requirement=requirement),
-                    self.assertRaisesRegex(SystemExit, "only to raise it"),
+                    self.assertRaisesRegex(SystemExit, "inherit the requirement"),
                 ):
                     requires(requirement, {"thin-rust-b": entry})
         with self.assertRaisesRegex(SystemExit, "declare thin-rust-b"):

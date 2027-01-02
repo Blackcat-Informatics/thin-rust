@@ -15,6 +15,10 @@ use thin_rust_time::{Date, DateTime, Instant, LeapSecond, Separator, parse_date_
 /// Calls in each of the 11 batches of one operation.
 const CALLS: u32 = 200_000;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> Result<(), Box<dyn Error>> {
     let text = "1996-12-19T16:39:57.123456789-08:00";
     let instant = Instant::new(851_042_397, 123_456_789)?;

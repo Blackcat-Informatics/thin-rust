@@ -24,6 +24,10 @@ type Case<'a> = (&'a str, u64, &'a (dyn Fn() + Sync));
 ///
 /// This is the one test of its binary, so no other test allocates in the window.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test prints its measurements to standard output"
+)]
 fn operations_state_their_allocations() {
     const CHUNKS: u64 = 8;
     let items: Vec<u64> = (0..64).collect();

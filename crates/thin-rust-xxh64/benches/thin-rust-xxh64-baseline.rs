@@ -18,6 +18,10 @@ use thin_rust_xxh64::{Xxh64, hash};
 const LENGTHS: [u32; 8] = [8, 31, 32, 64, 256, 1024, 8192, 1 << 20];
 
 /// Times 25 batches of at least 4 ms each and prints their row.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn row(name: &str, bytes: u32, work: impl Fn() -> u64) -> io::Result<()> {
     let batch = |calls: u32| {
         let start = Instant::now();

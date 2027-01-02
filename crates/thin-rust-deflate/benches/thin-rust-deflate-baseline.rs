@@ -30,6 +30,10 @@ struct Case<'a> {
 impl Case<'_> {
     /// Times 25 batches of calls. A batch has the number of calls that take
     /// 4 ms, estimated from a warm-up of 20 ms.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the table is this benchmark's result on standard output"
+    )]
     fn run(&self, mut call: impl FnMut()) -> io::Result<()> {
         let warm = Instant::now();
         let mut calls = 0_u32;
@@ -114,6 +118,10 @@ fn inputs(len: usize) -> [(&'static str, Vec<u8>); 3] {
     })
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     writeln!(
         io::stdout(),

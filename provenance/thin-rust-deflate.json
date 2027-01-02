@@ -9,7 +9,7 @@
     "OPTIMIZATION.md": "21adee6d3a1f3c4517a4c15344ac519e4a297070459b991769afe705ba6649d2",
     "OPTIMIZATIONS.md": "8cb28bbf344107d63002c64cdf4a796d8d1b70f418e5578c24b65d8a66793eb4",
     "README.md": "47e1129546f10238a125f4e821c102241d8fd4b9381f5f4840eb94040d6147b1",
-    "benches/thin-rust-deflate-baseline.rs": "00f6d2ec5a4e8f9245cecda7cd8d383c5ebcb8c3a9d6f01f2d2a3c92134484cd",
+    "benches/thin-rust-deflate-baseline.rs": "c2553411f116aafed80bb1bd3211278a62d105fe22ce23ea316afb77c8ea3dc8",
     "examples/thin-rust-deflate-portable.rs": "710d21fd025f123eaab04025865cdf8640d39efd31b074ba377f66cebd647836",
     "raf.ttl": "75171f4693b0e96d9ebc055f741c7dcf9b77e613c51f7999aa91cae85fc9ff63",
     "src/copy.rs": "60dde30b1f94bd312494704af15d7917473249c61cedc1178daf23372b9378fa",
@@ -42,7 +42,7 @@
   },
   "unshipped": {
     "fuzz/.gitignore": "93f0dbf1278104620fcd8eacfcd2e945d62213b56abcb7a4e474b831909ebe3b",
-    "fuzz/Cargo.lock": "47d68b266fe1814d17e308230f40d9b657d3677780d259d20b94d17be61cf6f9",
+    "fuzz/Cargo.lock": "cdf7cdd40fe0d0cb7d3232c03fd9d6e008ac9cdd7995b6283a8373e6fcc3cd20",
     "fuzz/Cargo.toml": "5bff1478ce5a8dedae9b7fc142c807f98a87a13e95e38b35c8dd773b5510a12a",
     "fuzz/fuzz_targets/decode.rs": "283920ec3e40bc90c6efc9b339bfe8a09e756e9b905af081361505a736a8c70a"
   },

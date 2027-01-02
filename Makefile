@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-.PHONY: build examples check precommit documents policy workspace portable test tooling census census-shrink clippy wasm book-source book bench
+.PHONY: build examples check precommit documents policy workspace portable test tooling census census-shrink clippy clippy-all wasm book-source book bench
 
 # Extra cargo flags for the build and test recipes, such as --timings for a report.
 CARGO_TIMINGS ?=
@@ -15,7 +15,7 @@ bench:
 
 check: documents portable
 precommit: documents policy census
-portable: policy census clippy wasm
+portable: policy census clippy clippy-all wasm
 test: tooling
 
 documents:
@@ -66,7 +66,14 @@ census-embedded: census-tool
 census-shrink:
 	python3 -B tools/census.py --shrink
 
+# The library and binary targets on their own, where a helper that only a test calls is dead.
 clippy:
+	CARGO_ENCODED_RUSTFLAGS= cargo clippy --workspace --lib --bins --locked $(CARGO_TIMINGS) -- \
+	  -D warnings -D unused -D unreachable-pub -D clippy::allow_attributes \
+	  -D clippy::used_underscore_binding -D clippy::needless_pass_by_value \
+	  -D clippy::trivially_copy_pass_by_ref -D clippy::redundant_clone
+
+clippy-all:
 	cargo clippy --locked --workspace --all-targets $(CARGO_TIMINGS) -- -D warnings
 	cargo clippy --locked -p thin-rust-testkit --features regex --all-targets $(CARGO_TIMINGS) -- -D warnings
 

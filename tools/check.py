@@ -369,10 +369,10 @@ def lowest(requirement):
 
 
 def check_requirements(packages, declared):
-    """Refuse a member's own requirement of a member that is not a higher one.
+    """Refuse a member's requirement of a member that differs from the workspace's.
 
-    The workspace states each internal requirement once. A member that needs a
-    later addition states its own, which may only raise the lowest version.
+    The workspace states each internal requirement once and every member
+    inherits it. A member that needs a later addition raises that one floor.
     """
     for name, pkg in packages.items():
         for dep in pkg["dependencies"]:
@@ -390,9 +390,9 @@ def check_requirements(packages, declared):
             )
             stated, least = lowest(dep["req"]), lowest(common)
             require(
-                stated is not None and least is not None and stated >= least,
+                stated is not None and stated == least,
                 f"{name}: requires {dep['name']} {dep['req']}, and the workspace"
-                f" requires {common}; a crate states its own requirement only to raise it",
+                f" requires {common}; inherit the requirement from the workspace",
             )
 
 

@@ -10,14 +10,14 @@
     "README.md": "39c868b90b4d4d050cd0bc63c1ce3c9f9b30fcd56e594a3d848098949d72eb03",
     "SPEC.md": "62eba6471ad677ebd170de65d5695325709bbdc62b3f6f09872830468b9219a7",
     "raf.ttl": "b77ecaf9b8a8515bbdf95879cac23c8a21c60c4240dc1e44ac065028ce94d2b1",
-    "benches/thin-rust-glob-baseline.rs": "9024b9d6a55ff21953b3fc1d1ff6c7a072ea23afce3f538c1003c95e23509d03",
+    "benches/thin-rust-glob-baseline.rs": "c9bd163841f78689b8bea14a8c3fca0211e7049ee7789db7e7423aca35b8c43c",
     "examples/thin-rust-glob-portable.rs": "35afdd4394061f0938513f668f78b821b4f37d5e9668be12a4dafa4993c57f77",
     "src/compile.rs": "9805a13a5b33a051dcc7d947e55e89433a12556dc68d4e34a3b07ba2f61a408e",
     "src/execute.rs": "76d84ce89b5278d423f0e13c11a97156443579349c998a07010279626b4a6eee",
     "src/filesystem.rs": "2ec879c9b36d5c6efa5980b8a8f71d809bf4a0292fabe77580d0121e3c009170",
     "src/lib.rs": "87d577503acf969fd20121c0232b1651a54615c17e6f018c1c3697ff6a3d7ab0",
     "src/set.rs": "eff3c7cbefb8d7f346074c6b5b82024c17b52bd178a85a1dbbdb343fb9fe164a",
-    "tests/matching.rs": "e72a4dcabfe994d167fda4d887d56cc0f629e159a5b990d316bafd4fcff1c141"
+    "tests/matching.rs": "341b08f7e3b1278a7ceb57f866e1b192e50eadab8c72cd4f9eb65e8ac1b5aa7d"
   },
   "generated": {},
   "dependencies": {

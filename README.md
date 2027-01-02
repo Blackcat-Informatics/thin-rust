@@ -57,7 +57,9 @@ git config core.hooksPath .githooks
 | `make deps-scan` | Review replacement suggestions from the workspace providers |
 | `make census-embedded` | Report matching regions inside functions for review |
 | `make skills` | Install or refresh the approved discovery skill on Linux |
-| `make portable test` | Run portable CI checks, including Clippy, native and WebAssembly examples, and release tests |
+| `make clippy` | Lint the library and binary targets on their own |
+| `make clippy-all` | Lint every target, and the test support with its `regex` feature |
+| `make portable test` | Run portable CI checks, including both Clippy targets, native and WebAssembly examples, and release tests |
 | `make examples` | Run the record pipeline on native and WebAssembly targets |
 | `make wasm` | Check libraries for WebAssembly, run the same examples on the host and in Node.js, and run the suites of `thin-rust-testkit` in Node.js |
 | `make bench CRATE=<package>` | Run a single package's opt-in performance baseline |
@@ -88,6 +90,26 @@ requests and pushes to `main` that change its sources. To deploy from `main`,
 select GitHub Actions as the Pages source and set the repository variable
 `PAGES_ENABLED` to `true`. The next push that changes the guide deploys it. The [release guide](docs/releases.md) covers package qualification,
 manual publication and verification.
+
+## Part in coordinated work
+
+thin-rust supplies the base crates that other Blackcat Informatics projects
+build on. It depends on none of them. A consumer takes a crate from crates.io
+by version, and its own Census check refuses a second copy of a thin-rust
+body. A change that a consumer must follow is released here first, and the
+consumer adopts the new version through its own release procedure.
+
+## House rule exceptions
+
+A shipped crate takes no outside package, so two shared repository rules
+cannot hold here. The table records the one that the rule check reads from
+this file. The other is the console rule, R-13: the console is
+`sparrow-client`, an outside package, so the five programs of
+`thin-rust-testkit` write their results to standard output themselves.
+
+| Rule | Reason | Removed when |
+| --- | --- | --- |
+| R-12 | `raf-census` and `raf-workplan` depend on thin-rust crates, so a development dependency on them puts registry copies of those crates beside the workspace ones in `Cargo.lock`. The exact release is pinned in `tools/census.py` and installed as a binary | The Census libraries can be taken without a second copy of a thin-rust crate |
 
 ## Glossary
 

@@ -1274,6 +1274,10 @@ pub(crate) mod platform {
     }
 
     /// Write `text` to standard output under one lock, and flush it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test runner owns the standard output of its process"
+    )]
     pub(crate) fn print_raw(text: &str) {
         let mut out = io::stdout().lock();
         if let Err(error) = out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
@@ -1281,6 +1285,10 @@ pub(crate) mod platform {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test runner owns the standard output of its process"
+    )]
     pub(super) fn stdout_is_terminal() -> bool {
         io::stdout().is_terminal()
     }
@@ -1329,6 +1337,10 @@ pub(crate) mod platform {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test runner owns the standard output of its process"
+    )]
     impl Write for Console {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             io::stdout().lock().write(buf)
