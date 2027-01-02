@@ -430,30 +430,55 @@ fn a_local_panic_resumes_with_its_payload() -> Result<(), Failed> {
     }
 }
 
+/// The page below a local stack is inaccessible: the map of the process lists a range
+/// without access that ends where the stack begins.
+#[cfg(target_os = "linux")]
+fn the_page_below_a_local_stack_is_inaccessible() -> Result<(), Failed> {
+    let (floor, map) = on_stack_local(4 * MARGIN_BYTES, || {
+        let floor = replace_floor(0);
+        replace_floor(floor);
+        (floor, std::fs::read_to_string("/proc/self/maps"))
+    })
+    .map_err(|error| error.to_string())?;
+    let map = map.map_err(|error| error.to_string())?;
+    let end = format!("-{floor:x}");
+    let guarded = map.lines().any(|line| {
+        let mut fields = line.split(' ');
+        let range = fields.next().is_some_and(|range| range.ends_with(&end));
+        range
+            && fields
+                .next()
+                .is_some_and(|access| access.starts_with("---"))
+    });
+    if guarded {
+        Ok(())
+    } else {
+        Err(format!("no range without access ends at {floor:x}").into())
+    }
+}
+
 /// The variable that makes this program overflow a local stack in place of its cases.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "linux")))]
 const OVERFLOW: &str = "THIN_RUST_STACK_OVERFLOW";
 
-/// The size of the stack that the overflowing program maps.
-#[cfg(unix)]
-const OVERFLOWED: usize = 64 * 1024;
-
-/// Recurses, with no check, through a mebibyte more than a local stack holds. Writable
-/// memory is allocated after the stack is mapped, which the system places below it where
-/// that address range is free, so that a stack without a guard runs on into it and returns.
-#[cfg(unix)]
+/// Recurses, with no check, until one frame lies in the page below a local stack, and no
+/// further. That page belongs to the mapping of the stack, so a page that was left
+/// writable takes the frame, and the program returns.
+#[cfg(all(unix, not(target_os = "linux")))]
 fn overflow_a_local_stack() -> ExitCode {
-    let ran = on_stack_local(OVERFLOWED, || {
-        let below = std::hint::black_box(vec![0_u8; 8 * 1024 * 1024]);
-        descend(stack_pointer() - OVERFLOWED - 1024 * 1024) + below.len()
+    let ran = on_stack_local(4 * MARGIN_BYTES, || {
+        let floor = replace_floor(0);
+        replace_floor(floor);
+        descend(floor - 1024)
     });
     std::hint::black_box(ran.is_ok());
     ExitCode::SUCCESS
 }
 
-/// A recursion that overflows a local stack ends the process by a signal: the page below
-/// the stack is inaccessible. The process is this program, started with [`OVERFLOW`] set.
-#[cfg(unix)]
+/// A frame in the page below a local stack ends the process by a signal: the page is
+/// inaccessible. The process is this program, started with [`OVERFLOW`] set. Linux has
+/// the case that reads the map of the process, which leaves no record of a crash.
+#[cfg(all(unix, not(target_os = "linux")))]
 fn an_overflow_of_a_local_stack_is_a_fault() -> Result<(), Failed> {
     use std::os::unix::process::ExitStatusExt;
 
@@ -558,7 +583,12 @@ fn local_trials(trials: &mut Vec<Trial>) {
             "a_local_stack_is_released_before_the_call_returns",
             a_local_stack_is_released_before_the_call_returns,
         ));
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
+        trials.push(Trial::test(
+            "the_page_below_a_local_stack_is_inaccessible",
+            the_page_below_a_local_stack_is_inaccessible,
+        ));
+        #[cfg(all(unix, not(target_os = "linux")))]
         trials.push(Trial::test(
             "an_overflow_of_a_local_stack_is_a_fault",
             an_overflow_of_a_local_stack_is_a_fault,
@@ -567,7 +597,7 @@ fn local_trials(trials: &mut Vec<Trial>) {
 }
 
 fn main() -> ExitCode {
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "linux")))]
     if LOCAL_RUNS && std::env::var_os(OVERFLOW).is_some() {
         return overflow_a_local_stack();
     }
