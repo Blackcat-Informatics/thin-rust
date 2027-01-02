@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import unicode_tables
+from provenance import UNICODE_TABLES
 from unicode_tables import CRATE, FOLDER, INVENTORY, Data
 
 
@@ -16,9 +17,25 @@ class TrackedTables(unittest.TestCase):
     def test_the_tables_are_the_output_and_an_edited_one_fails(self):
         rendered = unicode_tables.render(Path.cwd())
         unicode_tables.compare(Path.cwd(), rendered)
-        path = CRATE / "unicode/tables.rs"
-        with self.assertRaisesRegex(SystemExit, "unicode/tables.rs: differs from its data"):
+        path = CRATE / "unicode/tables/spans_00.rs"
+        with self.assertRaisesRegex(SystemExit, "tables/spans_00.rs: differs from its data"):
             unicode_tables.compare(Path.cwd(), {path: rendered[path].replace("0x7A", "0x7B", 1)})
+        with self.assertRaisesRegex(SystemExit, "spans_99.rs: no table of this tool"):
+            stray = Path(CRATE, "unicode/tables/spans_99.rs")
+            unicode_tables.compare(Path.cwd(), rendered, tracked=[*rendered, stray])
+
+    def test_a_table_file_stays_under_the_line_limit(self):
+        unicode_tables.bounded("a.rs", "\n" * (unicode_tables.LIMIT - 1))
+        with self.assertRaisesRegex(SystemExit, "a.rs: 5000 lines; divide it"):
+            unicode_tables.bounded("a.rs", "\n" * unicode_tables.LIMIT)
+
+    def test_the_inventory_names_each_table_file(self):
+        written = {
+            path.relative_to(CRATE.parent).as_posix()
+            for path in unicode_tables.render(Path.cwd())
+            if path.is_relative_to(CRATE)
+        }
+        self.assertEqual(written, set(UNICODE_TABLES["thin-rust-regex"]))
 
 
 class DataFiles(unittest.TestCase):
