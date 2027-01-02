@@ -63,12 +63,13 @@ each number, Boolean and null as `Style::Plain`.
 1. Plain, if the grammar admits the text at its place, no reader gives it another type,
    and it has no tab, no line break and no `---` or `...` at its start. The types cover
    the core schema of YAML 1.2, and the Boolean, number, date, merge and null forms of
-   YAML 1.1, such as `yes`, `0b1`, `2026-01-02` and `<<`. Text that begins as a number
-   and holds only characters of numbers and dates gets quotes too, and so does one of
-   these words after a sign, such as `-no`.
-2. Literal, after `|`, for text with line breaks in a block collection or at the root. No
-   line may end in white space, and the first line with content may not begin with it.
-   A key never takes this style.
+   YAML 1.1, such as `yes`, `0b1`, `2026-01-02` and `<<`. They also cover the forms that
+   readers in use take beyond the specifications, such as `e18`, `0X1F` and `2026-1-2`.
+   Text with two dots, such as `1.2.3`, stays plain: the float page of YAML 1.1 admits
+   it as a number, and the readers that were tried take it as text.
+2. Literal, after `|`, for text with line breaks and no tab in a block collection or at
+   the root. No line may end in white space. At the root the first line with content may
+   not begin with a space.
 3. Single quotes, if every character is printable and there is no line break and no tab.
 4. Double quotes, on one line, with escapes.
 
@@ -94,7 +95,10 @@ text and gets an escape.
   `Layout::Block` inside a flow collection is refused with `Kind::Layout`.
 - A key is written as `key:`. These keys begin with `?`: a collection, an empty node
   without an anchor or a tag, a key of more than one line and a key of more than 1,024
-  characters.
+  characters. In a block mapping, so does a scalar key whose value has a line break or
+  more than 128 bytes.
+- A literal or folded scalar that begins with a space or a line break has the
+  indentation indicator `2`. At the root only one without any other character has it.
 - The first document has no `---` unless you ask for it or its root is an empty node.
   Each later one has it.
 - The text ends with a line break. The writer never breaks a line of your text, and it
