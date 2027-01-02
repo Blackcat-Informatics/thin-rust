@@ -321,18 +321,18 @@ fn each_refusal_reports_its_code_its_fields_and_its_text() {
         &KeyError::InvalidPrefix { prefix: 4 },
         "ecdsa-invalid-prefix",
         &[("prefix", "unsigned", 4)],
-        "the first byte of a public key is 2 or 3 and was 4",
+        "a public key of this form does not begin with 4",
     );
     for (error, code, text) in [
         (
             KeyError::CoordinateOutOfRange,
             "ecdsa-coordinate-out-of-range",
-            "the x of the public key is not below the prime of the field",
+            "a coordinate of the public key is not below the prime of the field",
         ),
         (
             KeyError::NotOnCurve,
             "ecdsa-not-on-curve",
-            "no point of the curve has the x of the public key",
+            "the public key is not a point of the curve",
         ),
         (
             KeyError::ScalarOutOfRange,
@@ -362,6 +362,11 @@ fn each_refusal_reports_its_code_its_fields_and_its_text() {
             VerifyError::Mismatch,
             "ecdsa-mismatch",
             "the signature does not match the public key and the message",
+        ),
+        (
+            VerifyError::InvalidEncoding,
+            "ecdsa-invalid-encoding",
+            "the bytes are not a signature in DER",
         ),
     ] {
         check(&error, code, &[], text);

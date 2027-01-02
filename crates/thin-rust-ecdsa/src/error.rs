@@ -18,19 +18,20 @@ use thin_rust_error::StructuredError;
 pub enum KeyError {
     /// A public key has the wrong number of bytes.
     InvalidLength {
-        /// The number of bytes of a compressed public key.
+        /// The number of bytes of a public key in the form that the curve reads.
         expected: usize,
         /// The number of bytes given.
         actual: usize,
     },
-    /// The first byte of a public key is neither 2 nor 3.
+    /// The first byte of a public key does not name the form that the curve
+    /// reads: 2 or 3 for a compressed point, 4 for an uncompressed one.
     InvalidPrefix {
         /// The first byte.
         prefix: u8,
     },
-    /// The `x` of a public key is not below the prime of the field.
+    /// A coordinate of a public key is not below the prime of the field.
     CoordinateOutOfRange,
-    /// No point of the curve has the `x` of a public key.
+    /// A public key is not a point of the curve.
     NotOnCurve,
     /// A signing key is zero or not below the order of the group.
     ScalarOutOfRange,
@@ -43,15 +44,12 @@ impl Display for KeyError {
                 write!(f, "expected {expected} bytes and found {actual}")
             }
             Self::InvalidPrefix { prefix } => {
-                write!(
-                    f,
-                    "the first byte of a public key is 2 or 3 and was {prefix}"
-                )
+                write!(f, "a public key of this form does not begin with {prefix}")
             }
             Self::CoordinateOutOfRange => {
-                f.write_str("the x of the public key is not below the prime of the field")
+                f.write_str("a coordinate of the public key is not below the prime of the field")
             }
-            Self::NotOnCurve => f.write_str("no point of the curve has the x of the public key"),
+            Self::NotOnCurve => f.write_str("the public key is not a point of the curve"),
             Self::ScalarOutOfRange => {
                 f.write_str("the signing key is zero or not below the order of the group")
             }
@@ -79,8 +77,8 @@ impl StructuredError for KeyError {
 /// Why a signature was refused.
 ///
 /// Structured inspection reports the codes `ecdsa-r-out-of-range`,
-/// `ecdsa-s-out-of-range`, `ecdsa-high-s` and `ecdsa-mismatch`. None has a
-/// field.
+/// `ecdsa-s-out-of-range`, `ecdsa-high-s`, `ecdsa-mismatch` and
+/// `ecdsa-invalid-encoding`. None has a field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum VerifyError {
@@ -92,6 +90,8 @@ pub enum VerifyError {
     HighS,
     /// The signature is not one of this key on this digest.
     Mismatch,
+    /// The bytes are not the DER form of a signature and nothing more.
+    InvalidEncoding,
 }
 
 impl Display for VerifyError {
@@ -101,6 +101,7 @@ impl Display for VerifyError {
             Self::SOutOfRange => "s of the signature is zero or not below the order",
             Self::HighS => "s of the signature is above half the order",
             Self::Mismatch => "the signature does not match the public key and the message",
+            Self::InvalidEncoding => "the bytes are not a signature in DER",
         })
     }
 }
@@ -113,5 +114,6 @@ impl StructuredError for VerifyError {
         SOutOfRange => "ecdsa-s-out-of-range" {},
         HighS => "ecdsa-high-s" {},
         Mismatch => "ecdsa-mismatch" {},
+        InvalidEncoding => "ecdsa-invalid-encoding" {},
     }
 }

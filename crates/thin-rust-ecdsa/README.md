@@ -3,15 +3,26 @@
 
 # thin-rust-ecdsa
 
-ECDSA with SHA-256 (FIPS 186-5) over P-256, also called secp256r1, and over secp256k1.
-These are the two curves that the AT Protocol signs with.
+ECDSA (FIPS 186-5) over four curves. It signs and verifies with SHA-256 over P-256, also
+called secp256r1, and over secp256k1, the two curves that the AT Protocol signs with. It
+verifies with SHA-384 over P-384 and with SHA-512 over P-521, which X.509 certificates
+also use.
+
+On P-256 and secp256k1:
 
 - **Signing** is deterministic by RFC 6979: one key and one message give one signature,
   and no randomness is read.
 - **A signature** is 64 bytes, `r ‖ s`. **A public key** is the 33-byte compressed form.
-  Nothing allocates.
 - **Verification** has two rules, one that refuses the upper half of `s` and one that
   accepts both halves.
+
+On P-384 and P-521:
+
+- **Verification** only. No key of these curves is made and nothing is signed.
+- **A public key** is the uncompressed point of SEC 1, as a certificate holds it.
+  **A signature** is `r ‖ s` or the DER structure of X.509, which is read strictly.
+
+Nothing allocates.
 
 It depends on `thin-rust-sha2` for the hash, on `thin-rust-hmac` for the nonce, on
 `thin-rust-stack` to overwrite the stack of secret work and on `thin-rust-error` for the
@@ -47,38 +58,70 @@ message. Whoever may choose a digest for `verify_digest` can make a signature th
 without the signing key, and whoever may choose one for `sign_digest` has a signature of
 a message of their own.
 
+## P-384 and P-521
+
+```rust
+use thin_rust_ecdsa::KeyError;
+use thin_rust_ecdsa::p384::{Signature, VerifyingKey};
+
+// A key is 97 bytes: the byte 4, then x and y. This point is not on the curve.
+let key = VerifyingKey::from_uncompressed(&[4; 97]);
+assert_eq!(key.map(|_| ()), Err(KeyError::NotOnCurve));
+
+// A signature in DER is SEQUENCE { r INTEGER, s INTEGER }.
+let signature = Signature::from_der(&[0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x02])?;
+assert_eq!(signature.to_bytes()[47], 1);
+assert_eq!(signature.to_bytes()[95], 2);
+# Ok::<(), thin_rust_ecdsa::VerifyError>(())
+```
+
+`VerifyingKey::verify` takes a message and hashes it with SHA-384. `verify_digest` takes
+the 48 bytes of the digest, under the same care as on the other curves.
+`Signature::from_bytes` takes `r ‖ s` in 96 bytes.
+
+The module `p521` has the same two types. An integer there takes 66 bytes, a key 133 and
+a signature of two integers 132. Its hash is SHA-512, and `verify_digest` takes the 64
+bytes of the digest.
+
+`from_der` reads one form of a signature. It refuses a length written in more bytes than
+it needs, a negative integer, an integer with a leading zero that it does not need and
+any byte after the structure.
+
 ## What is accepted
 
 With `n` the order of the group:
 
 | Method | `r` | `s` |
 | --- | --- | --- |
-| `verify`, `verify_digest` | `1 ≤ r < n` | `1 ≤ s ≤ (n − 1)/2` |
+| `verify`, `verify_digest` on P-256 and secp256k1 | `1 ≤ r < n` | `1 ≤ s ≤ (n − 1)/2` |
 | `verify_any_s`, `verify_digest_any_s` | `1 ≤ r < n` | `1 ≤ s < n` |
+| `verify`, `verify_digest` on P-384 and P-521 | `1 ≤ r < n` | `1 ≤ s < n` |
 
 `verify` is the rule of the AT Protocol for its signed data. `verify_any_s` serves
 formats that state no such rule, such as JSON Web Signatures. Under it the bytes of a
 signature do not identify a signed message, since `(r, n − s)` passes where `(r, s)`
-does.
+does. P-384 and P-521 have that rule alone, which is the one of X.509.
 
 | Refusal | When | Code |
 | --- | --- | --- |
-| `KeyError::InvalidLength` | A public key has another length than 33 bytes | `ecdsa-invalid-length` |
-| `KeyError::InvalidPrefix` | Its first byte is neither 2 nor 3 | `ecdsa-invalid-prefix` |
-| `KeyError::CoordinateOutOfRange` | Its `x` is not below the prime of the field | `ecdsa-coordinate-out-of-range` |
-| `KeyError::NotOnCurve` | No point of the curve has its `x` | `ecdsa-not-on-curve` |
+| `KeyError::InvalidLength` | A public key has another length than 33 bytes, or than 97 on P-384 and 133 on P-521 | `ecdsa-invalid-length` |
+| `KeyError::InvalidPrefix` | Its first byte is neither 2 nor 3, or is not 4 on P-384 and P-521 | `ecdsa-invalid-prefix` |
+| `KeyError::CoordinateOutOfRange` | A coordinate is not below the prime of the field | `ecdsa-coordinate-out-of-range` |
+| `KeyError::NotOnCurve` | No point of the curve has its `x`, or its `x` and `y` are no point of the curve | `ecdsa-not-on-curve` |
 | `KeyError::ScalarOutOfRange` | A signing key is zero or at least `n` | `ecdsa-scalar-out-of-range` |
-| `VerifyError::ROutOfRange` | `r` is zero or at least `n` | `ecdsa-r-out-of-range` |
-| `VerifyError::SOutOfRange` | `s` is zero or at least `n` | `ecdsa-s-out-of-range` |
+| `VerifyError::ROutOfRange` | `r` is zero or at least `n`, or has more bytes in DER than `n` | `ecdsa-r-out-of-range` |
+| `VerifyError::SOutOfRange` | `s` is zero or at least `n`, or has more bytes in DER than `n` | `ecdsa-s-out-of-range` |
 | `VerifyError::HighS` | `s` is above `(n − 1)/2`, under `verify` and `verify_digest` | `ecdsa-high-s` |
 | `VerifyError::Mismatch` | The signature is not one of this key on this message | `ecdsa-mismatch` |
+| `VerifyError::InvalidEncoding` | The bytes are not the DER form of a signature and nothing more | `ecdsa-invalid-encoding` |
 
 `VerifyingKey::coordinates` gives `x` and `y` in 32 bytes each, most significant first, as
 a JSON Web Key and the uncompressed form of SEC 1 hold them.
 
-The crate reads no DER, no PEM, no JSON Web Key and no uncompressed point. A caller with
+On P-256 and secp256k1 the crate reads no DER and no uncompressed point. A caller with
 the two coordinates of a key forms the compressed bytes from `x` and the parity of `y`,
-and compares `y` itself where it must hold that `y` lies on the curve.
+and compares `y` itself where it must hold that `y` lies on the curve. On P-384 and
+P-521 it reads no compressed point. It reads no PEM and no JSON Web Key on any curve.
 
 ## Time and secrets
 
@@ -111,10 +154,10 @@ Both forms have the same items and give the same results. No operation allocates
 an environment variable. The crate contains no unsafe code.
 [OPTIMIZATIONS](OPTIMIZATIONS.md) gives the measurements and the size of the tables.
 
-The crate is written from FIPS 186-5, SP 800-186, SEC 1, SEC 2, RFC 6979 and the
-addition formulas in [IACR ePrint 2015/1060](https://eprint.iacr.org/2015/1060),
-under the rewrite procedure of its
-repository.
+The crate is written from FIPS 186-5, SP 800-186, SEC 1, SEC 2, RFC 6979, the
+structure of a signature in RFC 3279, the DER rules of ITU-T X.690 and the addition
+formulas in [IACR ePrint 2015/1060](https://eprint.iacr.org/2015/1060), under the
+rewrite procedure of its repository.
 
 ## License
 

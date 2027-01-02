@@ -5,9 +5,11 @@
 
 ## Resources
 
-No heap storage is required. Each curve holds 16 KiB of signing table and
-4 KiB of verification table. A compact signature takes 64 bytes and a
-compressed public key 33. Prepare a public key once for repeated checks.
+No heap storage is required. P-256 and secp256k1 each hold 16 KiB of
+signing table and 4 KiB of verification table. P-384 holds 3 KiB of
+verification table and P-521 4.5 KiB. A compact signature takes 64 bytes
+and a compressed public key 33. Prepare a public key once for repeated
+checks.
 
 ## Automatic
 
@@ -16,9 +18,15 @@ time. Signing and public key derivation scan a row of eight points for each
 digit. Verification works on public data and shares doublings between the
 two scalar multiplications. It uses variable time.
 
-Arithmetic uses four limbs of 64 bits on 64-bit hosts and eight limbs of
-32 bits on WebAssembly. The default `std` feature lets SHA-256 select
-processor instructions at run time.
+Arithmetic over P-256 and secp256k1 uses four limbs of 64 bits on 64-bit
+hosts and eight limbs of 32 bits on WebAssembly. The default `std` feature
+lets each hash select processor instructions at run time.
+
+Verification over P-384 and P-521 uses the same digits and shared
+doublings. The crate builds 32 odd multiples of each base point at compile
+time and 8 odd multiples of the key for each signature. One Montgomery
+multiplication serves both curves, over 6 and 9 limbs of 64 bits or 12 and
+18 limbs of 32 bits.
 
 ## Opt-in
 
@@ -30,8 +38,9 @@ to the protocol, as the [README](README.md) describes.
 ## Maximum throughput
 
 Keep a parsed `VerifyingKey` for repeated checks. Parsing a compressed
-point recovers a coordinate and checks the point each time. Derive a
-signing key's public key once if the caller uses it repeatedly.
+point recovers a coordinate and checks the point each time. Parsing an
+uncompressed point of P-384 or P-521 only checks it. Derive a signing
+key's public key once if the caller uses it repeatedly.
 
 Run `make bench CRATE=thin-rust-ecdsa`. Each entry gives the median time
 per operation in microseconds, with the median absolute deviation in
@@ -56,6 +65,18 @@ the run, so an idle host gives lower figures and a small difference
 between curves is not established. Verification over secp256k1 splits
 each scalar in two halves, which halves its doublings.
 
+The curves that are verified only use a key and a signature of OpenSSL
+over a message of 9 bytes, from `tests/support/openssl.rs`.
+
+| Operation | P-384 | P-521 |
+| --- | ---: | ---: |
+| Parse an uncompressed public key | 0.40 (0.04) | 0.73 (0.04) |
+| Verify a message | 328.2 (11.67) | 916.9 (95.21) |
+
+These two rows come from a later run of the same command on the same
+host and toolchain, also under other load. In that run verification over
+P-256 took 78.03 (9.22).
+
 ### Timing check
 
 Memcheck of Valgrind 3.25.1 follows undefined bytes and reports each branch and each
@@ -71,8 +92,10 @@ key. A control with one branch and one table index on a key byte gives a report 
 
 No operation allocates. Store a compressed public key in 33 bytes or
 keep its two coordinates in a parsed key. A compact signature takes
-64 bytes. Allow room on the stack for the working values and the
-overwriting described in the [README](README.md).
+64 bytes. An uncompressed key takes 97 bytes on P-384 and 133 on P-521,
+and a signature of two integers 96 and 132. Allow room on the stack for
+the working values and the overwriting described in the
+[README](README.md).
 
 ## Trade-offs
 
@@ -80,3 +103,7 @@ Each curve uses 16 KiB for 256 points in the signing table and 4 KiB for
 64 points in the verification table. Sharing a signing table between
 two adjacent digits saves half the table space at the cost of four
 additional doublings per multiplication.
+
+The table of P-384 or P-521 holds 32 points. A table of 64 points takes
+twice the space and saves about 5 of the 48 additions of the base point
+in a verification over P-384.

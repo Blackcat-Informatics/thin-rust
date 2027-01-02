@@ -113,8 +113,10 @@ validity with a clock, match a host name or link a chain. It checks the length
 and the form of a public key, not that the point is on its curve. The signature
 is returned as its bytes and is not checked as a pair of integers.
 
-`thin-rust-ecdsa` verifies P-256 with SHA-256. No thin-rust crate verifies P-384 or
-P-521, so those keys need another verifier.
+`thin-rust-ecdsa` verifies the three curves: P-256 with SHA-256, P-384 with SHA-384 and
+P-521 with SHA-512. Its `p384` and `p521` modules take the point of the subject public
+key and the signature as the certificate holds them. For P-256 the caller forms the
+compressed point and joins the two integers of the signature.
 
 ## License
 

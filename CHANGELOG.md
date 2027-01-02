@@ -5,6 +5,13 @@
 
 ## Unreleased
 
+- `thin-rust-ecdsa` 0.1.1 — Verify ECDSA over P-384 with SHA-384 and over P-521 with
+  SHA-512 in the modules `p384` and `p521`. A key is the uncompressed point of SEC 1 and
+  a signature is `r ‖ s` or its DER structure, so a certificate on these curves verifies
+  under its issuer. The modules sign nothing. `VerifyError` gains `InvalidEncoding` for
+  bytes that are not a signature in DER. The texts of three `KeyError` values hold for
+  both forms of a key; their codes and fields are unchanged.
+
 - `thin-rust-stack` 0.1.3 — `on_stack_local` runs a closure on a stack of a stated size
   on the calling thread, so the closure and its value need not be `Send` and the closure
   sees the thread-local values of its caller. The stack is a mapping above a guard page
