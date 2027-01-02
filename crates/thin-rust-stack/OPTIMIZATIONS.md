@@ -73,8 +73,8 @@ thread whose stack size it states.
 On a started thread the call takes about a three-hundredth of the time. On the main thread
 the GNU C library reads the memory map of the process, which takes over a third of the time of
 a new thread here and grows with the number of mappings. Each thread pays for the call once.
-A new thread is due for every recursion that a caller moves, and its closure sees none of
-the thread-local values of the caller. The call stays for these reasons.
+Without the call, a caller moves every recursion to a stack whose size it states and pays
+for a thread or a mapping each time. The call stays for these reasons.
 
 ### A mapped stack against a new thread
 

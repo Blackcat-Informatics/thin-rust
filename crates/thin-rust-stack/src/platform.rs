@@ -431,9 +431,12 @@ mod segment {
             // both calling conventions require at a call.
             let top = self.base.addr() + self.len;
             // SAFETY: `top` is the high end of a mapping that this value owns, is writable
-            // above its guard and is used by nothing else. `enter` takes `data` by the C
-            // calling convention and does not unwind, and `data` points to `body`, which
-            // lives until the call returns.
+            // above its guard and is used by nothing else. The size of the frames of
+            // `body` is not known here, so the inaccessible page at the low end of the
+            // mapping bounds them: a frame that probes the stack as it grows faults on
+            // that page before it writes below the mapping. `enter` takes `data` by the
+            // C calling convention and does not unwind, and `data` points to `body`,
+            // which lives until the call returns.
             unsafe { switch(top, enter, data) }
         }
     }
@@ -449,8 +452,9 @@ mod segment {
     ///
     /// # Safety
     /// `top` is aligned to 16 bytes and is the high end of writable memory that nothing
-    /// else uses, with room for every frame that `entry` makes. `entry` returns and does
-    /// not unwind.
+    /// else uses. That memory has room for every frame that `entry` makes, or ends in an
+    /// inaccessible page that a frame reaches before it writes below the memory. `entry`
+    /// returns and does not unwind.
     unsafe extern "C" fn switch(top: usize, entry: extern "C" fn(*mut c_void), data: *mut c_void) {
         // The frame pointer is saved and restored, the stack pointer comes back from it,
         // and the System V convention passes the three arguments in `rdi`, `rsi` and
@@ -487,8 +491,9 @@ mod segment {
     ///
     /// # Safety
     /// `top` is aligned to 16 bytes and is the high end of writable memory that nothing
-    /// else uses, with room for every frame that `entry` makes. `entry` returns and does
-    /// not unwind.
+    /// else uses. That memory has room for every frame that `entry` makes, or ends in an
+    /// inaccessible page that a frame reaches before it writes below the memory. `entry`
+    /// returns and does not unwind.
     unsafe extern "C" fn switch(top: usize, entry: extern "C" fn(*mut c_void), data: *mut c_void) {
         // The frame pointer and the link register are saved and restored, the stack
         // pointer comes back from the frame pointer, and the procedure call standard

@@ -92,7 +92,9 @@ values are `Send`, and each closure sees the thread-local values of a new thread
 `on_stack_local` runs the closure on the calling thread, on a stack that it maps for the
 call. The closure and its value need not be `Send`, and the closure sees the
 thread-local values of its caller. The stack has the size asked for, rounded up to
-whole pages, above one inaccessible page, so an overflow is a fault. The checks inside
+whole pages, above one inaccessible page. An overflow in code that probes the stack as a
+frame grows, as the code that rustc compiles does, is a fault. A frame larger than a
+page in code built without such probes can pass over the page. The checks inside
 measure that stack, and the caller has its context back on return. A panic continues in
 the caller. The mapping is released before the call returns.
 
@@ -183,6 +185,9 @@ reached. A budget refuses such a recursion in time.
 | `WalkRefusal` | `stack-walk-refusal` | `construct`, `cause` |
 | `StackError::ExceedsFloor` | `stack-exceeds-floor` | `requested`, `available` |
 | `StackError::Spawn` | `stack-spawn` | `cause` |
+| `StackError::Unsupported` | `stack-unsupported` | none |
+| `StackError::TooLarge` | `stack-too-large` | `requested` |
+| `StackError::Map` | `stack-map` | `requested`, `cause` |
 
 ## Cost
 

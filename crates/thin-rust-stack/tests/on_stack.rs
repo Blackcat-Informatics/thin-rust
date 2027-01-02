@@ -8,7 +8,7 @@
 //! `wasm32-unknown-unknown` in Node:
 //!
 //! ```text
-//! CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER="node tools/wasm-test-runner.mjs" \
+//! CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER="node $PWD/tools/wasm-test-runner.mjs" \
 //!     cargo test -p thin-rust-stack --target wasm32-unknown-unknown --test on_stack
 //! ```
 //!
@@ -430,6 +430,60 @@ fn a_local_panic_resumes_with_its_payload() -> Result<(), Failed> {
     }
 }
 
+/// The variable that makes this program overflow a local stack in place of its cases.
+#[cfg(unix)]
+const OVERFLOW: &str = "THIN_RUST_STACK_OVERFLOW";
+
+/// The size of the stack that the overflowing program maps.
+#[cfg(unix)]
+const OVERFLOWED: usize = 64 * 1024;
+
+/// Recurses, with no check, through a mebibyte more than a local stack holds. Writable
+/// memory is allocated after the stack is mapped, which the system places below it where
+/// that address range is free, so that a stack without a guard runs on into it and returns.
+#[cfg(unix)]
+fn overflow_a_local_stack() -> ExitCode {
+    let ran = on_stack_local(OVERFLOWED, || {
+        let below = std::hint::black_box(vec![0_u8; 8 * 1024 * 1024]);
+        descend(stack_pointer() - OVERFLOWED - 1024 * 1024) + below.len()
+    });
+    std::hint::black_box(ran.is_ok());
+    ExitCode::SUCCESS
+}
+
+/// A recursion that overflows a local stack ends the process by a signal: the page below
+/// the stack is inaccessible. The process is this program, started with [`OVERFLOW`] set.
+#[cfg(unix)]
+fn an_overflow_of_a_local_stack_is_a_fault() -> Result<(), Failed> {
+    use std::os::unix::process::ExitStatusExt;
+
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let status = std::process::Command::new(program)
+        .env(OVERFLOW, "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|error| error.to_string())?;
+    match status.signal() {
+        Some(_) => Ok(()),
+        None => Err(format!("the overflow ended without a signal: {status}").into()),
+    }
+}
+
+/// Each call releases its stack: the calls map 292 TiB in total, and the address range of
+/// a process holds at most 256 TiB on the targets with the switch.
+fn a_local_stack_is_released_before_the_call_returns() -> Result<(), Failed> {
+    const CALLS: u32 = 300_000;
+    const BYTES: usize = 1024 * 1024 * 1024;
+    for call in 0..CALLS {
+        let ran =
+            on_stack_local(BYTES, || call).map_err(|error| format!("call {call}: {error}"))?;
+        same("the value of the call", ran, call)?;
+    }
+    Ok(())
+}
+
 /// Calls `f` below `depth` frames of this function.
 #[inline(never)]
 fn nested(depth: usize, f: &dyn Fn() -> usize) -> usize {
@@ -467,34 +521,12 @@ fn a_backtrace_on_a_local_stack_reaches_the_caller() -> Result<(), Failed> {
     }
 }
 
-fn main() -> ExitCode {
-    let mut trials = vec![
-        Trial::test("an_in_floor_request_runs", an_in_floor_request_runs),
-        Trial::test(
-            "a_scoped_in_floor_request_borrows_the_caller_s_locals",
-            a_scoped_in_floor_request_borrows_the_caller_s_locals,
-        ),
-        Trial::test(
-            "a_walk_refused_by_two_siblings_gives_the_floor_back",
-            a_walk_refused_by_two_siblings_gives_the_floor_back,
-        ),
-        Trial::test(
-            "a_budget_admits_nothing_below_a_known_floor",
-            a_budget_admits_nothing_below_a_known_floor,
-        ),
-        Trial::test(
-            "an_oversized_reserve_is_given_back_exactly",
-            an_oversized_reserve_is_given_back_exactly,
-        ),
-        Trial::test(
-            "a_widening_past_the_address_range_is_refused",
-            a_widening_past_the_address_range_is_refused,
-        ),
-        Trial::test(
-            "a_local_request_runs_a_computation_that_is_not_send",
-            a_local_request_runs_a_computation_that_is_not_send,
-        ),
-    ];
+/// The cases of `on_stack_local` that this target runs.
+fn local_trials(trials: &mut Vec<Trial>) {
+    trials.push(Trial::test(
+        "a_local_request_runs_a_computation_that_is_not_send",
+        a_local_request_runs_a_computation_that_is_not_send,
+    ));
     if LOCAL_RUNS {
         trials.push(Trial::test(
             "a_local_request_gives_what_the_thread_form_gives",
@@ -522,7 +554,47 @@ fn main() -> ExitCode {
             "a_backtrace_on_a_local_stack_reaches_the_caller",
             a_backtrace_on_a_local_stack_reaches_the_caller,
         ));
+        trials.push(Trial::test(
+            "a_local_stack_is_released_before_the_call_returns",
+            a_local_stack_is_released_before_the_call_returns,
+        ));
+        #[cfg(unix)]
+        trials.push(Trial::test(
+            "an_overflow_of_a_local_stack_is_a_fault",
+            an_overflow_of_a_local_stack_is_a_fault,
+        ));
     }
+}
+
+fn main() -> ExitCode {
+    #[cfg(unix)]
+    if LOCAL_RUNS && std::env::var_os(OVERFLOW).is_some() {
+        return overflow_a_local_stack();
+    }
+    let mut trials = vec![
+        Trial::test("an_in_floor_request_runs", an_in_floor_request_runs),
+        Trial::test(
+            "a_scoped_in_floor_request_borrows_the_caller_s_locals",
+            a_scoped_in_floor_request_borrows_the_caller_s_locals,
+        ),
+        Trial::test(
+            "a_walk_refused_by_two_siblings_gives_the_floor_back",
+            a_walk_refused_by_two_siblings_gives_the_floor_back,
+        ),
+        Trial::test(
+            "a_budget_admits_nothing_below_a_known_floor",
+            a_budget_admits_nothing_below_a_known_floor,
+        ),
+        Trial::test(
+            "an_oversized_reserve_is_given_back_exactly",
+            an_oversized_reserve_is_given_back_exactly,
+        ),
+        Trial::test(
+            "a_widening_past_the_address_range_is_refused",
+            a_widening_past_the_address_range_is_refused,
+        ),
+    ];
+    local_trials(&mut trials);
     if cfg!(target_arch = "wasm32") {
         trials.push(Trial::test(
             "an_over_floor_request_is_refused",

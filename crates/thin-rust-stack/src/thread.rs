@@ -1174,8 +1174,11 @@ pub fn on_stack_scoped<'env, R: Send + 'env>(
 ///
 /// * **Linux with the GNU C library on x86-64 and little-endian 64-bit Arm, and macOS on
 ///   64-bit Arm**: the stack is a new mapping of `bytes`, rounded up to whole pages, above
-///   one inaccessible page. `f` runs with the stack pointer at its high end. An overflow
-///   reaches the inaccessible page and is a fault, never a write into other memory. The
+///   one inaccessible page. `f` runs with the stack pointer at its high end. Code that
+///   probes the stack as a frame grows, as the code that rustc compiles does, reaches
+///   the inaccessible page on an overflow, which is a fault and no write into other
+///   memory. The guard is one page, as the guard of a thread is: a frame larger than a
+///   page in code built without such probes can pass over it. The
 ///   mapping is released before this function returns.
 /// * **`wasm32`**: `f` runs inline, as with [`on_stack`], under a floor `bytes` below the
 ///   calling frame.
