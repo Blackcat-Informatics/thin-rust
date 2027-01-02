@@ -36,7 +36,7 @@
     "thin-rust-json": "457552caeb08ebacadaf46dddb6c56f7667610165b0f164a9ce89d8e53593cae",
     "thin-rust-mix": "0eca1a8b857cb54ca07e27ee514c55466c47fe029f06544ba2684160d677ffc9",
     "thin-rust-sha2": "abca28ffb6e3ce170181cad34cbb9f5786247b0a58df9b85647d0e46bb2ef8c7",
-    "thin-rust-stack": null,
+    "thin-rust-stack": "2ff032a477acec3f86ecea2c640f2c634b021e710380592d8ee168039cfcf3be",
     "thin-rust-testkit": "066522f0935fba9f9520b89520c5347af40b0e2a733ec618452bb41a2cc51e9a"
   }
 }

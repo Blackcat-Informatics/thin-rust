@@ -387,8 +387,9 @@ fn a_local_request_recurses_deeper_than_the_stack_of_its_thread() -> Result<(), 
 
 /// A stack that cannot exist is a typed error, and the computation does not run.
 fn a_local_stack_larger_than_the_address_range_is_refused() -> Result<(), Failed> {
-    /// More than the system maps for one process, and inside the address range.
-    const VAST: usize = 1 << (usize::BITS - 17);
+    /// More than the address range of a process holds on any target with the switch,
+    /// and a size that the crate still passes to the system.
+    const VAST: usize = 1 << (usize::BITS - 4);
     let mut ran = false;
     match on_stack_local(usize::MAX, || ran = true) {
         Err(StackError::TooLarge {

@@ -17,7 +17,7 @@
     "src/platform.rs": "0b7a3830359206f8d13c94950fcc06d6d78dfd4b22dc27c89c76458f6999abd0",
     "src/thread.rs": "a9bb61058a5a6be78e88e4e62406e8b81e37ce90f61f28b92e5e57cc8f9be0db",
     "tests/allocations.rs": "671aa7a7a5b1192e50808f957e18d58b6d8822329d3a4ea2539d681f91947000",
-    "tests/on_stack.rs": "a5bb05abac2b25e2fb77c3e702e7b0c58a4228b93ddc9b2628608222f88c0a07",
+    "tests/on_stack.rs": "887ff03a9bce9461073b7141cc60b2bbcc37c5f118fa20072271affe31efe90f",
     "tests/recursion.rs": "2575c50ac28f686c13509e146dbea45bfcd86792b382f45fd5a8a85c156f6c1d",
     "tests/static_tls.rs": "17fc35d385dbd624cd77f429a626922251ad25a7b849b3495271dcb9105af066"
   },
