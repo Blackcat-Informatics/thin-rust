@@ -57,7 +57,11 @@
   },
   "thin-rust-cbor-derive": null,
   "thin-rust-cbor-typed": null,
-  "thin-rust-cddl": null,
+  "thin-rust-cddl": {
+    "version": "0.1.0",
+    "bytes": 16562,
+    "sha256": "48c9845a336cb2c8ce811f1c983aeec6babc577708a1355c635ec700f35a56bd"
+  },
   "thin-rust-cddl-rust": null,
   "thin-rust-crc32": {
     "version": "0.1.4",
