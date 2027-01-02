@@ -375,8 +375,7 @@ pub fn encode_word(
                     at += 1;
                 } else {
                     encoded[at] = b'=';
-                    encoded[at + 1] = HEX[usize::from(byte >> 4)];
-                    encoded[at + 2] = HEX[usize::from(byte & 15)];
+                    [encoded[at + 1], encoded[at + 2]] = thin_rust_hex::byte_digits_upper(byte);
                     at += 3;
                 }
             }
@@ -401,8 +400,6 @@ pub fn encoded_word_len(charset: &[u8], encoding: Encoding, text: &[u8]) -> usiz
 
 /// The offset of the charset in a word.
 const CHARSET_START: usize = 2;
-
-const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
 /// Whether the `Q` writer gives `byte` one character. A space becomes `_`.
 const fn is_q_literal(byte: u8) -> bool {

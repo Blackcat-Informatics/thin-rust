@@ -32,6 +32,11 @@ state and output intact. Finish to detect a trailing digit.
 - Append to one string with `encode_into`, which reserves the room once.
 - Write into formatted text with `Lower` and `Upper` in place of an owned
   string.
+- Take the digits of one byte with `byte_digits` or `byte_digits_upper`, as an
+  escape writer does. They read the digit table twice. A call of
+  `encode_upper_to_slice` for each byte took 1.6 times as long in the
+  quoted-printable and `Q` encoders, as release builds on one pinned core of an
+  x86-64 host.
 - Build WebAssembly with `-C target-feature=+simd128` for hosts that have
   vector instructions. WebAssembly has no detection at run time.
 - Without the `std` feature, state the processor features in the build

@@ -392,8 +392,9 @@ example. The others were not compiled or run for this guide.
 - Print a digest on a device without an allocator: wrap it in `Digest32` or
   `Lower` and write it to any `core::fmt::Write`. The caller supplies the
   writer.
-- Write percent escapes and `\u` escapes: `Upper` renders the digits, and
-  `nibble` and `parse_u32` read them back.
+- Write percent escapes and `\u` escapes: `byte_digits_upper` gives the two
+  digits of one byte and `Upper` renders a run of bytes, and `nibble` and
+  `parse_u32` read them back.
 - Keep one spelling for each key: read it with `decode_canonical_to_slice`,
   so that an uppercase copy of the same identity is refused.
 - Point at the fault in a pasted key: use `HexError::offset` to place a

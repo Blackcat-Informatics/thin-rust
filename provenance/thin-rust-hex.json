@@ -1,33 +1,33 @@
 {
   "crate": "thin-rust-hex",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "origin": "Moved from the PurRDF repository (https://github.com/Blackcat-Informatics/purrdf) at revision 90bf3249cc8c4aaef37c072df3d8bc7e17e34a6e. Whole file: crates/hash/src/hex.rs. Parts: the HexBackend enum with its methods from crates/hash/src/backend.rs; the ALL, selected, is_available, all_available and name items of the Backend trait from crates/hash/src/dispatch.rs; encode_text, encode_string and the HexEncode type from crates/hash/src/arch/mod.rs; the base16 kernels with their vector load and store functions from crates/hash/src/arch/x86_64.rs, crates/hash/src/arch/aarch64.rs and crates/hash/src/arch/wasm32.rs; the behavioral cases of crates/hash-conformance/tests/hex.rs; the hexadecimal case of crates/hash/tests/allocation_budget.rs; the hexadecimal case of crates/hash/tests/structured_errors.rs. Blackcat Informatics Inc. holds the copyright in that repository's first-party material and offers it here. At the donor revision each of these files carries the Blackcat Informatics copyright notice and MIT OR Apache-2.0 OR MulanPSL-2.0. Here src/lib.rs, src/encode.rs, src/decode.rs, src/digest.rs, src/error.rs, src/backend.rs, src/kernel.rs, tests/codec.rs, tests/owned.rs, tests/allocations.rs and tests/structured_errors.rs hold the moved source and keep the three code licenses. tests/support/mod.rs, benches/thin-rust-hex-baseline.rs, examples/thin-rust-hex-portable.rs, Cargo.toml, README.md and OPTIMIZATIONS.md are new; the two documents are offered under CC-BY-4.0.",
   "review": "Origin review at the donor revision: the source depends on nothing outside the Rust standard library and the donor's error inspection module, which is thin-rust-error here; the donor license inventories and provenance records name no other origin for the paths and state that no outside implementation was used; the revision history of the paths shows one author; the source cites RFC 4648 section 8, XML Schema 1.1 Part 2 section 3.3.15 and processor instruction names, and no other implementation. The seven inputs and results of the RFC 4648 section 10 base16 vectors are facts of that standard. The donor's two recorded vector files carry no license header and are not moved. Changes after the move. In every moved file the copyright line gains the registered mark where it was absent and drops the contact address, and paths and documentation name this crate. The hexadecimal module is divided into src/lib.rs with the crate documentation, src/encode.rs, src/decode.rs, src/digest.rs and src/error.rs. The crate is no_std and links the standard library under the default feature std, which gates encode, encode_upper, encode_into, encode_upper_into, decode, decode_canonical, Digest32::to_hex and the run-time detection; without it a path is available when the build target enables its features. src/encode.rs: the selected path is read on each call from the detection that the standard library keeps, in place of a function pointer in a OnceLock; write_chars splits its text in place of slicing it; encode_into and encode_upper_into share one function. src/decode.rs: the two digits of a pair are valued together in one 16-bit lane in place of two bytes, with the same result, so that the loop is packed with SSE2. src/error.rs: HexError gains the method offset, and the codes hex-odd-length and hex-output-too-short gain the field offset, and the message of the latter speaks of a result, which is digits or bytes. src/backend.rs: the items of the donor's Backend trait become inherent items of HexBackend, and selected falls back to the portable path in place of a panic; the enum is non-exhaustive and gains the path X86Avx2, which comes first in the order of preference; the donor's environment variable and its test support are left out. src/kernel.rs: the three kernels, encode_text and encode_string stand in one module; one function hands out the encoder of a path; one safe wrapper serves the x86-64 kernels and the 64-bit Arm kernel; vectors are loaded and stored through integers in place of pointers, which removes the unsafe blocks of the load and store functions; the AVX2 kernel is new and was not moved; the 64-bit Arm kernel is built for little-endian targets alone; the two alphabet constants become one function. Documentation states the cost, the allocations, the refusals and the feature, and gains examples. Tests: the donor's harness and its random source are replaced by the test attribute and by tests/support/mod.rs, whose expected digits come from the integer formatting of the standard library; the recorded tables are replaced by the same cases computed with it and with char::to_digit; the cases of the owned forms stand in tests/owned.rs; the assertion on required processor paths is left out, and one test compares the selected path with the detected features. Cases are added for every byte value in every lane, for length 257, for parse_u32 and for the allocations of each public path. The structured error case reads the refusal with a visitor defined in the test and covers the offsets and the digest value. A WebAssembly build checks the written digits as UTF-8 before it hands them out as text, so it contains no unsafe code. Validated iterators and in-place compaction share the existing classifier and pair conversion. These interfaces and the long append loop are original additions. The incremental decoder, cumulative length refusal and split cases are original work here.",
   "files": {
-    "raf.ttl": "84d9e13efe87b0a7f16956118db4574bac5defc927ec24acc5abcd5c90b21d77",
-    "Cargo.toml.orig": "668fe17c1c4c61ac628a9db4b8e5ff38f6fac2648da32f61de7b8c7b4f99d133",
+    "raf.ttl": "2896e7f85618989f9fe863de8ac31ae85d4145d1ab8eecd3cf525c0b2b120ad3",
+    "Cargo.toml.orig": "05cdaffdc47c9fab746f4fb4179a64279056db102e57f479feceec2e865644be",
     "OPTIMIZATION.md": "1496b67d9fcb1545dd17972d4c7f980f33e22651ea3cd909b6600f3d4922b32f",
-    "OPTIMIZATIONS.md": "8338840d5f9bb73e4bdbd8faec445e91c926a1bb83bd0d0dd9c786161b6c63fa",
-    "README.md": "af6623cf4f3fcee5756ff423b023eb0508d6818e5b174243588cbb7e0135c3a1",
+    "OPTIMIZATIONS.md": "d673e1ab7585f3afcb9a59e3e0dedf340ea082c09a31455e383c3768d4d3309b",
+    "README.md": "a700bc1f6ae96c08abe50252b2a51db84ca6eefb585352fbcc12ecf8fe5c0386",
     "benches/thin-rust-hex-baseline.rs": "c4f611ec4733a65bfc4ab1216e9134cce408ef292cb3b0935226a6cf248f1e8e",
     "examples/thin-rust-hex-portable.rs": "e70d8268de995efd403a76b9dad7921ab51efc2b95ed311858c5dec24aa45b6b",
     "src/backend.rs": "092c931b6a6393e21cd2460ec7d5e72450576513cf9d839bcf8bb1073a438d0d",
     "src/decode.rs": "a30173a4fd73bb111c65d152f4aa3a2fa8e5ce229f998a948662f4b2d264b443",
     "src/digest.rs": "e73770210435306e53dc9b84569f86db5f4b9ec827c82bb9198091e12e861331",
-    "src/encode.rs": "54846cca4f59f181e8872a32b0f2dda88c3122c3a04340e101fb6524d07ec9b7",
+    "src/encode.rs": "19570e1c20c70922816d8e2dca367e58e98055c1b171719c929e157b328b03f4",
     "src/error.rs": "c94bb9eb610294b7906a8c4086b6e4dc88b398c37d837cc71797192fa330cbdf",
-    "src/kernel.rs": "e33bdb8d8eeda4610405f2fba0afde50d5efc1df237fd009f98f4e9d214065bd",
-    "src/lib.rs": "d012fe7329ce62d6e36310270e04b8a38959111998cc050e1571026e97ecbefc",
+    "src/kernel.rs": "9b19f08ab3f8d67329c66ad89bfac1f38748680ffdd6702af02274aae5922913",
+    "src/lib.rs": "d6d9404a9b04b0bd2981337134a5c29cc77f2bbbccbfdc6e1f292edd33d4ded6",
     "tests/allocations.rs": "fbedcf96f12b62886fdaaa6ad7cddf56f59daa6ed9d4b6ad5cdb572d94e85cb7",
-    "tests/codec.rs": "85b1b4839ae3b430b0e054d0edd53c774a1d375a506b4bd2530658449bff6f6f",
+    "tests/codec.rs": "b410f40a29c193acaacbca978dcd2b02b3d0f4749a5c466499d655b2003a323b",
     "tests/owned.rs": "83eb961fc65d7f2b1afa8b89ae067c3f591ab99a8cd011b71275eb97ffa46574",
     "tests/structured_errors.rs": "d2344643185fbcc5f7a097ca5c4ee53ed221727570266028ade07480c2cfbab9",
     "tests/support/mod.rs": "b2d201f03a4a29313c04434f478a00a72ac25fb8e54e867ebe6323f54ffa209a"
   },
   "generated": {},
   "dependencies": {
-    "thin-rust-alloc-probe": "5a69b2d2ffb915a35c7f5a4d3cd61ae94ec322e6ee705c755b9fe8b837768d81",
-    "thin-rust-error": "fd97d1ff455e7ece24d7b35a5c06cc5d9fe73b94af5b353c2321eed0790b5e6b"
+    "thin-rust-alloc-probe": "8862555f1ab524e245616baaf7d9f0477fd9c4c6be19e04c652029e31b463c81",
+    "thin-rust-error": "5202f267c00506c2250442b572ff4aa48d661cd9cbaa6f43cc76943fcae09068"
   }
 }
