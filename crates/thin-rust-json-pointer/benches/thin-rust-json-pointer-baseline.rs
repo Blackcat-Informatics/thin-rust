@@ -14,6 +14,10 @@ use thin_rust_json_pointer::{Tokens, decode_token_to_slice, encode_token_to_slic
 /// One named operation and the closure that performs it once.
 type Work<'a> = Box<dyn FnMut() + 'a>;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     let mut out = io::stdout().lock();
     writeln!(out, "operation calls median_ns min_ns max_ns")?;

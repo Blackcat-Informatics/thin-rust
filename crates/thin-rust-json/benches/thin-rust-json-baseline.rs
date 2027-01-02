@@ -23,6 +23,10 @@ fn elapsed(out: &mut String, options: Options<'_>, count: u32) -> Result<f64, Er
     Ok(start.elapsed().as_secs_f64() * 1e9)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut dest = String::with_capacity(128);
     let mut stdout = io::stdout().lock();

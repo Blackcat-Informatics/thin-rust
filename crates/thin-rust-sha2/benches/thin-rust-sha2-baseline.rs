@@ -40,6 +40,10 @@ fn samples(work: &mut dyn FnMut()) -> [f64; BATCHES] {
     each
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn report(name: &str, bytes: u32, mut work: impl FnMut()) -> io::Result<()> {
     let each = samples(&mut work);
     let median = each[BATCHES / 2];
@@ -52,6 +56,10 @@ fn report(name: &str, bytes: u32, mut work: impl FnMut()) -> io::Result<()> {
     )
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     writeln!(
         io::stdout(),

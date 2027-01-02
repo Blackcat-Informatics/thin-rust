@@ -21,6 +21,10 @@ use thin_rust_mix::{
 const BLOCK: u32 = 1024;
 const BLOCKS: u32 = 2000;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn line(name: &str, mut block: impl FnMut()) -> io::Result<()> {
     let mut each = [0.0; 25];
     // The first batch warms up and is overwritten.

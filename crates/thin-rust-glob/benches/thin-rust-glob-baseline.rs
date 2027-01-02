@@ -46,6 +46,10 @@ fn paths() -> Vec<String> {
 }
 
 /// Print the median, least and greatest nanoseconds of 25 batches of one operation.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn report(
     name: &str,
     mut work: impl FnMut() -> Result<u64, Box<dyn Error>>,
@@ -72,6 +76,10 @@ fn report(
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> Result<(), Box<dyn Error>> {
     writeln!(
         io::stdout().lock(),

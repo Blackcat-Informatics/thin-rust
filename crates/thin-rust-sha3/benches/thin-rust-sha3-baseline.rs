@@ -21,6 +21,10 @@ use thin_rust_sha3::{Sha3_224, Sha3_256, Sha3_384, Sha3_512, Shake, Shake128, Sh
 const LENGTHS: [u32; 5] = [32, 136, 1024, 8192, 1 << 20];
 const OUTPUT: usize = 3072;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn row(name: &str, bytes: u32, mut work: impl FnMut()) -> io::Result<()> {
     let mut calls = 1_u32;
     let mut times = [0.0; 25];
@@ -64,6 +68,10 @@ fn output<const SECURITY: usize, const WIDTH: usize>() -> io::Result<()> {
     })
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     writeln!(
         io::stdout(),

@@ -9,7 +9,7 @@
     "OPTIMIZATIONS.md": "e7a0dd6f65ad11242b4dda0a8ea78000fa6729af175bafdcfec9161918acc9b0",
     "README.md": "0492e12e78ebaffa23576ce811b57201a941c89336a3c6d10904244748a82ef5",
     "raf.ttl": "a82e38f0653e0a2617ce73e81ba100fbb711928f60bdb198e6522a59cd13c865",
-    "benches/thin-rust-par-baseline.rs": "5c09f311675a00b4afe329a9cfafccbdc8e15f458eddc61cc1d8e77b911ac7db",
+    "benches/thin-rust-par-baseline.rs": "8fdddf7bc6858a9c87468357b2a9b9ba619907dfb27a6c15c36880d425c0a958",
     "examples/thin-rust-par-portable.rs": "1bbc633b7c2ed666e10fc5aafa5974c5214a207e7f339055e4b99c5c427ca5be",
     "src/busy.rs": "c59601ff464e2c1e38051c8793cdfc3e1270e8f0163c540d4abb39ae302c45c2",
     "src/claim.rs": "85798ee14a94f6df91fb1c6298ea60b29c79b5d83ca8300d0cdca22666a0e369",
@@ -25,7 +25,7 @@
     "src/sort.rs": "87c2ac74111c56ed26e9959efeba84d4947ca55b042fe13b4428fb19b10cbeca",
     "src/standing.rs": "fd611928b84c9b9a96ebc950eba692eed58cab1f6ce968903b4aef3c14d13761",
     "src/worker.rs": "2226d038ed0f59cee0cec5e623b65d54d3d57d2a54afdfedb909ff454b02a324",
-    "tests/allocations.rs": "54fb6f3e30524ca75368bd0509a54b609b2911fe1bf61e78df4e908b2d77b671",
+    "tests/allocations.rs": "26168ffe240fdb9d934e8b0acaec67732a95031170c90622d2ae92a84d4741d2",
     "tests/cases/mod.rs": "78b482a7390dcabf9521a4172f86b8926ec654e604bc4bf02391f121a95c39b4",
     "tests/scoped.rs": "f28101241be5fe0afd2cf9d04e13e152df541bd7b2aaefcc02cc5339208ff2ff",
     "tests/standing.rs": "92b1131e593069123605f179950b5780bc1e229a2c9eeb40cbdf2116a7c4ea93"

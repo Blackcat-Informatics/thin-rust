@@ -79,6 +79,10 @@ fn fixtures() -> io::Result<Vec<(&'static str, Vec<u8>)>> {
     ])
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     let inputs = fixtures()?;
     let mut out = io::stdout().lock();

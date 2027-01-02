@@ -23,6 +23,10 @@ fn elapsed(text: &[u8], calls: u32) -> f64 {
     start.elapsed().as_secs_f64() * 1e9
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table is this benchmark's result on standard output"
+)]
 fn main() -> io::Result<()> {
     let text = vec![b'x'; 1 << 20];
     let mut out = io::stdout().lock();

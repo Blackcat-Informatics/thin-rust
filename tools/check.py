@@ -368,11 +368,32 @@ def lowest(requirement):
     return tuple(map(int, found.groups())) if found else None
 
 
-def check_requirements(packages, declared):
-    """Refuse a member's own requirement of a member that is not a higher one.
+TABLES_OF_DEPENDENCIES = ("dependencies", "dev-dependencies", "build-dependencies")
 
-    The workspace states each internal requirement once. A member that needs a
-    later addition states its own, which may only raise the lowest version.
+
+def check_inherited(path, data, members):
+    """Refuse a member's entry for a member that does not inherit the workspace's.
+
+    An entry that states its own version or path passes `check_requirements`
+    when the version agrees, and can differ in its default features.
+    """
+    holders = [data, *data.get("target", {}).values()]
+    for holder in holders:
+        for table in TABLES_OF_DEPENDENCIES:
+            for key, entry in holder.get(table, {}).items():
+                package = entry.get("package", key) if isinstance(entry, dict) else key
+                require(
+                    package not in members
+                    or (isinstance(entry, dict) and entry.get("workspace") is True),
+                    f"{path}: inherit {package} in {table} with workspace = true",
+                )
+
+
+def check_requirements(packages, declared):
+    """Refuse a member's requirement of a member that differs from the workspace's.
+
+    The workspace states each internal requirement once and every member
+    inherits it. A member that needs a later addition raises that one floor.
     """
     for name, pkg in packages.items():
         for dep in pkg["dependencies"]:
@@ -390,9 +411,9 @@ def check_requirements(packages, declared):
             )
             stated, least = lowest(dep["req"]), lowest(common)
             require(
-                stated is not None and least is not None and stated >= least,
+                stated is not None and stated == least,
                 f"{name}: requires {dep['name']} {dep['req']}, and the workspace"
-                f" requires {common}; a crate states its own requirement only to raise it",
+                f" requires {common}; inherit the requirement from the workspace",
             )
 
 
@@ -758,6 +779,7 @@ def workspace():
         require(
             data.get("lints") == {"workspace": True}, f"{path}: inherit workspace lints"
         )
+        check_inherited(path, data, packages)
         require(
             any(
                 "lib" in target["kind"] or "proc-macro" in target["kind"]
